@@ -30,7 +30,7 @@ python -c "from bleak import BleakClient, BleakScanner"
 python DRIV-Beta/Bridge/kickr.py --help
 ~~~
 
-Bare ved arbeid med `Art/fit_rider.py` eller `Motion/pack.py` trenger du også `python -m pip install -r DRIV-Beta/requirements.txt`. De øvrige Python-skriptene bruker standardbiblioteket og lokale moduler. La Unreal bruke sin egen Python.
+Bare ved arbeid med `Art/fit_rider.py` eller `Motion/pack.py` trenger du også `python -m pip install -r DRIV-Beta/requirements.txt`. De øvrige Python-skriptene i DRIV-Beta bruker standardbiblioteket og lokale moduler. La Unreal bruke sin egen Python.
 
 ## Etterprøving
 
@@ -42,6 +42,25 @@ Kjør [hurtigtestene](../README.md#kom-i-gang) med hver versjon. Bruk `nvm insta
 | Python 3.11.18 og 3.14.11 | Begge kompilerte alle sju skript og besto ti simulerte brotester. Import av Bleak 3.1.0 og NumPy (henholdsvis 2.4.6 og 2.5.5) fungerte |
 
 Brotestene simulerer Bluetooth. Importtesten dekker installasjon, mens tilkobling, puls og motstand krever fysisk utstyr. Ressursene ble ikke bygget på nytt med NumPy. [Windows-testen](Windows.md) og full Unreal-bygging krever Windows.
+
+## Nettlesertest
+
+Bruk installert Google Chrome og et aktivert Python 3.14-miljø som beskrevet ovenfor. Kjør fra prosjektroten. Playwright for Python trengs bare til denne testen.
+
+~~~sh
+python -m pip install -r Web/requirements.txt
+python Web/test_ride.py -v
+~~~
+
+Jobben `browser` i GitHub Actions kjører samme test uten synlig nettleservindu. Testen bruker en midlertidig nettleserprofil per rute. En simulert vertsside sender `driv:init` til den uendrede HTML-filen. Playwright leverer begge sidene fra lokale filer eller minne og blokkerer øvrige forespørsler. Ingen innlogging, rulle eller kjørende server trengs.
+
+| Rute | Spillvindu i piksler | Manuell effekt |
+| --- | --- | --- |
+| Tryvann | 390 × 844 | 251 W |
+| Kongsveien | 1366 × 768 | 251 W |
+| Monte Solerna | 1440 × 810 | 251 W |
+
+Testen bruker knappene i spillet, kontrollerer at tiden går videre etter pause og lagrer en kort del av ruten. Den lukker siden, åpner en ny i samme nettleserprofil og kontrollerer at dagboken viser nøyaktig én identisk oppføring med riktig rute og effekt. Skjermstørrelsene simulerer ulike vinduer i Chrome. [Pakket Windows-klient](Windows.md#test-spillerreisen-i-windows) testes separat.
 
 ## Frittstående C++-tester
 

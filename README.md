@@ -31,6 +31,8 @@ python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py
 
 Første kommando tester nettspillets skript og ruter, to simulerte klienter mot den lokale serveren, de ni Solara-rutene, FTP Hill og Solerna Island. Øya bygges i en midlertidig mappe og sammenlignes med spillfilene. Andre kommando tester den valgfrie Python-broen. Se [Windows-bygg og tester](docs/Windows.md) for C#-tjenesten og hele spillet.
 
+[Nettlesertesten](docs/Utvikling.md#nettlesertest) kjører separat i Chrome. Den starter en tur, setter den på pause, fortsetter og lagrer den. Deretter åpner den spillet på nytt og kontrollerer dagboken.
+
 ## Syklene
 
 I Windows finner du de tre syklene i **Garasje → Sykler**. Du kan også trykke på sykkelnavnet i rutevalget. I nettspillet velger du direkte før turen. Syklene er tilgjengelige fra start. Gamle profiler starter med landeveissykkel og beholder treningshistorikk, opptjente belønninger og fremdrift.

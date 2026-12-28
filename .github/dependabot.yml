@@ -8,5 +8,6 @@ updates:
     directories:
       - /DRIV-Beta
       - /DRIV-Beta/Bridge
+      - /Web
     schedule:
       interval: monthly
