@@ -7,7 +7,18 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const run = (...args) => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
-run('--test', 'Web/web.test.mjs', 'Online/server/server.test.mjs');
+run('--test', 'DRIV-Beta/Route/Kopparen/route.test.mjs', 'Web/web.test.mjs', 'Online/server/server.test.mjs');
+run('DRIV-Beta/Route/Kopparen/generate.mjs', '--check');
+
+// Each Unreal project is independently buildable. Do not let the handling
+// or the bike styles drift between worlds.
+for (const file of ['DrivBikePhysics.h', 'DrivRoadBike.h', 'DrivKitPalette.inl']) {
+  const src = join('Source', 'DrivOslo', file);
+  const original = readFileSync(join(root, 'DRIV-Beta', src));
+  for (const world of ['DRIV-Kongsveien', 'Solara']) {
+    assert.ok(readFileSync(join(root, world, src)).equals(original), world + ' differs on ' + file);
+  }
+}
 run('Solara/Route/Solara/build.cjs', '--test');
 run('Solara/Route/Solara/ftp.cjs', '--test');
 const scratch = mkdtempSync(join(tmpdir(), 'driv-island-'));

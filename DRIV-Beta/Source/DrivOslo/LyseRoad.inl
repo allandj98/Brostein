@@ -28,6 +28,7 @@ void Asphalt(int32 First,int32 End)
                 const double Sand=GroundPatch(I*.47,Y0*1.8);
                 const double Wear=Ease((std::abs(std::abs(Y0)-1.52)-.15)/.56);
                 FColor Color=Mix(Paint(0x343b42),Paint(0x696767),.54+Patch-.17*Wear+.18*Sand);
+                if(bGravel) Color=Mix(Paint(0x91775b),Paint(0xc8aa82),.12+.21*Wear+.46*Sand+Patch);
                 Color=Mix(Color,Paint(0x9d8d77),Edge*.78);
                 const int32 A=V.Add(At(I,Y0,-.028*FMath::Square(Y0/3.35)));
                 const FVector L=FVector::CrossProduct(T,Across[K]-Up*(.005*Y0)).GetSafeNormal();
@@ -108,6 +109,7 @@ void Road(int32 First,int32 End)
     Asphalt(Lo,Hi);
     const auto Line=[&](int32 I,double L,double W,FColor Tint)
     {
+        if(bGravel)return;
         const auto Dot=[&](int32 K,double Y){return At(K,Y,.0075-.028*FMath::Square(Y/3.35));};
         B.Quad(Dot(I,L),Dot(I+1,L),Dot(I+1,L+W),Dot(I,L+W),Tint);
     };

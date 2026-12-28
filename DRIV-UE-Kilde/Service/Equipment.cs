@@ -5,11 +5,12 @@ using System.IO;
 using System.Linq;
 
 partial class Driv {
-    static readonly string[] EquipmentGroups={"","Hjelmer","Briller","Trøyer","Bukser","Hansker","Sokker","Sko"};
+    static readonly string[] EquipmentGroups={"Sykler","Hjelmer","Briller","Trøyer","Bukser","Hansker","Sokker","Sko"};
     static readonly int[] AvatarIds={0,1,6,7,8};
     static bool AvatarAllowed(int i){return AvatarIds.Contains(i)&&Ryttervalg.Valid(i);}
 
-    // Slots 0, 10 and 11 are reserved. This edition has a fixed bike and wheels.
+    // Each bike includes its own wheels. No store or separate wheel options.
+    static string BikeMass(RideBike bike){return bike.Kg.ToString("0.##",nb)+" kg";}
     sealed class Option {
         public string id,category,name,detail,price,color;
         public bool owned,active;
@@ -27,6 +28,11 @@ partial class Driv {
             bool unlocked=Ryttervalg.Unlocked(career,i);
             yield return Choice(13,i,"Ryttere",Ryttervalg.Names[i],Ryttervalg.Goal(career,i),
                 unlocked?"#B5ED73":"#8591A2",unlocked,rider.Persona==i,Ryttervalg.Progress(career,i));
+        }
+        for(int i=0;i<RideBike.All.Length;i++){
+            var bike=RideBike.All[i];
+            yield return Choice(0,i,EquipmentGroups[0],bike.Name,BikeMass(bike)+" · "+kit[0,i].Detail,
+                kit[0,i].A,true,rider.Kit[0]==i);
         }
         for(int slot=1;slot<8;slot++){
             for(int i=0;i<(slot==1?10+TeamHelmets.Length:10);i++){
@@ -49,8 +55,7 @@ partial class Driv {
         state["body"]=rider.Kit[9].ToString(dinv);
         state["avatar"]=Ryttervalg.Names[rider.Persona];
         state["avatarId"]=rider.Persona.ToString(dinv);
-        state["equipmentName"]=kit[0,0].Label+" · "+career.BikeKg(rider).ToString("0.##",nb)+
-            " kg · "+(career.Aero(rider)>0?"−"+career.Aero(rider).ToString("0.##",nb)+" % luftmotstand":"Standard aero");
+        state["equipmentName"]=rider.Bike.Name+" · "+BikeMass(rider.Bike);
     }
     void EquipItem(string id){
         var item=Options().FirstOrDefault(e=>e.id==id);
@@ -58,6 +63,9 @@ partial class Driv {
         if(!item.owned)throw new InvalidOperationException(item.price);
         int index=item.Index;
         switch(item.Slot){
+            case 0:
+                rider.Wear(0,index);
+                break;
             case 13:
                 rider.Persona=index;
                 break;

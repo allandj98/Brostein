@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Source,
     [Parameter(Mandatory)][string]$Output,
     [string]$WorkRoot='C:\workspace\DrivBetaInstaller',
-    [version]$Version='0.2.2.0'
+    [version]$Version='0.2.3.0'
 )
 $ErrorActionPreference='Stop'
 if($Version.Revision -lt 0 -or $Version -le [version]'0.0.0.0'){throw 'Expected a positive four-part version.'}

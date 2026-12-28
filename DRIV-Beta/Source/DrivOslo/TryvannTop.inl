@@ -1,0 +1,233 @@
+// Local XY in metres relative to the old end of Tryvannsveien. The two
+// lanes are sampled in increasing station order. Only the western lane
+// runs through the one-way parking circuit, so its physical length differs.
+namespace ValleyArt
+{
+static double TopRise(double X)
+{
+    return 2.*FMath::SmoothStep(0.,93.,X)+10.3*FMath::SmoothStep(235.,372.,X);
+}
+
+static void ParkedCar(Batch& B,V Base,double Heading,int Id)
+{
+    const V X=Dir(Heading),Y=V::CrossProduct(Z,X);
+    const uint32 Palette[]={0x3c5264,0xe5e4d8,0x9f392a,0x536561,0x949ca1,0x2c343b,0xa69980};
+    const Tint Body=Col(Palette[Id%7]),Window=Col(0x263c49),Tyre=Col(0x202329),Chrome=Col(0xbac1c1);
+    const double H=Id%3==1?1.67:1.47;
+    auto P=[&](double A,double C,double D){return Base+X*A+Y*C+Z*D;};
+    auto Block=[&](double A,double C,double D,double Length,double Width,double Height,Tint F){
+        B.Box(P(A,C,D),X*(Length*.5),Y*(Width*.5),Z*(Height*.5),F);
+    };
+    Block(0.,0.,.29,4.24,1.78,.23,Tyre);
+    Block(0.,0.,.62,4.47,1.83,.54,Body);
+    Block(-.24,0.,H,2.08,1.48,.088,Body);
+    Block(1.73,0.,.89,.96,1.79,.087,Body);
+    for(double Side:{-1.,1.}){
+        const double A=Side>0.?1.52:-2.15;
+        const double Roof=Side>0.?.80:-1.28;
+        V L=P(A,-Side*.89,.89),R=P(A,Side*.89,.89);
+        V U=P(Roof,Side*.73,H),W=P(Roof,-Side*.73,H);
+        B.Quad(L,R,U,W,Window);
+        B.Pole(L,W,.055,.047,Body);
+        B.Pole(R,U,.055,.047,Body);
+        auto Glass=[&](double End,double High){
+            return High>0.?P(End>0.?.80:-1.28,Side*.73,H):P(End>0.?1.52:-2.15,Side*.89,.89);
+        };
+        B.Quad(Glass(Side,-1.),Glass(-Side,-1.),Glass(-Side,1.),Glass(Side,1.),Window);
+        B.Pole(P(-.22,Side*.895,.89),P(-.22,Side*.74,H),.055,.057,Tyre);
+        Block(.96,Side*.965,.99,.18,.22,.11,Body);
+        Block(2.24,Side*.61,.74,.03,.48,.12,Col(0xfff4cd));
+        Block(-2.24,Side*.67,.76,.032,.38,.19,Col(0xc32921));
+        Block(2.24*Side,0.,.54,.041,.53,.12,Col(0xe6e5de));
+        for(double Axle:{-1.40,1.39}){
+            V C=P(Axle,Side*.76,.336);
+            B.Pole(C,C+Y*(.209*Side),.342,.342,Tyre,14);
+            for(int J=0;J<14;J++){
+                V Hub=C+Y*(.21*Side);
+                auto Rim=[&](int I){double A=I*UE_TWO_PI/14.;return X*std::cos(A)+Z*std::sin(A);};
+                B.Tri(Hub,Hub+Rim(J+1)*.342,Hub+Rim(J)*.342,Tyre);
+                B.Tri(Hub,Hub+Rim(J)*.342,Hub+Rim(J+1)*.342,Tyre);
+                Hub+=Y*(.005*Side);
+                B.Tri(Hub,Hub+Rim(J)*.213,Hub+Rim(J+1)*.213,Chrome);
+                B.Tri(Hub,Hub+Rim(J+1)*.213,Hub+Rim(J)*.213,Chrome);
+            }
+        }
+    }
+}
+
+static void Crest(Batch& B,Batch& Paint,const V& Origin,const TArray<V>& East,const TArray<V>& West)
+{
+    const V X(1.,0.,0.),Y(0.,1.,0.);
+    const Tint Tar=Col(0x535659),White=Col(0xf3f0df),Navy=Col(0x112948),Sky=Col(0x52c9ec);
+    auto P=[&](double A,double C,double Lift=0.){return Origin+V(A,C,TopRise(A)+Lift);};
+    auto Road=[&](const TArray<V>& Lane,bool Back){
+        const int N=Lane.Num()-1;
+        auto Forward=[&](int I){return (Lane[FMath::Min(N,I+1)]-Lane[FMath::Max(0,I-1)]).GetSafeNormal();};
+        auto Side=[&](int I){return V::CrossProduct(Z,Forward(I)).GetSafeNormal();};
+        auto Edge=[&](int I,double Lateral,double Lift=0.){
+            V T=Lane[I]+Side(I)*Lateral;
+            T.Z=Origin.Z+TopRise(T.X-Origin.X)+Lift+(Back?.006:0.);
+            return T;
+        };
+        auto Width=[&](int I){
+            const double D=Lane[I].X-Origin.X;
+            return 1.82+.91*FMath::SmoothStep(52.,72.,D)+.52*FMath::SmoothStep(330.,365.,D);
+        };
+        for(int I=0;I<N;I++){
+            const double A=Width(I),C=Width(I+1);
+            auto Stripe=[&](double L,double H,double M,double K,Tint F,double Lift){
+                B.Quad(Edge(I,L,Lift),Edge(I+1,M,Lift),Edge(I+1,K,Lift),Edge(I,H,Lift),F);
+            };
+            // Join the parking lane to the ordinary left side of the road.
+            const bool Joined=(East[I].X-Origin.X<70. && !Back) || (Back && West[I].X-Origin.X<65.);
+            const double Split=FMath::SmoothStep(43.,69.,Lane[I].X-Origin.X);
+            const double L=Back?-A:-A-.27*(1.-Split),H=Back?A+.27*(1.-Split):A;
+            const double M=Back?-C:-C-.27*(1.-Split),K=Back?C+.27*(1.-Split):C;
+            Stripe(L,H,M,K,Col(0x515459,.99+.019*std::cos(I*.24)),0.);
+            // The west aisle belongs to the parking area. Join the bays
+            // directly to the guided lane with an apron and no inner kerb.
+            const bool Bays=Back && I>=66 && I<113;
+            if(Bays){
+                auto Join=[&](int K){
+                    V T=Edge(K,Width(K));
+                    T.Y=Origin.Y-135.78;
+                    T.Z=Origin.Z+2.-.078;
+                    return T;
+                };
+                B.Quad(Edge(I,A),Edge(I+1,C),Join(I+1),Join(I),Tar);
+            }
+            for(int J:{-1,1}){
+                if((Bays && J>0) || (Joined && J==(Back?1:-1)))continue;
+                const double D=A*J,E=C*J;
+                Stripe(D-.19*J-.05,D-.19*J+.05,E-.19*J-.05,E-.19*J+.05,White,.021);
+                B.Quad(Edge(I,D),Edge(I+1,E),Edge(I+1,E+J*.60,-.43),Edge(I,D+J*.60,-.43),Col(0x736e61));
+                B.Quad(Edge(I,D+J*.60,-.43),Edge(I+1,E+J*.60,-.43),Edge(I+1,E),Edge(I,D),Col(0x736e61));
+            }
+            // Keep the painted guide arrows aligned to the physical lane, even
+            // where the route leaves the parking area through the southern gate.
+            if(I>2 && I<N-3 && (I%(Back?5:11)==1 || (I>N-20 && I%4==0))){
+                const V F=Forward(I)*(Back?-1.:1.),S=Side(I)*(Back?-1.:1.);
+                const V C0=Lane[I]+Z*.042;
+                auto Point=[&](double A0,double B0){
+                    V Q=C0+F*A0+S*B0;
+                    Q.Z=Origin.Z+TopRise(Q.X-Origin.X)+.042;
+                    return Q;
+                };
+                B.Quad(Point(-1.,-.135),Point(.18,-.135),Point(.18,.135),Point(-1.,.135),White);
+                B.Tri(Point(-.14,-.60),Point(1.12,0.),Point(-.14,.60),White);
+            }
+        }
+    };
+    Road(East,false);Road(West,true);
+
+    // Driving aisle, marked bays, lights and compact station wagons.
+    B.Panel(P(171.,-103.,-.076),X*72.,Y*33.,Tar);
+    FRandomStream Rng(17423);
+    for(int Row=0;Row<6;Row++){
+        double E=-132.+Row*11.;
+        for(int I=0;I<51;I++){
+            double A=105.+I*2.63;
+            B.Panel(P(A,E,-.054),X*.047,Y*2.49,White);
+            if(I%10==0||I==50||Rng.FRand()>.28)continue;
+            ParkedCar(Paint,P(A+1.32,E,-.073),.5*UE_PI*(Row%2?-1.:1.)+Rng.FRand()*.045,Rng.RandRange(0,76));
+        }
+    }
+    // A Norwegian parking marker faces the riders entering the lot.
+    {
+        const V C=P(238.,-148.,2.21);
+        Paint.Pole(C-Z*2.64,C,.052,.037,Col(0x818887));
+        Paint.Box(C,X*.043,Y*.48,Z*.53,White);
+        Paint.Panel(C+X*.051,Y*.442,Z*.49,Col(0x164a86));
+        const V F=C+X*.057;
+        Paint.Panel(F-Y*.151,Y*.053,Z*.325,White);
+        Paint.Panel(F+Z*.274,Y*.19,Z*.051,White);
+        Paint.Panel(F-Z*.009,Y*.19,Z*.051,White);
+        Paint.Panel(F+Y*.151+Z*.137,Y*.054,Z*.148,White);
+    }
+    for(double A:{107.,148.,190.,231.})for(double E:{-135.,-72.}){
+        V C=P(A,E,-.12);
+        Paint.Pole(C,C+Z*7.2,.104,.061,Col(0x68747e));
+        Paint.Box(C+Z*7.2,X*.92,Y*.12,Z*.09,Col(0x434c50));
+        for(double K:{-1.,1.})Paint.Box(C+Z*7.08+X*(.73*K),X*.21,Y*.14,Z*.04,White);
+    }
+    // Tower plaza and the finish line cross the common tangent of both lanes.
+    for(int J=0;J<72;J++){
+        auto Rim=[&](int I){double A=I*UE_TWO_PI/72.;return P(390.+20.7*std::cos(A),-35.+20.7*std::sin(A),-.078);};
+        B.Tri(P(390.,-35.,-.078),Rim(J),Rim(J+1),Col(0x9b9c98));
+    }
+    for(int J=-8;J<8;J++)for(int K=0;K<3;K++)
+        B.Panel(P(406.+(J+.5)*.38,-35.+(K-1)*.38,.032),X*.19,Y*.19,(J+K)%2?Navy:White);
+    for(double A:{402.35,409.65}){
+        V C=P(A,-35.);
+        Paint.Box(C+Z*2.35,X*.23,Y*.22,Z*2.45,Navy);
+        for(double D:{.75,1.12,3.87,4.24})
+            Paint.Box(C+Z*D,X*.24,Y*.23,Z*.092,Sky);
+    }
+    Paint.Box(P(406.,-35.,4.68),X*3.94,Y*.26,Z*.51,Navy);
+    Paint.Box(P(406.,-35.,4.19),X*3.94,Y*.27,Z*.044,Sky);
+    // A raised sign uses the route alphabet without a pole across the lane.
+    Sign(Paint,{25,P(406.,-34.66),-.5*UE_PI,0.,4.68,0.,TEXT("TRYVANNSTÅRNET")});
+    Sign(Paint,{24,P(36.,-1.),-.38,0.,2.14,0.,TEXT("TRYVANNSTÅRNET")});
+    Sign(Paint,{13,P(276.,-45.),UE_PI,0.,2.09,0.,TEXT("PARKERING")});
+    Sign(Paint,{24,P(116.,-148.),UE_PI,0.,2.17,0.,TEXT("OSLO")});
+    Sign(Paint,{13,P(58.,-13.),2.5,0.,2.13,0.,TEXT("TRYVANNSVEIEN")});
+    for(int J=0;J<115;J++){
+        const double A=31.+Rng.FRand()*376.;
+        const double E=J%3==0?-164.-Rng.FRand()*16.:J%3==1?-56.-Rng.FRand()*8.:6.+Rng.FRand()*12.;
+        if(E<0. && E>-100. && (A<85. || A>229.))continue;
+        Tree(Paint,{1,P(A,E,-.94),Rng.FRand()*6.,10.+9.*Rng.FRand(),1.9+Rng.FRand()*1.85,double(J*15+23),TEXT("")});
+    }
+    // Dense low firs and a timber rail trace the outer edge of the lot.
+    for(int I=0;I<=32;I++){
+        const double A=94.+I*4.7;
+        const V C=P(A,-150.,-.25);
+        Paint.Box(C+Z*.56,X*.079,Y*.081,Z*.58,Col(0x795938));
+        if(I<32){
+            V D=P(A+4.7,-150.,-.25);
+            for(double H:{.58,.98})Paint.Pole(C+Z*H,D+Z*H,.078,.078,Col(0x967854),7);
+        }
+        Tree(Paint,{1,P(A+Rng.FRand()*2.,-158.-Rng.FRand()*4.,-.88),Rng.FRand()*6.,
+            4.+8.*Rng.FRand(),1.2+1.34*Rng.FRand(),double(I*41+71),TEXT("")});
+    }
+    for(int J=0;J<24;J++){
+        const double E=-107.+J*6.5;
+        Tree(Paint,{1,P(423.+Rng.FRand()*15.,E,-1.),Rng.FRand()*6.,12.+Rng.FRand()*11.,2.3+Rng.FRand()*2.,double(J*81+4),TEXT("")});
+    }
+}
+}
+
+bool FDrivValley::ExtendToTower(USceneComponent* Land,TArray<FVector>& Path,TArray<FVector>& Up,TArray<FVector>& Down)
+{
+    using namespace ValleyArt;
+    FString File=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/tryvann-tarn.csv");
+    if(!FPaths::FileExists(File))File=FPaths::ProjectContentDir()/TEXT("DrivData/tryvann-tarn.csv");
+    TArray<FString> Lines,Parts;
+    constexpr int Count=int(SummitLength/2.)+1;
+    if(!FFileHelper::LoadFileToStringArray(Lines,*File) || Lines.Num()!=2*Count)return false;
+    const V Origin=Path.Last()*.01;
+    TArray<V> East,West;
+    for(int I=0;I<2*Count;I++){
+        if(Lines[I].ParseIntoArray(Parts,TEXT(","),false)!=3)return false;
+        for(const auto& S:Parts)if(!S.IsNumeric())return false;
+        V Q(FCString::Atod(*Parts[0]),FCString::Atod(*Parts[1]),FCString::Atod(*Parts[2]));
+        if(Q.ContainsNaN() || Q.Size()>500. || std::abs(Q.Z-TopRise(Q.X))>.01)return false;
+        auto& Lane=I<Count?East:West;
+        Q+=Origin;
+        if(!Lane.Num() && V::Dist(Q,Origin)>1.54)return false;
+        if(Lane.Num() && std::abs(V::Dist2D(Lane.Last(),Q)-(I<Count?2.:2.974))>.03)return false;
+        Lane.Add(Q);
+    }
+    if(V::Dist(East.Last(),West.Last())>.001)return false;
+    for(int I=1;I<Count;I++){
+        Path.Add(East[I]*100.);
+        Up.Add(East[I]*100.);
+        Down.Add(West[I]*100.);
+    }
+    Batch Ground,Details;
+    Crest(Ground,Details,Origin,East,West);
+    auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour"));
+    auto* Soil=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"));
+    Ground.Submit(Land,Soil?Soil:Mat,2400.);
+    Details.Submit(Land,Mat,2400.);
+    return true;
+}

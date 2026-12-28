@@ -10,15 +10,17 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     for(int j=0;j<Worlds.Num();++j)D.Button(825+187*j,122,178,49,Worlds[j],TEXT("region:")+Worlds[j],Region==Worlds[j]?1:0,17);
     D.Block(53,208,577,538);
     D.Label(79,246,Region.ToUpper()+TEXT("   /   ")+I(List.Num())+TEXT(" RUTER"),15,Blue,1,373);
-    if(List.Num()>7){
-        D.Button(497,227,47,37,TEXT("↑"),TEXT("scroll:-7"));
-        D.Button(554,227,47,37,TEXT("↓"),TEXT("scroll:7"));
+    const int Limit=RoutesPerPage();
+    if(List.Num()>Limit){
+        D.Button(497,227,47,37,TEXT("↑"),TEXT("scroll:-")+I(Limit));
+        D.Button(554,227,47,37,TEXT("↓"),TEXT("scroll:")+I(Limit));
     }
-    for(int j=0;j<7&&List.IsValidIndex(Offset+j);++j){
+    for(int j=0;j<Limit&&List.IsValidIndex(Offset+j);++j){
         Obj O=List[Offset+j];FString Id=Txt(O,TEXT("id"));
-        float Y=278+64*j;bool Pick=Id==Route;
-        bool Hover=D.Hit(67,Y,548,60,TEXT("route:")+Id);
-        if(Pick||Hover)D.Box(67,Y,548,60,Pick?Op(Blue,.15f):Panel,13);
+        const float Pitch=Limit==8?57.f:64.f;
+        float Y=278+Pitch*j;bool Pick=Id==Route;
+        bool Hover=D.Hit(67,Y,548,Pitch-4,TEXT("route:")+Id);
+        if(Pick||Hover)D.Box(67,Y,548,Pitch-4,Pick?Op(Blue,.15f):Panel,13);
         if(Pick)D.Box(68,Y+10,4,40,Blue,2);
         D.Label(86,Y+19,Txt(O,TEXT("title")),19,Pick?Blue:Paper,1,350);
         D.Label(86,Y+42,Txt(O,TEXT("type")),14,Muted,0,324);
@@ -32,6 +34,15 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     D.Label(690,304,Txt(O,TEXT("title")),38,Paper,1,659);
     bool Free=Yes(O,TEXT("free"));
     const bool Track=Route==TEXT("ghettodromen");
+    const bool IsKopparen=Route==TEXT("kopparen");
+    D.Button(293,122,275,49,Txt(Data,TEXT("equipmentName")),TEXT("bikes"),2,17);
+    if(Track)D.Label(695,146,TEXT("Trebane"),17,Muted,1,196,1);
+    else if(Route==TEXT("sorkedalen"))D.Label(695,146,TEXT("Asfalt"),17,Muted,1,196,1);
+    else if(IsKopparen)D.Label(695,146,TEXT("Asfalt + grus"),17,Muted,1,196,1);
+    else{
+        D.Button(581,122,111,49,TEXT("Asfalt"),TEXT("surface:paved"),Gravel?0:1,17);
+        D.Button(700,122,105,49,TEXT("Grus"),TEXT("surface:gravel"),Gravel?1:0,17);
+    }
     if(Track)D.Statistic(692,367,TEXT("RUNDELENGDE"),TEXT("250 m"),200);
     else D.Statistic(692,367,Free?TEXT("VEINETT"):TEXT("DISTANSE"),(Free?Decimal(Num(O,TEXT("network"))*.001):Txt(O,TEXT("km")))+TEXT(" km"),200);
     if(Track)D.Statistic(907,367,TEXT("RUNDER"),TEXT("Valgfritt"),192);
@@ -53,6 +64,22 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         D.Label(968,515,TEXT("Trebane med opptil 43° dosering"),17,Muted);
         D.Label(968,540,TEXT("4 runder per kilometer"),17,Muted);
     }
+    else if(IsKopparen){
+        D.Graph(695,454,649,100,Items(O,TEXT("profile")),Blue);
+        const float Split=695.f+649.f*float(Kopparen::GravelStart/(2.*(Kopparen::Stations-1)));
+        D.Seg(Split,454,Split,559,Op(Gold,.56f),1.5f);
+        D.Seg(695,559,Split-2,559,Blue,4);
+        D.Seg(Split+2,559,1344,559,Gold,4);
+        D.Label((695+Split)*.5f,578,TEXT("Asfalt til 4,67 km"),15,Blue,1,280,1);
+        D.Label((1344+Split)*.5f,578,TEXT("Grus til mål"),15,Gold,1,280,1);
+    }
+    else if(Route==TEXT("sorkedalen")){
+        D.Graph(695,454,649,100,Items(O,TEXT("profile")),Blue);
+        const float Gate=1344.f-649.f*5994.f/float(Num(O,TEXT("length")));
+        D.Seg(Gate,451,Gate,559,Gold,2);
+        D.Label(695,576,TEXT("Via parkeringen tilbake til Olaf Bulls vei"),15,Muted,0,420);
+        D.Label(1120,576,TEXT("Tryvann  •  5,56 km"),15,Gold,1,224,2);
+    }
     else if(!Free)D.Graph(695,454,649,108,Items(O,TEXT("profile")),Blue);
     else{
         D.Box(690,447,657,122,Panel,14);
@@ -60,7 +87,11 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         D.Label(716,531,TEXT("Velg vei ved kryssene. Du bestemmer selv når turen er ferdig."),18,Muted,0,591);
     }
     D.Label(692,607,Txt(O,TEXT("description")),17,Muted,0,659);
-    if(Region==TEXT("Norge") && !Track)
+    if(Route==TEXT("sorkedalen"))
+        D.Label(692,632,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),13,Muted,0,659);
+    else if(IsKopparen)
+        D.Label(692,632,TEXT("Bearbeidet fra Statens vegvesen (NVDB, NLOD 2.0) og Kartverket (DTM1/DOM1, CC BY 4.0)"),13,Muted,0,659);
+    else if(Region==TEXT("Norge") && !Track)
         D.Label(692,632,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),13,Muted,0,659);
     if(Region==TEXT("Norge"))D.Button(691,650,212,59,TEXT("Vis ruten"),TEXT("preview:")+Route);
     else D.Button(691,650,212,59,TEXT("Syklemodus"),TEXT("home"));

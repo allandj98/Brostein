@@ -281,10 +281,11 @@ struct FDrivStreetScene
         const DrivStreet::FGuest& G=DrivStreet::Guests[B.Id];
         B.Age+=Dt;
         const double Slope=(Road.At(B.Station+4.*D).Z-Road.At(B.Station-4.*D).Z)*.00125;
-        const double Total=G.Kg+(G.Watts>350.?6.8:9.);
+        constexpr auto RoadBike=FDrivBikePhysics::For(0);
+        const double Total=G.Kg+RoadBike.Kg;
         const double Curve=Road.Bend(B.Station,D);
         const double Limit=FMath::Min(23.,std::sqrt(3.8/FMath::Max(.001,FMath::Abs(Curve))));
-        const double Load=Total*9.807*(.004+Slope)/std::sqrt(1.+Slope*Slope)+.605*G.CdA*B.Speed*B.Speed;
+        const double Load=Total*9.807*(RoadBike.Rolling(P.Session.bGravel)+Slope)/std::sqrt(1.+Slope*Slope)+.605*G.CdA*B.Speed*B.Speed;
         const double Accel=(.972*G.Watts/FMath::Max(.35,B.Speed)-Load)/(Total+1.6);
         B.Speed=FMath::Clamp(B.Speed+Dt*FMath::Clamp(FMath::Min(Accel,2.5*(Limit-B.Speed)),-5.,2.7),.3,23.);
         const double RPM=B.Speed>16.?0.:FMath::Clamp(56.+.070*G.Watts+1.4*B.Speed,60.,105.);
@@ -403,7 +404,7 @@ struct FDrivStreetScene
         StopTime=0.;
     }
     bool bHiddenShadow=false;
-    void Roadside(ADrivPawn& P,const DrivStreet::FRoad& Road,UProceduralMeshComponent* Rider,UCameraComponent* Cam)
+    void Roadside(ADrivPawn& P,const DrivStreet::FRoad& Road,UProceduralMeshComponent* Rider,UCameraComponent* Cam,const FDrivRoadBike& Model)
     {
         const FVector F=Road.Axis(P.Metres,Direction);
         const FVector Y=FVector::CrossProduct(FVector::UpVector,F).GetSafeNormal();
@@ -423,7 +424,7 @@ struct FDrivStreetScene
                 Bike=Part(P,Material);
                 Standing=Part(P,Material);
                 Jet=Part(P,Material);
-                DrivStreetArt::Rest(Standing,Jet,Bike,Rider,Pack);
+                DrivStreetArt::Rest(Standing,Jet,Bike,Rider,Pack,Model);
             }
             if(!Displayed)bHiddenShadow=Rider->bCastHiddenShadow;
             Displayed=true;
@@ -532,7 +533,7 @@ void FDrivTraffic::Pose(ADrivPawn& P)
         return;
     }
     if(Scene->Stopping)
-        Scene->Roadside(P,DrivStreet::FRoad{P.Path},P.Rider.Get(),P.Cam.Get());
+        Scene->Roadside(P,DrivStreet::FRoad{P.Path},P.Rider.Get(),P.Cam.Get(),P.HeroBuffers.RoadBike);
 }
 
 FString FDrivTraffic::Message() const

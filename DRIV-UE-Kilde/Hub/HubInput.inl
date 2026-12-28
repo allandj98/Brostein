@@ -9,7 +9,7 @@ void SDrivLobby::Scroll(int Steps){
     auto Shift=[Steps](int& Index,int Count,int Limit){ Index=FMath::Clamp(Index+Steps,0,FMath::Max(0,Count-Limit)); };
     if(Current==Page::Routes){
         int Count=0;for(const auto& It:Items(Data,TEXT("routes")))if(Txt(It->AsObject(),TEXT("region"))==Region)++Count;
-        Shift(Offset,Count,7);
+        Shift(Offset,Count,RoutesPerPage());
     }else if(Current==Page::Sensor)Shift(Offset,Items(Data,TEXT("devices")).Num(),5);
     else if(Current==Page::Groups)Shift(Offset,Items(Data,TEXT("groups")).Num(),5);
     else if(Current==Page::Journal)Shift(JournalOffset,Items(Data,TEXT("diary")).Num(),7);
@@ -105,6 +105,12 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("routes")){Go(Page::Routes);return;}
     if(K==TEXT("journal")){Go(Page::Journal);return;}
     if(K==TEXT("account")){Go(Page::Account);return;}
+    if(K==TEXT("surface") && Current==Page::Routes && Route!=TEXT("ghettodromen") && Route!=TEXT("kopparen") && Route!=TEXT("sorkedalen")){
+        Gravel=V==TEXT("gravel");return;
+    }
+    if(K==TEXT("bikes")){
+        Go(Page::Garage);Category=1;GearOffset=0;return;
+    }
     if(K==TEXT("garage")){
         Go(Page::Garage);Category=GearOffset=0;return;
     }
@@ -117,7 +123,7 @@ void SDrivLobby::Act(FString Id){
         return;
     }
     if(K==TEXT("route")){Route=V;return;}
-    if(K==TEXT("start")){if(CanRide(Data))Send(TEXT("ride"),Route);else Go(Page::Home);return;}
+    if(K==TEXT("start")){if(CanRide(Data))Send(TEXT("ride"),CourseRequest(Route));else Go(Page::Home);return;}
     if(K==TEXT("delay")){GroupDelay=FMath::Clamp(GroupDelay+FCString::Atoi(*V),1,1440);return;}
     if(K==TEXT("capacity")){GroupCapacity=FMath::Clamp(GroupCapacity+FCString::Atoi(*V),2,100);return;}
     if(K==TEXT("cancelask")){Product=V;Modal=K;return;}
@@ -129,6 +135,7 @@ void SDrivLobby::Act(FString Id){
         else Note(Txt(O,TEXT("detail")),true);
         return;
     }
+    if(K==TEXT("preview")){Send(K,CourseRequest(V));return;}
     if(K==TEXT("edit")){
         if(V!=TEXT("kg") && V!=TEXT("height") && V!=TEXT("title") && V!=TEXT("note"))return;
         Field=V;Entry=V==TEXT("title")?Filter:V==TEXT("note")?Txt(Data,TEXT("note")):Txt(Data,V==TEXT("height")?TEXT("cm"):TEXT("kg"));
@@ -149,7 +156,7 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("metric")){Metric=FCString::Atoi(*V);return;}
     if(K==TEXT("category")){Category=FCString::Atoi(*V);GearOffset=0;return;}
     if(K==TEXT("color") && (V.StartsWith(TEXT("1:")) || V.StartsWith(TEXT("3:")) || V.StartsWith(TEXT("4:"))))Send(K,V);
-    else if(K==TEXT("profile") || K==TEXT("logout") || K==TEXT("fit") || K==TEXT("preview") ||
+    else if(K==TEXT("profile") || K==TEXT("logout") || K==TEXT("fit") ||
             K==TEXT("scan") || K==TEXT("connect") || K==TEXT("disconnect") || K==TEXT("grade") ||
             K==TEXT("gear") || K==TEXT("learn") || K==TEXT("groups") || K==TEXT("join") ||
             K==TEXT("leave") || K==TEXT("signup") || K==TEXT("open") || K==TEXT("sync"))Send(K,V);
@@ -164,6 +171,24 @@ void SDrivLobby::Test(double Now){
     if(A==TEXT("in")&&!Yes(Data,TEXT("login")))return;
     if(A==TEXT("wait")&&(PendingRide||OnRoad||Returning||WaitingForImport||Watching))return;
     if(A==TEXT("road")&&(!OnRoad||!Ready||IsPaused||RideMetres<3. || !Yes(Data,TEXT("playing"))))return;
+    if(A.StartsWith(TEXT("play "))){
+        if(!OnRoad || !Ready || IsPaused || Txt(Data,TEXT("mode"))!=TEXT("manual") || QAChoice)return;
+        QAChoice=FCString::Atoi(*A.Mid(5));
+    }
+    if(A.StartsWith(TEXT("rate "))){
+        TArray<FString> Fields;A.ParseIntoArrayWS(Fields);
+        if(Fields.Num()!=4 || QAChoice || QARate!=FCString::Atoi(*Fields[1]) ||
+           QAPending!=FCString::Atoi(*Fields[2]) || int32(QAAssisted)!=FCString::Atoi(*Fields[3]))return;
+        Write(QA/(TEXT("rate-")+I(Step)+TEXT(".txt")),A+TEXT(" ")+Decimal(QARideSeconds)+TEXT(" s ")+Decimal(RideMetres)+TEXT(" m ")+Decimal(RidePower)+TEXT(" W"));
+    }
+    if(A.StartsWith(TEXT("pedal "))){
+        if(!OnRoad || !Ready || IsPaused || Txt(Data,TEXT("mode"))!=TEXT("manual"))return;
+        QATarget=FCString::Atod(*A.Mid(6));
+    }
+    if(A==TEXT("valley-stop")){
+        if(!OnRoad || !Ready || !IsPaused || Route!=TEXT("sorkedalen"))return;
+        Write(QA/TEXT("valley-stop.txt"),FString::Printf(TEXT("%.1f"),RideMetres));
+    }
     if(A.StartsWith(TEXT("station "))){
         TArray<FString> Fields;A.ParseIntoArrayWS(Fields);
         if(Fields.Num()!=3 || !OnRoad || !Ready || IsPaused ||

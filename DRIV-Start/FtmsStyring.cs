@@ -136,19 +136,22 @@ partial class DrivSensor {
         readonly Func<long> now;
         bool owns,started,neutralSent;
         int grade,gear,shiftTarget;
+        const byte NeutralRolling=40,NeutralWind=32;
+        byte rolling=NeutralRolling,wind=NeutralWind;
         long lastChange;
         const int TerrainMs=500,ShiftMs=100,MaxStep=50;
         internal GradeMotor(FitnessPort port,Func<GradeDemand?> demand,Func<long> clock){
             this.port=port;this.demand=demand;now=clock;
         }
-        internal static byte[] Simulation(int hundredths){
-            // Zero wind. Crr = 0.004 and Cw = 0.32. No ERG / target power.
+        internal static byte[] Simulation(int hundredths,byte crr=NeutralRolling,byte cw=NeutralWind){
+            // FTMS 0x11. Zero wind speed, Crr in 0.0001, Cw in 0.01 kg/m.
             int n=Math.Max(-200,Math.Min(1600,hundredths));
-            return new byte[]{0x11,0,0,(byte)(n&255),(byte)((n>>8)&255),40,32};
+            return new byte[]{0x11,0,0,(byte)(n&255),(byte)((n>>8)&255),crr,cw};
         }
-        async Task Set(int next){
-            if(await port.Command(Simulation(next))!=1)throw new InvalidOperationException("FTMS avviste stigningen.");
-            grade=next;lastChange=now();neutralSent=next==0;
+        async Task Set(int next,byte crr,byte cw){
+            if(await port.Command(Simulation(next,crr,cw))!=1)throw new InvalidOperationException("FTMS avviste stigningen.");
+            grade=next;rolling=crr;wind=cw;lastChange=now();
+            neutralSent=next==0&&rolling==NeutralRolling&&wind==NeutralWind;
         }
         internal async Task Step(){
             var sample=demand();
@@ -169,7 +172,7 @@ partial class DrivSensor {
                 // initial load and must follow the ordinary ramp from neutral.
                 gear=initial.Value.Gear;
                 shiftTarget=0;
-                await Set(0);
+                await Set(0,NeutralRolling,NeutralWind);
                 return;
             }
             var elapsed=now()-lastChange;
@@ -187,10 +190,15 @@ partial class DrivSensor {
             // the last acknowledgement, never overshoot the current demand.
             shiftTarget=Math.Max(Math.Min(grade,wanted),Math.Min(Math.Max(grade,wanted),shiftTarget));
             bool shifting=shiftTarget!=grade;
-            if(!shifting && (elapsed<TerrainMs || wanted==grade))return;
-            int next=Math.Max(grade-MaxStep,Math.Min(grade+MaxStep,shifting?shiftTarget:wanted));
+            if(!shifting && (elapsed<TerrainMs || (wanted==grade && current.Crr==rolling && current.Wind==wind)))return;
+            // The Crr and grade units give equivalent increments of wheel
+            // force. Share one ramp budget, even when the surface changes
+            // mid-climb. Quick shifts cannot accelerate a terrain update.
+            int change=shifting?0:Math.Max(-MaxStep,Math.Min(MaxStep,current.Crr-rolling));
+            int budget=MaxStep-Math.Abs(change);
+            int next=Math.Max(grade-budget,Math.Min(grade+budget,shifting?shiftTarget:wanted));
             if(!shifting)shiftTarget=next;
-            await Set(next);
+            await Set(next,(byte)(rolling+change),shifting?wind:current.Wind);
         }
         internal async Task Release(){
             if(!owns)return;
@@ -201,7 +209,7 @@ partial class DrivSensor {
             if(!neutralSent)await port.Command(Simulation(0));
             if(started)await port.Command(8,1);
             if(await port.Command(1)!=1)throw new InvalidOperationException("Ubekreftet nullstilling");
-            started=false;neutralSent=false;grade=0;
+            started=false;neutralSent=false;grade=0;rolling=NeutralRolling;wind=NeutralWind;
         }
     }
 }

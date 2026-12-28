@@ -19,6 +19,7 @@ GAME = ("127.0.0.1", 47639)
 STALE = 3.0
 INTERVAL = 0.5
 NEVER = -math.inf
+ASPHALT_CRR, GRAVEL_CRR = 40, 100  # FTMS rolling coefficient in 0.0001 units
 
 
 def bike_fields(raw):
@@ -71,6 +72,7 @@ class LocalGame(asyncio.DatagramProtocol):
         self.values = {}
         self.external_heart = external_heart
         self.grade = 0
+        self.crr = ASPHALT_CRR
         self.grade_at = NEVER
         self.stop = False
         self.transport = None
@@ -86,12 +88,16 @@ class LocalGame(asyncio.DatagramProtocol):
             self.grade_at = NEVER
             self.stop = True
             return
+        value, sep, rolling = value.partition(b",")
+        if sep and rolling != b"100":
+            return
         try:
             grade = float(value)
         except ValueError:
             return
         if math.isfinite(grade):
             self.grade = round(max(-2.0, min(16.0, grade)) * 100)
+            self.crr = GRAVEL_CRR if sep else ASPHALT_CRR
             self.grade_at = time.monotonic()
 
     def error_received(self, exc):
@@ -177,6 +183,7 @@ class Controller:
         self.pending = None
         self.owned = self.lost = self.uncertain = False
         self.grade = 0   # hundredths of a percent
+        self.crr = ASPHALT_CRR
         self.last_write = NEVER
 
     def indication(self, _sender, raw):
@@ -216,6 +223,7 @@ class Controller:
         if self.client.is_connected and not self.uncertain and not self.lost:
             await self.command(b"\x01")  # Reset, including release of control.
             self.grade = 0
+            self.crr = ASPHALT_CRR
             print("Rulla bekreftet nullstilling.")
         else:
             print("Nullstilling ikke bekreftet. Sjekk rulla.", file=sys.stderr)
@@ -235,15 +243,20 @@ class Controller:
             if not game.active():
                 await self.release()
                 return
-            next_grade = 0
+            next_grade, next_crr = 0, ASPHALT_CRR
             print("Motstandsstyring aktiv.")
-        elif self.grade == game.grade or time.monotonic() - self.last_write < INTERVAL:
+        elif ((self.grade == game.grade and self.crr == game.crr)
+              or time.monotonic() - self.last_write < INTERVAL):
             return
         else:
-            next_grade = max(self.grade - 50, min(self.grade + 50, game.grade))
-        # Indoor Bike Simulation Parameters: 0 m/s wind, Crr 0.004, Cw 0.32.
-        await self.command(struct.pack("<BhhBB", 0x11, 0, next_grade, 40, 32))
-        self.grade = next_grade
+            # The normal 0.5% load step is shared by slope and surface.
+            change = max(-50, min(50, game.crr - self.crr))
+            budget = 50 - abs(change)
+            next_crr = self.crr + change
+            next_grade = max(self.grade - budget, min(self.grade + budget, game.grade))
+        # Indoor Bike Simulation Parameters: 0 m/s wind, variable Crr, Cw 0.32.
+        await self.command(struct.pack("<BhhBB", 0x11, 0, next_grade, next_crr, 32))
+        self.grade, self.crr = next_grade, next_crr
         self.last_write = time.monotonic()
 
 

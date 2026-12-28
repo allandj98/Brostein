@@ -1,14 +1,7 @@
 slot;id;name;primary;secondary;accent;detail
-bike;0;Fjord R48;#0D8E9D;#0D3D53;#F88940;Allround · 48 mm
-bike;1;Varde S32;#E7EADF;#28323E;#D04F30;Klatring · 32 mm
-bike;2;Skifer 62;#313944;#121820;#BFE550;Aero · 62 mm
-bike;3;Føn 54;#E14334;#6C142B;#FFF4CE;Tempo · 54 mm
-bike;4;Jotun 36;#255EE0;#102655;#A3E9EF;Klatring · 36 mm
-bike;5;Vidde 42;#E2BB7F;#47342D;#FFF3C7;Endurance · 42 mm
-bike;6;Lyn 68;#C2E13B;#212F2B;#FFFFFF;Aero · 68 mm
-bike;7;Dis 38;#8271BE;#353050;#FFC1AD;Endurance · 38 mm
-bike;8;Furu RS;#277359;#123835;#F2C067;Allround · 45 mm
-bike;9;Glød 58;#FF7440;#221C37;#FFD875;Tempo · 58 mm
+bike;0;Landeveissykkel;#16AABB;#08354A;#E5FCF8;Lavest rullemotstand på asfalt
+bike;1;Grussykkel;#DE8A43;#4B3027;#FFF2D0;Raskest på grus
+bike;2;Temposykkel;#6058E8;#1A1839;#C4FC7B;20 % lavere luftmotstand
 helmet;0;Snø;#F0F3F4;#CED7DE;#FA4613;Kort hale
 helmet;1;Grafitt;#252C38;#0E121C;#DFE1D9;Smal profil
 helmet;2;Ras;#C8ED42;#253137;#FCFFE3;Lang hale

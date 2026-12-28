@@ -15,7 +15,6 @@ struct FDrivOutfit
     int32 Bike=0, Helmet=0, Glasses=0, Jersey=0, Bibs=0, Gloves=0, Socks=0, Shoes=0;
     double Height=185.;
     int32 Build=1, Persona=0;
-    int32 RacePaint=0, RimMm=0, RearRimMm=0;
     // Both Studio and the ride use signed, 32-bit equipment choices. The
     // negative range is cosmetic only. A legacy client falls back to ID 0.
     static bool IsDye(int32 Id) { return Id>=-0x1ffffff && Id<=-0x1000000; }
@@ -27,10 +26,7 @@ struct FDrivOutfit
     {
 #ifndef DRIV_KIT_EXTERNAL
         const TCHAR* Args=FCommandLine::Get();
-        Enabled=FParse::Value(Args,TEXT("KitBike="),Bike);
-        Enabled|=FParse::Value(Args,TEXT("DrivPaint="),RacePaint);
-        Enabled|=FParse::Value(Args,TEXT("DrivRim="),RimMm);
-        Enabled|=FParse::Value(Args,TEXT("DrivRearRim="),RearRimMm);
+        Enabled|=FParse::Value(Args,TEXT("KitBike="),Bike);
         Enabled|=FParse::Value(Args,TEXT("KitHelmet="),Helmet);
         Enabled|=FParse::Value(Args,TEXT("KitGlasses="),Glasses);
         Enabled|=FParse::Value(Args,TEXT("KitJersey="),Jersey);
@@ -45,20 +41,17 @@ struct FDrivOutfit
         if(!IsDye(Helmet) && (Helmet<0 || Helmet>18)) Helmet=0;
         for(int32* Id:{&Jersey,&Bibs})
             if(!IsDye(*Id) && !IsCollection(*Id)) *Id=std::clamp(*Id,0,9);
-        for(int32* Id:{&Bike,&Glasses,&Gloves,&Socks,&Shoes})
+        if(Bike<0 || Bike>=int32(UE_ARRAY_COUNT(BikePalette))) Bike=0;
+        for(int32* Id:{&Glasses,&Gloves,&Socks,&Shoes})
             *Id=std::clamp(*Id,0,9);
         if(!std::isfinite(Height)) Height=185.;
         Height=std::clamp(Height,135.,225.);
         Build=std::clamp(Build,0,2);
         if(Persona<0 || Persona>8) Persona=0;
-        if(RacePaint<0 || RacePaint>int32(UE_ARRAY_COUNT(RaceColours))) RacePaint=0;
-        if(RimMm!=0) RimMm=std::clamp(RimMm,25,88);
-        if(RearRimMm!=0) RearRimMm=std::clamp(RearRimMm,25,88);
     }
 
 private:
     #include "DrivKitPalette.inl"
-    #include "DrivTourPalette.inl"
     struct FSwatch
     {
         FColor Main,Dark,Trim;
@@ -115,11 +108,9 @@ private:
     // test during pedalling and no changes to the authored DRV2 data.
     struct FBody { int32 I; float Reach,Lift,Width; };
     struct FLens { int32 I; FVector Delta; };
-    struct FRim { int32 I; double Scale; };
     struct FThread { int32 I,A,B,C; float X,Y; };
     std::vector<FBody> Body;
     std::vector<FLens> Shell;
-    std::vector<FRim> Wheels;
     std::vector<FThread> Threads;
     struct FSeam { int32 I,Left,Right,Lower,Upper; float HeightCm; };
     std::vector<FSeam> Seams;

@@ -81,7 +81,8 @@ namespace DrivTelemetry
         Socket.SendTo(reinterpret_cast<const uint8*>(Encoded.Get()), Encoded.Length(), Sent, *Peer);
     }
 
-    static void SendState(FSocket& Socket, int32 BridgePort, const FDrivSession& Session, double Percent, bool bStop)
+    static void SendState(FSocket& Socket, int32 BridgePort, const FDrivSession& Session, double Percent,
+                          bool bStop, bool bOnGravel = false)
     {
         FString Value = TEXT("STOP");
         if (!bStop && FMath::IsFinite(Percent))
@@ -91,6 +92,9 @@ namespace DrivTelemetry
             const int32 Magnitude = FMath::Abs(Tenths);
             Value = FString::Printf(TEXT("%s%d.%d"), Tenths < 0 ? TEXT("-") : TEXT(""),
                                       Magnitude / 10, Magnitude % 10);
+            // Surface marker only. The Windows bridge selects the active
+            // bike's own Crr. A plain heartbeat restores the base surface.
+            if (bOnGravel) Value += TEXT(",100");
         }
         Send(Socket, BridgePort, Session, Value);
     }
@@ -209,7 +213,8 @@ void ADrivPawn::ReadDevice(int32 Shift)
         const bool bControl=bLegacy || (bSensorOnly && Session.bReady && Session.ControlsGrade());
         const bool bStop=!bControl || bPausedRide || Traffic.Stopped() || !bDataReady ||
             !bLive || bDropped || IsPhotoTour();
-        DrivTelemetry::SendState(*Socket, ActiveBridgePort, Session, bLegacy?TargetGrade():Grade, bStop);
+        DrivTelemetry::SendState(*Socket, ActiveBridgePort, Session, bLegacy?TargetGrade():Grade,
+                                 bStop, OnGravel());
         LastSent = Now;
     }
 }
