@@ -4,6 +4,8 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "DrivSegment.h"
+#include "Kopparen.h"
+#include "DrivValley.h"
 #include "DrivRiders.h"
 #include "DrivShowcase.h"
 #include "DrivCadence.h"
@@ -52,8 +54,11 @@ public:
  virtual void Tick(float DeltaTime) override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
- bool bTrack=false, bLyse=false, bReverse=false, bLyseOpp=false;
+ FDrivValley Valley;
+ bool bValley=false, bKopparen=false, bTrack=false, bLyse=false, bReverse=false, bLyseOpp=false;
  double LastLapTime=0., LapStartTime=0., BestLapTime=0., AltMin=0., AltMax=0.;
+ bool IsTryvann() const { return !bTrack && !bLyse && !bKopparen && !bValley; }
+ bool OnGravel() const { return bKopparen ? Kopparen::IsGravel(Metres) : Session.bGravel; }
  double RouteLength() const { return (Path.Num()-1)*2.; }
  double Metres = 0, Seconds = 0, Climbing = 0, Power = 300, Speed = 0, Grade = 0;
  double Rpm = 0, Bpm = 0, Work = 0, Mass = 90;

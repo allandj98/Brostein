@@ -8,7 +8,7 @@ static void DrivSummitMeadow(FAutumn& G,FLeafLayer& Layer)
     for (int32 Side=-1;Side<=1;Side+=2)
     {
         // Leave the parking turn and the timing sign open.
-        const double End=98.;
+        const double End=1.;
         for (double D=-85.;D<End;D+=.47)
         {
             if (Side<0 && D>-2. && D<42.) continue;

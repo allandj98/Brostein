@@ -62,7 +62,7 @@ static void PlantUnderstory(const FAutumn& Grove,UProceduralMeshComponent* Paren
                          double Spread,double Bury,bool Stone=false)
     {
         const double Yaw=Circle*R();
-        if (!Species.Mesh || S<0. || S>Bank.Length+74.) return;
+        if (!Species.Mesh || S<0. || S>Bank.Length+1.) return;
         const double D=Bank.Start+S,A=std::abs(Offset);
         const bool Right=Offset>0.;
         // The paved walk and the parking lane are separate from the road.

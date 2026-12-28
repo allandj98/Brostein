@@ -118,11 +118,11 @@ struct FDrivRoadFrame
     {
         const FVector Dir=Flat(Route.Last()-Route[Route.Num()-2]);
         // Blend the final surveyed tangent into a northbound access lane.
-        // This scenery beyond the finish is never used by ride physics.
+        // The riding lanes and their paving are supplied separately.
         const double Ramp=Smooth((Extra-24.)/366.);
         const FVector North=FVector::ForwardVector;
         return Route.Last()+North*(100.*Extra)+(Dir-North)*(2000.*(1.-std::exp(-Extra/20.)))+
-            FVector(0.,-1930.*Ramp,1800.*Ramp);
+            FVector(0.,-1930.*Ramp,1230.*Ramp);
     }
 
     FVector Centre(double S) const
@@ -246,6 +246,15 @@ struct FDrivRoadFrame
         const double S=2.*(I-Before), D=Start+S;
         const double A=std::abs(Side);
         FVector P=Row.Centre+Row.Right*(100.*Side);
+        // Grade the full arrival area, including the west parking circuit.
+        // A small undercut keeps the terrain below the separate asphalt mesh.
+        if(S>Length && Length>=5500.)
+        {
+            const double X=(P.X-Path.Last().X)*.01;
+            const double Height=200.*Smooth(X/93.)+1030.*Smooth((X-235.)/137.);
+            P.Z=Path.Last().Z+Height-5.-18.*Smooth(X/5.)-2600.*Smooth((A-165.)/121.);
+            return P;
+        }
         if (A<=RoadEdge)
         {
             P.Z-=2.8*A*A/(RoadEdge*RoadEdge);

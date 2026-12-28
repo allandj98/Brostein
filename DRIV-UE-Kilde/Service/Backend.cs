@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: AssemblyProduct("DRIV Unreal")]
 #if STANDALONE
 [assembly: AssemblyDescription("DRIV · Profil, Bluetooth og treningsdata")]
-[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyVersion("0.2.3.0")]
 #else
 [assembly: AssemblyDescription("DRIV lokal test – konto, Bluetooth og treningsdata")]
 [assembly: AssemblyVersion("0.2.0.0")]

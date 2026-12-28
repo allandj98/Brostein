@@ -1,0 +1,90 @@
+// Linear color for the moving road jersey. The seam sits at the chest.
+float2 uv = ShirtUV.xy;
+float x = uv.x - .5, v=uv.y, a=abs(x);
+float maskAA = max(0.0009, 0.44 * fwidth(v));
+float center = 1.0 - smoothstep(.08, .235, a);
+float fade = smoothstep(.24,.79,v);
+float3 ink = float3(.006,.011,.033);
+float3 pearl = float3(.96,.975,.93);
+float3 ice = float3(.08,.72,1.);
+float3 scarlet = lerp(float3(.97,.037,.025),float3(.50,.003,.041),fade);
+float3 cloth = lerp(float3(.33,.004,.018),scarlet,.39+center*.61);
+float seam = a+.046*sin(4.6*v-1.1)-.046*smoothstep(.50,.77,v);
+cloth=lerp(cloth,ink,smoothstep(.203,.215,seam));
+cloth=lerp(cloth,float3(1.,.125,.05),.80*(1.-smoothstep(.004,.009,abs(seam-.196))));
+float shoulder=v+.88*a+.055*sin(a*19.);
+cloth=lerp(cloth,float3(.98,.068,.032),.78*(1.-smoothstep(.24,.29,shoulder)));
+float stripe=shoulder-.294;
+cloth=lerp(cloth,ink,.90*(1.-smoothstep(.009,.014,abs(stripe))));
+cloth=lerp(cloth,pearl,1.-smoothstep(.004,.007,abs(stripe+.006)));
+// Pocket construction, reflective edge piping, ice-blue tab and waterproof hem.
+float lip=v-.677-.21*a*a;
+float pockets=(1.-smoothstep(.165,.17,a))*smoothstep(.672,.683,v);
+cloth=lerp(cloth,cloth*float3(.72,.64,.83),pockets);
+cloth=lerp(cloth,ink,pockets*.92*(1.-smoothstep(.002,.005,abs(a-.055))));
+cloth=lerp(cloth,ink,.98*(1.-smoothstep(.010,.016,abs(lip))));
+cloth=lerp(cloth,pearl,.83*(1.-smoothstep(.002,.005,abs(lip+.007))));
+cloth=lerp(cloth,ink,smoothstep(.91,.95,v));
+cloth=lerp(cloth,ice,(1.-smoothstep(.003,.009,abs(v-.908)))*(1.-smoothstep(.039,.044,a)));
+cloth=lerp(cloth,ink,1.-smoothstep(.036,.057,v));
+// Original forward slanted DRIV mark. Geometry is analytic to retain clean edges.
+float2 t=float2(x/.257+.5,(v-.305)/.193);
+t.x+=.061*(t.y-.5);
+float2 aa=max(float2(.002,.005),fwidth(t)*.46);
+float X=t.x,Y=t.y;
+float top=max(-Y,Y-1.);
+float D=max(max(-X,X-.247),max(top,(abs(Y-.50)-.28)*.36+X-.247));
+float h=max(max(.068-X,X-.176),max(.205-Y,Y-.795));
+D=max(D,-h);
+float R=max(max(.28-X,X-.521),max(max(-Y,Y-.62),max((.165-Y)*.36+X-.521,(Y-.483)*.39+X-.521)));
+R=max(R,-max(max(.349-X,X-.45),max(.20-Y,Y-.407)));
+R=min(R,max(max(.28-X,X-.349),top));
+R=min(R,max(max(.5-Y,Y-1.),abs(X-.399-(Y-.5)*.216)-.043));
+float I=max(max(.565-X,X-.639),top);
+float V=max(top,abs(X-.822)-(.153-.096*Y));
+V=max(V,(.072-.099*Y)-abs(X-.822));
+float logo=min(min(D,R),min(I,V));
+float aaX=clamp(aa.x,.0015,.035);
+cloth=lerp(cloth,pearl,1.-smoothstep(-aaX,aaX,logo));
+// Norwegian flag at centre back below the collar.
+float2 flag=float2((x+.032)/.064,(v-.102)/.085);
+float box=max(abs(flag.x-.5),abs(flag.y-.5));
+float3 red=float3(.70,.004,.035);
+float3 f=lerp(red,pearl,1.-smoothstep(.105,.123,min(abs(flag.x-.365)*1.375,abs(flag.y-.50))));
+f=lerp(f,ink,1.-smoothstep(.043,.071,min(abs(flag.x-.365)*1.375,abs(flag.y-.50))));
+cloth=lerp(cloth,lerp(f,pearl,smoothstep(.46,.5,box)),1.-smoothstep(.50,.52,box));
+// Broad chevrons at the back pockets. Outboard stripes double as tiny reflectors.
+float chevron=abs(v-.803+abs(x)*1.21);
+float tick=(1.-smoothstep(.014,.020,chevron))*(1.-smoothstep(.028,.035,a));
+cloth=lerp(cloth,ice,tick);
+float bars=(1.-smoothstep(.003,.008,abs(v-.838)))*(1.-smoothstep(.021,.027,abs(a-.103)));
+cloth=lerp(cloth,pearl,bars);
+float front=.5-a;
+// Front panels meet at a dark zipper. The shoulder stripe stays continuous.
+float chest=1.-smoothstep(.14,.212,front);
+float underarm=smoothstep(.38,.72,v);
+float3 torso=lerp(float3(.75,.016,.031),float3(.30,.002,.021),underarm);
+float frontBand=v-.335-.45*front;
+torso=lerp(torso,ink,1.-smoothstep(.036,.046,abs(frontBand)));
+torso=lerp(torso,pearl,1.-smoothstep(.007,.013,abs(frontBand+.022)));
+torso=lerp(torso,ice,.9*(1.-smoothstep(.007,.013,abs(frontBand-.067))));
+float neck=1.-smoothstep(.079,.093,v+front*.72);
+torso=lerp(torso,ink,neck);
+float ticks=abs(frac(front*12.-v*3.)-.51);
+torso=lerp(torso,pearl,(1.-smoothstep(.068,.083,abs(v-.22)))*(1.-smoothstep(.10,.12,ticks))*(1.-smoothstep(.069,.091,front)));
+cloth=lerp(cloth,torso,chest);
+cloth=lerp(cloth,float3(.70,.63,.54),1.-smoothstep(.0009,.0018,abs(front-.0065)));
+cloth=lerp(cloth,ink,1.-smoothstep(.003,.0059,front));
+// Fine mesh along the sides, reducing contrast before pattern aliasing.
+float2 texel=uv*float2(170.,82.);
+float2 dd=fwidth(texel);
+float fadeMesh=1.-smoothstep(.28,.76,max(dd.x,dd.y));
+float pores=1.-smoothstep(.13,.38,length(frac(texel+float2(.5*floor(texel.y),0.))-.5));
+cloth*=1.-.22*pores*fadeMesh*smoothstep(.128,.211,a);
+float stitch=(1.-smoothstep(.0013,.0024,abs(lip-.021)))*(1.-smoothstep(.21,.38,abs(frac(x*81.)-.50)));
+cloth=lerp(cloth,pearl,.38*stitch*(1.-smoothstep(.004,.014,fwidth(x))));
+float keyline=abs(a-(.132+.017*sin(6.28*v)));
+cloth=lerp(cloth,float3(.97,.103,.038),.76*(1.-smoothstep(.001,.0035,keyline))*smoothstep(.25,.39,v)*(1.-smoothstep(.55,.70,v)));
+
+float rim=pow(saturate(1.-abs(dot(NormalWS,ViewWS))),3.4);
+return saturate(cloth*pow(saturate(Dye.rgb),2.2)+rim*float3(.053,.015,.016));

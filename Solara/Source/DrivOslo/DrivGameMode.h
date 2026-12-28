@@ -98,13 +98,11 @@ private:
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> Autumn;
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> Rider;
  UPROPERTY() TObjectPtr<UCameraComponent> Cam;
- TArray<FVector> Path, Positions, Normals;
+ TArray<FVector> Path;
  TArray<FVector> UpLane, DownLane;
- TArray<FVector3f> Animation;
  TArray<uint8> HeroMotion;
  FDrivRiders Hero;
  FDrivEffort HeroEffort;
- TArray<int32> Indices;
  TArray<double> Samples;
  double WindowSum = 0, FourthSum = 0, SampleTime = 0, SampleJoules = 0;
  int32 SampleCount = 0, WindowCount = 0;
@@ -123,9 +121,6 @@ private:
  UPROPERTY() TObjectPtr<UMaterialInterface> PaintMat;
  UPROPERTY() TObjectPtr<UMaterialInterface> RockMat;
  TSharedPtr<FSolaraStream> Stream;
- TArray<FColor> Original;
- TArray<int32> SmoothGroup;
- TArray<FVector> WeightedNormals;
  void LoadCatalog();
  bool SetRoute(int32 Id);
  void StreamRoad();
@@ -139,8 +134,9 @@ private:
  void Dress(bool bSave);
  bool HandleMenus(APlayerController* PC);
  void FrameRider(FVector Base,FVector Tangent,FVector& Rig,FVector& Aim,double& Field) const;
- TArray<FColor> Colours;
- int32 NumVerts=0, NumFrames=0, CameraMode=0;
+ bool bLocalKit=false;
+ bool BindRider();
+ int32 NumVerts=0, CameraMode=0;
  double Phase=0, LastPacket=-100, LastSent=-100, DemoWatts=300;
  FSocket* Socket=nullptr;
  FVector At(double Dist) const;

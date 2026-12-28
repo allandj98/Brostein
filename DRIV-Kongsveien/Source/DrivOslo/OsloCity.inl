@@ -249,7 +249,7 @@ static void OsloRails(FMemoryReader& R,FBatch& B,UProceduralMeshComponent* Mesh,
 }
 #include "OsloRoad.inl"
 } // namespace DrivScenery
-void BuildDrivScenery(UProceduralMeshComponent* Mesh,const TArray<FVector>& Path,double StartDistance,FDrivLots& Lots)
+void BuildDrivScenery(UProceduralMeshComponent* Mesh,const TArray<FVector>& Path,double StartDistance,FDrivLots& Lots,bool bGravel)
 {
     DrivScenery::FBatch Batch;
     UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"));
@@ -268,5 +268,5 @@ void BuildDrivScenery(UProceduralMeshComponent* Mesh,const TArray<FVector>& Path
     #include "DrivSletta.inl"
     #include "OsloPark.inl"
     DrivScenery::CommitCity(Batch,Mesh,Mat);
-    DrivScenery::OsloRoad(Path,Batch,Mesh,Mat);
+    DrivScenery::OsloRoad(Path,Batch,Mesh,Mat,bGravel);
 }

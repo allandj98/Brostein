@@ -29,7 +29,7 @@ static const FOutfit Wardrobe[]={
 };
 static_assert(UE_ARRAY_COUNT(Wardrobe)==FDrivCountdown::Count);
 
-static void Dress(Shape& Legs,Shape& Body,int I)
+static void Dress(Shape& Legs,Shape& Body,int I,bool Board=true)
 {
     const FOutfit& O=Wardrobe[I];
     const C Trousers=I%3==1 ? C(51,71,93) : Slate;
@@ -125,7 +125,7 @@ static void Dress(Shape& Legs,Shape& Body,int I)
         Body.Oval(Grip+V(-3.7,0,2.35),{2.4,5.2,4.85},Slate,9);
         Body.Oval(Grip+V(2.4,-5.2*H,.4),{2.65,2.4,4.3},Slate,8);
     }
-    FBoard{Body}.Draw(FDrivCountdown::Markers[I].Remaining);
+    if(Board) FBoard{Body}.Draw(FDrivCountdown::Markers[I].Remaining);
 }
 
 using FHoldList=TArray<TWeakObjectPtr<UProceduralMeshComponent>>;

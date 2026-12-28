@@ -449,7 +449,7 @@ static void Wood(FAutumn& G,FLeafLayer& Leaves,FLeafLayer& Detail,double First,d
                 const double Left=G.Bank.Length-D;
                 const double Offset=Side*(Inner[Band]+(Outer[Band]-Inner[Band])*G.Random());
                 if (D>Last || (Left<120. && std::abs(Offset)<29.)) continue;
-                if (Left<0. && Left>-85. && Side<0 && Offset>-55.) continue;
+                if (Left<0. && Side<0 && Offset>-171.) continue;
                 if (D<2010. && std::abs(Offset)<29. && (Band!=0 || G.Random()<.80)) continue;
                 if (FDrivRoadFrame::Clearing(D,Offset)) continue;
                 // Thin the upper road and leave a clear view up to the tower.
@@ -809,6 +809,7 @@ static void SummitStands(FAutumn& G,FLeafLayer& Leaves,double First,double Last)
             const double Distance=Stand.Spread*std::sqrt(double(I)/Stand.Count);
             const double D=Centre+Distance*1.38*std::cos(Angle);
             const double Side=Stand.Side+Distance*std::sin(Angle);
+            if(D>G.Bank.Length && Side<4.)continue;
             const bool Leaf=I==1 || (I>=3 && Local.FRand()<.35);
             const double Height=Stand.Height*(I==0?1.:.48+.38*Local.FRand());
             const double R=FMath::Min(Height*(Leaf?.49:.365),.83*(std::abs(Side)-5.));

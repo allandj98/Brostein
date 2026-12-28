@@ -8,6 +8,9 @@ class SDrivLobby final : public SLeafWidget {
     FString Region=TEXT("Norge"),LastAction,ActionValue, LastFinished;
     int Rpe=0, StatsPage=0; FString Product;
     int Offset=0, Category=0, Metric=0, GroupDelay=5, GroupCapacity=12, Mode=0, GearOffset=0, JournalOffset=0;
+    bool Gravel=false;
+    bool OpenValley=false;
+    int RoutesPerPage() const {return Region==TEXT("Norge")?8:7;}
     bool Keep=false, PendingRide=false, ResetText=false, Seen=false, AutoFocus=true, Authorizing=false;
     bool FullFilm=false, SkipFilm=false, Watching=false;
     double FilmStart=0., LoadStart=0.;
@@ -33,7 +36,10 @@ class SDrivLobby final : public SLeafWidget {
     static bool Wearable(const Obj& Item){
         const FString Key=Txt(Item,TEXT("id"));
         return Key.StartsWith(TEXT("avatar:")) || Key.StartsWith(TEXT("set:")) ||
-            (Key.Len()>2 && Key[0]>='1' && Key[0]<='7' && Key[1]==':');
+            (Key.Len()>2 && Key[0]>='0' && Key[0]<='7' && Key[1]==':');
+    }
+    FString CourseRequest(const FString& Id) const {
+        return Gravel && Id!=TEXT("ghettodromen") && Id!=TEXT("kopparen") && Id!=TEXT("sorkedalen") ? Id+TEXT("|gravel") : Id;
     }
     void Send(const FString& Kind,FString Arg=FString()){
         if(Outbox.Num()<14) Outbox.Add({Kind,Arg});
@@ -92,7 +98,7 @@ class SDrivLobby final : public SLeafWidget {
         LastNotice=Message;
         if(In || !Error.IsEmpty())Authorizing=false;
         if(!In){
-            if(WasIn){Current=Page::Welcome;ResetText=false;Keep=false;Pin.Empty();Modal.Empty();Category=0;GearOffset=0;JournalOffset=0;Mode=0;Watt=TEXT("250");Route=TEXT("tryvann");Region=TEXT("Norge");}
+            if(WasIn){Current=Page::Welcome;ResetText=false;Keep=false;Pin.Empty();Modal.Empty();Category=0;GearOffset=0;JournalOffset=0;Mode=0;Gravel=false;Watt=TEXT("250");Route=TEXT("tryvann");Region=TEXT("Norge");}
             if(!Seen || WasIn){Seen=true; Field=TEXT("pin");}
             if(WasIn){Filter.Empty();SelectedRide.Empty();Product.Empty();Entry.Empty();LastFinished.Empty();Toast.Empty();ToastUntil=0.;Outbox.Reset();Parameters.Empty();FilmKit.Empty();Rpe=0;}
         }else if(!WasIn){
@@ -100,7 +106,11 @@ class SDrivLobby final : public SLeafWidget {
             Route=Txt(Data,TEXT("route"),TEXT("tryvann"));
             if(Route.IsEmpty())Route=TEXT("tryvann");
             Region=Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("region"),TEXT("Norge"));
-            Go(Page::Home);
+            if(OpenValley && Find(Items(Data,TEXT("routes")),TEXT("sorkedalen")).IsValid()){
+                Route=TEXT("sorkedalen"); Region=TEXT("Norge");
+                Go(Page::Routes);
+            }else Go(Page::Home);
+            OpenValley=false;
         }
         FString Look=In?Txt(Data,TEXT("appearance")):TEXT(" -DrivPersona=0 -RiderHeight=175 -RiderBuild=1 -KitBike=0");
         if(!Look.IsEmpty() && Look!=KitString){KitString=Look;ChangeKit=true;}
@@ -118,7 +128,7 @@ class SDrivLobby final : public SLeafWidget {
             if(!Completed.IsEmpty() && Completed!=LastFinished){
                 LastFinished=Completed;OpenRide(Completed);
             }else Go(Page::Routes);
-            if(!Error.IsEmpty())Note(Error,true);
+            if(!Error.IsEmpty() || (Completed.IsEmpty() && !Message.IsEmpty()))Note(Message,!Error.IsEmpty());
         }else if(!Error.IsEmpty() && PendingRide){Reveal();}
         if(Error.IsEmpty() && In && LastAction==TEXT("manual") && Txt(Data,TEXT("mode"))==TEXT("manual"))Go(Page::Routes);
         LastAction.Empty();
@@ -128,10 +138,13 @@ class SDrivLobby final : public SLeafWidget {
         Current=Target;Field.Empty();Modal.Empty();Offset=0;ToastUntil=0.;
         if(Target==Page::Routes){
             const auto& A=Items(Data,TEXT("routes"));
-            int32 Rank=0;
+            const int32 Limit=RoutesPerPage();
+            int32 Rank=0, Selected=0;
             for(const auto& Item:A)if(Txt(Item->AsObject(),TEXT("region"))==Region){
-                if(Txt(Item->AsObject(),TEXT("id"))==Route){Offset=(Rank/7)*7;break;}++Rank;
+                if(Txt(Item->AsObject(),TEXT("id"))==Route)Selected=Rank;
+                ++Rank;
             }
+            Offset=FMath::Min((Selected/Limit)*Limit,FMath::Max(0,Rank-Limit));
         }
         if(Target==Page::Groups)Send(TEXT("groups"));
         if(Target==Page::Garage){GarageAngle=1.58;Lens=0;}
@@ -178,6 +191,7 @@ public:
     SLATE_BEGIN_ARGS(SDrivLobby){} SLATE_END_ARGS()
     void Construct(const FArguments&){
         StartTime=FPlatformTime::Seconds();
+        OpenValley=FParse::Param(FCommandLine::Get(),TEXT("DrivSorkedalen"));
         if(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))FParse::Value(FCommandLine::Get(),TEXT("DrivHubTest="),QA,false);
         Root=FPaths::Combine(FPlatformProcess::UserTempDir(),TEXT("DrivHub"),FGuid::NewGuid().ToString(EGuidFormats::Digits));
         if(!QA.IsEmpty()){

@@ -1,0 +1,1875 @@
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivAllanLights.h b/DRIV-Beta/Source/DrivOslo/DrivAllanLights.h
+--- a/DRIV-Beta/Source/DrivOslo/DrivAllanLights.h
++++ b/DRIV-Beta/Source/DrivOslo/DrivAllanLights.h
+@@ -40,6 +40,16 @@
+         };
+         if (Style.Pro)
+         {
++            if(Style.Alpine && FParse::Param(FCommandLine::Get(),TEXT("DrivStudio")))
++            {
++                // A grazing rim for the shoulder, a soft sky card at the back
++                // and warm bounce under the visor. All use the rider-only channel.
++                Bounce(FVector(132.,-139.,182.),FLinearColor(1.f,.74f,.41f),15800.f,289.f,28.f,.57f);
++                Bounce(FVector(-112.,106.,170.),FLinearColor(.62f,.88f,1.f),7700.f,270.f,64.f,.28f);
++                Bounce(FVector(142.,26.,144.),FLinearColor(1.f,.9f,.79f),6310.f,196.f,48.f,.17f);
++                Bounce(FVector(-71.,-74.,65.),FLinearColor(.68f,.84f,1.f),1480.f,160.f,30.f,.21f);
++                return;
++            }
+             if(Style.Alpine)
+             {
+                 Bounce(FVector(104.,-144.,213.),FLinearColor(.49f,.765f,1.f),12100.f,288.f,45.f,.50f);
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivCanopy.inl b/DRIV-Beta/Source/DrivOslo/DrivCanopy.inl
+--- a/DRIV-Beta/Source/DrivOslo/DrivCanopy.inl
++++ b/DRIV-Beta/Source/DrivOslo/DrivCanopy.inl
+@@ -493,7 +493,8 @@
+                 const double Opening=.54*std::sin(.037*D+Side*1.6)+.29*std::sin(.112*D+Offset*.21)
+                                       +.17*std::cos(.193*D-Side);
+                 const bool Glade=D>2020. && (Band==0 ? Opening>.52 : (Band==1 && Opening>.75));
+-                G.bOmit=Leaves.bOmit=Detail.bOmit=Glade || G.Sites.Occupied(D,Offset,.65+Width*.004) ||
++                const bool Replanted=G.Models.Studio && Band<2 && Left>350.;
++                G.bOmit=Leaves.bOmit=Detail.bOmit=Replanted || Glade || G.Sites.Occupied(D,Offset,.65+Width*.004) ||
+                     FDrivJunctions::Blocks(D+G.Bank.Start,Offset,.52+Width*.005);
+                 // Preserve the procedural random sequence for all subsequent
+                 // trees even when a local model replaces the geometry here.
+@@ -774,6 +775,7 @@
+ #include "DrivSummit.inl"
+ #include "DrivGrove.inl"
+ #include "DrivHedges.inl"
++#include "DrivStudioWoods.inl"
+ 
+ // Groups on the skyline, in the open area deliberately left between the
+ // main forest and the access road. Distances are relative to the summit.
+@@ -845,6 +847,7 @@
+     {
+         // Preserve the complete crown beyond the last verge cell.
+         Wood(G,Branches,S<G.Bank.Length?Grass:Branches,S,S+112.);
++        StudioWoods(G,Grass,S,S+112.);
+         DrivGrove(G,Branches,S,S+112.);
+         SummitStands(G,Branches,S,S+112.);
+         if (S<G.Bank.Length) DrivJunctionGrove(G,Branches,Grass,S,S+112.);
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivForestModels.inl b/DRIV-Beta/Source/DrivOslo/DrivForestModels.inl
+--- a/DRIV-Beta/Source/DrivOslo/DrivForestModels.inl
++++ b/DRIV-Beta/Source/DrivOslo/DrivForestModels.inl
+@@ -3,6 +3,7 @@
+ // The built-in geometry is always available without an extra content pack.
+ struct FForestModels
+ {
++    bool Studio=false;
+ #if __has_include("Components/HierarchicalInstancedStaticMeshComponent.h")
+     struct FEntry
+     {
+@@ -11,7 +12,31 @@
+         double Height=0., Radius=0.;
+         TArray<FTransform> Transforms;
+     };
+-    TArray<FEntry> Species[2];
++    TArray<FEntry> Species[4]; // spruce, broadleaf, shrub, fern
++
++    // A handful of green families shared across each instanced batch. Leave
++    // bark, mask, leaf texture, normals and the source materials untouched.
++    static void SummerColour(UHierarchicalInstancedStaticMeshComponent* Part,int32 Type,int32 Variant)
++    {
++        static const FLinearColor Leaves[]={
++            FLinearColor(.74f,.96f,1.19f), FLinearColor(1.21f,1.17f,.81f),
++            FLinearColor(.84f,1.13f,.92f), FLinearColor(.59f,.91f,1.27f),
++            FLinearColor(1.04f,1.02f,.96f)
++        };
++        const FLinearColor Tint=Type==0 ? FLinearColor(.65f,.89f,1.16f) : Leaves[Variant%5];
++        const FName Name(TEXT("Diffuse_Colour_Multiply"));
++        for (int32 Slot=0;Slot<Part->GetNumMaterials();++Slot)
++        {
++            auto* Source=Part->GetMaterial(Slot);
++            if (!Source || !Source->GetName().EndsWith(TEXT("_Leaves"))) continue;
++            auto* Summer=UMaterialInstanceDynamic::Create(Source,Part);
++            if (!Summer) continue;
++            const FLinearColor Base=Summer->K2_GetVectorParameterValue(Name);
++            if (Base.R+Base.G+Base.B<.001f) continue;
++            Summer->SetVectorParameterValue(Name,Base*Tint);
++            Part->SetMaterial(Slot,Summer);
++        }
++    }
+ 
+     void Read(UProceduralMeshComponent* Parent)
+     {
+@@ -19,15 +44,35 @@
+         if (!FPaths::FileExists(File)) return;
+         TArray<FString> Rows;
+         if (!FFileHelper::LoadFileToStringArray(Rows,*File)) return;
++        // Studio uses the additional variations from the same local pack.
++        // Only extend its stock list. A user-supplied forest still works.
++        const FString Pack=TEXT("/Game/Stylized_PBR_Nature/Foliage/Assets/");
++        const bool Extend=FParse::Param(FCommandLine::Get(),TEXT("DrivStudio")) &&
++            Rows.Num()>=9 && Rows[0].Contains(Pack+TEXT("SM_Pine_Tree_1")) &&
++            Rows[4].Contains(Pack+TEXT("SM_Common_Tree_01"));
++        if (Extend)
++        {
++            const auto Add=[&](const TCHAR* Type,const FString& Name)
++            {
++                const FString Package=Pack+Name;
++                if (FPackageName::DoesPackageExist(Package))
++                    Rows.Add(FString(Type)+TEXT(",")+Package+TEXT(".")+Name);
++            };
++            const int32 Shapes[]={2,4,5,6,9,11};
++            for (int32 Shape:Shapes) Add(TEXT("birch"),FString::Printf(TEXT("SM_Common_Tree_%02d"),Shape));
++            Add(TEXT("shrub"),TEXT("SM_Bush"));
++            Add(TEXT("fern"),TEXT("SM_Fern"));
++        }
+         for (const FString& Row:Rows)
+         {
+             FString Name,Ref;
+             if (!Row.Split(TEXT(","),&Name,&Ref)) continue;
+             Name.TrimStartAndEndInline(); Ref.TrimStartAndEndInline();
+             const int32 Type=Name.Equals(TEXT("spruce"),ESearchCase::IgnoreCase)?0:
+-                (Name.Equals(TEXT("birch"),ESearchCase::IgnoreCase)?1:-1);
++                Name.Equals(TEXT("birch"),ESearchCase::IgnoreCase)?1:
++                (Extend && Name==TEXT("shrub"))?2:(Extend && Name==TEXT("fern"))?3:-1;
+             if (Type<0 || !Ref.StartsWith(TEXT("/Game/")) || Ref.Contains(TEXT(".."))) continue;
+-            if (Species[Type].Num()>=6) continue;
++            if (Species[Type].Num()>=(Extend && Type==1?11:6)) continue;
+             if (!Ref.Contains(TEXT("."))) Ref+=TEXT(".")+FPaths::GetCleanFilename(Ref);
+             UStaticMesh* Model=LoadObject<UStaticMesh>(nullptr,*Ref,nullptr,LOAD_NoWarn);
+             if (!Model)
+@@ -43,7 +88,9 @@
+             Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+             Part->SetCanEverAffectNavigation(false);
+             if (!Part->SetStaticMesh(Model)) continue;
+-            Part->SetCullDistances(42800,48000);
++            if (Type==3) Part->SetCullDistances(7200,9200);
++            else if (Type==2) Part->SetCullDistances(15300,18800);
++            else Part->SetCullDistances(42800,48000);
+             FEntry& Entry=Species[Type].Emplace_GetRef();
+             Entry.Component=Part;
+             Entry.Height=Span.Z;
+@@ -54,6 +101,11 @@
+             const double DY=FMath::Max(Box.Max.Y-Entry.Pivot.Y,Entry.Pivot.Y-Box.Min.Y);
+             Entry.Radius=std::sqrt(DX*DX+DY*DY);
+         }
++        Studio=Extend && Species[0].Num()>=4 && Species[1].Num()>=5;
++        if (Studio)
++            for (int32 Type=0;Type<2;++Type)
++                for (int32 I=0;I<Species[Type].Num();++I)
++                    SummerColour(Species[Type][I].Component,Type,I);
+     }
+ 
+     bool Place(bool Birch,const FVector& Base,double H,double Width,double Yaw)
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivGameMode.cpp b/DRIV-Beta/Source/DrivOslo/DrivGameMode.cpp
+--- a/DRIV-Beta/Source/DrivOslo/DrivGameMode.cpp
++++ b/DRIV-Beta/Source/DrivOslo/DrivGameMode.cpp
+@@ -74,10 +74,12 @@
+     {
+         ProBodyMaterial=LoadObject<UMaterialInterface>(nullptr,
+             (FParse::Param(FCommandLine::Get(),TEXT("DrivAlpine")) ?
+-                        TEXT("/Game/DrivMaterials/M_DrivProRiderAlpine.M_DrivProRiderAlpine") : TEXT("/Game/DrivMaterials/M_DrivProRider.M_DrivProRider")),nullptr,LOAD_NoWarn);
++                        (FParse::Param(FCommandLine::Get(),TEXT("DrivStudio")) ? TEXT("/Game/DrivMaterials/M_DrivProRiderStudio.M_DrivProRiderStudio") :
++                            TEXT("/Game/DrivMaterials/M_DrivProRiderAlpine.M_DrivProRiderAlpine")) : TEXT("/Game/DrivMaterials/M_DrivProRider.M_DrivProRider")),nullptr,LOAD_NoWarn);
+         ProKitMaterial=LoadObject<UMaterialInterface>(nullptr,
+             (FParse::Param(FCommandLine::Get(),TEXT("DrivAlpine")) ?
+-                        TEXT("/Game/DrivMaterials/M_DrivProJerseyAlpine.M_DrivProJerseyAlpine") : TEXT("/Game/DrivMaterials/M_DrivProJersey.M_DrivProJersey")),nullptr,LOAD_NoWarn);
++                        (FParse::Param(FCommandLine::Get(),TEXT("DrivStudio")) ? TEXT("/Game/DrivMaterials/M_DrivProJerseyStudio.M_DrivProJerseyStudio") :
++                            TEXT("/Game/DrivMaterials/M_DrivProJerseyAlpine.M_DrivProJerseyAlpine")) : TEXT("/Game/DrivMaterials/M_DrivProJersey.M_DrivProJersey")),nullptr,LOAD_NoWarn);
+         HeroBuffers.Style.Pro=ProBodyMaterial && ProKitMaterial;
+         if(!HeroBuffers.Style.Pro)
+             UE_LOG(LogTemp,Warning,TEXT("DRIV: Pro kit missing, keeping selected outfit"));
+@@ -164,7 +166,8 @@
+             {
+                 if (auto* Terrain=LoadObject<UMaterialInterface>(nullptr,
+                     (FParse::Param(FCommandLine::Get(),TEXT("DrivAlpine")) ?
+-                        TEXT("/Game/DrivMaterials/M_DrivAlpineGround.M_DrivAlpineGround") : TEXT("/Game/DrivMaterials/M_DrivDayGround.M_DrivDayGround")),nullptr,LOAD_NoWarn))
++                        (FParse::Param(FCommandLine::Get(),TEXT("DrivStudio")) ? TEXT("/Game/DrivMaterials/M_DrivStudioGround.M_DrivStudioGround") :
++                            TEXT("/Game/DrivMaterials/M_DrivAlpineGround.M_DrivAlpineGround")) : TEXT("/Game/DrivMaterials/M_DrivDayGround.M_DrivDayGround")),nullptr,LOAD_NoWarn))
+                 {
+                     Land->SetMaterial(0,Terrain);
+                     UE_LOG(LogTemp,Display,TEXT("DRIV Tryvann daylight: terrain active"));
+@@ -175,7 +178,8 @@
+             {
+                 if (auto* Canopy=LoadObject<UMaterialInterface>(nullptr,
+                     (FParse::Param(FCommandLine::Get(),TEXT("DrivAlpine")) ?
+-                        TEXT("/Game/DrivMaterials/M_DrivAlpineCanopy.M_DrivAlpineCanopy") : TEXT("/Game/DrivMaterials/M_DrivDayCanopy.M_DrivDayCanopy")),nullptr,LOAD_NoWarn))
++                        (FParse::Param(FCommandLine::Get(),TEXT("DrivStudio")) ? TEXT("/Game/DrivMaterials/M_DrivStudioCanopy.M_DrivStudioCanopy") :
++                            TEXT("/Game/DrivMaterials/M_DrivAlpineCanopy.M_DrivAlpineCanopy")) : TEXT("/Game/DrivMaterials/M_DrivDayCanopy.M_DrivDayCanopy")),nullptr,LOAD_NoWarn))
+                 {
+                     int32 Changed=0;
+                     for (USceneComponent* Part : Autumn->GetAttachChildren())
+@@ -512,6 +516,19 @@
+             Field-=4.;
+         }
+     }
++    // Two of the art review cameras are available in the offline ride.
++    // Attach them to the road tangent so pedalling never shakes the lens.
++    if((CameraMode==4 || CameraMode==5) && !bTrack && !bLyse && !bShowcase &&
++        DrivManualWatts()>=0 && FParse::Param(FCommandLine::Get(),TEXT("DrivStudioVisit")))
++    {
++        const bool FrontAngle=CameraMode==5;
++        const FVector Across=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal();
++        Rig=Base-Tangent*(FrontAngle?-210.:242.)+Across*(FrontAngle?175.:-132.)
++            +FVector::UpVector*(FrontAngle?157.:179.);
++        const FVector FrameX=FVector::CrossProduct(FVector::UpVector,Base-Rig).GetSafeNormal();
++        Aim=Base+FrameX*(FrontAngle?-21.:10.)+FVector::UpVector*(FrontAngle?125.:121.);
++        Field=FrontAngle?38.:40.;
++    }
+     // Editorial stills. A lens and a rider-relative dolly position per take.
+     // All distances are centimetres, with the tyres still on the live course.
+     if (bQuickShots && (FParse::Param(FCommandLine::Get(),TEXT("DrivHero")) ||
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivLight.cpp b/DRIV-Beta/Source/DrivOslo/DrivLight.cpp
+--- a/DRIV-Beta/Source/DrivOslo/DrivLight.cpp
++++ b/DRIV-Beta/Source/DrivOslo/DrivLight.cpp
+@@ -29,6 +29,7 @@
+     const bool DayLight=TryvannDay && (AllDay || FParse::Param(DayArgs,TEXT("DrivDayLight")));
+     const bool Street=TryvannDay && FParse::Param(DayArgs,TEXT("DrivStreetArt"));
+     const bool DayGrade=TryvannDay && (AllDay || FParse::Param(DayArgs,TEXT("DrivDayGrade")));
++    const bool StudioScene=Street && AlpineView && FParse::Param(DayArgs,TEXT("DrivStudio"));
+     double SunYaw=bDusk ? 143. : -52.;
+     double SunElevation=bDusk ? 10.5 : 22.;
+     if (bTrack) { SunYaw=-65.; SunElevation=69.; }
+@@ -39,6 +40,13 @@
+         FParse::Value(FCommandLine::Get(),TEXT("DrivSunHeight="),SunElevation);
+     }
+     if (DayLight) { SunElevation=29.; SunYaw=-52.; }
++    if(StudioScene)
++    {
++        SunElevation=31.;
++        SunYaw=-35.;
++        FParse::Value(DayArgs,TEXT("StudioYaw="),SunYaw);
++        FParse::Value(DayArgs,TEXT("StudioHeight="),SunElevation);
++    }
+     Sun->SetRelativeRotation(FRotator(-SunElevation,SunYaw,0.));
+     Sun->SetIntensity(bDusk ? 31000.f : 47000.f);
+     Sun->SetLightColor(bDusk ? FLinearColor(1.f,.80f,.60f) : FLinearColor(1.f,.899f,.777f));
+@@ -67,6 +75,12 @@
+     {
+         Sun->SetLightColor(FLinearColor(1.f,.895f,.754f));
+         Sun->SetLightSourceAngle(2.85f);
++    }
++    if(StudioScene)
++    {
++        Sun->SetLightSourceAngle(3.85f);
++        Sun->SetLightColor(FLinearColor(1.f,.835f,.612f));
++        Sun->SetVolumetricScatteringIntensity(.42f);
+     }
+     Sun->RegisterComponent();
+     DrivAllanLights::Add(Rider.Get(), HeroBuffers.Style, Sun->Intensity);
+@@ -106,6 +120,16 @@
+                     Air->SetVectorParameterValue(TEXT("Layout_CloudType"),FLinearColor(1.12f,.38f,.20f,0.f));
+                 }
+             }
++            if(StudioScene)
++            {
++                Sky->SetSkyLuminanceFactor(FLinearColor(.69f,1.83f,2.82f));
++                Sky->SetMieScatteringScale(.0036f);
++                if(auto* Air=Cast<UMaterialInstanceDynamic>(Clouds->GetMaterial()))
++                {
++                    Air->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"),-.34f);
++                    Air->SetScalarParameterValue(TEXT("Cloud_GlobalDensity"),.0110f);
++                }
++            }
+             Clouds->RegisterComponent();
+         }
+     }
+@@ -116,6 +140,7 @@
+     Fill->SetIntensity(PhotoLight ? 3.25f : (bDusk ? 2.48f : 3.06f));
+     if (DayLight) Fill->SetIntensity(2.10f);
+     if(Street)Fill->SetIntensity(2.52f);
++    if(StudioScene) Fill->SetIntensity(1.91f);
+     Fill->SetRealTimeCaptureEnabled(true);
+     Fill->RegisterComponent();
+ 
+@@ -136,6 +161,13 @@
+     {
+         Fog->SetFogDensity(.021f);
+         Fog->SetStartDistance(3350.f);
++    }
++    if(StudioScene)
++    {
++        Fog->SetFogDensity(.031f);
++        Fog->SetFogMaxOpacity(.72f);
++        Fog->SetStartDistance(2850.f);
++        Fog->SetFogInscatteringColor(FLinearColor(.265f,.50f,.88f));
+     }
+     Fog->RegisterComponent();
+ 
+@@ -225,6 +257,20 @@
+             PP.BloomIntensity=.162f;
+         }
+     }
++    if(StudioScene)
++    {
++        // Cooler middle distances and amber sun separate rider, verge and ridge.
++        PP.ColorSaturation=FVector4(1.015,1.025,1.021,1.051);
++        PP.ColorContrast=FVector4(1.,1.,1.,1.058);
++        PP.ColorGainShadows=FVector4(.969,1.028,1.095,1.021);
++        PP.ColorOffsetShadows=FVector4(.007,.009,.023,0.);
++        PP.ColorGainHighlights=FVector4(1.043,.995,.947,.965);
++        PP.AutoExposureBias=.215f;
++        FParse::Value(DayArgs,TEXT("StudioEV="),PP.AutoExposureBias);
++        PP.VignetteIntensity=.155f;
++        PP.BloomIntensity=.186f;
++        PP.BloomThreshold=1.44f;
++    }
+     if (DayLight || DayGrade)
+         UE_LOG(LogTemp,Display,TEXT("DRIV Tryvann daylight: light %d grade %d"),int32(DayLight),int32(DayGrade));
+     Cam->PostProcessBlendWeight = 1.f;
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivNordicQuarter.inl b/DRIV-Beta/Source/DrivOslo/DrivNordicQuarter.inl
+new file mode 100644
+--- /dev/null
++++ b/DRIV-Beta/Source/DrivOslo/DrivNordicQuarter.inl
+@@ -0,0 +1,530 @@
++// Three fixed addresses on the climb. Only replace accepted plots. Keep
++// the same centre, footprint, path axis, detached garage and route seed.
++static int32 StudioPlot(double SiteSeed,int32 Bank)
++{
++#if __has_include("Misc/CommandLine.h")
++    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("DrivStudio"));
++    if(!Enabled || Bank!=1)return 0;
++    const double Station=(SiteSeed-Bank)/.83;
++    if(Station>55. && Station<93.)return 1;    // copper clock at the bend
++    if(Station>127. && Station<164.)return 2;  // bakery
++    if(Station>291. && Station<328.)return 3;  // bicycle workshop
++#endif
++    return 0;
++}
++
++void StudioShop(int32 Kind) const
++{
++    const bool Clock=Kind==1, Bread=Kind==2, Cycle=Kind==3;
++    const FColor Cream=Paint(0xffefcb), Charcoal=Paint(0x192b36), Honey=Paint(0xfcb958);
++    const FColor Moss=Paint(0x185153), Brass=Paint(0xd09746), Porcelain=Paint(0xfff7e8);
++    const FColor Brick=Paint(0xb83429), Cedar=Paint(0xb57340), Ink=Paint(0x221f2c);
++    const FColor Light=Clock?Paint(0x82c7ab):Bread?Paint(0xffc15d):Paint(0x9dffee);
++    const FColor Plank=Clock?Paint(0xcb682d):Bread?Paint(0xc44339):Paint(0x225554);
++    const FColor Frame=Cycle?Charcoal:Cream;
++    const FColor Metal=Cycle?Paint(0x173544):Clock?Paint(0x25736a):Paint(0x283952);
++    const FColor Stripe=Clock?Moss:Bread?Paint(0xf04136):Paint(0x1ba691);
++    const double Deck=72., Belt=398.;
++    const auto WallP=[&](int32 End,double Along,double Offset,double Z)
++    {
++        return End?P(End*(W+Offset),Along,Z):P(Along,-Depth-Offset,Z);
++    };
++    const auto Rail=[&](int32 End,double Along,double Offset,double Z,double Span,double Size,double H,FColor C)
++    {
++        Mesh.Box(WallP(End,Along,Offset,Z),End?FVector(Size,Span,H):FVector(Span,Size,H),C,Axis);
++    };
++    const auto Slab=[&](FVector A,FVector B,FVector C,FVector Facing,FColor Tint)
++    {
++        const bool Flip=FVector::DotProduct(FVector::CrossProduct(B-A,C-A),Facing)<0.;
++        Mesh.Tri(Flip?B:A,Flip?A:B,C,Tint);
++    };
++    // Hand-drawn raised lettering. Each stroke is a chamfered solid,
++    // oriented from the observer's right on this elevation.
++    const auto Mark=[&](FVector Centre,FVector Facing,double Height)
++    {
++        const FVector U=FVector::CrossProduct(Facing,Up);
++        const auto Pt=[&](double X,double Y){return Centre+(U*X+Up*Y)*Height;};
++        const auto Line=[&](double X,double Y,double A,double B)
++        {
++            const FVector V=Pt(X,Y),T=Pt(A,B);
++            const FVector H=(T-V).GetSafeNormal()*(Height*.084);
++            const FVector K=FVector::CrossProduct(H,Facing);
++            const FVector Pad=Facing*(Height*.077);
++            const FVector L=V-H-K,R=T+H-K,S=T+H+K,Q=V-H+K;
++            Panel(L+Pad,R+Pad,S+Pad,Q+Pad,Facing,Cream,Porcelain);
++            Panel(L,R,R+Pad,L+Pad,-K,Brass,Cream);
++            Panel(Q,S,S+Pad,Q+Pad,K,Brass,Cream);
++            Panel(L,Q,Q+Pad,L+Pad,-H,Brass,Cream);
++            Panel(R,S,S+Pad,R+Pad,H,Brass,Cream);
++        };
++        const char* Word=Bread?"BAKERI":"SYKKEL";
++        for(int32 I=0;I<6;++I)
++        {
++            const double O=(I-2.5)*1.04;
++            const auto Stroke=[&](double X,double Y,double A,double B)
++            { Line(O+X-.31,Y-.5,O+A-.31,B-.5); };
++            const char Letter=Word[I];
++            if(Letter!='A' && Letter!='I' && Letter!='S' && Letter!='Y')Stroke(0.,0.,0.,1.);
++            if(Letter=='B' || Letter=='R')
++            {
++                for(int32 J=0;J<(Letter=='B'?2:1);++J)
++                {
++                    const double H=1.-J*.5;
++                    Stroke(0.,H,.43,H);Stroke(.43,H,.59,H-.13);
++                    Stroke(.59,H-.13,.59,H-.37);Stroke(.59,H-.37,.43,H-.5);
++                    Stroke(.43,H-.5,0.,H-.5);
++                }
++                if(Letter=='R')Stroke(.27,.47,.63,0.);
++            }
++            if(Letter=='A'){Stroke(0.,0.,.29,.99);Stroke(.33,.99,.63,0.);Stroke(.13,.35,.51,.35);}
++            if(Letter=='K'){Stroke(.04,.42,.59,1.);Stroke(.23,.58,.62,0.);}
++            if(Letter=='E'){Stroke(0.,1.,.59,1.);Stroke(.02,.51,.44,.51);}
++            if(Letter=='E' || Letter=='L')Stroke(0.,0.,.62,0.);
++            if(Letter=='I'){Stroke(.31,0.,.31,1.);Stroke(.12,1.,.5,1.);Stroke(.12,0.,.5,0.);}
++            if(Letter=='S')
++            {
++                Stroke(.55,1.,.12,1.);Stroke(.12,1.,0.,.85);Stroke(0.,.85,0.,.66);
++                Stroke(.02,.66,.57,.37);Stroke(.6,.37,.6,.15);Stroke(.6,.15,.48,0.);Stroke(.48,0.,.02,0.);
++            }
++            if(Letter=='Y'){Stroke(0.,1.,.31,.51);Stroke(.62,1.,.31,.51);Stroke(.31,.49,.31,0.);}
++        }
++    };
++    // Street and downhill elevations each get a deep timber frame.
++    Block(0.,0.,(Deck-540.)*.5,2.*W+14.,2.*Depth+14.,Deck+540.,Paint(0x777269));
++    Block(0.,0.,.5*(Belt+Deck),W*2.,Depth*2.,Belt-Deck,VillaTint(Plank,.89,241));
++    for(int32 End:{-1,0,1})
++    {
++        const double Half=End?Depth:W;
++        const FVector Out=End?Axis*End:-Back;
++        const FVector U=End?Back:Axis;
++        const int32 Bays=End?4:6;
++        const double Bay=(Half-22.)*2./Bays;
++        for(int32 I=0;I<Bays;++I)
++        {
++            const double X=(I-(Bays-1)*.5)*Bay;
++            const bool Door=!End && (I==2 || I==3);
++            const double Jamb=Door?Deck+5.:Deck+36.,Top=Deck+224.;
++            const double Span=Bay-21.,Z=.5*(Jamb+Top);
++            const bool Warm=((I+End+3)%3==0);
++            Facade(End,X,4.,Z,Span+9.,Top-Jamb+14.,Ink,Ink);
++            const FColor Amber=Warm?Paint(0xe29f56):Paint(0x54869b);
++            Facade(End,X,6.,Z,Span,Top-Jamb,VillaTint(Paint(0x25314d),1.,240),VillaTint(Amber,1.,240));
++            Rail(End,X,9.,Top-52.,Span,9.,6.,Cedar);
++            Rail(End,X,8.,Jamb-5.,Span+14.,27.,10.,Frame);
++            Rail(End,X,11.,Top+3.,Span+13.,24.,11.,Frame);
++            if(!Door)
++            {
++                Rail(End,X,10.,Z,5.,9.,Top-Jamb,Cedar);
++                // Warm pools of pendant light just behind the lintel.
++                const FVector Bulb=WallP(End,X+Span*.21,11.,Top-80.);
++                Mesh.Pole(Bulb,Bulb+Up*25.,1.5,1.5,Ink,4);
++                Mesh.Pole(Bulb-Up*4.,Bulb+Up*7.,14.,4.,Brass,10,true);
++                Mesh.Pole(Bulb-Up*9.,Bulb-Up*4.,6.,10.,VillaTint(Honey,1.,240),8,true);
++            }
++            else
++            {
++                Rail(End,X,14.,Deck+24.,Span,11.,38.,Moss);
++                Rail(End,X+(I==2?1.:-1.)*(Span*.5-18.),19.,Deck+108.,5.,10.,46.,Brass);
++            }
++        }
++        for(int32 I=0;I<=Bays;++I)
++        {
++            const double X=(I-.5*Bays)*Bay;
++            Rail(End,X,13.,Deck+128.,17.,23.,257.,Frame);
++            Rail(End,X,14.,Deck+22.,22.,27.,44.,Metal);
++            Rail(End,X,15.,Deck+235.,29.,36.,22.,Cedar);
++        }
++        Rail(End,0.,14.,317.,2.*Half+38.,35.,19.,Metal);
++        Rail(End,0.,12.,356.,2.*Half+32.,26.,70.,Bread?Moss:Metal);
++        Rail(End,0.,18.,394.,2.*Half+46.,43.,13.,Brass);
++        Rail(End,0.,15.,408.,2.*Half+62.,50.,18.,Frame);
++        if(!End && !Clock)
++        {
++            Mark(WallP(End,0.,28.,356.),Out,43.);
++            for(int32 Sign:{-1,1})
++            {
++                const double Run=Half-220.;
++                Rail(End,Sign*(182.+Run*.5),26.,356.,Run,6.,4.,Honey);
++            }
++        }
++        if(End==1 || Clock)continue;
++        // Curved awning cut on the bias with a scalloped valance.
++        for(int32 Side:{-1,1})
++        {
++            const double Centre=Side*Half*.49;
++            const double Length=Half-.22*Half;
++            const int32 Rows=End?9:11;
++            auto Canopy=[&](double X,double T)
++            {return WallP(End,X,30.+104.*T,315.-40.*T*T-11.*T);};
++            for(int32 J=0;J<Rows;++J)
++            {
++                const double X=Centre+Length*(double(J)/Rows-.5),Y=X+Length/Rows;
++                const FColor Cloth=J%2==0?Stripe:Cream;
++                for(int32 I=0;I<4;++I)
++                {
++                    const double T=I*.25;
++                    Panel(Canopy(X,T),Canopy(Y,T),Canopy(Y,T+.25),Canopy(X,T+.25),
++                          Up,Shade(Cloth,1.05-.16*T),Shade(Cloth,1.01-.16*T));
++                }
++                const FVector A=Canopy(X,1.),B=Canopy(Y,1.);
++                for(int32 I=0;I<4;++I)
++                {
++                    const FVector L=A+(B-A)*(.25*I),R=L+(B-A)*.25;
++                    Panel(L-Up*(14.+7.*std::sin(I*Turn/8.)),R-Up*(14.+7.*std::sin((I+1)*Turn/8.)),R,L,Out,Shade(Cloth,.82),Cloth);
++                }
++            }
++            const FVector H=WallP(End,Centre,130.,262.);
++            Mesh.Pole(H-U*Length*.5,H+U*Length*.5,3.,3.,Brass,6);
++            for(int32 J:{-1,1})
++                Mesh.Pole(H+U*(J*Length*.47),H+U*(J*Length*.47)-Out*108.-Up*59.,3.,3.,Charcoal,5);
++        }
++    }
++
++    // Split front deck with a recessed stair. Leave the road builder's
++    // centre slab uncovered at its exact station and height.
++    const double Apron=Bread?365.:Clock?242.:268.;
++    const FColor Granite=Paint(0x807973);
++    for(int32 Side:{-1,1})
++    {
++        const double Width=W-91.;
++        const double X=Side*(111.+Width*.5);
++        Block(X,-Depth-Apron*.5,-108.,Width,Apron,338.,Granite);
++        Block(X,-Depth-Apron*.5,64.,Width+5.,Apron+6.,16.,Cedar);
++        for(int32 I=0;I<12;++I)
++        {
++            const double Y=-Depth-Apron*(I+.5)/12.;
++            Block(X,Y,72.,Width+5.,Apron/12.-1.,2.,Shade(Cedar,.9+.12*std::sin(I*3.24)));
++        }
++        for(int32 J=0;J<4;++J)
++        {
++            const double Z=39.-J*24.;
++            const double N=Width/(J%2?6.:7.);
++            for(int32 I=0;I<(J%2?6:7);++I)
++                Facade(0,X-Width*.5+N*(I+.5),Apron+1.,Z,N-2.,22.,Shade(Granite,.87),Paint(0xc8b293));
++        }
++        const double Rim=-Depth-Apron;
++        Block(X,Rim,153.,Width,9.,9.,Frame);
++        Block(X,Rim,92.,Width,7.,7.,Metal);
++        for(int32 I=0;I<=10;++I)
++        {
++            const double PX=X-Width*.5+Width*I/10.;
++            const bool Pier=I==0 || I==10;
++            Block(PX,Rim,112.,Pier?13.:5.,Pier?13.:5.,86.,Pier?Frame:Metal);
++            if(Pier)Block(PX,Rim,159.,17.,17.,6.,Brass);
++        }
++    }
++    Block(0.,-Depth-41.,-26.,224.,82.,196.,Cedar);
++    for(int32 I=0;I<4;++I)
++    {
++        const double Level=56.-16.*I;
++        const double Y=-Depth-97.-30.*I;
++        Block(0.,Y,.5*Level-81.,220.,30.,Level+162.,Granite);
++        Block(0.,Y,Level,222.,31.,5.,Paint(0xdcc7a4));
++    }
++    // Wrap the sloping plinth around the projecting terrace. The lower
++    // courses darken as they disappear behind the garden earth.
++    for(int32 End:{-1,1})
++    {
++        const double Run=Depth*2.+Apron,StepY=-Depth-Apron;
++        const FColor Stone=Paint(0xa39788);
++        Rail(End,-Apron*.5,14.,61.,Run+16.,26.,12.,Paint(0xdbc6a5));
++        Rail(End,-Apron*.5,12.,49.,Run+8.,20.,11.,Metal);
++        for(int32 Row=0;Row<10;++Row)
++        {
++            const int32 Pieces=(Row%2)?14:13;
++            const double Size=Run/Pieces,Level=31.-Row*30.;
++            for(int32 I=0;I<Pieces;++I)
++            {
++                const double X=StepY+Size*(I+.5);
++                const double K=.95+.14*std::sin(I*3.57+Row*1.32)-.023*Row;
++                Facade(End,X,21.,Level,Size-2.2,28.,Shade(Stone,K*.73),Shade(Stone,K));
++                Facade(End,X,21.4,Level+11.,Size-3.,3.,Shade(Stone,K*.83),Shade(Stone,K*1.14));
++            }
++        }
++        for(double Y:{StepY+6.,Depth-6.})
++            Rail(End,Y,20.,-76.,25.,17.,248.,Shade(Stone,.89));
++    }
++    // Deep loft over the shop and its asymmetric gables.
++    const double Low=Clock?643.:Bread?480.:537.;
++    const double Crown=Clock?937.:Bread?828.:713.;
++    const double PeakY=Depth*(Cycle?.36:Clock?-.11:0.);
++    const FColor RoofTone=Bread?Paint(0x94302d):Metal;
++    Block(0.,0.,(Low+413.)*.5,2.*W,2.*Depth,Low-413.,VillaTint(Plank,1.,241));
++    for(int32 End:{-1,1})
++    {
++        const FVector Normal=Axis*End;
++        const FVector Ridge=WallP(End,PeakY,0.,Crown);
++        Slab(WallP(End,-Depth,0.,Low),WallP(End,Depth,0.,Low),Ridge,Normal,VillaTint(Plank,.9,241));
++        for(int32 Side:{-1,1})
++        {
++            const double Run=Depth-Side*PeakY;
++            for(int32 I=0;I<16;++I)
++            {
++                const double L=PeakY+Side*Run*I/16.,R=PeakY+Side*Run*(I+.93)/16.;
++                const double TopL=Crown-(Crown-Low)*I/16.,TopR=Crown-(Crown-Low)*(I+.93)/16.;
++                Panel(WallP(End,L,1.,415.),WallP(End,R,1.,415.),WallP(End,R,1.,TopR),WallP(End,L,1.,TopL),
++                    Normal,Shade(Plank,.83),Shade(Plank,.96+.08*std::cos(I*1.64)));
++            }
++        }
++        if(!Clock)
++        {
++            // Raised logotype and the ochre bevel beneath the gable.
++            const double Y=Cycle?PeakY*.42:0.;
++            const double H=Cycle?494.:481.;
++            const double Span=Depth*1.44;
++            Rail(End,Y,6.,H,Span+18.,18.,138.,Charcoal);
++            Rail(End,Y,16.,H,Span,9.,123.,Bread?Moss:Metal);
++            for(int32 S:{-1,1})
++            {
++                Rail(End,Y,23.,H+S*57.,Span,7.,6.,Brass);
++                Rail(End,Y+S*(Span*.5-4.),23.,H,6.,7.,117.,Brass);
++            }
++            Mark(WallP(End,Y,26.,H),Normal,Span*.124);
++        }
++        else
++        {
++            for(int32 J=-1;J<=1;++J)
++            {
++                const double Y=J*Depth*.55;
++                Rail(End,Y,10.,521.,124.,18.,174.,Frame);
++                Facade(End,Y,20.,521.,101.,151.,VillaTint(Ink,1.,240),VillaTint(Paint(0x82b9c2),1.,240));
++                Rail(End,Y,22.,521.,6.,7.,154.,Frame);
++                Rail(End,Y,22.,546.,107.,7.,7.,Frame);
++                Rail(End,Y,17.,437.,142.,31.,8.,Cream);
++            }
++        }
++        // Standing seams extend beyond the heated volume on both ends.
++        const double Run=Depth-End*PeakY;
++        const double Project=End<0?65.:49.;
++        const double Y0=End*(Depth+Project);
++        const double Z0=Low-(Crown-Low)*Project/Run;
++        auto EdgeAt=[&](double X){return P(X,Y0,Z0);};
++        auto TopAt=[&](double X){return P(X,PeakY,Crown);};
++        const double L=-W-92.,R=W+61.;
++        Panel(EdgeAt(L),EdgeAt(R),TopAt(R),TopAt(L),Up,
++            VillaTint(RoofTone,.81,242),VillaTint(RoofTone,1.21,242));
++        Panel(EdgeAt(L)-Up*19.,EdgeAt(R)-Up*19.,TopAt(R)-Up*19.,TopAt(L)-Up*19.,-Up,Shade(Cedar,.69),Cedar);
++        Panel(EdgeAt(L)-Up*22.,EdgeAt(R)-Up*22.,EdgeAt(R),EdgeAt(L),Back*End,Metal,Shade(Metal,1.25));
++        for(int32 I=1;I<19;++I)
++        {
++            const double X=L+(R-L)*I/19.;
++            Mesh.Pole(EdgeAt(X),TopAt(X),2.5,2.5,Shade(RoofTone,1.32),4);
++        }
++        for(int32 S:{-1,1})
++        {
++            const double X=S<0?L:R;
++            Panel(EdgeAt(X)-Up*29.,TopAt(X)-Up*29.,TopAt(X),EdgeAt(X),Axis*S,Shade(Frame,.79),Frame);
++            Panel(EdgeAt(X)+Axis*S,TopAt(X)+Axis*S,TopAt(X)+Axis*S+Up*8.,EdgeAt(X)+Axis*S+Up*8.,Axis*S,
++                  Shade(Metal,.76),Metal);
++        }
++    }
++    Mesh.Pole(P(-W-99.,PeakY,Crown),P(W+68.,PeakY,Crown),9.,9.,Metal,8,true);
++    // Crown motifs are geometric, so they cast a legible shadow at speed.
++    if(Bread)
++    {
++        for(int32 End:{-1,1})
++        {
++            const FVector Out=End*Axis;
++            const FVector C=WallP(End,0.,22.,653.);
++            // Thick oval loaf, proofing cuts, and a wheatsheaf on either side.
++            const auto Oval=[&](double Angle,double Size,double Relief)
++            {
++                return C+Back*(121.*Size*std::cos(Angle))+Up*(59.*Size*std::sin(Angle))+Out*Relief;
++            };
++            for(int32 K=0;K<24;++K)
++            {
++                const double A=Turn*K/24.,B=Turn*(K+1)/24.;
++                Panel(Oval(A,1.,0.),Oval(B,1.,0.),Oval(B,.8,10.),Oval(A,.8,10.),Out,Paint(0xd2762f),Honey);
++                Slab(Oval(A,.8,10.),Oval(B,.8,10.),C+Out*16.,Out,Honey);
++            }
++            for(int32 J=-1;J<=1;++J)
++            {
++                const FVector Q=C+Back*(J*51.)+Out*17.+Up*7.;
++                Mesh.Pole(Q-Up*21.-Back*12.,Q+Up*27.+Back*12.,7.,9.,Cream,8,true);
++            }
++            for(int32 S:{-1,1})
++            {
++                const FVector V=C+Back*(S*138.)-Up*74.;
++                Mesh.Pole(V,V+Up*69.+Back*(S*34.),4.,3.,Honey,5);
++                for(int32 J=0;J<3;++J)
++                {
++                    const FVector Knot=V+Up*(15.+J*17.)+Back*(S*(J*8.+7.));
++                    Mesh.Pole(Knot,Knot+Back*(S*25.)+Up*10.,7.,1.,Honey,6);
++                    Mesh.Pole(Knot,Knot-Back*(S*5.)+Up*27.,6.,1.,Honey,6);
++                }
++            }
++        }
++        const double Flue=W*.66;
++        Block(Flue,Depth*.25,826.,89.,104.,278.,VillaTint(Brick,1.,241));
++        Block(Flue,Depth*.25,953.,105.,122.,15.,Charcoal);
++        for(int32 I:{-1,1})Mesh.Pole(P(Flue+I*22.,Depth*.25,957.),P(Flue+I*22.,Depth*.25,996.),17.,20.,Paint(0xa34328),9,true);
++    }
++
++    if(Clock)
++    {
++        // A square shingled lantern against the sky on the first bend.
++        // Two faces of the clock can be read from the climbing line.
++        const double BX=-W*.51,BY=-Depth+66.;
++        const auto Cap=[&](double Z,double Radius,double Tip,double Small,FColor Finish)
++        {
++            const auto Post=[&](int32 I,double Side,double H)
++            {
++                return P(BX+Side*(I==0 || I==3?-1.:1.),BY+Side*(I<2?-1.:1.),H);
++            };
++            for(int32 J=0;J<4;++J)
++            {
++                const FVector A=Post(J,Radius,Z),B=Post((J+1)%4,Radius,Z);
++                const FVector C=Post((J+1)%4,Small,Tip),D=Post(J,Small,Tip);
++                const FVector Normal=(A+B)*.5-P(BX,BY,Z);
++                Panel(A,B,C,D,Normal,Shade(Finish,.78),Shade(Finish,1.12));
++                Mesh.Pole(A,D,4.,3.,Shade(Finish,1.31),5);
++                if(Radius-Small>12.)
++                {
++                    Panel(A-Up*12.,B-Up*12.,B,A,Normal,Charcoal,Brass);
++                    for(int32 I=1;I<=6;++I)
++                        Mesh.Pole(A+(B-A)*(I/7.),D+(C-D)*(I/7.),2.1,1.8,Shade(Finish,1.12),4);
++                }
++            }
++        };
++        for(int32 I=0;I<4;++I)
++        {
++            const double X=W*(.03+I*.255);
++            Rail(0,X,6.,521.,110.,16.,176.,Cream);
++            Facade(0,X,15.,521.,89.,151.,VillaTint(Ink,1.,240),VillaTint(Paint(0x83b9ce),1.,240));
++            Rail(0,X,21.,521.,7.,9.,154.,Cream);
++            Rail(0,X,21.,545.,93.,10.,7.,Cream);
++            Rail(0,X,24.,435.,126.,41.,11.,Cedar);
++        }
++        Block(BX,BY,719.,302.,302.,652.,VillaTint(Paint(0xa43829),1.,241));
++        Block(BX,BY,418.,351.,351.,37.,Charcoal);
++        Block(BX,BY,431.,358.,358.,13.,Cedar);
++        for(int32 J:{-1,1})
++        {
++            Block(BX+J*142.,BY-143.,235.,27.,27.,334.,Cream);
++            Block(BX+J*142.,BY-143.,112.,39.,39.,82.,Metal);
++            Mesh.Pole(P(BX+J*142.,BY-143.,322.),P(BX+J*67.,BY-143.,392.),10.,10.,Cream,5);
++            for(int32 I:{-1,1})
++                Block(BX+J*149.,BY+I*149.,738.,21.,21.,616.,Frame);
++        }
++        Block(BX,BY,795.,328.,328.,19.,Cream);
++        Block(BX,BY,1041.,341.,341.,22.,Cream);
++        for(int32 I=0;I<4;++I)
++        {
++            const FVector Out=I==0?-Axis:I==1?-Back:I==2?Axis:Back;
++            const FVector C=P(BX,BY,920.)+Out*155.;
++            const FVector Right=FVector::CrossProduct(Out,Up);
++            Mesh.Pole(C-Out*6.,C+Out*12.,118.,116.,Metal,32,true);
++            Mesh.Pole(C+Out*11.,C+Out*19.,110.,104.,Brass,32,true);
++            Mesh.Pole(C+Out*18.,C+Out*21.,96.,96.,Cream,32,true);
++            const auto Dial=[&](double Hours,double Radius,double Z){
++                return C+(Right*std::sin(Hours*Turn/12.)+Up*std::cos(Hours*Turn/12.))*Radius+Out*Z;
++            };
++            for(int32 J=0;J<12;++J)
++                Mesh.Pole(Dial(J,87.,23.),Dial(J,J%3?74.:67.,23.),J%3?3.:5.,4.,Charcoal,5);
++            Mesh.Pole(Dial(10.2,-10.,25.),Dial(10.2,49.,25.),7.,5.,Charcoal,6);
++            Mesh.Pole(Dial(2.,-19.,28.),Dial(2.,67.,28.),5.,3.,Charcoal,6);
++            Mesh.Pole(C+Out*26.,C+Out*35.,10.,10.,Brick,10,true);
++            // Baffled louvres below each dial.
++            const FVector BaseVent=C-Up*353.;
++            for(int32 J=0;J<8;++J)
++                Mesh.Pole(BaseVent-Right*70.+Up*(J*19.),BaseVent+Right*70.+Up*(J*19.),9.,9.,Moss,4);
++        }
++        Cap(1054.,207.,1151.,104.,Metal);
++        Cap(1150.,95.,1210.,84.,Moss);
++        Cap(1210.,129.,1282.,72.,Metal);
++        Cap(1282.,72.,1457.,4.,Metal);
++        Mesh.Pole(P(BX,BY,1456.),P(BX,BY,1521.),4.,3.,Brass,7,true);
++        Mesh.Pole(P(BX,BY,1448.),P(BX,BY,1466.),15.,14.,Honey,10,true);
++        Mesh.Pole(P(BX,BY-51.,1499.),P(BX,BY+51.,1499.),3.,3.,Brass,5);
++        Slab(P(BX,BY+50.,1499.),P(BX,BY+26.,1515.),P(BX,BY+26.,1483.),-Axis,Honey);
++    }
++    if(Bread)
++    {
++        // The terrace is raised above the sloped pavement. Each table is
++        // a pole-mounted shade with two freestanding bentwood chairs.
++        for(int32 J:{-1,1})
++        {
++            const double X=((W+107.)*.5+49.)*J;
++            const FVector Anchor=P(X,-Depth-236.,73.);
++            Mesh.Pole(Anchor,Anchor+Up*231.,4.,2.8,Cedar,7,true);
++            Mesh.Pole(Anchor,Anchor+Up*9.,28.,23.,Charcoal,12,true);
++            Mesh.Pole(Anchor+Up*68.,Anchor+Up*75.,54.,54.,Honey,20,true);
++            Mesh.Pole(Anchor+Up*64.,Anchor+Up*68.,36.,50.,Charcoal,14,true);
++            for(int32 I:{-1,1})
++            {
++                const FVector Seat=Anchor+Axis*(89.*I)+Back*(J*I*26.)+Up*45.;
++                Mesh.Pole(Seat-Up*4.,Seat+Up*2.,22.,23.,Moss,12,true);
++                for(int32 K:{-1,1})for(int32 L:{-1,1})
++                {
++                    const FVector R=(Axis*K+Back*L);
++                    Mesh.Pole(Seat-Up*45.+R*18.,Seat+R*13.,2.5,1.9,Cedar,5);
++                    if(K==I)
++                        Mesh.Pole(Seat+R*13.,Seat+Up*39.+R*19.,2.1,2.2,Charcoal,5);
++                }
++                Mesh.Box(Seat+Up*33.+Axis*(I*19.),FVector(6.,43.,15.),Moss,Axis);
++                const FVector Cup=Anchor+Up*75.+Axis*(I*32.);
++                Mesh.Pole(Cup,Cup+Up*1.,11.,11.,Cream,10,true);
++                Mesh.Pole(Cup+Up,Cup+Up*12.,4.,6.,Porcelain,12,true);
++                Mesh.Pole(Cup+Up*12.,Cup+Up*12.4,5.,5.,Ink,10,true);
++            }
++            const FVector Peak=Anchor+Up*231.;
++            for(int32 I=0;I<14;++I)
++            {
++                const double A=Turn*I/14.,B=Turn*(I+1)/14.;
++                const FColor Cloth=I%2?Cream:(J==1?Stripe:Moss);
++                const FVector E=Peak+Radial(A)*101.-Up*41.,F=Peak+Radial(B)*101.-Up*41.;
++                const FVector Valance=(E+F)*.5-Up*22.;
++                Slab(E,F,Peak,Up,Cloth);
++                Panel(E-Up*13.,Valance,(E+F)*.5,E,Radial(.5*(A+B)),Shade(Cloth,.77),Cloth);
++                Panel(Valance,F-Up*13.,F,(E+F)*.5,Radial(.5*(A+B)),Shade(Cloth,.77),Cloth);
++                Mesh.Pole(E,Peak,1.45,1.15,Cream,4);
++                if(I%2==0)Mesh.Pole(Anchor+Up*150.,E,1.4,1.2,Charcoal,4);
++            }
++            Mesh.Pole(Peak,Peak+Up*10.,8.,4.,Brass,8,true);
++        }
++    }
++    if(Cycle)
++    {
++        // A real tube-and-rim outline in the gable and two display bikes.
++        const auto CycleSign=[&](FVector Centre,FVector Facing,double Scale,bool Display)
++        {
++            const FVector Along=FVector::CrossProduct(Facing,Up);
++            const auto V=[&](double X,double Z){return Centre+(Along*X+Up*Z)*Scale;};
++            const FColor Tube=Display?Stripe:Honey;
++            const FColor Rim=Display?Charcoal:Light;
++            const auto Rod=[&](double X,double Z,double X1,double Z1,double R,FColor Tint)
++            {Mesh.Pole(V(X,Z),V(X1,Z1),R*Scale,R*Scale,Tint,6,true);};
++            for(int32 J:{-1,1})
++            {
++                for(int32 I=0;I<24;++I)
++                {
++                    const double A=Turn*I/24.,B=Turn*(I+1)/24.;
++                    const FVector E=V(52.*J+34.*std::cos(A),34.*std::sin(A));
++                    const FVector F=V(52.*J+34.*std::cos(B),34.*std::sin(B));
++                    const double Width=(Display?2.35:3.2)*Scale;
++                    Mesh.Pole(E,F,Width,Width,Rim,5);
++                    if(Display && I%2==0)Mesh.Pole(E,V(52.*J,0.),.52,.52,Paint(0x9da3a9),3);
++                }
++            }
++            const double R=Display?1.9:3.3;
++            Rod(-52.,0.,-18.,46.,R,Tube);Rod(-52.,0.,-8.,-3.,R,Tube);Rod(-8.,-3.,-22.,61.,R,Tube);
++            Rod(-18.,46.,31.,49.,R,Tube);Rod(-8.,-3.,36.,38.,R,Tube);Rod(52.,0.,28.,61.,R,Tube);
++            Rod(28.,61.,49.,63.,R,Rim);Rod(49.,63.,56.,53.,R,Rim);Rod(56.,53.,47.,49.,R,Rim);
++            Rod(-36.,61.,-12.,61.,R,Rim);
++        };
++        for(int32 J:{-1,1})
++        {
++            CycleSign(WallP(J,PeakY,17.,608.),Axis*J,1.29,false);
++            CycleSign(P(J*W*.58,-Depth-116.,107.),-Back,1.,true);
++            Block(J*W*.58,-Depth-116.,77.,211.,42.,10.,Metal);
++        }
++        // Strong industrial clerestory, shaded by the forward lip.
++        for(int32 I=0;I<10;++I)
++        {
++            const double Step=(2.*W-70.)/10.;
++            const double X=Step*(I-4.5);
++            Facade(0,X,2.,469.,Step-10.,83.,VillaTint(Ink,1.,240),VillaTint(Paint(0xa5e6e5),1.,240));
++            Rail(0,X-Step*.5,8.,469.,11.,19.,95.,Cedar);
++        }
++    }
++}
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivProFace.inl b/DRIV-Beta/Source/DrivOslo/DrivProFace.inl
+--- a/DRIV-Beta/Source/DrivOslo/DrivProFace.inl
++++ b/DRIV-Beta/Source/DrivOslo/DrivProFace.inl
+@@ -21,6 +21,7 @@
+     ProFaceShape.clear(); ProJawDelta.clear();
+     if (ProAssembly.empty() || Clip.Verts!=23563 || Persona!=0 || Helmet!=1) return;
+     ProFaceFirst=P[0].Num();
++    const bool StudioHead=FParse::Param(FCommandLine::Get(),TEXT("DrivStudio"));
+     TArray<uint8> OldHead;
+     OldHead.Init(0,ProFaceFirst);
+     for(int32 K=55050;K<63846;++K) OldHead[int32(Clip.Index(K))]=1;
+@@ -40,6 +41,15 @@
+     const FPortraitFrame Head(Landmark(0),Landmark(1),Landmark(2));
+     auto Put=[&](FVector V,FColor Colour,uint8 Tag)
+     {
++        if(StudioHead)
++        {
++            const double JawLift=BlendAt((144.08-V.Z)/7.45);
++            const double ChinLift=BlendAt((142.53-V.Z)/5.57);
++            const double FrontLift=BlendAt((V.X-36.4)/7.9);
++            V.X+=.34-.47*JawLift*FrontLift;
++            V.Y*=1.-.108*JawLift-.031*BlendAt((146.22-V.Z)/5.04);
++            V.Z+=.74+.88*ChinLift+.23*JawLift*FrontLift;
++        }
+         V.Y-=1.19;
+         Colour.A=Tag;
+         UV[0].Add(FVector2D(0.,0.)); N[0].Add(FVector::ZeroVector);
+@@ -87,12 +97,25 @@
+         {151.85,49.30,29.36,7.51},{154.70,47.62,30.88,6.43},{157.23,43.7,34.07,4.36},
+         {158.48,39.95,38.36,.67}};
+     constexpr int32 LastF=UE_ARRAY_COUNT(ShapeH)-1;
+-    Lathe(LastF*4,80,[&](int32 Row,double T)
+-    {
+-        const int32 R=std::min(Row/4,LastF-1);
++    // Hold the same cranial anchors but concentrate loops around the lips,
++    // nostrils and cheek planes. The studio face is one continuous manifold.
++    constexpr int32 CutF[]={0,2,5,9,14,18,29,42,55,68,74,78,82,85,88,90};
++    static_assert(UE_ARRAY_COUNT(CutF)==UE_ARRAY_COUNT(ShapeH));
++    const int32 RingCount=StudioHead ? CutF[LastF]:LastF*4;
++    const int32 RingSize=StudioHead ? 96:80;
++    Lathe(RingCount,RingSize,[&](int32 Row,double T)
++    {
++        int32 R=std::min(Row/4,LastF-1);
++        if(StudioHead)
++        {
++            T-=.396*std::sin(T)+.148*std::sin(2.*T);
++            R=0;
++            while(R+1<LastF && Row>=CutF[R+1]) ++R;
++        }
+         const auto& A=ShapeH[R]; const auto& B=ShapeH[R+1];
+         const auto& L=ShapeH[std::max(0,R-1)]; const auto& H=ShapeH[std::min(LastF,R+2)];
+-        const double D=(Row-R*4)*.25,E=1.-D,Z=A.Z*E+B.Z*D;
++        const double D=StudioHead?double(Row-CutF[R])/(CutF[R+1]-CutF[R]):(Row-R*4)*.25;
++        const double E=1.-D,Z=A.Z*E+B.Z*D;
+         auto Hermite=[&](double FSculptRow::*M){
+             return A.*M*E*E*(1.+2.*D)+B.*M*D*D*(1.+2.*E)+
+                 D*E*(B.Z-A.Z)*(E*(B.*M-L.*M)/(B.Z-L.Z)-D*(H.*M-A.*M)/(H.Z-A.Z));
+@@ -140,17 +163,76 @@
+             Tint=Mix(Tint,FColor(239,164,118),.24*Front*Bell((Z-139.23)/.53)*Bell(Y/1.55));
+             Tint=Mix(Tint,FColor(123,58,50),.24*Front*Bell((Z-144.93)/.52));
+         }
++        double SurfaceZ=Z;
++        if(StudioHead && C>0.)
++        {
++            // The cheek plane runs from the lower shield to the masseter.
++            // Smooth away the previous isolated cheek spike and muzzle.
++            const double FrontF=BlendAt((C-.11)*2.4);
++            const double JawF=Bell((Z-139.44)/1.73);
++            const double Hollow=Bell((Q-4.81)/1.72)*Bell((Z-141.38)/1.61);
++            const double CheekF=Bell((Q-4.87)/1.92)*Bell((Z-144.31)/1.18);
++            const double ChinF=Bell((Z-139.03)/.78)*Bell(Y/2.19);
++            const double FogF=Bell((Z-140.14)/.33)*Bell(Y/1.87);
++            double SculptX=(F+Rear)*.5+(F-Rear)*.5*C*(1.+(.182+.128*JawF)*S*S);
++            SculptX+=.57*CheekF-.36*Hollow-.26*JawF+.23*ChinF-.085*FogF;
++            SculptX-=.096*Bell((Q-1.60-.69*(143.05-Z))/.28)*Bell((Z-142.11)/1.34);
++            // A shaped bridge changes continuously into a tip, alar wings,
++            // nostril channels and philtrum. All dimensions are in cm.
++            const double BridgeF=Bell(Y/.83)*Bell((Z-145.19)/1.75);
++            const double TipF=Bell(Y/.94)*Bell((Z-143.89)/.75);
++            const double WingF=Bell((Q-1.01)/.57)*Bell((Z-143.59)/.49);
++            const double NoseBase=Bell((Q-.88)/.357)*Bell((Z-143.26-.11*Q)/.138);
++            const double SeptumF=Bell(Y/.31)*Bell((Z-143.27)/.33);
++            SculptX+=1.51*BridgeF+1.68*TipF+.93*WingF-.24*NoseBase+.28*SeptumF;
++            SculptX-=.10*Bell(Y/.22)*Bell((Z-142.35)/.48);
++            SculptX+=.059*Bell((Q-.39)/.20)*Bell((Z-142.34)/.44);
++            // Pin corners to the cheek, warp the edge loops for expression
++            // and open the oral cleft with the exertion-driven lower jaw.
++            const double Ht=Z-141.09;
++            const double LipF=BlendAt((2.86-Q)/.76);
++            const double BowF=Bell((Q-.71)/.39);
++            const double TaperF=1.-.68*BlendAt((Q-.42)/2.33);
++            const double CurlF=.142+.191*Square(std::min(Q/2.66,1.))+.105*Y/2.71;
++            SurfaceZ+=FrontF*Bell(Ht/1.22)*BlendAt((3.72-Q)/1.18)*
++                (CurlF+.046*BowF+.012*std::sin(2.6*Y)-Ht*(1.-TaperF));
++            const double InnerF=BlendAt((.202-std::abs(Ht))/.114)*LipF;
++            const double UpperF=Bell((Ht-.254-.044*BowF)/.145)*LipF;
++            const double LowerF=Bell((Ht+.317)/.174)*LipF;
++            const double CornerF=Bell((Q-2.54)/.34)*Bell(Ht/.21);
++            SculptX+=.265*UpperF+.309*LowerF-.14*InnerF-.185*CornerF;
++            X+=(SculptX-X)*FrontF;
++            // Soft warm-to-cool skin planes, subdued beard shadow and a
++            // single narrow tooth glint. No overlapping facial primitives.
++            FColor SkinF=Mix(FColor(207,123,88),FColor(245,170,120),.62+.30*C);
++            SkinF=Mix(SkinF,FColor(251,183,128),.58*CheekF+.36*TipF+.38*ChinF);
++            SkinF=Mix(SkinF,FColor(177,95,77),.25*Hollow+.59*FogF+.45*CornerF);
++            SkinF=Mix(SkinF,FColor(211,98,76),.36*CheekF+.38*WingF+.11*TipF);
++            SkinF=Mix(SkinF,FColor(137,64,56),.42*Bell((Z-143.1)/.28)*Bell(Y/1.52));
++            SkinF=Mix(SkinF,FColor(47,22,28),BlendAt(NoseBase*2.38));
++            SkinF=Mix(SkinF,FColor(163,83,62),.4*BlendAt((Z-144.09)/1.47));
++            const double BeardF=140.52+1.35*BlendAt((Q-1.93)/3.61)+1.96*BlendAt((Q-5.19)/2.03);
++            const double Whiskers=BlendAt((BeardF-Z+.27)/1.18)*(1.-LipF*Bell(Ht/.68));
++            SkinF=Mix(SkinF,FColor(60,42,48),Whiskers*(.34+.085*JawF+.021*std::sin(357.*T+91.*Z)));
++            SkinF=Mix(SkinF,FColor(95,60,54),.43*Bell(Y/2.42)*Bell((Z-142.23+.091*Q)/.362));
++            SkinF=Mix(SkinF,FColor(123,50,48),.86*UpperF+.63*CornerF);
++            SkinF=Mix(SkinF,FColor(196,93,77),.84*LowerF);
++            SkinF=Mix(SkinF,FColor(232,139,111),.41*Bell(Y/1.2)*LowerF);
++            SkinF=Mix(SkinF,FColor(57,22,28),InnerF);
++            SkinF=Mix(SkinF,FColor(223,180,146),.65*Bell((Ht-.085)/.033)*Bell(Y/1.61));
++            Tint=Mix(Tint,SkinF,FrontF);
++        }
+         const double HairMask=BlendAt((39.93-X)*2.77)*BlendAt((Z-142.39-.28*(X-36.))*2.);
+         Tint=Mix(Tint,RootHair,HairMask);
+-        return Put({X,Y,Z},Tint,HairMask>.85?160:96);
++        return Put({X,Y,SurfaceZ},Tint,HairMask>.85?160:96);
+     });
+     // Cap both polar rings so the chin stays closed for low camera angles.
+     const int32 ChinCentre=Put({45.96,0.,136.61},FColor(127,82,62),96);
+     const int32 CrownCentre=Put({39.16,0.,158.56},RootHair,160);
+-    const int32 TopRow=ProFaceFirst+LastF*4*80;
+-    for(int32 Q=0;Q<80;++Q)
+-    {
+-        const int32 J=(Q+1)%80;
++    const int32 TopRow=ProFaceFirst+RingCount*RingSize;
++    for(int32 Q=0;Q<RingSize;++Q)
++    {
++        const int32 J=(Q+1)%RingSize;
+         TriF(ChinCentre,ProFaceFirst+Q,ProFaceFirst+J);
+         TriF(CrownCentre,TopRow+J,TopRow+Q);
+     }
+@@ -175,44 +257,49 @@
+             return Put(V+FVector(X*R*std::cos(T),Y*R*std::sin(T),H*Z),Mix(Bottom,Top,.5+.5*Z),Tag);
+         });
+     };
+-    // Strong bridge and paired nostril wings. A slightly open mouth
+-    // keeps the profile expressive in the climbing position.
+-    CurveF(XH,{{{49.7,0.,142.94},.25,.25,Shadow},{{50.31,0.,143.27},.94,1.01,Shadow},
+-          {{50.70,0.,143.69},1.52,1.14,Warm},{{50.89,0.,144.04},1.39,.98,SkinH},
+-          {{50.62,0.,144.56},1.07,.87,SkinH},{{49.88,0.,146.70},.88,.79,Warm},
+-          {{49.12,0.,147.32},.48,.48,Shadow}},18,96);
+-    for(double S:{-1.,1.})
+-    {
+-        Oval({50.16,.92*S,143.61},.93,.67,.48,Shadow,Warm,96);
+-        Oval({50.79,.89*S,143.28},.39,.32,.155,Mouth,Beard,160);
+-    }
+-    // Continuous lip profiles, pinned corners and a narrow tooth highlight.
+-    // Compress the oral gap at rest, open it along with the exertion model.
+-    const int32 LipsStart=P[0].Num();
+-    constexpr int32 MouthN=40, MouthM=10;
+-    int32 LastM[MouthM]{};
+-    for(int32 I=0;I<=MouthN;++I)
+-    {
+-        const double U=I*2./MouthN-1.,Q=std::abs(U),W=std::sqrt(1.-U*U);
+-        const double Rise=(Alpine?.205*U*U-.042*U:0.)+.045*Bell((Q-.29)/.19)+.097*U-.079*U*U;
+-        const double FrontLip=49.87-.445*U*U-.14*U*U*U*U+(Alpine?.041-.11*Q:0.);
+-        const FColor Tooth=Mix(FColor(230,184,132),Mouth,BlendAt((Q-.36)*2.03));
+-        const FColor Lower=Mix(FColor(212,112,82),Lip,Q);
+-        const double ProfileZ[]={-.61,-.43,-.31,-.19,-.10,.06,.112,.18,.32,.50};
+-        const double ProfileX[]={-.37,.16,.32,.24,.13,.10,.14,.26,.19,-.30};
+-        const FColor ProfileC[]={Shadow,Lip,Lower,Lip,Mouth,Mouth,Tooth,Mouth,Lip,Shadow};
+-        int32 ThisM[MouthM]{};
+-        for(int32 J=0;J<MouthM;++J)
+-        {
+-            const double Z=141.27+Rise+ProfileZ[J]*(.085+.915*W);
+-            ThisM[J]=Put({FrontLip+ProfileX[J]*W,(Alpine?2.82:2.65)*U,Z},Mix(ProfileC[J],Shadow,BlendAt((Q-.83)*5.7)),96);
+-            if(I && J)
++    constexpr int32 MouthM=10;
++    int32 LipsStart=P[0].Num();
++    if(!StudioHead)
++    {
++        // Strong bridge and paired nostril wings. A slightly open mouth
++        // keeps the profile expressive in the climbing position.
++        CurveF(XH,{{{49.7,0.,142.94},.25,.25,Shadow},{{50.31,0.,143.27},.94,1.01,Shadow},
++              {{50.70,0.,143.69},1.52,1.14,Warm},{{50.89,0.,144.04},1.39,.98,SkinH},
++              {{50.62,0.,144.56},1.07,.87,SkinH},{{49.88,0.,146.70},.88,.79,Warm},
++              {{49.12,0.,147.32},.48,.48,Shadow}},18,96);
++        for(double S:{-1.,1.})
++        {
++            Oval({50.16,.92*S,143.61},.93,.67,.48,Shadow,Warm,96);
++            Oval({50.79,.89*S,143.28},.39,.32,.155,Mouth,Beard,160);
++        }
++        // Continuous lip profiles, pinned corners and a narrow tooth highlight.
++        // Compress the oral gap at rest, open it along with the exertion model.
++        LipsStart=P[0].Num();
++        constexpr int32 MouthN=40;
++        int32 LastM[MouthM]{};
++        for(int32 I=0;I<=MouthN;++I)
++        {
++            const double U=I*2./MouthN-1.,Q=std::abs(U),W=std::sqrt(1.-U*U);
++            const double Rise=(Alpine?.205*U*U-.042*U:0.)+.045*Bell((Q-.29)/.19)+.097*U-.079*U*U;
++            const double FrontLip=49.87-.445*U*U-.14*U*U*U*U+(Alpine?.041-.11*Q:0.);
++            const FColor Tooth=Mix(FColor(230,184,132),Mouth,BlendAt((Q-.36)*2.03));
++            const FColor Lower=Mix(FColor(212,112,82),Lip,Q);
++            const double ProfileZ[]={-.61,-.43,-.31,-.19,-.10,.06,.112,.18,.32,.50};
++            const double ProfileX[]={-.37,.16,.32,.24,.13,.10,.14,.26,.19,-.30};
++            const FColor ProfileC[]={Shadow,Lip,Lower,Lip,Mouth,Mouth,Tooth,Mouth,Lip,Shadow};
++            int32 ThisM[MouthM]{};
++            for(int32 J=0;J<MouthM;++J)
+             {
+-                TriF(LastM[J-1],LastM[J],ThisM[J-1]);
+-                TriF(ThisM[J-1],LastM[J],ThisM[J]);
++                const double Z=141.27+Rise+ProfileZ[J]*(.085+.915*W);
++                ThisM[J]=Put({FrontLip+ProfileX[J]*W,(Alpine?2.82:2.65)*U,Z},Mix(ProfileC[J],Shadow,BlendAt((Q-.83)*5.7)),96);
++                if(I && J)
++                {
++                    TriF(LastM[J-1],LastM[J],ThisM[J-1]);
++                    TriF(ThisM[J-1],LastM[J],ThisM[J]);
++                }
+             }
+-        }
+-        for(int32 J=0;J<MouthM;++J)LastM[J]=ThisM[J];
++            for(int32 J=0;J<MouthM;++J)LastM[J]=ThisM[J];
++        }
+     }
+     const int32 LipsEnd=P[0].Num();
+     for(double S:{-1.,1.})
+@@ -235,7 +322,7 @@
+             {{39.83,6.32*S,139.42},.60,.18,Charcoal},{{42.3,3.9*S,137.43},.61,.15,Charcoal},
+             {{43.34,0.,136.75},.65,.15,Charcoal}},9,160);
+         Oval({38.44,7.56*S,142.03},.91,.36,.75,Charcoal,FColor(82,93,112),190);
+-        Oval({38.44,7.91*S,142.03},.53,.09,.40,Charcoal,FColor(210,35,62),160);
++        Oval({38.44,7.91*S,142.03},.53,.09,.40,Charcoal,StudioHead?FColor(255,92,14):FColor(210,35,62),160);
+     }
+     // Swept-back locks have warm ridges and naturally tapered tips.
+     for(int32 K=-11;K<=11;++K)
+@@ -277,6 +364,15 @@
+         const double Q=std::abs(Ref.Y+1.19);
+         const double LowerJaw=BlendAt((Ref.X-38.95)/9.)*BlendAt((141.42-Ref.Z)*1.06);
+         double Open=(Alpine?.30:.36)*LowerJaw;
++        if(StudioHead) Open=.27*BlendAt((Ref.X-38.95)/9.)*BlendAt((142.6-Ref.Z)*1.03);
++        if(StudioHead && I>=ProFaceFirst && I<ChinCentre)
++        {
++            const int32 LevelF=(I-ProFaceFirst)/RingSize;
++            const double OralF=BlendAt((Ref.X-46.3)/1.59)*BlendAt((2.86-Q)/1.01);
++            const double SpreadF=BlendAt((CutF[6]+.8-LevelF)*.64)*
++                BlendAt((LevelF-CutF[4])/7.41);
++            Open+=(.374*SpreadF-Open)*OralF*BlendAt((LevelF-CutF[4])/7.);
++        }
+         if(I>=LipsStart && I<LipsEnd)
+         {
+             const int32 J=(I-LipsStart)%MouthM;
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivProHelmet.inl b/DRIV-Beta/Source/DrivOslo/DrivProHelmet.inl
+--- a/DRIV-Beta/Source/DrivOslo/DrivProHelmet.inl
++++ b/DRIV-Beta/Source/DrivOslo/DrivProHelmet.inl
+@@ -51,11 +51,18 @@
+     }
+     Faces[0].SetNum(NextFree,EAllowShrinking::No);
+     constexpr double PiH=3.141592653589793;
+-    const FColor Pearl(251,248,231),Red(230,24,55),Blue(22,29,52),Carbon(10,16,30);
++    const bool StudioCap=FParse::Param(FCommandLine::Get(),TEXT("DrivStudio"));
++    const FColor Pearl(251,248,231),Blue(22,29,52),Carbon(10,16,30);
++    const FColor Red=StudioCap?FColor(255,91,12):FColor(230,24,55);
+     const FColor Steel(97,122,151),Copper(248,99,35);
+     auto AddV=[&](FVector V,FColor Dye,uint8 Tag)
+     {
+         V.Y-=1.19;
++        if(StudioCap)
++        {
++            V.Z+=.74;
++            V.X+=.34;
++        }
+         Dye.A=Tag;
+         Swatches[0].Add(Dye);
+         UV[0].Add(FVector2D(0.,0.));
+@@ -71,87 +78,95 @@
+     };
+     auto SpanH=[&](int32 A,int32 B,int32 C,int32 D){TriH(A,B,C);TriH(B,D,C);};
+     auto RampH=[](double X){X=Sat(X);return X*X*(3.-2.*X);};
+-    // Latitude runs from the port temple to starboard. Longitude runs from
+-    // the brow back to the occiput. Recess the vents under a rolled bevel.
+-    auto Hood=[](double L,double V,double D)
+-    {
+-        const double Y=std::sin(1.5707963267948966*V);
+-        const double C=std::cos(1.5707963267948966*V);
+-        const double X=std::cos(3.141592653589793*L)*C;
+-        const double H=std::sin(3.141592653589793*L)*C;
+-        const double Back=std::max(0.,-X);
+-        return FVector(39.5+X*(14.4+D)-3.68*Back*Back,
+-            (10.62+D+.44*Back)*Y,
+-            150.94+.62*X+.84*Back*Back+H*(10.7+D)-.86*Y*Y);
+-    };
+-    constexpr int32 Across=76,Lengthwise=80;
+-    TArray<int32> IndexH;
+-    IndexH.SetNumUninitialized((Lengthwise+1)*(Across+1));
+-    auto Ix=[&](int32 R,int32 J)->int32&{return IndexH[R*(Across+1)+J];};
+-    for (int32 R=0;R<=Lengthwise;++R)
+-    for (int32 J=0;J<=Across;++J)
+-    {
+-        if (R && (J==0 || J==Across)) {Ix(R,J)=Ix(0,J);continue;}
+-        const double L=double(R)/Lengthwise,V=J*(2./Across)-1.,W=std::abs(V);
+-        const double Bow=std::sin(L*PiH);
+-        double Depth=0.;
+-        auto Cut=[&](double StartL,double EndL,double Centre,double Width)
+-        {
+-            const double T=(L-StartL)/(EndL-StartL);
+-            if (T<=0. || T>=1.) return;
+-            const double Profile=std::sqrt(1.-Square(Square(2.*T-1.)));
+-            Depth=std::max(Depth,RampH((Width*Profile-std::abs(W-Centre))/.039+.26));
++    constexpr int32 Across=76;
++    if(StudioCap)
++    {
++        #include "DrivStudioShell.inl"
++    }
++    else
++    {
++        // Latitude runs from the port temple to starboard. Longitude runs from
++        // the brow back to the occiput. Recess the vents under a rolled bevel.
++        auto Hood=[](double L,double V,double D)
++        {
++            const double Y=std::sin(1.5707963267948966*V);
++            const double C=std::cos(1.5707963267948966*V);
++            const double X=std::cos(3.141592653589793*L)*C;
++            const double H=std::sin(3.141592653589793*L)*C;
++            const double Back=std::max(0.,-X);
++            return FVector(39.5+X*(14.4+D)-3.68*Back*Back,
++                (10.62+D+.44*Back)*Y,
++                150.94+.62*X+.84*Back*Back+H*(10.7+D)-.86*Y*Y);
+         };
+-        Cut(.043,.684,.135+.042*Bow,.080);
+-        Cut(.064,.565,.377+.103*Bow,.092);
+-        Cut(.10,.38,.607+.076*Bow,.055);
+-        Cut(.721,.964,.149+.079*(1.-L),.093);
+-        Cut(.602,.963,.447-.21*(L-.62),.087);
+-        Cut(.536,.895,.657-.14*(L-.54),.052);
+-        const double Rib=.25*std::cos(21.*W-1.54*Bow)*Bow;
+-        const double Spine=.36*RampH((.13-W)*16.)*Bow;
+-        const double Crest=Alpine ? .34*Bow*std::cos(14.*W-2.*L)*(.90-.43*L)-.32*Depth : 0.;
+-        const double CrownProfile=Rib+Spine-1.22*Depth+Crest;
+-        // Store the depression depth separately from the graphic on the moving shell.
+-        const FColor Colour(uint8(FMath::Clamp(Depth*255.,0.,255.)),0,0);
+-        Ix(R,J)=AddV(Hood(L,V,CrownProfile),Colour,Depth>.72?160:232);
+-        UV[0][Ix(R,J)]=FVector2D(V,4.+L);
+-    }
+-    for (int32 R=0;R<Lengthwise;++R)
+-    for (int32 J=0;J<Across;++J)
+-        SpanH(Ix(R,J),Ix(R+1,J),Ix(R,J+1),Ix(R+1,J+1));
++        constexpr int32 Lengthwise=80;
++        TArray<int32> IndexH;
++        IndexH.SetNumUninitialized((Lengthwise+1)*(Across+1));
++        auto Ix=[&](int32 R,int32 J)->int32&{return IndexH[R*(Across+1)+J];};
++        for (int32 R=0;R<=Lengthwise;++R)
++        for (int32 J=0;J<=Across;++J)
++        {
++            if (R && (J==0 || J==Across)) {Ix(R,J)=Ix(0,J);continue;}
++            const double L=double(R)/Lengthwise,V=J*(2./Across)-1.,W=std::abs(V);
++            const double Bow=std::sin(L*PiH);
++            double Depth=0.;
++            auto Cut=[&](double StartL,double EndL,double Centre,double Width)
++            {
++                const double T=(L-StartL)/(EndL-StartL);
++                if (T<=0. || T>=1.) return;
++                const double Profile=std::sqrt(1.-Square(Square(2.*T-1.)));
++                Depth=std::max(Depth,RampH((Width*Profile-std::abs(W-Centre))/.039+.26));
++            };
++            Cut(.043,.684,.135+.042*Bow,.080);
++            Cut(.064,.565,.377+.103*Bow,.092);
++            Cut(.10,.38,.607+.076*Bow,.055);
++            Cut(.721,.964,.149+.079*(1.-L),.093);
++            Cut(.602,.963,.447-.21*(L-.62),.087);
++            Cut(.536,.895,.657-.14*(L-.54),.052);
++            const double Rib=.25*std::cos(21.*W-1.54*Bow)*Bow;
++            const double Spine=.36*RampH((.13-W)*16.)*Bow;
++            const double Crest=Alpine ? .34*Bow*std::cos(14.*W-2.*L)*(.90-.43*L)-.32*Depth : 0.;
++            const double CrownProfile=Rib+Spine-1.22*Depth+Crest;
++            // Store the depression depth separately from the graphic on the moving shell.
++            const FColor Colour(uint8(FMath::Clamp(Depth*255.,0.,255.)),0,0);
++            Ix(R,J)=AddV(Hood(L,V,CrownProfile),Colour,Depth>.72?160:232);
++            UV[0][Ix(R,J)]=FVector2D(V,4.+L);
++        }
++        for (int32 R=0;R<Lengthwise;++R)
++        for (int32 J=0;J<Across;++J)
++            SpanH(Ix(R,J),Ix(R+1,J),Ix(R,J+1),Ix(R+1,J+1));
+ 
+-    // The rim folds inwards to a matte foam liner. The lowest edge meets
+-    // the back of the skull to close the cavity seen from the chase camera.
+-    constexpr int32 Perimeter=2*Across;
+-    int32 LastRing[Perimeter]{},Ring[Perimeter]{};
+-    for (int32 R=0;R<=8;++R)
+-    {
+-        constexpr double Scale[]={1.,1.008,1.,.991,.959,.927,.90,.737,.51};
+-        constexpr double Drop[]={0.,.12,.31,.49,.55,.53,.91,1.,.86};
+-        for (int32 J=0;J<Perimeter;++J)
+-        {
+-            const bool Rear=J>Across;
+-            const int32 Q=Rear?Perimeter-J:J;
+-            if (R==0) {Ring[J]=Ix(Rear?Lengthwise:0,Q);continue;}
+-            const double V=2.*Q/Across-1.;
+-            FVector X=Hood(Rear?1.:0.,V,0.);
+-            const double Aft=Sat((39.5-X.X)/17.);
+-            const double D=1.48+2.47*Aft+.54*std::abs(V);
+-            X.X=39.5+(X.X-39.5)*Scale[R];
+-            X.Y*=Scale[R];
+-            X.Z-=D*Drop[R];
+-            FColor Dye=R==1 && !Rear && std::abs(V)<.53?Pearl:Blue;
+-            if (R==3) Dye=Rear && std::abs(V)<.64?Red:Steel;
+-            if (R>=5) Dye=Carbon;
+-            Ring[J]=AddV(X,Dye,R<5?232:160);
+-        }
+-        for (int32 J=0;R && J<Perimeter;++J)
+-        {
+-            const int32 B=(J+1)%Perimeter;
+-            SpanH(LastRing[J],LastRing[B],Ring[J],Ring[B]);
+-        }
+-        for (int32 J=0;J<Perimeter;++J) LastRing[J]=Ring[J];
++        // The rim folds inwards to a matte foam liner. The lowest edge meets
++        // the back of the skull to close the cavity seen from the chase camera.
++        constexpr int32 Perimeter=2*Across;
++        int32 LastRing[Perimeter]{},Ring[Perimeter]{};
++        for (int32 R=0;R<=8;++R)
++        {
++            constexpr double Scale[]={1.,1.008,1.,.991,.959,.927,.90,.737,.51};
++            constexpr double Drop[]={0.,.12,.31,.49,.55,.53,.91,1.,.86};
++            for (int32 J=0;J<Perimeter;++J)
++            {
++                const bool Rear=J>Across;
++                const int32 Q=Rear?Perimeter-J:J;
++                if (R==0) {Ring[J]=Ix(Rear?Lengthwise:0,Q);continue;}
++                const double V=2.*Q/Across-1.;
++                FVector X=Hood(Rear?1.:0.,V,0.);
++                const double Aft=Sat((39.5-X.X)/17.);
++                const double D=1.48+2.47*Aft+.54*std::abs(V);
++                X.X=39.5+(X.X-39.5)*Scale[R];
++                X.Y*=Scale[R];
++                X.Z-=D*Drop[R];
++                FColor Dye=R==1 && !Rear && std::abs(V)<.53?Pearl:Blue;
++                if (R==3) Dye=Rear && std::abs(V)<.64?Red:Steel;
++                if (R>=5) Dye=Carbon;
++                Ring[J]=AddV(X,Dye,R<5?232:160);
++            }
++            for (int32 J=0;R && J<Perimeter;++J)
++            {
++                const int32 B=(J+1)%Perimeter;
++                SpanH(LastRing[J],LastRing[B],Ring[J],Ring[B]);
++            }
++            for (int32 J=0;J<Perimeter;++J) LastRing[J]=Ring[J];
++        }
+     }
+     // Broad mirrored shield. The bottom edge cuts away around the bridge
+     // of the nose. Paint the thin interference coating in surface space.
+@@ -161,10 +176,15 @@
+     for (int32 J=0;J<=Across;++J)
+     {
+         const double U=2.*J/Across-1.,W=std::abs(U),T=double(R)/LRows;
+-        const double Az=U*(1.428-.11*Square(T)-.056*Square(2.*T-1.));
+-        const double Top=150.32-1.46*W*W-(Alpine?.26*W:0.);
+-        const double Bottom=144.41+(Alpine?.36+.24*W:0.)+1.89*RampH(1.-W/.199)+2.06*RampH((W-.432)/.568);
+-        const double Curve=.52*std::sin(PiH*T)-.59*T;
++        const double Az=StudioCap ? U*(1.425-.19*Square(T)-.049*Square(2.*T-1.)) :
++            U*(1.428-.11*Square(T)-.056*Square(2.*T-1.));
++        const double Top=StudioCap ? 149.96-1.27*W*W-.16*W+.24*std::sin(PiH*W) :
++            150.32-1.46*W*W-(Alpine?.26*W:0.);
++        const double Bottom=StudioCap ?
++            144.69+2.04*RampH(1.-W/.185)+.51*W+2.06*RampH((W-.48)/.52) :
++            144.41+(Alpine?.36+.24*W:0.)+1.89*RampH(1.-W/.199)+2.06*RampH((W-.432)/.568);
++        const double Curve=StudioCap ? .32*std::sin(PiH*T)-.52*T-.13*W :
++            .52*std::sin(PiH*T)-.59*T;
+         const FVector Pt(39.88+std::cos(Az)*(12.63+Curve),
+                          std::sin(Az)*(9.25+.24*Curve),Top+(Bottom-Top)*T);
+         const double Shift=T+.091*std::cos(U*4.7+.27)-.10*W;
+@@ -176,9 +196,9 @@
+                            .26*std::exp(-Square((Shift-.38)/.043));
+         Tint=Mix(Tint,FColor(255,249,228),Gleam);
+         const bool Bracket=R<3 || R>=LRows-1 || J<2 || J>Across-2;
+-        if (Bracket) Tint=R==1?Pearl:Carbon;
++        if (Bracket) Tint=StudioCap ? (R<=1?Blue:Carbon) : (R==1?Pearl:Carbon);
+         LensIx[R][J]=AddV(Pt,Tint,Bracket?160:214);
+-        if(Alpine) UV[0][LensIx[R][J]]=FVector2D(U,6.+T);
++        if(Alpine || StudioCap) UV[0][LensIx[R][J]]=FVector2D(U,6.+T);
+     }
+     for (int32 R=0;R<LRows;++R)
+     for (int32 J=0;J<Across;++J)
+@@ -210,29 +230,85 @@
+             for (int32 J=0;J<12;++J) Lo[J]=Hi[J];
+         }
+     };
+-    for (double S:{-1.,1.})
+-    {
+-        Capsule({43.9,8.99*S,147.82},{38.67,8.61*S,148.68},.38,.72,Blue,160);
+-        Capsule({39.42,8.88*S,148.58},{36.61,8.04*S,147.51},.34,.45,Carbon,160);
+-        Capsule({43.63,9.35*S,147.93},{40.92,9.24*S,148.36},.095,.19,Pearl,232);
+-        Capsule({44.14,9.29*S,147.94},{43.63,9.38*S,147.99},.14,.42,Red,232);
+-    }
+-    if(Alpine)
+-    {
+-        // The two short stems at each temple anchor the shield to the shell.
+-        for(double SideH:{-1.,1.})
+-        {
+-            Capsule({41.27,9.24*SideH,147.42},{38.73,9.27*SideH,148.33},.27,.32,Carbon,160);
+-            Capsule({41.98,9.38*SideH,147.75},{40.22,9.51*SideH,148.29},.14,.17,Red,232);
+-            Capsule({41.71,9.35*SideH,147.87},{41.66,9.62*SideH,147.88},.20,.21,Steel,190);
+-            Capsule({42.05,9.42*SideH,148.12},{41.1,9.49*SideH,148.46},.068,.081,Pearl,232);
++    if(StudioCap)
++    {
++        // A single molded wrap terminates behind each ear. Cross sections
++        // change thickness along the temple to recess the hinge hardware.
++        for(const double SideH:{-1.,1.})
++        {
++            struct FStudioBridge {double X,Y,Z,Width,Height; FColor Dye;};
++            const FStudioBridge Bridge[]={
++                {44.05,8.65,147.85,.18,.42,Carbon},
++                {43.57,8.93,147.92,.37,.66,Blue},
++                {43.14,9.07,147.98,.40,.68,Blue},
++                {42.85,9.12,148.01,.42,.68,Pearl},
++                {42.34,9.15,148.03,.42,.62,Pearl},
++                {42.27,9.15,148.05,.42,.60,Red},
++                {41.26,9.11,148.21,.39,.53,Red},
++                {41.20,9.10,148.23,.39,.51,Blue},
++                {40.16,9.04,148.44,.34,.45,Blue},
++                {39.76,8.96,148.52,.31,.42,Blue},
++                {38.61,8.75,148.53,.27,.38,Blue},
++                {37.46,8.52,148.20,.27,.36,Carbon},
++                {36.76,8.19,147.58,.21,.26,Carbon},
++                {36.38,7.74,146.98,.12,.15,Carbon},
++                {36.29,7.30,146.86,.01,.01,Carbon}
++            };
++            int32 LastH[16]{},CurrentH[16]{};
++            for(int32 ZH=0;ZH<int32(UE_ARRAY_COUNT(Bridge));++ZH)
++            {
++                const auto& Piece=Bridge[ZH];
++                for(int32 J=0;J<16;++J)
++                {
++                    const double A=2.*PiH*J/16.;
++                    CurrentH[J]=AddV(FVector(Piece.X,SideH*Piece.Y+Piece.Width*std::cos(A),
++                        Piece.Z+Piece.Height*std::sin(A)),Piece.Dye,232);
++                }
++                for(int32 J=0;ZH && J<16;++J)
++                {
++                    const int32 B=(J+1)%16;
++                    SpanH(LastH[J],LastH[B],CurrentH[J],CurrentH[B]);
++                }
++                for(int32 J=0;J<16;++J) LastH[J]=CurrentH[J];
++            }
++            Capsule({42.61,9.49*SideH,148.02},{42.61,9.58*SideH,148.02},.16,.16,Steel,190);
++            Capsule({42.61,9.58*SideH,148.02},{42.61,9.59*SideH,148.02},.072,.072,Carbon,160);
++        }
++    }
++    else
++    {
++        for (double S:{-1.,1.})
++        {
++            Capsule({43.9,8.99*S,147.82},{38.67,8.61*S,148.68},.38,.72,Blue,160);
++            Capsule({39.42,8.88*S,148.58},{36.61,8.04*S,147.51},.34,.45,Carbon,160);
++            Capsule({43.63,9.35*S,147.93},{40.92,9.24*S,148.36},.095,.19,Pearl,232);
++            Capsule({44.14,9.29*S,147.94},{43.63,9.38*S,147.99},.14,.42,Red,232);
++        }
++        if(Alpine)
++        {
++            // The two short stems at each temple anchor the shield to the shell.
++            for(double SideH:{-1.,1.})
++            {
++                Capsule({41.27,9.24*SideH,147.42},{38.73,9.27*SideH,148.33},.27,.32,Carbon,160);
++                Capsule({41.98,9.38*SideH,147.75},{40.22,9.51*SideH,148.29},.14,.17,Red,232);
++                Capsule({41.71,9.35*SideH,147.87},{41.66,9.62*SideH,147.88},.20,.21,Steel,190);
++                Capsule({42.05,9.42*SideH,148.12},{41.1,9.49*SideH,148.46},.068,.081,Pearl,232);
++            }
+         }
+     }
+     // Soft nose pads close the gap between the lens and the bridge.
+     for (double S:{-1.,1.})
+     {
+-        Capsule({51.59,.14*S,146.48},{51.43,1.36*S,144.66},.34,.29,Carbon,160);
+-        Capsule({51.4,1.23*S,144.8},{50.34,1.04*S,144.36},.35,.29,Carbon,160);
++        if(StudioCap)
++        {
++            Capsule({51.78,.13*S,146.69},{51.54,1.16*S,145.23},.14,.14,Carbon,160);
++            Capsule({51.53,1.12*S,145.29},{50.44,.93*S,145.05},.15,.14,Carbon,160);
++        }
++        else
++        {
++            Capsule({51.59,.14*S,146.48},{51.43,1.36*S,144.66},.34,.29,Carbon,160);
++            Capsule({51.4,1.23*S,144.8},{50.34,1.04*S,144.36},.35,.29,Carbon,160);
++        }
+     }
+     Capsule({29.72,0.,145.96},{27.7,0.,145.96},1.60,1.49,Carbon,160);
+     Capsule({27.75,0.,145.96},{27.39,0.,145.96},1.33,1.24,Steel,190);
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivRide.cpp b/DRIV-Beta/Source/DrivOslo/DrivRide.cpp
+--- a/DRIV-Beta/Source/DrivOslo/DrivRide.cpp
++++ b/DRIV-Beta/Source/DrivOslo/DrivRide.cpp
+@@ -609,9 +609,27 @@
+             Traffic.ToggleStop(*this);
+             LastSent=-100.;
+         }
++        if (!bTrack && !bLyse && !bLive && !GroupRide.Active() && !Session.IsOpen() &&
++            DrivManualWatts()>=0 && FParse::Param(FCommandLine::Get(),TEXT("DrivStudioVisit")))
++        {
++            if (Pressed(EKeys::K))
++            {
++                CameraMode=CameraMode==4 ? 5 : CameraMode==5 ? 0 : 4;
++                if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
++            }
++            // The four extra jumps are for a stationary test at launch.
++            // A started ride can never lose progress from a number key here.
++            if (bPausedRide && Seconds==0. && Distance==0.)
++            {
++                const FKey StudioKeys[]={EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
++                const double StudioMarkers[]={70.,132.,302.,3870.};
++                for(int32 IndexStudio=0;IndexStudio<4;++IndexStudio)
++                    if(Pressed(StudioKeys[IndexStudio])) ResetRide(StudioMarkers[IndexStudio]);
++            }
++        }
+         if (Pressed(EKeys::C))
+         {
+-            CameraMode=(CameraMode+1)%4;
++            CameraMode=CameraMode>=4 ? 0 : (CameraMode+1)%4;
+             if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+         }
+         if (!bTrack && !GroupRide.Active() && Pressed(EKeys::G)) { bGroup=!bGroup; if (bGroup) Animate(false); }
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivStudioShell.inl b/DRIV-Beta/Source/DrivOslo/DrivStudioShell.inl
+new file mode 100644
+--- /dev/null
++++ b/DRIV-Beta/Source/DrivOslo/DrivStudioShell.inl
+@@ -0,0 +1,180 @@
++// The crown is a continuous flared composite shell. Each inlet replaces a
++// patch of its topology with a rolled lip and an elliptical intake duct.
++// No texture masking, stacked sheets or sampled depth fields.
++constexpr int32 StRuns=88,StBands=40;
++const FColor StIce(248,249,241),StInk(13,24,44),StPeel(255,91,12);
++const FColor StCarbon(8,13,22),StLining(26,33,50);
++auto StHull=[&](double L,double W,double Inset)
++{
++    const double Arc=PiH*L;
++    // Bias the panel break upwards at the trailing edge. Sweep the rear
++    // downwards over the occiput while clearing the frame over each ear.
++    const double A=PiH*.5*(W+(.145-.24*L)*std::sin(PiH*W));
++    const double C=std::cos(A),Y=std::sin(A);
++    const double X=C*std::cos(Arc),H=C*std::sin(Arc);
++    const double Tail=std::max(0.,-X),Wing=Y*Y;
++    const double Shoulder=std::sin(PiH*W)*std::sin(PiH*W);
++    const double Rake=.75*H*(.67-X);
++    const double Ridge=.23*H*H*(1.-.6*Shoulder)+
++        H*(.36*std::exp(-Square(W/.086))+.23*std::exp(-Square((std::abs(W)-.315)/.066)));
++    const double Brow=150.75+.78*X-.65*Wing-.71*Tail*Tail;
++    return FVector(39.42+(13.26-Inset)*X-3.15*Tail*Tail+.83*H*H-.7*H*Tail,
++        (9.99-Inset+.52*Tail+.19*H)*Y,
++        Brow+(9.41-Inset)*H+Ridge+.35*H*Wing-.53*H*Tail-Rake);
++};
++struct FStudioDuct
++{
++    int32 Start,End,Inner,Outer;
++    double Taper,Sweep,Bend;
++};
++// The two forward scoops empty through two larger rear exhausts per side.
++// Stations between the openings form a broad unbroken bridge over the head.
++constexpr FStudioDuct StPorts[]={
++    {2,43,4,13,-.14,.105,.072},
++    {4,35,14,22,-.19,.101,.086},
++    {58,86,2,13,.19,-.086,.09},
++    {54,84,14,23,.26,-.165,.129}
++};
++constexpr int32 StHalf=2*StBands+1;
++std::vector<int32> StNodes((StRuns+1)*StHalf,-1);
++auto StIx=[&](int32 R,int32 J)->int32& {
++    return StNodes[R*StHalf+J+StBands];
++};
++auto StCovered=[&](int32 R,int32 J,bool Face)
++{
++    for(const auto& Port:StPorts)
++        if(R>=(Port.Start+(Face?0:1)) && R<Port.End &&
++           J>=(Port.Inner+(Face?0:1)) && J<Port.Outer) return true;
++    return false;
++};
++// A pearl crown, a wraparound midnight blade, and two orange tapers at the
++// lower temples. The graphic is part of the loft, so its edges stay sharp.
++auto StBand=[&](double L,int32 J)
++{
++    const double Break=.698+.177*std::cos(PiH*L);
++    if(J==1) return .90*(Break-.042)*2./25.;
++    if(J<=25) return (Break-.042)*J/25.;
++    if(J==26) return Break-.002;
++    if(J==27) return Break+.002;
++    const double Full=.5-.5*std::cos(PiH*L);
++    const double Low=Break+.019+.006*Full;
++    const double High=Low+.010+.039*Full;
++    if(J==28) return Low-.002;
++    if(J==29) return Low+.002;
++    if(J==30) return High-.002;
++    if(J==31) return High+.002;
++    return High+.002+(J-31)*(1.-High-.002)/9.;
++};
++for(int32 R=0;R<=StRuns;++R)
++for(int32 J=-StBands;J<=StBands;++J)
++{
++    const int32 K=std::abs(J);
++    if(StCovered(R,K,false)) continue;
++    if(R && K==StBands) {StIx(R,J)=StIx(0,J);continue;}
++    const double L=double(R)/StRuns;
++    const double W=StBand(L,K)*(J<0?-1.:1.);
++    FColor Tone=K<=26 ? StIce : ((K==29 || K==30)?Mix(StPeel,FColor(255,143,20),.66*L):StInk);
++    if(K<2) Tone=Mix(StPeel,FColor(253,128,22),.30*L);
++    if(K>=31) Tone=Mix(StInk,FColor(36,50,69),.60*std::sin(PiH*L));
++    StIx(R,J)=AddV(StHull(L,W,0.),Tone,232);
++}
++for(int32 R=0;R<StRuns;++R)
++for(int32 J=-StBands;J<StBands;++J)
++{
++    if(StCovered(R,J>=0?J:-J-1,true)) continue;
++    SpanH(StIx(R,J),StIx(R+1,J),StIx(R,J+1),StIx(R+1,J+1));
++}
++for(const auto& Port:StPorts)
++for(const int32 SignH:{-1,1})
++{
++    // Wind the boundary in the same order as the surrounding shell. Each
++    // weld is a shared vertex. The second half mirrors the winding as well.
++    struct FRunPoint {int32 Index; double Along,AcrossH;};
++    std::vector<FRunPoint> Edge;
++    auto Append=[&](int32 R,int32 J)
++    {
++        Edge.push_back({StIx(R,J*SignH),double(2*R-Port.Start-Port.End)/(Port.End-Port.Start),
++            double(2*J-Port.Inner-Port.Outer)/(Port.Outer-Port.Inner)});
++    };
++    for(int32 R=Port.Start;R<Port.End;++R) Append(R,Port.Inner);
++    for(int32 J=Port.Inner;J<Port.Outer;++J) Append(Port.End,J);
++    for(int32 R=Port.End;R>Port.Start;--R) Append(R,Port.Outer);
++    for(int32 J=Port.Outer;J>Port.Inner;--J) Append(Port.Start,J);
++    const int32 CountH=int32(Edge.size());
++    std::vector<int32> OldIds(CountH),NewIds(CountH);
++    for(int32 I=0;I<CountH;++I) OldIds[I]=Edge[I].Index;
++    const double R0=.5*(Port.Start+Port.End)/StRuns;
++    const double RL=.5*(Port.End-Port.Start)/StRuns;
++    const double J0=.5*(Port.Inner+Port.Outer);
++    const double JW=.5*(Port.Outer-Port.Inner);
++    constexpr double RunScale[]={.937,.908,.883,.858,.838,.800,.740,.556,.318};
++    constexpr double BandScale[]={.764,.706,.648,.608,.583,.531,.455,.387,.231};
++    constexpr double LipDepth[]={-.018,-.008,.053,.151,.291,.667,1.01,1.16,1.19};
++    const FColor PaintH[]={StIce,StIce,FColor(214,222,231),FColor(53,63,78),
++        StLining,FColor(14,19,33),StCarbon,FColor(4,7,14),FColor(3,5,11)};
++    for(int32 Layer=0;Layer<9;++Layer)
++    {
++        for(int32 I=0;I<CountH;++I)
++        {
++            const double A=Edge[I].Along,B=Edge[I].AcrossH;
++            // Map a rectangular window to a rounded, tapered NACA-like port.
++            const double X=A*std::sqrt(1.-.47*B*B);
++            const double Y=B*std::sqrt(1.-.47*A*A);
++            const double L=R0+RL*X*RunScale[Layer];
++            const double J=J0+JW*(Y*BandScale[Layer]*(1.+Port.Taper*X)
++                +Port.Sweep*X+Port.Bend*(1.-X*X));
++            const double W=J*StBand(L,25)/25.;
++            NewIds[I]=AddV(StHull(L,W*SignH,LipDepth[Layer]),PaintH[Layer],Layer<3?232:160);
++        }
++        for(int32 I=0;I<CountH;++I)
++        {
++            const int32 Q=(I+1)%CountH;
++            const int32 A=SignH>0?I:Q,B=SignH>0?Q:I;
++            SpanH(OldIds[A],OldIds[B],NewIds[A],NewIds[B]);
++        }
++        OldIds.swap(NewIds);
++    }
++    const int32 Hub=AddV(StHull(R0,(J0+JW*Port.Bend)*StBand(R0,25)/25.*SignH,1.2),FColor(3,5,11),160);
++    for(int32 I=0;I<CountH;++I)
++    {
++        const int32 Q=(I+1)%CountH;
++        TriH(OldIds[SignH>0?I:Q],OldIds[SignH>0?Q:I],Hub);
++    }
++}
++// A thin polymer return at the brow, a graphite foam liner and a continuous
++// rear reflector. The shelf tapers inwards to meet the retention dial.
++constexpr int32 StRimCount=4*StBands;
++int32 StPrev[StRimCount]{},StRow[StRimCount]{};
++for(int32 R=0;R<=10;++R)
++{
++    for(int32 J=0;J<StRimCount;++J)
++    {
++        const bool BackH=J>2*StBands;
++        const int32 K=(BackH ? StRimCount-J : J)-StBands;
++        const int32 Id=StIx(BackH ? StRuns:0,K);
++        if(R==0) {StRow[J]=Id;continue;}
++        FVector V=P[0][Id];
++        V.Y+=1.19; V.X-=.34; V.Z-=.74;
++        const double Aft=Sat((39.42-V.X)/15.89);
++        const double Ear=Sat(std::abs(V.Y)/10.22);
++        constexpr double Scale[]={1.,1.001,.998,.989,.965,.958,.966,.952,.90,.76,.47};
++        constexpr double Drop[]={0.,.063,.13,.203,.24,.32,.67,.85,.94,1.,.84};
++        const double ShellPortHeight=1.13+1.69*Aft+.38*Ear*Ear;
++        V.X=39.42+(V.X-39.42)*Scale[R]; V.Y*=Scale[R];
++        V.Z-=ShellPortHeight*Drop[R];
++        FColor Colour=Swatches[0][Id];
++        if(R==2) Colour=Dim(Colour,.87);
++        if(R>=3) Colour=StInk;
++        if(R>=5) Colour=StCarbon;
++        if(BackH && R>=5 && R<=6 && std::abs(K)<=15)
++            Colour=std::abs(K)<3 ? FColor(245,58,18):StPeel;
++        if(R>=8) Colour=StLining;
++        StRow[J]=AddV(V,Colour,R<5?232:160);
++    }
++    for(int32 J=0;R && J<StRimCount;++J)
++    {
++        const int32 Q=(J+1)%StRimCount;
++        SpanH(StPrev[J],StPrev[Q],StRow[J],StRow[Q]);
++    }
++    for(int32 J=0;J<StRimCount;++J) StPrev[J]=StRow[J];
++}
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivStudioWoods.inl b/DRIV-Beta/Source/DrivOslo/DrivStudioWoods.inl
+new file mode 100644
+--- /dev/null
++++ b/DRIV-Beta/Source/DrivOslo/DrivStudioWoods.inl
+@@ -0,0 +1,146 @@
++// The edge of the forest is a sequence of small stands. A dominant tree
++// and its two neighbours share an opening in the canopy. Darker ranks rise
++// behind them, with hazel and ferns running out towards the light. This
++// layer has no ticking actors and never consumes the route's random stream.
++static void StudioWoods(FAutumn& G,FLeafLayer& GroundCover,double First,double Last)
++{
++#if __has_include("Components/HierarchicalInstancedStaticMeshComponent.h")
++    const double End=G.Bank.Length-350.;
++    if (!G.Models.Studio || First>=End) return;
++    for (int32 Side=-1;Side<=1;Side+=2)
++    {
++        const double Spacing=(Last-First)/5.;
++        for (int32 Group=0;Group<5;++Group)
++        {
++            // Independent random sequence per stand. Removing a tree for a
++            // house or a new junction cannot move the next stand on the road.
++            FRandomStream Stream(736231+FMath::RoundToInt32(First)*71+Group*479+Side*157);
++            const auto Roll=[&](){return double(Stream.FRand());};
++            // Three small stands on the far shoulder of the arena meadow.
++            // They recede from the road to preserve the church sightline.
++            const bool Meadow=Side<0 && First<=2610. && Last>2610. && Group>=2;
++            const double Natural=First+(Group+.31+.38*Roll())*Spacing;
++            const double Centre=Meadow?2610.+23.*(Group-2):Natural;
++            if (Centre>=End) continue;
++            const bool Village=Centre<2010.;
++            const double Wave=.61*std::sin(Centre*.031+Side*1.36)+.39*std::sin(Centre*.073+Side);
++            const double Hand=Roll()<.5?1.:-1.;
++            const int32 Family=Stream.RandRange(0,G.Models.Species[1].Num()-1);
++            const double Rotation=Circle*Roll();
++            // Keep the most important shop approaches visible from a bike
++            // camera at road level. Plant behind their pitched roofs instead.
++            const bool Shop=Side>0 && ((Centre>18. && Centre<181.) ||
++                                        (Centre>258. && Centre<342.));
++            const auto Grow=[&](int32 Type,int32 Index,double Advance,double Dist,
++                                double H,double Spread,double Azimuth)
++            {
++                auto& Choices=G.Models.Species[Type];
++                if (Choices.IsEmpty()) return;
++                const double D=Centre+Hand*Advance, Y=Side*Dist;
++                if (D< -21. || D>=End || (!Meadow && FDrivRoadFrame::Clearing(D,Y)) ||
++                    FDrivRoadFrame::InRockCut(D,Y)) return;
++                const double Edge=(D<3460. && Side>0)?5.95:4.65;
++                if (Dist<=Edge+.55) return;
++                auto& Tree=Choices[Index%Choices.Num()];
++                const bool Short=Type>=2;
++                // Keep the native silhouette. Scale the entire specimen to
++                // its available footprint, including the reach of its lean.
++                const double Lean=(Short?.095:.042)*std::sin(Azimuth*4.+D*.31);
++                const double Width=Spread*Tree.Radius/Tree.Height+std::abs(Lean);
++                const double TrueHeight=FMath::Min(H,(Dist-Edge)/Width);
++                if (TrueHeight<H*.52) return;
++                const double Margin=TrueHeight*Width;
++                if (Meadow && Dist-Margin<.28*(D-2584.)+.5) return;
++                if (G.Sites.Occupied(D,Y,Margin+.22) ||
++                    FDrivJunctions::Blocks(D+G.Bank.Start,Y,Margin) ||
++                    !G.Bank.Fits(D,Y,Margin)) return;
++                const FVector Ground=G.Bank.Ground(D,Y);
++                if (G.Bank.bHasLake && G.Bank.LakeRadiusSquared(Ground)<1.30) return;
++                const double Scale=TrueHeight*100./Tree.Height;
++                const FVector Size(Spread*Scale,Spread*Scale*(.955+.045*std::cos(Azimuth)),Scale);
++                FQuat Frame=FQuat(Direction(Azimuth+1.43),Lean)*FQuat(ZAxis,Azimuth);
++                if (Type==3)
++                {
++                    // Ferns are broad, low mats. Follow the bank closely or
++                    // their downhill fronds hang above the ground.
++                    const FVector Along=G.Bank.Ground(D+.16,Y)-Ground;
++                    const FVector Across=G.Bank.Ground(D,Y+.16)-Ground;
++                    const FVector Normal=FVector::CrossProduct(Along,Across).GetSafeNormal();
++                    if (Normal.Z<.78) return;
++                    Frame=FQuat::FindBetweenNormals(ZAxis,Normal)*FQuat(ZAxis,Azimuth);
++                }
++                const double Embed=Short?TrueHeight*12.:FMath::Clamp(TrueHeight*1.9,12.,34.);
++                const FVector Root=Ground-ZAxis*Embed-Frame.RotateVector(Tree.Pivot*Size);
++                Tree.Transforms.Emplace(Frame,Root,Size);
++            };
++            if (Meadow)
++            {
++                const double Depth=15.+8.4*(Group-2);
++                const double H=Group==3?7.1:9.5;
++                Grow(1,Family,0.,Depth,H,1.01,Rotation);
++                Grow(1,Family+4,3.9,Depth+3.2,H*.72,1.06,Rotation+2.4);
++                Grow(1,Family+7,-4.2,Depth+1.4,H*.51,1.05,Rotation+4.1);
++                // Short thickets taper down to flowers below the sightline.
++                for (int32 I=-3;I<=3;++I)
++                    Grow(2,0,1.67*I,Depth-2.65+Roll(),1.86-.27*std::abs(I),1.,Rotation+I*2.4);
++                for (int32 I=0;I<38;++I)
++                {
++                    const double D=Centre-9.+18.*Roll();
++                    const double Y=-7.4-1.8*std::sin(.38*D)-3.2*Roll();
++                    if (!G.Bank.Fits(D,Y,1.) || FDrivJunctions::Blocks(D+G.Bank.Start,Y,1.)) continue;
++                    const FVector Root=G.Bank.Ground(D,Y)-ZAxis*5.;
++                    const double Height=52.+61.*Roll();
++                    GroundCover.Foliage(Root,Height*.75,Height,Rotation+2.4*I,
++                        I%3==0?12:(Group==3?13:14),Colour(0xc2c9ac),2,.39);
++                }
++                continue;
++            }
++            // A dark backdrop behind houses and on the high side of the
++            // climb. Stagger heights and valleys across several stands.
++            const int32 Pine=Stream.RandRange(0,3);
++            const double High=15.8+3.6*Wave+3.4*Roll();
++            const double Back=(Village?28.:19.)+4.1*Roll();
++            Grow(0,Pine,-5.6,Back,High,1.09,Rotation);
++            Grow(1,Family+3,3.1,Back+2.9,High*.79,1.06,Rotation+2.17);
++            if (Village)
++            {
++                if (Shop || Roll()<.22) continue;
++                // Small fruit trees fit into the actual gaps between lots.
++                Grow(1,Family,-.3,10.1+Roll()*5.5,6.3,1.01,Rotation+.71);
++                Grow(2,0,-2.5,9.1,1.27,1.15,Rotation+1.8);
++                continue;
++            }
++            Grow(0,Pine+1,8.5,Back-1.4,High*.76,1.14,Rotation+4.12);
++            if (Wave>-.36)
++                Grow(0,Pine+3,-.6,Back+7.4,High*1.19,1.03,Rotation+3.48);
++            if (Wave<-.71) continue; // Sunlit break on one bank at a time.
++
++            // Crown overlap in plan with a descending profile into the verge.
++            // Alternate tall birch stands with the occasional small spruce.
++            const double Front=12.7+3.4*Roll()+1.8*Wave;
++            const double Leader=13.8+3.2*Roll()+Wave;
++            const bool Fir=Roll()<.19;
++            Grow(Fir?0:1,Fir?Pine:Family,0.,Front,Leader,Fir?1.21:1.04,Rotation+1.53);
++            Grow(1,Family+2,5.6,Front-2.8,Leader*.63,1.09,Rotation+4.78);
++            Grow(1,Family+5,-6.2,Front+.9,Leader*.76,.98,Rotation+3.74);
++            if (Wave>.08)
++                Grow(1,Family+7,-3.1,Front-4.7,Leader*.41,1.13,Rotation+5.81);
++            // Follow the bottom of the crown with a curved thicket. Individual
++            // model pivots sample the road mesh, even on steep embankments.
++            const double Inner=8.9+2.5*Roll();
++            for (int32 J=-2;J<=2;++J)
++            {
++                const double V=J*.5;
++                const double Along=J*2.32+Roll();
++                const double Depth=Inner+2.9*V*V+Roll()*1.3;
++                const double Height=(2.66-.84*V*V)*(.68+.56*Roll());
++                Grow(2,0,Along,Depth,Height,1.06,Rotation+2.39*J);
++                const double Fern=Inner-2.8+.94*V*V+1.36*Roll();
++                Grow(3,0,Along-.48,Fern,.21+.15*Roll(),.78,Rotation+3.71*J);
++                if (J%2==0)
++                    Grow(3,0,Along+.26,Fern+.31,.19+.12*Roll(),.77,Rotation+1.38*J);
++            }
++        }
++    }
++#endif
++}
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivVillaArt.inl b/DRIV-Beta/Source/DrivOslo/DrivVillaArt.inl
+--- a/DRIV-Beta/Source/DrivOslo/DrivVillaArt.inl
++++ b/DRIV-Beta/Source/DrivOslo/DrivVillaArt.inl
+@@ -192,8 +192,21 @@
+     Block(SX,StackY,Height+35.,125.,131.,7.,Iron);
+ }
+ 
++#include "DrivNordicQuarter.inl"
++
+ void AlpineResidence(bool Tall) const
+ {
++    const int32 Handedness=FVector::DotProduct(FVector::CrossProduct(Up,Axis),Back)>0.?1:-1;
++    const int32 Shop=StudioPlot(Seed,Handedness);
++    if(Shop)
++    {
++#if __has_include("Misc/CommandLine.h")
++        UE_LOG(LogTemp,Display,TEXT("DRIV Studio shop %d at %.2f m, width %.2f, depth %.2f"),
++               Shop,(Seed-Handedness)/.83,W*.02,Depth*.02);
++#endif
++        StudioShop(Shop);
++        return;
++    }
+     const bool Nordic=Style==2 || Style==4;
+     const bool Swiss=Style==3;
+     const bool Timber=Style==0 || Swiss;
+diff --git a/DRIV-Beta/Source/DrivOslo/DrivYards.inl b/DRIV-Beta/Source/DrivOslo/DrivYards.inl
+--- a/DRIV-Beta/Source/DrivOslo/DrivYards.inl
++++ b/DRIV-Beta/Source/DrivOslo/DrivYards.inl
+@@ -173,6 +173,49 @@
+ #include "DrivAlpineBeds.inl"
+     void Plant(FWorld& W,double S,int32 Side,double Width,double Setback,double Depth,int32 Style,double Seed)
+     {
++        const int32 Shop=FDrivVilla::StudioPlot(Seed,Side);
++        if(Shop)
++        {
++            // Short flower banks keep the terrace and signage visible.
++            // The road edge and the door approach remain unobstructed.
++            FBatch& Beds=W.Batch;
++            const FVector X=W.ForwardAt(S), Y=W.Right(S)*Side;
++            // Mixed planting breaks the outline of the downhill foundation.
++            for(int32 I=0;I<13;++I)
++            {
++                const double D=Setback-Depth-1.91+I*(Depth*2.+1.66)/12.;
++                const double T=S-Width-1.04-.22*std::sin(1.88*I);
++                if(!W.Frame.Fits(T,D,.8) || FDrivJunctions::Blocks(W.Start+T,D,.7))continue;
++                const FVector RootLeaf=W.Ground(T,D);
++                const double Scale=88.+28.*std::sin(1.37*I);
++                Grow(I%4==0?6:5,RootLeaf,Scale*1.53,Scale,Seed+I);
++                if(I%3==1)Grow(1,RootLeaf-X*48.,119.,70.,Seed+I*.53);
++                Hosta(Beds,RootLeaf-X*37.,58.,Seed+I,Paint(0x9fa935));
++                for(int32 J=0;J<3;++J)
++                {
++                    const FVector Tip=RootLeaf-X*44.+Up*(Scale+J*7.)+Y*(J*12.-11.);
++                    Beds.Pole(Tip-Up*45.,Tip,1.4,.7,Paint(0x608142),3);
++                    Spire(Beds,Tip,Up,J==1?Paint(0xffb548):Paint(0xec5271),J+Seed,1.63);
++                }
++            }
++            const FColor Bud=Paint(Shop==2?0xfb7b55:0xffd35b);
++            for(int32 Dir:{-1,1})for(int32 I=0;I<6;++I)
++            {
++                const double Station=S+Dir*(1.61+I*(Width-2.06)*.2);
++                if(!W.Frame.Fits(Station,Side*7.24,.56) ||
++                   FDrivJunctions::Blocks(Station+W.Start,Side*7.24,.56))continue;
++                const FVector Foot=W.Ground(Station,Side*7.24);
++                Grow(I%2?5:0,Foot,89.,67.+13.*std::cos(I+Seed),Seed+I);
++                Hosta(Beds,Foot+Up*44.,38.,I+Seed,Paint(0x83aa3a));
++                for(int32 J=0;J<4;++J)
++                {
++                    const FVector Top=Foot+Up*(83.+16.*std::sin(J*2.1+I))-Y*16.+X*(J*12.-18.);
++                    Beds.Pole(Top-Up*32.+Y*8.,Top,1.2,.7,Paint(0x416934),3);
++                    Cosmos(Beds,Top,(-Y+Up*.65).GetSafeNormal(),9.+I*.28,J==3?Paint(0xfffbcf):Bud,J+Seed);
++                }
++            }
++            return;
++        }
+         if(DrivAlpineYard()) { PlantBorder(W,S,Side,Width,Setback,Depth,Style,Seed); return; }
+         const int32 Salt=FMath::RoundToInt32(S*37.)+(Side>0?917:40);
+         FRandomStream Stream(Salt);

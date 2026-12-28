@@ -300,7 +300,7 @@ void ADrivPawn::StreamIsland()
         const auto& E=G->Edges[Tile.Index];
         FSolaraMesh Road,Art;
         int32 Seed=Tile.Index+1==G->Tours[2].Way.Last()?1:Tile.Index+37;
-        BuildSolernaPavement(Road,Art,E.P,Tile.First,Tile.Last,E.Kind,Seed,E.Tunnels);
+        BuildSolernaPavement(Road,Art,E.P,Tile.First,Tile.Last,E.Kind,Seed,E.Tunnels,Session.bGravel);
         BuildSolernaDecor(Art,E.P,Tile.First,Tile.Last,E.Kind,Seed,E.Tunnels,[&](int32 J,double Lateral)
         {
             const FVector P=E.P[J]*.01+SolaraRoad::RightAt(E.P,J)*Lateral;

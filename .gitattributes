@@ -9,6 +9,9 @@
 *.uasset binary
 *.drv binary
 *.bin binary
+*.gz binary
 *.bgra binary
 *.pcm binary
 *.ico binary
+# Unified diffs need their single-space context markers on empty lines.
+experiments/tryvann-studio/*.patch text eol=lf -whitespace

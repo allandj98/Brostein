@@ -167,6 +167,28 @@ class TrainerControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.writes[-1], b"\x01")
         self.assertFalse(self.control.owned)
 
+    async def test_gravel_is_separate_from_grade_and_resets_on_return(self):
+        self.game.notify(None, bike_sample())
+        for packet in (b"DRIV,0.0,", b"DRIV,0.0,255", b"DRIV,0.0,100,100", b"DRIV,STOP,100"):
+            self.game.datagram_received(packet, k.GAME)
+        await self.control.tick(self.game)
+        self.assertFalse(self.writes)
+        self.game.datagram_received(b"DRIV,0.9,100", k.GAME)
+        await self.control.tick(self.game)
+        self.assertEqual(self.writes[-1], struct.pack("<BhhBB", 17, 0, 0, 40, 32))
+        for grade, crr in [(0, 90), (40, 100), (90, 100), (90, 50), (90, 40)]:
+            self.clock.monotonic.return_value += 0.5
+            if crr == 50:
+                self.game.datagram_received(b"DRIV,0.9", k.GAME)
+            await self.control.tick(self.game)
+            self.assertEqual(self.writes[-1], struct.pack("<BhhBB", 17, 0, grade, crr, 32))
+        self.game.datagram_received(b"DRIV,-2.0,100", k.GAME)
+        self.assertEqual((self.game.grade, self.game.crr), (-200, 100))
+        self.game.datagram_received(b"DRIV,STOP", k.GAME)
+        await self.control.tick(self.game)
+        self.assertEqual(self.writes[-1], b"\x01")
+        self.assertEqual((self.control.grade, self.control.crr), (0, 40))
+
     async def test_heart_loss_cannot_stop_or_keep_control_alive(self):
         self.game.notify(None, bike_sample())
         self.game.datagram_received(b"DRIV,3.1", k.GAME)
