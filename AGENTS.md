@@ -2,6 +2,8 @@
 
 Start with [README.md](README.md) and the requested client. Keep each change on a separate branch and describe the player-visible result in the pull request.
 
+Check `git status -sb` before editing. Preserve existing work and confirm the intended base branch. For review-only requests, report findings with file references and leave files unchanged. Keep commits scoped to the task. Do not merge unless explicitly requested.
+
 ## Source layout
 
 - The Windows 0.2.2 client ships in standalone mode. The shipping UI is in `DRIV-UE-Kilde/Hub`. The older C# project in `DRIV-Start` supplies selected classes to the service.
@@ -13,4 +15,7 @@ Start with [README.md](README.md) and the requested client. Keep each change on 
 
 ## Verification
 
-Run `node scripts/check.mjs` with Node 24 and `python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py` from the root. For Windows changes use [docs/Windows.md](docs/Windows.md). For UI changes include the affected route, viewport and manual watts. Describe which parts ran with simulated hardware and which were tested on a real bike. A passing server test does not establish that a shipping client can join a live ride.
+- See [developer setup](docs/Utvikling.md) for versions and installation. From the repository root, run `node scripts/check.mjs` with Node 24 and 26 and `python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py` with Python 3.11 and 3.14. Report missing environments explicitly.
+- For C++ changes, run `bash scripts/check-cpp.sh` if present or follow the standalone C++ instructions in the developer guide. These tests use a local Unreal header substitute. They do not verify a packaged game.
+- For Windows changes follow [docs/Windows.md](docs/Windows.md). The standalone C# tests run without Unreal. Keep the external sensor bridge environment separate from Unreal Python.
+- For UI changes include the client, route, viewport and manual watts. Distinguish simulated checks, physical trainer tests and multi-PC tests. A passing server test does not establish that a shipping client can join a live ride.

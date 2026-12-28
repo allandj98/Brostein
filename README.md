@@ -6,7 +6,21 @@ DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruk
 
 Åpne [DRIV-Nett.html](Web/DRIV-Nett.html) fra en lokal kopi i nettleseren. Spillet ligger i én HTML-fil. I GitHubs filvisning ser du kildekoden. Nettversjonen er en egen klient med separat fremdrift.
 
-Bruk Node.js 26.15.1 og Python 3.14 for den eksterne sensorbroen. Node.js 24 og Python 3.11 er kompatibilitetsreferanser. Se [installasjon og testresultater](docs/Utvikling.md).
+## Hva trenger du for å bidra?
+
+Installer Git og klon prosjektet. Velg verktøy etter hva du skal endre. Du kan kjøre hurtigtestene på macOS, Linux og Windows med Node.js og Python.
+
+| Oppgave | Verktøy og krav |
+| --- | --- |
+| Nettspill, lokal server og rutetester | Moderne nettleser for spillet. Node.js 26.15.1 for testene og serveren, med innebygd SQLite. Ingen npm-pakker |
+| Ekstern sensorbro | Python 3.14. Standardbiblioteket holder for simulering. [Fysisk rulle](DRIV-Beta/Bridge/README.md) krever også Bleak og Bluetooth |
+| Frittstående C++-tester | Clang med C++20 og Bash på macOS eller Linux. Testene bruker prosjektets egen `CoreMinimal.h` |
+| C#-tjenesten alene | Windows x64, Windows PowerShell, .NET Framework 4.8 og Windows SDK med Windows.winmd |
+| Hele Windows-spillet | I tillegg Unreal Engine 5.9 og Visual C++ med komponentene i [DRIV.vsconfig](DRIV-Beta/DRIV.vsconfig) |
+
+Se [installasjon og testresultater](docs/Utvikling.md) og [Windows-bygg](docs/Windows.md). Vi tester også med Node.js 24 og Python 3.11 for å beholde kompatibiliteten.
+
+## Hurtigtester
 
 Kjør disse testene fra prosjektroten. De bruker testdata og trenger ingen konto, fysisk rulle eller Unreal-installasjon.
 
@@ -32,7 +46,11 @@ Første kommando tester nettspillets skript og ruter, to simulerte klienter mot 
 
 ## Samarbeid
 
-Bruk en egen gren per oppgave. Gi en utvikler eller AI én konkret oppgave med et synlig resultat, for eksempel «Vis stigningsprosent med én desimal på alle tre kart. Legg ved testresultat og skjermbilde». Be om en pull request til `main`. Da kan du sammenligne endringen og teste den før den tas inn.
+Bruk en egen gren per oppgave. Beskriv hvilken klient det gjelder, hva som skal endres, hva som skal bevares og hvordan resultatet kan kontrolleres. Her er et eksempel på en oppgave til en utvikler eller kodeagent.
+
+> Undersøk hvordan nettspillet varsler om tap av wattmåling. Les AGENTS.md og Web/DRIV-Nett.html. Følg hendelsen fra siste måling til pause og varsel. Oppgi tidsgrensen og hvilke tester som dekker den. Bruk bare simulerte data og la filene være uendret.
+
+Ved kodeendringer bruker du [PR-malen](.github/pull_request_template.md) for å beskrive resultat og gjenstående risiko.
 
 [AGENTS.md](AGENTS.md) forklarer hvordan klientene settes sammen. [DRIV checks](.github/workflows/checks.yml) kjører begge versjonene av Node.js og Python samt en separat Windows-test av C#-tjenesten på pull requests og kan startes manuelt. Arbeidsflyten bygger eller publiserer ikke selve spillet.
 
