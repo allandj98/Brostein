@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="nb">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102c30">
+<title>Solara · Ruteatlas | DRIV</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122f33;--ivory:#f8f6ed;--paper:#fffdf6;--muted:#506565;--line:#ccd2c8;--ocean:#19bda9;--hills:#e7ab34;--peak:#ff7154;--a:var(--peak)}
+html{background:var(--ivory);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+body{margin:auto;max-width:1600px;padding:0 clamp(16px,3vw,54px)}
+button{color:inherit;background:none;border:none;cursor:pointer;font:inherit;padding:0}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid #058e89;outline-offset:2px}
+svg{display:block;overflow:visible}
+.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.kicker,.group,.brand small,.caps{font-family:"Segoe UI",Arial,sans-serif;font-size:11px;font-weight:700;letter-spacing:.15em;text-transform:uppercase}
+header,.brand,.keys,.top,.metrics,.sub,.mapbuttons,.leg,.position,.actions,.progress,.explain,.group{display:flex;align-items:center}
+header,.top,.sub,.position,.progress,.explain{justify-content:space-between}
+header{padding:17px 0;border-bottom:1px solid var(--ink);gap:15px}
+.brand{gap:12px}
+.brand b{font-size:21px;letter-spacing:-.05em;font-weight:950;font-style:italic}
+.brand small{border-left:1px solid var(--line);padding-left:13px}
+.brand svg{width:44px;height:30px}
+.keys{font-size:13px;font-weight:500;gap:7px}
+kbd{font:600 12px "Segoe UI",sans-serif;border:1px solid #b9c5ba;border-bottom-width:2px;color:var(--ink);background:var(--paper);border-radius:5px;padding:2px 6px;white-space:nowrap}
+main{display:grid;grid-template-columns:clamp(239px,22vw,324px) 1fr;gap:clamp(20px,2.5vw,40px);padding:22px 0 20px}
+aside{border-right:1px solid var(--line);padding-right:clamp(14px,1.9vw,32px)}
+aside h2{font-size:28px;letter-spacing:-.06em;margin:0 0 12px}
+.group{gap:8px;margin:15px 0 6px;color:var(--muted);font-size:10px}
+.group i,.kicker:before{display:block;width:9px;height:9px;border-radius:50%;background:var(--a)}
+.row{display:grid;grid-template-columns:20px 1fr 46px;gap:7px;align-items:center;text-align:left;width:100%;border-top:1px solid #d9dcd0;min-height:51px;padding:8px 8px}
+.row:hover{background:#e9ebdf}
+.row[aria-pressed=true]{background:var(--ink);color:var(--paper);box-shadow:inset 3px 0 var(--a);border-color:var(--ink)}
+.row[aria-pressed=true] .num,.row[aria-pressed=true] small{color:#e9efe4}
+.row .num{font-size:12px;font-weight:600;color:#687977}
+.row .label{font-size:clamp(14px,1.08vw,17px);font-weight:650;letter-spacing:-.025em}
+.row small{display:block;margin-top:2px;font-weight:400;font-size:12px;color:var(--muted)}
+.row svg{height:22px;width:100%}
+article{min-width:0}
+.top{gap:18px;margin:3px 0 10px}
+.kicker{display:flex;align-items:center;gap:8px}
+.kicker:before{content:""}
+h1{font:italic 600 clamp(38px,3.6vw,55px)/1.09 Georgia,serif;letter-spacing:-.05em;margin:3px 0 0}
+.metrics{align-self:stretch;justify-content:space-between;gap:clamp(12px,2vw,30px);white-space:nowrap}
+.metrics strong{font-size:clamp(23px,2.16vw,36px);line-height:1.3;letter-spacing:-.045em;font-weight:650}
+.metrics small{display:block;font-size:12px;color:var(--muted)}
+.metrics .unit{font-size:14px;font-weight:500;letter-spacing:-.02em}
+#story{font-size:15px;line-height:1.5;color:#405a59;margin:0 0 15px}
+.map{position:relative;background:#254346;border-radius:7px;isolation:isolate;overflow:hidden;height:clamp(275px,37vh,530px);user-select:none}
+.map canvas{position:absolute;inset:0;width:100%;height:100%}
+#map{cursor:crosshair;touch-action:pan-y}
+.mapbuttons{position:absolute;top:13px;right:13px;gap:1px;overflow:hidden;border-radius:5px;box-shadow:0 1px 8px #10383b20}
+.mapbuttons button{display:grid;place-items:center;width:34px;height:34px;background:#fffdf6eb}
+.mapbuttons button:hover{background:white}
+.mapbuttons button:disabled{color:#9eaca7;cursor:auto}
+.island .overview{display:grid;grid-template-columns:minmax(215px,28%) 1fr;gap:12px}
+.itinerary{border-radius:7px;background:#fffdf5;border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.itinerary[hidden]{display:none}
+.itinerary .caps{padding:10px 12px 8px;color:var(--muted);font-size:10px}
+.itinerary button{flex:1;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:6px 12px;border-top:1px solid #e1e4da;text-align:left;font-size:13px;font-weight:650}
+.itinerary button:hover{background:#f2f3e9}
+.itinerary button[aria-current=true]{background:var(--ink);color:var(--paper);box-shadow:inset 4px 0 var(--a)}
+.itinerary button[aria-current=true] small{color:#ade5eb}
+.itinerary button small{display:block;color:var(--muted);font-size:11px;font-weight:500}
+.itinerary time{font-size:14px;font-variant-numeric:tabular-nums}
+.itinerary button:focus-visible{outline-offset:-3px}
+#stageclock{position:absolute;top:12px;left:12px;padding:6px 10px;background:#122f33ed;color:var(--paper);border-radius:5px;font-weight:600;font-size:12px;pointer-events:none}
+.position{margin:14px 0 4px;gap:12px}
+.actions{gap:12px}
+.play{background:var(--ink);width:36px;height:36px;color:var(--paper);display:grid;place-items:center;border-radius:50%}
+.play:hover{background:#245452}
+#clock{font-size:19px;font-weight:650;letter-spacing:-.03em}
+.stat{font-size:16px;white-space:nowrap;display:flex;align-items:baseline;gap:7px}
+.stat span{font-size:12px;color:var(--muted)}
+.stat b{font-weight:650}
+.progress{font-size:11px;color:var(--muted);margin-bottom:7px}
+#profile{width:100%;height:clamp(118px,16vh,205px);display:block;cursor:crosshair;touch-action:pan-y}
+.sub{gap:8px;margin-top:6px}
+.leg{gap:12px;font-size:12px;white-space:nowrap}
+.leg span{display:flex;align-items:center;gap:4px}
+.leg i{height:8px;width:12px;background:var(--c);border-radius:2px}
+.sub small{font-size:12px;color:var(--muted)}
+.explain{border-top:1px solid var(--line);padding:13px 0 20px;color:var(--muted);font-size:12px;gap:16px;line-height:1.6;align-items:baseline}
+.explain b{font-weight:600;color:var(--ink)}
+details{flex:1}
+summary{cursor:pointer}
+summary:hover{color:var(--ink)}
+details p{max-width:900px}
+@media(min-height:940px) and (min-width:1025px){.row{min-height:62px}.group{margin-top:21px}main{padding-top:29px}}
+@media(max-width:1120px){.top{flex-wrap:wrap;gap:8px}.metrics{gap:18px}.stat{display:block}.stat span{display:block}}
+@media(max-width:920px){
+nav section:last-child{grid-column:1/-1;display:flex;align-items:center;gap:12px}
+nav section:last-child .group{margin:0}
+nav section:last-child .row{flex:1}
+main{grid-template-columns:1fr}.group{margin-top:0}aside{border:0;padding:0}aside h2{display:none}nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}.row{min-height:42px;padding:6px}.keys{font-size:12px}.top{margin-top:0}.metrics{gap:23px}.stat{font-size:15px}}
+@media(max-width:680px){
+.island .overview{display:flex;flex-direction:column-reverse;gap:7px}
+.itinerary{display:grid;grid-template-columns:repeat(3,1fr)}
+.itinerary .caps{grid-column:1/-1;padding:6px 8px}
+.itinerary button{display:block;position:relative;padding:6px 8px;font-size:12px}
+.itinerary button small{font-size:10px}
+.itinerary time{display:block;margin-top:3px;font-size:12px}
+#stageclock{top:8px;left:8px;font-size:11px}
+header{padding:11px 0;gap:6px;flex-wrap:wrap}.brand{gap:8px}.brand small{font-size:10px}.brand b{font-size:17px}.brand svg{width:32px}.keys{font-size:11px}.keys kbd{font-size:10px}
+main{gap:15px;padding:13px 0}.group{letter-spacing:.08em;font-size:10px;margin:0 0 5px}.group i{width:7px;height:7px}nav{gap:7px}
+.row{display:block;min-height:32px;white-space:nowrap;padding:6px 4px}.row .label{font-size:12px}.row .num{font-size:10px;margin-right:4px}.row svg,.row small{display:none}
+.top{display:block}.metrics{margin-top:9px;gap:12px;justify-content:flex-start}.metrics strong{font-size:23px}.metrics small{font-size:11px}.metrics .unit{font-size:12px}
+h1{font-size:37px}.kicker{font-size:10px}#story{font-size:14px;margin-bottom:11px}.map{height:260px}.mapbuttons{right:8px;top:8px}.mapbuttons button{width:30px;height:30px}
+.position{gap:6px}.actions{gap:7px}.play{width:31px;height:31px}#clock{font-size:16px}.stat{font-size:13px}.stat span{font-size:10px}#vstat{display:none}
+.sub{display:block}.leg{gap:8px;font-size:11px;margin-bottom:5px}.sub small{font-size:11px}.explain{display:block}.explain>span{display:block;margin-top:4px}
+}
+@media(max-width:440px){.row .num{display:none}.row .label{font-size:11px}.metrics strong{font-size:21px}.metrics{justify-content:space-between;gap:6px}.keys{width:100%}}
+@media(max-width:370px){body{padding:0 10px}.row .label{font-size:10px}.metrics .unit{font-size:11px}}
+</style>
+<header>
+  <div class="brand">
+  <svg viewBox="0 0 48 32" aria-hidden="true"><circle cx="25" cy="12" r="11" fill="#ff7154"/><path fill="#13373b" d="M0 26 17 8l6 6L31 5l17 21H34l-4-6-8 9-8-9-6 6Z"/><path stroke="#16a698" stroke-width="2.6" d="M1 30h14m17 0h15"/></svg>
+  <b>DRIV</b><small>Solara &nbsp; / &nbsp; Ruteatlas</small>
+  </div>
+  <div class="keys">Velg rute i pause <kbd>G</kbd> → <kbd>1–9</kbd> eller <kbd>F</kbd></div>
+</header>
+<main>
+  <aside>
+    <h2>Velg rute</h2>
+    <nav id="routes" aria-label="Ruter"></nav>
+  </aside>
+  <article>
+    <div class="top">
+      <div><div id="category" class="kicker"></div><h1 id="name"></h1></div>
+      <div id="stats" class="metrics"></div>
+    </div>
+    <p id="story"></p>
+    <div class="overview">
+    <div class="itinerary" id="stages" hidden></div>
+    <div class="map">
+      <canvas id="relief" aria-hidden="true"></canvas>
+      <canvas id="map" aria-label="Kart over ruta. Velg et punkt på veien for å se hvor du er i høydeprofilen."></canvas>
+      <div id="stageclock" hidden></div>
+      <div class="mapbuttons">
+        <button id="minus" title="Zoom ut" aria-label="Zoom ut"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="plus" title="Zoom inn ved markøren" aria-label="Zoom inn"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+        <button id="home" title="Vis hele ruta" aria-label="Vis hele ruta"><svg class="icon" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+      </div>
+    </div>
+    </div>
+    <div class="position">
+      <div class="actions">
+        <button id="play" class="play" title="Spill av turen på 60 sekunder" aria-label="Spill av turen på 60 sekunder"><svg class="icon" viewBox="0 0 24 24"><path id="playicon" d="M7 5l12 7-12 7z" fill="currentColor"/></svg></button>
+        <div id="clock"></div>
+      </div>
+      <div class="stat"><span>Distanse</span><b id="distance"></b></div>
+      <div class="stat"><span>Høyde</span><b id="z"></b></div>
+      <div class="stat"><span>Stigning</span><b id="grade"></b></div>
+      <div class="stat" id="vstat"><span>Fart</span><b id="speed"></b></div>
+    </div>
+    <canvas id="profile" role="slider" aria-label="Velg posisjon langs høydeprofilen med piltastene" aria-valuemin="0" aria-valuemax="100" tabindex="0"></canvas>
+    <div class="sub">
+      <div class="leg"><span><i style="--c:#407e98"></i>Utfor</span><span><i style="--c:#1ea993"></i>0–3 %</span><span><i style="--c:#dda235"></i>3–6 %</span><span><i style="--c:#ef7745"></i>6–9 %</span><span><i style="--c:#c8383f"></i>9 % +</span></div>
+      <small>Velg et punkt i kartet eller høydeprofilen.</small>
+    </div>
+  </article>
+</main>
+<footer class="explain">
+  <details>
+    <summary><b id="model">220 W · 90 kg</b> &nbsp; Slik er turene beregnet</summary>
+    <p>Simuleringen bruker 90 kg rytter og 9 kg sykkel. Rute 1–9 bruker 220 W ved krank fra stillestående. Farten tar hensyn til luftmotstand, rullemotstand, drivverk, stigning og bremsing før svingene. Distanse følger hjulene i høyre kjørefelt. Den kan derfor avvike litt fra veiens horisontale midtlinje i spillet.</p>
+    <p>På FTP Hill varer oppvarmingen alltid 10 minutter og selve testen 20 minutter. I den korte bakken gir 400 W omtrent tre minutter. Lavere effekt tar lengre tid. Neste flate strekning tar omtrent sju minutter ved 200 W. Ved samme effekt tar turen ned og langs kysten omtrent 20 minutter. Effekten i kartet er et eksempel. I spillet sykler du testen på selvvalgt watt og får et FTP-estimat på 95 % av snitteffekten i testen.</p>
+    <p>Veien følger samme trasé som i spillet. Kartet er dreid slik at ruta fyller skjermen. Terrenget rundt veien er illustrert. Hver profil har sin egen høydeskala. På fjellrutene viser svarte prikker hvor hårnålssvingene ligger. Zoom inn på kartet for å se nummeret på hver sving.</p>
+    <p>Avspillingen viser en hel tur på ett minutt. Bruk piltastene for å flytte markøren, eller hold inne Skift samtidig for å ta større steg. Velg en annen rute med talltastene 1–9 eller F.</p>
+  </details>
+  <span>Ti turer i den fiktive verdenen Solara</span>
+</footer>
+<script>
+'use strict';
+const routes=/*ROUTES*/[];
+const $=id=>document.getElementById(id);
+const ink='#122f33',paper='#fffdf6',accents=['#19bda9','#e7ab34','#ff7154','#54c7e2'];
+const groups=['Flat kyst','Kupert','Fjell','FTP-test'];
+const stories=[
+  'Følg buktene langs sjøen. Den høyeste delen av veien ligger bare 15 meter over havet.',
+  'Over ti mil på svakt bølgende kystvei. De lengste strekkene følger brede viker.',
+  'Den lengste turen i Solara. Du kan holde jevn effekt langs kysten med en maksimal stigning på 1,1 %.',
+  'Korte bakker gjennom dalen. De to høyeste åsene venter i siste halvdel av turen.',
+  'Sju lange åsrygger med raske utforkjøringer og korte avbrekk mellom bakkene.',
+  'Bølgende åser blir til lange bakkedrag. Etter siste store topp får du en lang utforkjøring.',
+  'Rull rolig innover dalen før veien blir brattere. Fra kilometer 24 venter elleve hårnålssvinger.',
+  'Fra dalbunnen gjennom 19 hårnålssvinger til fjellpasset på 2 170 meter.',
+  '29 hårnålssvinger fra dalbunnen til toppen på 3 280 meter. Stigningen starter fra første tråkk.',
+  'Kjør 20 minutter på 6 % med selvvalgt effekt. Uansett watt når du snøen på toppen når tiden er ute. Derfra går det utfor og langs kysten tilbake til start.'
+];
+const {round,floor,ceil,min,max,abs,cos,sin,PI,hypot}=Math;
+const fmt=(v,n=0)=>v.toLocaleString('nb-NO',{minimumFractionDigits:n,maximumFractionDigits:n});
+const clamp=(x,lo,hi)=>max(lo,min(x,hi));
+const pad=n=>String(n).padStart(2,'0');
+const stamp=t=>{t=round(t);return floor(t/3600)+':'+pad(floor(t/60)%60)+':'+pad(t%60)};
+const shortTime=t=>{t=max(0,round(t));return pad(floor(t/60))+':'+pad(t%60)};
+const gcolor=g=>g<0?'#407e98':g<3?'#1ea993':g<6?'#dda235':g<9?'#ef7745':'#c8383f';
+const category=r=>floor((r.id-1)/3);
+let r,rows,n,group,pos=0,zoom=1,focus=0,stamp0=null,frame=null,delay=null,view={},preview=true;
+function spark(row){
+  const a=row.points.filter((p,i)=>!(i%12));
+  const d=a.map((p,i)=>(i?'L':'M')+(i*56/(a.length-1)).toFixed(1)+' '+(20-17*(p[2]-row.minZ)/(row.maxZ-row.minZ)).toFixed(1)).join('');
+  return '<svg viewBox="0 0 56 23" aria-hidden="true"><path fill="var(--a)" fill-opacity=".24" d="'+d+'V22H0Z"/><path d="'+d+'" stroke="var(--a)" stroke-width="1.7" fill="none"/></svg>';
+}
+for (let j=0;j<groups.length;j++) {
+  const list=document.createElement('section');
+  list.style.setProperty('--a',accents[j]);
+  list.innerHTML='<div class="group"><i></i>'+groups[j]+'</div>';
+  for(const row of routes.slice(j*3,j*3+3)){
+    const el=document.createElement('button');
+    const duration=row.stages?'ca. 60 min':row.hours+' t';
+    el.id='r'+row.id;el.className='row';el.title=row.name+' · '+duration;
+    el.innerHTML='<span class="num">'+(row.stages?'F':pad(row.id))+'</span><span class="label">'+row.name+
+      '<small>'+duration+' &nbsp;·&nbsp; '+fmt(row.gainM)+' hm</small></span>'+spark(row);
+    el.addEventListener('click',()=>select(row.id));
+    list.appendChild(el);
+  }
+  $('routes').appendChild(list);
+}
+function configureStages(){
+  document.body.classList.toggle('island',!!r.stages);
+  $('stages').hidden=$('stageclock').hidden=!r.stages;
+  $('model').textContent=r.stages?'Varierende effekt · 90 kg':'220 W · 90 kg';
+  if(!r.stages)return;
+  $('stages').innerHTML='<div class="caps">Etapper · eksempel</div>';
+  for(const [i,stage] of r.stages.entries()){
+    const el=document.createElement('button');
+    el.id='stage'+i;
+    const grade=i===1?' · 5 %':i===3?' · 6 %':'';
+    el.innerHTML='<span>'+stage.name+'<small>'+stage.watts+' W'+grade+'</small></span><time>'+shortTime(stage.end-stage.start)+'</time>';
+    el.title='Gå til '+stage.name+' ved '+stamp(stage.start);
+    el.onclick=()=>{
+      stop();preview=false;
+      // The exported trace includes one sample exactly on each gate.
+      pos=rows.findIndex(q=>q[7]>=stage.startM);
+      focus=pos;render();
+    };
+    $('stages').appendChild(el);
+  }
+}
+function select(id){
+  stop();
+  r=routes[id-1]; rows=r.points;n=rows.length-1;group=category(r);
+  document.documentElement.style.setProperty('--a',accents[group]);
+  for(const row of routes) $('r'+row.id).setAttribute('aria-pressed',row===r);
+  $('name').textContent=r.name;
+  $('category').textContent='Rute '+(r.stages?'F':pad(id))+'  /  '+groups[group];
+  $('story').textContent=stories[id-1];
+  $('stats').innerHTML=[r.stages?[round(r.seconds/60),'min','Anslått tid']:[r.hours,'t','Tid'],[fmt(r.riddenM*.001,1),'km','Distanse'],[fmt(r.gainM),'m','Stigning'],[fmt(r.maxGradePct,1),'%','Brattest']].map(([value,unit,label])=>'<div><strong>'+value+' <span class="unit">'+unit+'</span></strong><small>'+label+'</small></div>').join('');
+  configureStages();
+  pos=Math.round(n*(r.stages ? .496 : id===9 ? .573 : .43));
+  zoom=1;focus=pos;preview=true;
+  render();
+}
+function canvas(id){
+  const el=$(id),box=el.getBoundingClientRect();
+  const w=round(box.width),h=round(box.height),ratio=min(2,window.devicePixelRatio||1);
+  const wt=round(w*ratio),ht=round(h*ratio);
+  if(el.width!==wt||el.height!==ht){el.width=wt;el.height=ht}
+  const ctx=el.getContext('2d');
+  ctx.setTransform(wt/w,0,0,ht/h,0,0);ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+function fit(){
+  // Rotate mountain routes so the long axis fits a landscape display.
+  const theta=[0,0,0,0,0,0,.45,.91,PI/2,0][r.id-1];
+  const u=cos(theta),v=sin(theta);
+  const points=rows.map(([x,y])=>[x*u-y*v,x*v+y*u]);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const {w,h,ctx}=canvas('map');
+  const padX=w<510?30:61,padY=r.stages?48:56;
+  const zx=(w-2*padX)/(max(...xs)-min(...xs)),zy=(h-2*padY)/(max(...ys)-min(...ys));
+  const scale=min(zx,zy)*zoom;
+  const a=zoom===1?(max(...xs)+min(...xs))*.5:xs[focus];
+  const b=zoom===1?(max(...ys)+min(...ys))*.5:ys[focus];
+  const pts=points.map(([x,y])=>[w*.5+(x-a)*scale,h*.5+(y-b)*scale]);
+  view={w,h,pts,scale,theta,u,v};
+  view.tags=[placeTag(ctx,pts[0],false),placeTag(ctx,pts[n],true)];
+  if(r.stages){
+    view.summit=pts[round(n*r.stages[3].endM/r.lengthM)];
+    view.tags[1]=placeTag(ctx,view.summit,true);
+  }
+  $('plus').disabled=zoom>=16;$('minus').disabled=$('home').disabled=zoom===1;
+}
+
+// Stylized relief under the measured centreline. Use a seeded height field
+// and its projected normal for directional light, terraces and depth bands.
+function terrain(){
+  const {w,h,u,v,pts}=view, target=$('relief');
+  const W=target.width=round(w*min(1.35,devicePixelRatio)),H=target.height=round(h*min(1.35,devicePixelRatio));
+  const ctx=target.getContext('2d'), im=ctx.createImageData(W,H),rgba=im.data;
+  const palette=[
+    [[24,84,99],[23,121,136],[39,161,166],[98,196,184],[170,222,197],[250,228,179],[228,207,148],[162,182,119],[117,156,107],[75,127,101],[78,114,91],[166,172,131],[209,197,151]],
+    [[74,104,85],[78,123,88],[92,137,95],[132,151,93],[164,167,103],[194,182,113],[211,193,133],[225,201,148],[236,215,173],[244,229,193]],
+    [[19,55,60],[34,77,78],[42,95,88],[60,105,96],[85,119,104],[116,131,116],[150,147,131],[168,158,143],[167,165,155],[191,194,185],[231,229,213],[243,244,232],[252,251,243]],
+    [[19,68,84],[22,99,123],[24,143,151],[69,184,178],[145,218,195],[246,222,161],[185,193,125],[133,166,106],[91,138,99],[56,108,88],[48,93,85],[91,116,102],[133,140,124],[147,151,143],[175,187,188],[223,234,233],[255,254,249]]
+  ][group];
+  let seed=r.id*81331;
+  function random(){seed=Math.imul(1664525,seed)+1013904223|0;return (seed>>>0)/4294967296}
+  const R=Float32Array.from({length:65536},()=>random()-.5);
+  function noise(x,y){
+    let a=floor(x),b=floor(y),s=x-a,t=y-b;
+    const idx=(a+256*b)&65535;
+    s*=s*(3-2*s);t*=t*(3-2*t);
+    return (R[idx]*(1-s)+R[(idx+1)&65535]*s)*(1-t)+(R[(idx+256)&65535]*(1-s)+R[(idx+257)&65535]*s)*t;
+  }
+  // Extend the beach at both ends of a coastal road.
+  const coast=new Float32Array(W);
+  for(let i=0,k=0;group===0&&i<W;i++){
+    const x=i*w/W;
+    while(k<n-1&&x>pts[k+1][0]) k++;
+    const a=pts[k],b=pts[k+1];
+    coast[i]=a[1]+(b[1]-a[1])*clamp((x-a[0])/(b[0]-a[0]),0,1);
+  }
+  // The island is a loop around the local origin, so one north/south
+  // shoreline per column is insufficient. Bound the shore from the road in
+  // polar coordinates and extend a snowy headland under the summit.
+  const shore=new Float32Array(256);
+  const polar=(x,y)=>floor(128*Math.atan2(y,x)/PI)&255;
+  if(r.stages){
+    for(const [x,y,z] of rows){
+      const index=polar(x,y),limit=hypot(x,y)+250+3.2*z;
+      for(let off=-3;off<=3;off++){
+        const q=(index+off)&255;
+        shore[q]=max(shore[q],limit-20*abs(off));
+      }
+    }
+  }
+  const field=new Float32Array(W*H);
+  const zoomScale=Math.sqrt(zoom),factor=1/(W/w*zoomScale);
+  const seedx=pts[0][0]*-1/zoomScale,seedy=pts[0][1]*-1/zoomScale;
+  const S=group===2?113:143;
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++) {
+    let x=(i*factor+seedx)/S+311,y=(j*factor+seedy)/S+117;
+    let m=noise(x*1.3,y*1.4),a=x+.86*noise(x+79,y+52),b=y+.8*m;
+    let k=noise(a*3.2,b*3.2),d=noise(a*7.2,b*7.2),e=noise(x*16,y*16),f=noise(x*32,y*32);
+    let ridges=.52-abs(noise(a*1.24,b*1.24)+.44*k+.23*d+.12*e+.067*f);
+    let t=.53*m+.27*k+.13*d+.065*e+.03*f;
+    let height;
+    if(group===0) {
+      const inland=(coast[i]-j*h/H)/(h*zoomScale)+.043;
+      height=inland<0? 4.86+inland*9+.6*t+1.8*t*min(1,-inland*7):
+        5.13+inland*12+min(1,inland*7)*(t*5+1.3*ridges);
+    } else if(group===1) {
+      height=4.1+10*t+3*ridges+1.6*noise(x*.7,y*.6);
+    } else if(r.stages) {
+      const mx=(i*w/W-pts[0][0])/view.scale+rows[0][0],my=(j*h/H-pts[0][1])/view.scale+rows[0][1];
+      const a0=polar(mx,my),radius=(shore[(a0-1)&255]+shore[a0]*2+shore[(a0+1)&255])*.25;
+      const inland=radius-hypot(mx,my)+470*t;
+      const alpine=Math.exp(-((mx+900)**2+(my+3850)**2)/5800000);
+      height=inland<0?4.9+max(-4.15,inland/385)+1.2*t:
+        5.12+min(1,inland/790)*(1.6+2.4*ridges+2*t+7.9*alpine+1.9*min(1,inland/2600));
+    } else {
+      height=1.9+11*ridges+5*t+2.1*noise(a*.5,b*.7)+
+        4.4*((x-311)*v-(y-117)*u)*S/(w*zoomScale);
+    }
+    field[j*W+i]=height;
+  }
+  for(let j=0,p=0;j<H;j++)for(let i=0;i<W;i++,p++) {
+    const height=field[p],dx=i?height-field[p-1]:0,dy=j?height-field[p-W]:0;
+    const z=clamp(height,0,palette.length-1.0001),index=floor(z),t=z-index;
+    const sea=(group===0||group===3)&&height<5;
+    let light=clamp((dx*.85+dy*.55)*zoomScale*(sea?95:group===1?236:208),-44,44)+(random()-.5)*(sea?5:10);
+    const step=sea?.56:group===1?.45:.68;
+    const gap=abs(height/step-round(height/step))*step;
+    const width=min(.098,(abs(dx)+abs(dy))*.6);
+    if(gap<width)light+=(sea?19:-20)*(1-gap/width);
+    if(sea&&height>4.78)light+=60;
+    if(group===0&&height>5&&height<5.22) light+=10;
+    for(let l=0;l<3;l++)rgba[4*p+l]=palette[index][l]*(1-t)+palette[index+1][l]*t+light;
+    rgba[4*p+3]=255;
+  }
+  ctx.putImageData(im,0,0);
+}
+function line(c,x,y,u,v,color,width=1) {
+  c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.strokeStyle=color;c.lineWidth=width;c.stroke();
+}
+function circle(c,x,y,radius,color) {
+  c.fillStyle=color;c.beginPath();c.arc(x,y,radius,0,2*PI);c.fill();
+}
+function label(c,txt,x,y,color=paper) {
+  const {w,h}=view;
+  c.font='700 11px "Segoe UI",Arial';
+  const width=c.measureText(txt).width+16;
+  x=clamp(x-width*.5,6,w-width-6); y=clamp(y-11,6,h-28);
+  c.beginPath();c.roundRect(x,y,width,22,4);
+  c.fillStyle=ink;c.fill();
+  c.fillStyle=color;c.textAlign='left';c.fillText(txt,x+8,y+15);
+}
+function placeTag(c,[a,b],end){
+  const {w,h,pts}=view;
+  if(a<0||a>w||b<0||b>h)return null;
+  const elevated=group===2&&w>600?'  ·  '+fmt(end?r.finishM:r.startM)+' m':'';
+  const text=r.stages?(end?'TOPP · '+fmt(r.maxZ)+' m':'START / MÅL'):(end?'MÅL':'START')+elevated;
+  c.font='700 11px "Segoe UI",Arial';
+  const r0=c.measureText(text).width*.5+8;
+  let best,score=-Infinity;
+  // Compare label boxes once at each zoom. Keep bends, the map scale,
+  // and the zoom controls clear even on a narrow display.
+  for(const y0 of [-26,26,0]) for(const x0 of [0,-r0-13,r0+13]){
+    if(!y0&&!x0)continue;
+    const x=clamp(a+x0,r0+7,w-r0-7),y=clamp(b+y0,18,h-18);
+    let cost=.09*hypot(a-x,b-y);
+    if(y<61&&(x+r0>w-124||group===2&&w>445&&x-r0<178||r.stages&&x-r0<166))cost+=130;
+    if(y>h-55&&x-r0<182)cost+=130;
+    let gap=20;
+    for(const [px,py] of pts){
+      const dx=max(0,abs(px-x)-r0),dy=max(0,abs(py-y)-11);
+      if(dx<gap&&dy<gap)gap=min(gap,hypot(dx,dy));
+    }
+    if(gap-cost>score){best=[text,x,y];score=gap-cost}
+  }
+  return best;
+}
+function interpolated(source){
+  const a=source[floor(pos)],b=source[min(n,floor(pos)+1)],t=pos-floor(pos);
+  return a.map((x,i)=>x+(b[i]-x)*t);
+}
+function map(){
+  const {ctx:c,w,h}=canvas('map'),{pts,theta,scale}=view;
+  const [x,y]=interpolated(pts);
+  const last=pts[n],first=pts[0];
+  c.lineCap='round';c.lineJoin='round';
+  c.beginPath();for(const [a,b] of pts)c.lineTo(a,b);
+  for(const [width,shade] of [[9,'rgba(16,40,41,.23)'],[7,ink],[4.5,accents[group]]]){
+    c.strokeStyle=shade;c.lineWidth=width;c.stroke();
+  }
+  c.beginPath();for(let i=0;i<=pos;i++)c.lineTo(...pts[i]);
+  c.lineTo(x,y);c.strokeStyle=paper;c.lineWidth=2;c.stroke();
+  let dist=0;
+  for(let i=1;i<n;i++){
+    const [a,b]=pts[i],[e,f]=pts[i-1];
+    dist+=hypot(a-e,b-f);
+    if(dist<111)continue;
+    dist=0;
+    if(a<0||a>w||b<0||b>h)continue;
+    c.save();c.translate(a,b);c.rotate(Math.atan2(b-f,a-e));
+    c.beginPath();c.moveTo(-3,-4);c.lineTo(2,0);c.lineTo(-3,4);c.strokeStyle=ink;c.lineWidth=2.3;c.stroke();c.restore();
+  }
+  if(zoom>1) {
+    for(const [i,k] of r.hairpinsM.entries()){
+      const [x,y]=pts[round(k/r.lengthM*n)];
+      if(x<13||x>w-13||y<14||y>h-14)continue;
+      circle(c,x,y,10,ink);c.font='bold 10px "Segoe UI", Arial';c.fillStyle=paper;c.textAlign='center';c.fillText(String(i+1),x,y+3.6);
+    }
+  }
+  for(const [p,end] of [[first,false],[r.stages?view.summit:last,true]]){
+    const [a,b]=p;
+    if(a<0||a>w||b<0||b>h)continue;
+    circle(c,a,b,6.7,ink);circle(c,a,b,4.1,paper);
+    if(end)circle(c,a,b,2.4,ink);
+    const tag=view.tags[end?1:0];
+    if(tag)label(c,...tag);
+  }
+  circle(c,x,y,16,'rgba(255,255,255,.36)');circle(c,x,y,10.5,ink);circle(c,x,y,8,paper);circle(c,x,y,5,accents[group]);
+  // Linear scale in map metres.
+  const meter=[10,20,50,100,200,500,1000,2000,5000,10000].filter(m=>m*scale<90).at(-1)||5;
+  const L=meter*scale;
+  c.fillStyle='#fffdf6df';c.beginPath();c.roundRect(12,h-40,L+69,28,4);c.fill();
+  c.fillStyle=ink;c.textAlign='left';c.font='600 11px "Segoe UI",Arial';
+  c.fillText(meter>=1000?fmt(meter*.001)+' km':meter+' m',L+29,h-22);
+  line(c,21,h-24,L+21,h-24,ink,2);line(c,21,h-28,21,h-24,ink,1.7);line(c,L+21,h-28,L+21,h-24,ink,1.7);
+  if(group===2&&r.hairpinsM.length&&w>445){
+    label(c,r.hairpinsM.length+' HÅRNÅLSSVINGER',93,27);
+  }
+}
+function profile(){
+  const {ctx:c,w,h}=canvas('profile');
+  const left=48,right=w-9,bottom=h-23,top=11,W=right-left,H=bottom-top;
+  const unit=[5,50,200,100][group];
+  const maxElev=ceil(r.maxZ/unit)*unit;
+  const X=i=>left+i/n*W,Y=z=>bottom-H*z/maxElev;
+  c.font='11px "Segoe UI",Arial';
+  c.fillStyle='#4e6462';
+  for(let j=0;j<=2;j++) {
+    const z=maxElev*j/2,y=Y(z);
+    line(c,left,y,right,y,'#d4d9ce');
+    c.textAlign='right';c.fillText(fmt(z)+' m',left-7,y+4);
+  }
+  c.textAlign='left';
+  const count=w<540?4:8;
+  for(let i=0;i<=count;i++){
+    const x=X(i*n/count);
+    line(c,x,bottom,x,top,'#dde0d6');
+    c.textAlign=i===0?'left':i===count?'right':'center';
+    c.fillStyle='#4e6462';c.fillText(fmt(r.riddenM*i/count/1000,i===count?1:0)+(i===count?' km':''),x,bottom+17);
+  }
+  const grad=c.createLinearGradient(left,0,right,0);
+  let previous=null;
+  for(let i=0;i<=n;i++){
+    const color=gcolor(rows[i][3]);
+    if(color!==previous){
+      if(previous!==null)grad.addColorStop(max(0,(i-2)/n),previous);
+      grad.addColorStop(i/n,color);previous=color;
+    }
+  }
+  c.beginPath();
+  for(let i=0;i<=n;i++)c.lineTo(X(i),Y(rows[i][2]));
+  c.strokeStyle=ink;c.lineWidth=1.4;c.stroke();
+  c.lineTo(right,bottom);c.lineTo(left,bottom);c.closePath();c.fillStyle=grad;c.fill();
+  if(r.stages){
+    c.setLineDash([3,4]);
+    for(const seg of r.stages.slice(1)){
+      const i=round(n*seg.startM/r.lengthM);
+      line(c,X(i),top,X(i),bottom,'#122f334d');
+      circle(c,X(i),Y(rows[i][2]),2.8,ink);
+    }
+    c.setLineDash([]);
+  }
+  if(group===2)for(const m of r.hairpinsM){
+    const i=round(n*m/r.lengthM);
+    circle(c,X(i),Y(rows[i][2]),w<500?1.4:2.3,ink);
+  }
+  const x=X(pos),y=Y(interpolated(rows)[2]);
+  line(c,x,top-1,x,bottom,ink,1.5);
+  circle(c,x,y,5.7,ink);circle(c,x,y,3.5,paper);
+  $('profile').setAttribute('aria-valuenow',round(pos*100/n));
+}
+function sync(){
+  let [x,y,z,g,s,v,d,m]=interpolated(rows);
+  if(r.stages){
+    const current=r.stages.findIndex((stage,i)=>m<stage.endM||i===5);
+    const seg=r.stages[current];
+    // Keep the two fixed gradients sharp at their gates.
+    if(current!==4)g=[0,5,0,6,0,0][current];
+    for(let i=0;i<r.stages.length;i++)$('stage'+i).setAttribute('aria-current',i===current);
+    $('stageclock').textContent=pos>=n?'I mål':seg.name+' · '+shortTime(seg.end-s)+' igjen';
+  }
+  $('clock').textContent=stamp(s);
+  $('distance').textContent=fmt(d*.001,2)+' km';
+  $('z').textContent=fmt(z)+' m';
+  $('grade').textContent=(g>=.05?'+':'')+fmt(abs(g)<.05?0:g,1)+' %';
+  $('speed').textContent=fmt(v,1)+' km/t';
+  $('profile').setAttribute('aria-valuetext',$('distance').textContent+', '+$('z').textContent+', '+$('grade').textContent);
+  if(zoom>1) {
+    const [a,b]=interpolated(view.pts);
+    if(a<15||a>view.w-15||b<15||b>view.h-15){focus=round(pos);fit();terrain()}
+  }
+  map();profile();
+}
+function render(){fit();terrain();sync()}
+function stop(){
+  if(frame!==null)cancelAnimationFrame(frame);
+  frame=stamp0=null;
+  $('playicon').setAttribute('d','M7 5l12 7-12 7z');
+  $('play').setAttribute('aria-label','Spill av turen på 60 sekunder');
+  $('play').title='Spill av turen på 60 sekunder';
+}
+function play() {
+  if(frame!==null){stop();return}
+  if(preview||pos>=n)pos=0;
+  preview=false;
+  const dur=rows[n][4],start=interpolated(rows)[4];
+  $('playicon').setAttribute('d','M6 5h3v14H6zM15 5h3v14h-3z');
+  $('play').title='Pause';$('play').setAttribute('aria-label','Pause');
+  function update(now){
+    if(stamp0===null)stamp0=now;
+    const time=start+(now-stamp0)*dur/60000;
+    if(time>=dur){pos=n;sync();stop();return}
+    while(floor(pos)<n-1&&rows[floor(pos)+1][4]<=time)pos=floor(pos)+1;
+    const i=floor(pos);
+    pos=i+(time-rows[i][4])/(rows[i+1][4]-rows[i][4]);
+    sync();frame=requestAnimationFrame(update);
+  }
+  frame=requestAnimationFrame(update);
+}
+function zoomTo(z){zoom=z;focus=round(pos);render()}
+$('plus').onclick=()=>zoomTo(min(16,zoom*2));$('minus').onclick=()=>zoomTo(max(1,zoom/2));
+$('home').onclick=()=>zoomTo(1);$('play').onclick=play;
+for(const id of ['map','profile']) {
+  const scrub=e=>{
+    if(e.type==='pointermove'&&(e.pointerType!=='mouse'||frame!==null))return;
+    const b=$(id).getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+    if(id==='map') {
+      let best=30,index=-1;
+      for(let i=0;i<=n;i++){
+        let [a,c]=view.pts[i],d=hypot(x-a,y-c);
+        if(d<best){index=i;best=d}
+      }
+      if(index<0)return;
+      pos=index;
+    } else pos=n*clamp((x-48)/(b.width-57),0,1);
+    preview=false;stop();sync();
+  };
+  $(id).addEventListener('pointerdown',scrub);
+  $(id).addEventListener('pointermove',scrub);
+}
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  if(/^[1-9]$/.test(e.key)){select(Number(e.key));return}
+  if(e.key.toLowerCase()==='f'){select(10);return}
+  if(e.key===' '&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='SUMMARY'){e.preventDefault();play();return}
+  const steps={ArrowLeft:-1,ArrowRight:1,ArrowUp:1,ArrowDown:-1,Home:-n,End:n};
+  if(Object.hasOwn(steps,e.key)){
+    e.preventDefault();preview=false;stop();pos=clamp(pos+steps[e.key]*(e.shiftKey?25:1),0,n);sync();
+  }
+});
+window.addEventListener('resize',()=>{clearTimeout(delay);delay=setTimeout(render,120)});
+select(10);
+</script>
+</html>

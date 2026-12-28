@@ -1,0 +1,207 @@
+using System;
+using System.Threading.Tasks;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Storage.Streams;
+
+partial class DrivSensor {
+    // FTMS 1.0.1 sections 4.3 and 4.16. Each control point procedure
+    // requires both an ATT write response and a matching FTMS indication.
+    sealed class FitnessPort {
+        readonly object gate=new object();
+        readonly Func<byte[],Task<bool>> write;
+        readonly int timeout;
+        TaskCompletionSource<int> pending;
+        byte opcode;
+        internal volatile bool Lost,Uncertain,Releasing;
+        internal FitnessPort(Func<byte[],Task<bool>> send,int timeoutMs=1800){write=send;timeout=timeoutMs;}
+        internal void Revoke(){
+            lock(gate){
+                Lost=true;
+                if(pending!=null)pending.TrySetResult(5);
+            }
+        }
+        internal void Status(byte[] b){
+            if(b==null || b.Length==0)return;
+            // 03 = safety stop, FF = control permission lost. A deliberate
+            // reset can itself emit 01 and FF before its response arrives.
+            if(b[0]==3 || (!Releasing && (b[0]==1 || b[0]==2 || b[0]==255)))Revoke();
+        }
+        internal void Indication(byte[] b){
+            lock(gate){
+                if(pending==null || b==null || b.Length!=3 || b[0]!=128 || b[1]!=opcode)return;
+                pending.TrySetResult(b[2]);
+            }
+        }
+        internal async Task<int> Command(params byte[] msg){
+            var response=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock(gate){
+                if(pending!=null || Lost || Uncertain)throw new InvalidOperationException("FTMS mangler kontroll.");
+                opcode=msg[0];pending=response;
+            }
+            try{
+                var limit=Task.Delay(timeout);
+                var sending=write(msg);
+                if(await Task.WhenAny(sending,limit)!=sending || !await sending ||
+                   await Task.WhenAny(response.Task,limit)!=response.Task)
+                    throw new TimeoutException("Ubekreftet motstand.");
+                int result=await response.Task;
+                if(result==5)Lost=true;
+                return result;
+            }catch{
+                // A late 0x11 response cannot be attributed to a new request.
+                // No more writes on this connection, even after another ride.
+                Uncertain=true;throw;
+            }finally{lock(gate){pending=null;}}
+        }
+    }
+
+    sealed class FitnessLink : IDisposable {
+        readonly BluetoothLEDevice device;
+        readonly GattDeviceService service;
+        GattCharacteristic control,status;
+        internal readonly FitnessPort Port;
+        internal bool Enabled;
+        bool listening;
+        internal FitnessLink(BluetoothLEDevice device,GattDeviceService service){
+            this.device=device;this.service=service;Port=new FitnessPort(Write);
+        }
+        static Guid Sig(string id){return new Guid("0000"+id+"-0000-1000-8000-00805f9b34fb");}
+        static byte[] Bytes(IBuffer value){
+            if(value==null || value.Length>512)return new byte[0];
+            using(var reader=DataReader.FromBuffer(value)){
+                var b=new byte[reader.UnconsumedBufferLength];reader.ReadBytes(b);return b;
+            }
+        }
+        internal static bool SupportsSimulation(byte[] b){
+            return b!=null && b.Length>=8 && (b[5]&0x20)!=0;
+        }
+        internal async Task<bool> Discover(){
+            var chars=await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+            if(chars.Status!=GattCommunicationStatus.Success)return false;
+            GattCharacteristic feature=null;
+            foreach(var c in chars.Characteristics){
+                if(c.Uuid==Sig("2acc"))feature=c;
+                if(c.Uuid==Sig("2ad9"))control=c;
+                if(c.Uuid==Sig("2ada"))status=c;
+            }
+            const GattCharacteristicProperties need=GattCharacteristicProperties.Write|GattCharacteristicProperties.Indicate;
+            if(feature==null || control==null || status==null ||
+               (control.CharacteristicProperties&need)!=need ||
+               (status.CharacteristicProperties&GattCharacteristicProperties.Notify)==0)return false;
+            var read=await feature.ReadValueAsync(BluetoothCacheMode.Uncached);
+            return read.Status==GattCommunicationStatus.Success && SupportsSimulation(Bytes(read.Value));
+        }
+        void Reply(GattCharacteristic c,GattValueChangedEventArgs e){
+            try{Port.Indication(Bytes(e.CharacteristicValue));}catch(Exception){Port.Revoke();}
+        }
+        void ChangedStatus(GattCharacteristic c,GattValueChangedEventArgs e){
+            try{Port.Status(Bytes(e.CharacteristicValue));}catch(Exception){Port.Revoke();}
+        }
+        void Connection(BluetoothLEDevice d,object e){
+            try{if(d.ConnectionStatus!=BluetoothConnectionStatus.Connected)Port.Revoke();}
+            catch(Exception){Port.Revoke();}
+        }
+        internal async Task Enable(){
+            listening=true;
+            device.ConnectionStatusChanged+=Connection;
+            status.ValueChanged+=ChangedStatus;
+            control.ValueChanged+=Reply;
+            if(await status.WriteClientCharacteristicConfigurationDescriptorAsync(
+                    GattClientCharacteristicConfigurationDescriptorValue.Notify)!=GattCommunicationStatus.Success ||
+               await control.WriteClientCharacteristicConfigurationDescriptorAsync(
+                    GattClientCharacteristicConfigurationDescriptorValue.Indicate)!=GattCommunicationStatus.Success)
+                throw new InvalidOperationException("FTMS kan ikke bekrefte styring.");
+            Enabled=true;
+        }
+        async Task<bool> Write(byte[] raw){
+            if(!Enabled || Port.Lost || device.ConnectionStatus!=BluetoothConnectionStatus.Connected)return false;
+            using(var writer=new DataWriter()){
+                writer.WriteBytes(raw);
+                return await control.WriteValueAsync(writer.DetachBuffer(),GattWriteOption.WriteWithResponse)
+                    ==GattCommunicationStatus.Success;
+            }
+        }
+        public void Dispose(){
+            if(!listening)return;
+            try{control.ValueChanged-=Reply;}catch(Exception){}
+            try{status.ValueChanged-=ChangedStatus;}catch(Exception){}
+            try{device.ConnectionStatusChanged-=Connection;}catch(Exception){}
+        }
+    }
+
+    sealed class GradeMotor {
+        readonly FitnessPort port;
+        readonly Func<GradeDemand?> demand;
+        readonly Func<long> now;
+        bool owns,started,neutralSent;
+        int grade,gear,shiftTarget;
+        long lastChange;
+        const int TerrainMs=500,ShiftMs=100,MaxStep=50;
+        internal GradeMotor(FitnessPort port,Func<GradeDemand?> demand,Func<long> clock){
+            this.port=port;this.demand=demand;now=clock;
+        }
+        internal static byte[] Simulation(int hundredths){
+            // Zero wind. Crr = 0.004 and Cw = 0.32. No ERG / target power.
+            int n=Math.Max(-200,Math.Min(1600,hundredths));
+            return new byte[]{0x11,0,0,(byte)(n&255),(byte)((n>>8)&255),40,32};
+        }
+        async Task Set(int next){
+            if(await port.Command(Simulation(next))!=1)throw new InvalidOperationException("FTMS avviste stigningen.");
+            grade=next;lastChange=now();neutralSent=next==0;
+        }
+        internal async Task Step(){
+            var sample=demand();
+            if(!sample.HasValue){await Release();return;}
+            if(!owns){
+                port.Releasing=false;
+                if(await port.Command(0)!=1)throw new InvalidOperationException("FTMS avviste styring. Lukk andre treningsapper.");
+                owns=true;
+                if(!demand().HasValue){await Release();return;}
+                // Some trainers are already running or lack a dedicated Start.
+                // In either case require a successful neutral simulation first.
+                int result=await port.Command(7);
+                started=result==1;
+                if(!started && result!=2 && result!=4)throw new InvalidOperationException("FTMS kunne ikke starte.");
+                var initial=demand();
+                if(!initial.HasValue){await Release();return;}
+                // Any gear selected in the lobby or on pause is part of the
+                // initial load and must follow the ordinary ramp from neutral.
+                gear=initial.Value.Gear;
+                shiftTarget=0;
+                await Set(0);
+                return;
+            }
+            var elapsed=now()-lastChange;
+            if(elapsed<ShiftMs)return;
+            var current=sample.Value;
+            if(gear==current.Gear && grade==shiftTarget && elapsed<TerrainMs)return;
+            int wanted=current.Grade;
+            if(gear!=current.Gear){
+                // One latest gear, never a FIFO of clicks. Apply only the
+                // difference at constant road/speed to the fast target.
+                shiftTarget+=wanted-current.AtGear(gear);
+                gear=current.Gear;
+            }
+            // If the rider reversed a shift, or the road has changed since
+            // the last acknowledgement, never overshoot the current demand.
+            shiftTarget=Math.Max(Math.Min(grade,wanted),Math.Min(Math.Max(grade,wanted),shiftTarget));
+            bool shifting=shiftTarget!=grade;
+            if(!shifting && (elapsed<TerrainMs || wanted==grade))return;
+            int next=Math.Max(grade-MaxStep,Math.Min(grade+MaxStep,shifting?shiftTarget:wanted));
+            if(!shifting)shiftTarget=next;
+            await Set(next);
+        }
+        internal async Task Release(){
+            if(!owns)return;
+            owns=false;port.Releasing=true;
+            if(port.Lost || port.Uncertain)throw new InvalidOperationException("Ubekreftet nullstilling");
+            // Pause, exit, stale input and process failure all leave simulation
+            // through the same path. Try Reset even after a negative response.
+            if(!neutralSent)await port.Command(Simulation(0));
+            if(started)await port.Command(8,1);
+            if(await port.Command(1)!=1)throw new InvalidOperationException("Ubekreftet nullstilling");
+            started=false;neutralSent=false;grade=0;
+        }
+    }
+}

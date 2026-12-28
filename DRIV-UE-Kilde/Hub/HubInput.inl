@@ -1,0 +1,193 @@
+static bool CanRide(const Obj& State){
+    return Txt(State,TEXT("mode"))==TEXT("manual")||Yes(State,TEXT("live"));
+}
+static const TCHAR* Device(const FString& Type){
+    return Type==TEXT("trainer")?TEXT("Rulle"):Type==TEXT("heart")?TEXT("Pulsbelte"):TEXT("Styre");
+}
+void SDrivLobby::Scroll(int Steps){
+    if(PendingRide || Watching)return;
+    auto Shift=[Steps](int& Index,int Count,int Limit){ Index=FMath::Clamp(Index+Steps,0,FMath::Max(0,Count-Limit)); };
+    if(Current==Page::Routes){
+        int Count=0;for(const auto& It:Items(Data,TEXT("routes")))if(Txt(It->AsObject(),TEXT("region"))==Region)++Count;
+        Shift(Offset,Count,7);
+    }else if(Current==Page::Sensor)Shift(Offset,Items(Data,TEXT("devices")).Num(),5);
+    else if(Current==Page::Groups)Shift(Offset,Items(Data,TEXT("groups")).Num(),5);
+    else if(Current==Page::Journal)Shift(JournalOffset,Items(Data,TEXT("diary")).Num(),7);
+    else if(Current==Page::Career)Shift(Offset,Items(Data,TEXT("records")).Num(),7);
+    else if(Current==Page::Garage){
+        int Count=0,Limit=7;TArray<FString> Cat;
+        for(const auto& It:Items(Data,TEXT("equipment"))){
+            if(!Wearable(It->AsObject()))continue;
+            FString Type=Txt(It->AsObject(),TEXT("category"));
+            if(Cat.AddUnique(Type)==Category){++Count;if(Type==TEXT("Trøyer")||Type==TEXT("Hjelmer")||Type==TEXT("Bukser"))Limit=6;}
+        }
+        Shift(GearOffset,Count,Limit);
+    }
+}
+void SDrivLobby::Input(TCHAR Ch){
+    if(PendingRide || Watching)return;
+    FString* Value=Field==TEXT("pin")?&Pin:Field==TEXT("watts")?&Watt:Field.Len()?&Entry:nullptr;
+    if(!Value)return;
+    if(Ch==8){if(ResetText)Value->Empty();else if(Value->Len()) Value->LeftChopInline(1);ResetText=false;return;}
+    if(Field==TEXT("pin") && Yes(Data,TEXT("standalone"))){
+        Ch=FChar::ToUpper(Ch);
+        if((Ch>='A' && Ch<='Z' && Ch!='I' && Ch!='O') || (Ch>='2' && Ch<='9')){
+            if(Pin.Len()<16)Pin.AppendChar(Ch);
+        }
+        return;
+    }
+    bool Free=Field==TEXT("title") || Field==TEXT("note");
+    if(!Free && !FChar::IsDigit(Ch) && !(Field==TEXT("kg")&&(Ch==','||Ch=='.')))return;
+    if(ResetText){Value->Empty();ResetText=false;}
+    int Limit=Field==TEXT("pin")?6:Free?(Field==TEXT("note")?240:42):Field==TEXT("kg")?5:4;
+    if(Value->Len()<Limit && Ch!='|' && Ch!='\n' && Ch!='\r')Value->AppendChar(Ch);
+}
+void SDrivLobby::Enter(){
+    if(!Modal.IsEmpty() && Modal!=TEXT("edit"))return;
+    if(!Field.IsEmpty() && Field!=TEXT("pin") && Field!=TEXT("watts")){Act(TEXT("accept"));return;}
+    if(Current==Page::Welcome)Act(TEXT("login"));
+    else if(Current==Page::Home)Act(Mode?TEXT("manual"):TEXT("bluetooth"));
+    else if(Current==Page::Routes)Act(TEXT("start"));
+    else if(Current==Page::Sensor && Yes(Data,TEXT("live")))Go(Page::Routes);
+}
+void SDrivLobby::Act(FString Id){
+    if(Id.IsEmpty())return;
+    FString K=Id,V;int32 Colon=0;
+    if(Id.FindChar(':',Colon)){K=Id.Left(Colon);V=Id.Mid(Colon+1);}
+    if(K==TEXT("size")){if(GEngine && GEngine->GameViewport)GEngine->GameViewport->HandleToggleFullscreenCommand();return;}
+    if(K==TEXT("language")){ToggleLanguage();return;}
+    if(K==TEXT("skip")){SkipFilm=true;return;}
+    if(K==TEXT("whole")){if(FilmTime>1.65)FilmStart=FPlatformTime::Seconds();FullFilm=true;return;}
+    if(PendingRide || Watching)return;
+    if(K==TEXT("workshop")){StartFilm(true);return;}
+    if(K==TEXT("exit")){FPlatformMisc::RequestExit(false);return;}
+    if(K==TEXT("back")){
+        if(!Modal.IsEmpty()){Modal.Empty();Field.Empty();return;}
+        if(Current==Page::Stats){Go(Page::Journal);return;}
+        if(Current==Page::Welcome || Current==Page::Home){Modal=TEXT("exit");return;}
+        Go(Page::Home);return;
+    }
+    if(K==TEXT("quit")){Modal=TEXT("exit");return;}
+    if(K==TEXT("website")){
+        FPlatformProcess::LaunchURL(TEXT("https://driv-allan.lovable.app/konto"),nullptr,nullptr);return;
+    }
+    if(K==TEXT("paste") && !Authorizing){
+        FString Clipboard;
+        FPlatformApplicationMisc::ClipboardPaste(Clipboard);
+        Clipboard=Clipboard.TrimStartAndEnd().ToUpper().Replace(TEXT("-"),TEXT("")).Replace(TEXT(" "),TEXT(""));
+        if(Clipboard.Len()==16){
+            Field=TEXT("pin");Pin.Empty();
+            for(TCHAR C:Clipboard)Input(C);
+            if(Pin.Len()==16)return;
+            Pin.Empty();
+        }
+        Note(English()?TEXT("Copy your 16-character code from My account."):TEXT("Kopier koden på 16 tegn fra Min konto."),true);return;
+    }
+    if(K==TEXT("guest")){
+        if(!Authorizing && Yes(Data,TEXT("ready"))){Authorizing=true;Pin.Empty();Keep=false;Send(K);}
+        return;
+    }
+    if(K==TEXT("login")){
+        if(!Yes(Data,TEXT("ready"))||Authorizing)return;
+        if(Yes(Data,TEXT("standalone")) && Pin.Len()!=16){
+            Note(English()?TEXT("Enter the 16-character code from My account."):TEXT("Skriv inn koden på 16 tegn fra Min konto."),true);return;
+        }
+        Authorizing=true;
+        Send(TEXT("login"),Pin+(Keep?TEXT("|1"):TEXT("|0")));Pin.Empty();return;
+    }
+    if(K==TEXT("keep")){Keep=!Keep;return;}
+    if(K==TEXT("pin")){Pin.Empty();Field=K;return;}
+    if(K==TEXT("home")){Go(Page::Home);return;}
+    if(K==TEXT("watts")){Mode=1;Field=K;ResetText=true;return;}
+    if(K==TEXT("change")){Watt=I(FMath::Clamp(FCString::Atoi(*Watt)+FCString::Atoi(*V),0,1800));Field=TEXT("watts");ResetText=true;return;}
+    if(K==TEXT("manual")){Send(K,Watt);return;}
+    if(K==TEXT("bluetooth")){Mode=0;Go(Page::Sensor);if(Txt(Data,TEXT("mode"))!=TEXT("bluetooth"))Send(K);else Send(TEXT("scan"));return;}
+    if(K==TEXT("routes")){Go(Page::Routes);return;}
+    if(K==TEXT("journal")){Go(Page::Journal);return;}
+    if(K==TEXT("account")){Go(Page::Account);return;}
+    if(K==TEXT("garage")){
+        Go(Page::Garage);Category=GearOffset=0;return;
+    }
+    if(K==TEXT("career")){Go(Page::Career);return;}
+    if(K==TEXT("community")){if(Route!=TEXT("tryvann")&&Route!=TEXT("kongsveien"))Route=TEXT("tryvann");Region=TEXT("Norge");Go(Page::Groups);return;}
+    if(K==TEXT("scroll")){Scroll(FCString::Atoi(*V));return;}
+    if(K==TEXT("region")){
+        Region=V;Offset=0;
+        for(const auto& It:Items(Data,TEXT("routes")))if(Txt(It->AsObject(),TEXT("region"))==Region){Route=Txt(It->AsObject(),TEXT("id"));break;}
+        return;
+    }
+    if(K==TEXT("route")){Route=V;return;}
+    if(K==TEXT("start")){if(CanRide(Data))Send(TEXT("ride"),Route);else Go(Page::Home);return;}
+    if(K==TEXT("delay")){GroupDelay=FMath::Clamp(GroupDelay+FCString::Atoi(*V),1,1440);return;}
+    if(K==TEXT("capacity")){GroupCapacity=FMath::Clamp(GroupCapacity+FCString::Atoi(*V),2,100);return;}
+    if(K==TEXT("cancelask")){Product=V;Modal=K;return;}
+    if(K==TEXT("confirm") && Modal==TEXT("cancelask")){Send(TEXT("cancel"),Product);Modal.Empty();return;}
+    if(K==TEXT("equip") || K==TEXT("locked")){
+        Obj O=Find(Items(Data,TEXT("equipment")),V);
+        if(Current!=Page::Garage || !Wearable(O))return;
+        if(Yes(O,TEXT("owned")))Send(TEXT("equip"),V);
+        else Note(Txt(O,TEXT("detail")),true);
+        return;
+    }
+    if(K==TEXT("edit")){
+        if(V!=TEXT("kg") && V!=TEXT("height") && V!=TEXT("title") && V!=TEXT("note"))return;
+        Field=V;Entry=V==TEXT("title")?Filter:V==TEXT("note")?Txt(Data,TEXT("note")):Txt(Data,V==TEXT("height")?TEXT("cm"):TEXT("kg"));
+        Rpe=FCString::Atoi(*Txt(Data,TEXT("rpe")));ResetText=V!=TEXT("note");Modal=TEXT("edit");return;
+    }
+    if(K==TEXT("rpe")){Rpe=FCString::Atoi(*V);return;}
+    if(K==TEXT("statpage")){StatsPage=FCString::Atoi(*V);return;}
+    if(K==TEXT("accept")){
+        if(Field==TEXT("title")) Filter=Entry;
+        else if(Field==TEXT("note"))Send(TEXT("note"),I(Rpe)+TEXT("|")+Entry);
+        else if(!Field.IsEmpty())Send(Field,Entry);
+        Field.Empty();Modal.Empty();return;
+    }
+    if(K==TEXT("create")){Send(K,Route+TEXT("|")+Filter+TEXT("|")+I(GroupDelay)+TEXT("|")+I(GroupCapacity));return;}
+    if(K==TEXT("detail")){OpenRide(V);return;}
+    if(K==TEXT("rotate")){GarageAngle+=FCString::Atof(*V);return;}
+    if(K==TEXT("lens")){Lens=(Lens+1)%3;return;}
+    if(K==TEXT("metric")){Metric=FCString::Atoi(*V);return;}
+    if(K==TEXT("category")){Category=FCString::Atoi(*V);GearOffset=0;return;}
+    if(K==TEXT("color") && (V.StartsWith(TEXT("1:")) || V.StartsWith(TEXT("3:")) || V.StartsWith(TEXT("4:"))))Send(K,V);
+    else if(K==TEXT("profile") || K==TEXT("logout") || K==TEXT("fit") || K==TEXT("preview") ||
+            K==TEXT("scan") || K==TEXT("connect") || K==TEXT("disconnect") || K==TEXT("grade") ||
+            K==TEXT("gear") || K==TEXT("learn") || K==TEXT("groups") || K==TEXT("join") ||
+            K==TEXT("leave") || K==TEXT("signup") || K==TEXT("open") || K==TEXT("sync"))Send(K,V);
+}
+// Offscreen regression tests enter by the same actions as the visible widgets.
+void SDrivLobby::Test(double Now){
+    if(Now-StartTime>185){Write(QA/TEXT("timeout.txt"),I(Step)); FPlatformMisc::RequestExit(false);return;}
+    if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))return;
+    if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));FPlatformMisc::RequestExit(false);return;}
+    const FString A=QAPlan[Step];
+    if(A==TEXT("ready")&&!Yes(Data,TEXT("ready")))return;
+    if(A==TEXT("in")&&!Yes(Data,TEXT("login")))return;
+    if(A==TEXT("wait")&&(PendingRide||OnRoad||Returning||WaitingForImport||Watching))return;
+    if(A==TEXT("road")&&(!OnRoad||!Ready||IsPaused||RideMetres<3. || !Yes(Data,TEXT("playing"))))return;
+    if(A.StartsWith(TEXT("station "))){
+        TArray<FString> Fields;A.ParseIntoArrayWS(Fields);
+        if(Fields.Num()!=3 || !OnRoad || !Ready || IsPaused ||
+           RideMetres<FCString::Atod(*Fields[1]) || RideMetres>FCString::Atod(*Fields[2]))return;
+    }
+    if(A==TEXT("road")){
+        Write(QA/(TEXT("ride-")+I(Step)+TEXT(".txt")),WorldMode+TEXT(" ")+Decimal(RideMetres)+TEXT(" m ")+Decimal(RidePower)+TEXT(" W"));
+    }else if(A==TEXT("finish")){
+        if(!OnRoad || !Ready)return;
+        Leave();
+    }else if(A.StartsWith(TEXT("seek "))){
+        ClockOffset=FCString::Atod(*A.Mid(5))-Now+FilmStart;
+    }else if(A.StartsWith(TEXT("shot "))){
+        const FString File=FPaths::GetCleanFilename(A.Mid(5))+TEXT(".png");
+        FScreenshotRequest::RequestScreenshot(QA/File,true,false);
+    }else if(A.StartsWith(TEXT("click "))){
+        const FString Id=A.Mid(6);
+        const auto* Found=Zones.FindByPredicate([Id](const FZone& Z){return Z.Id==Id;});
+        if(!Found){Write(QA/TEXT("missing.txt"),Id);FPlatformMisc::RequestExit(false);return;}
+        Mouse=FVector2f(Found->X+2,Found->Y+2);
+        Act(Under());Mouse=FVector2f(-1,-1);
+    }else if(A.StartsWith(TEXT("act ")))Act(A.Mid(4));
+    else if(A.StartsWith(TEXT("input ")))for(auto Ch:A.Mid(6))Input(Ch);
+    else if(A==TEXT("probe")){PendingRide=true;Send(TEXT("probe"),Route);}
+    Write(QA/TEXT("last.txt"),I(Step)+TEXT(" ")+A+TEXT(" ")+Toast);
+    ++Step;NextTest=Now+(A.StartsWith(TEXT("click "))||A.StartsWith(TEXT("act "))?1.:.24);
+}

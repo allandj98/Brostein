@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Globalization;
+
+partial class Driv {
+    bool sensor,chosen;
+    int manualWatts=250;
+    bool restartTrainer;
+    void DisconnectAll(){
+        restartTrainer=false;
+        DrivSensor.Disconnect();
+        Puls.Disconnect();
+        RideBars.Disconnect();
+    }
+    void ScanDevices(string channel,bool restart){
+        if(!sensor)throw new InvalidOperationException("Velg Bluetooth for å koble til.");
+        bool all=channel==""||channel=="all";
+        if((all||channel=="trainer")&&!DrivSensor.Paired){
+            if(!DrivSensor.Busy){restartTrainer=false;DrivSensor.Scan();}
+            else if(restart&&DrivSensor.Devices.Length>0){restartTrainer=true;DrivSensor.Disconnect();}
+        }
+        if((all||channel=="heart")&&!Puls.Paired){
+            if(restart&&Puls.Devices.Length>0)Puls.Disconnect();
+            if(!Puls.Busy)Puls.Scan();
+        }
+        if((all||channel=="bars")&&!RideBars.Paired){
+            if(restart&&RideBars.Devices.Length>0)RideBars.Disconnect();
+            if(!RideBars.Busy)RideBars.Scan();
+        }
+    }
+    bool SensorAction(string action,string value){
+        switch(action){
+        case "bluetooth":
+            sensor=chosen=true;ScanDevices("",false);return true;
+        case "manual":
+            int watts;
+            if(!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out watts)||watts<0||watts>1800)
+                throw new InvalidDataException("Velg et helt tall mellom 0 og 1800 watt.");
+            DisconnectAll();sensor=false;chosen=true;manualWatts=watts;return true;
+        case "scan":ScanDevices(value,true);return true;
+        case "connect":
+            var parts=value.Split(':');
+            int index;
+            if(!sensor||parts.Length!=2||!int.TryParse(parts[1],out index)||index<0)
+                throw new InvalidDataException("Ugyldig enhet.");
+            if(parts[0]=="trainer"&&index<DrivSensor.Devices.Length)DrivSensor.Select(index+1);
+            else if(parts[0]=="heart"&&index<Puls.Devices.Length)Puls.Select(index);
+            else if(parts[0]=="bars"&&index<RideBars.Devices.Length)RideBars.Select(index);
+            else throw new InvalidDataException("Enheten er ikke lenger tilgjengelig.");
+            return true;
+        case "disconnect":
+            if(value=="trainer"){restartTrainer=false;DrivSensor.Disconnect();}
+            else if(value=="heart")Puls.Disconnect();
+            else if(value=="bars")RideBars.Disconnect();
+            else DisconnectAll();
+            return true;
+        case "gear":
+            if(value=="1"||value=="+1"||value=="up")RideBars.Shift(1);
+            if(value=="-1"||value=="down")RideBars.Shift(-1);
+            return true;
+        case "grade":
+            int grade;
+            if(!int.TryParse(value,out grade)||(grade!=0&&grade!=50&&grade!=100))
+                throw new InvalidDataException("Velg 0, 50 eller 100 prosent.");
+            DrivSensor.GradePercent=grade;
+            return true;
+        case "learn":
+            if(value=="1"){
+                if(!RideBars.Paired)throw new InvalidOperationException("Koble til styret først.");
+                RideBars.Learn();
+            }else RideBars.CancelLearn();
+            return true;
+        default:return false;
+        }
+    }
+    void SensorState(Dictionary<string,object> d){
+        if(sensor&&restartTrainer&&!DrivSensor.Busy){restartTrainer=false;DrivSensor.Scan();}
+        d["mode"]=!chosen?"":sensor?"bluetooth":"manual";
+        d["watts"]=manualWatts;d["live"]=sensor&&DrivSensor.Live;
+        d["hr"]=sensor?DrivSensor.Bpm:0;
+        d["power"]=sensor&&DrivSensor.Live?DrivSensor.Watts:0;
+        d["cadence"]=sensor&&DrivSensor.HasCadence?DrivSensor.Rpm:0;
+        d["trainer"]=DrivSensor.Paired?DrivSensor.Name:"";
+        d["heart"]=Puls.Paired?Puls.Name:"";
+        d["bars"]=RideBars.Paired?RideBars.Name:"";
+        d["trainerError"]=DrivSensor.Problem;
+        d["heartError"]=Puls.Problem;
+        d["barsError"]=RideBars.Problem;
+        d["gradeStatus"]=DrivSensor.GradeStatus;d["grade"]=DrivSensor.GradePercent;
+        d["barsStatus"]=RideBars.Status;d["gear"]=RideBars.Gear;
+        d["learning"]=RideBars.Learning;d["upSeen"]=RideBars.UpSeen;d["downSeen"]=RideBars.DownSeen;
+        var devices=new List<object>();
+        Action<string,string[],string> add=(type,found,connected)=>{
+            for(int i=0;i<found.Length;i++)
+                devices.Add(new{type,id=i.ToString(CultureInfo.InvariantCulture),name=found[i],connected=false});
+            if(connected!="")devices.Add(new{type,id="connected",name=connected,connected=true});
+        };
+        add("trainer",DrivSensor.Devices,(string)d["trainer"]);
+        add("heart",Puls.Devices,(string)d["heart"]);
+        add("bars",RideBars.Devices,(string)d["bars"]);
+        d["devices"]=devices;
+        d["scan"]=sensor&&((DrivSensor.Busy&&!DrivSensor.Paired&&DrivSensor.Devices.Length==0)||
+            (Puls.Busy&&!Puls.Paired&&Puls.Devices.Length==0)||(RideBars.Busy&&!RideBars.Paired&&RideBars.Devices.Length==0));
+    }
+}

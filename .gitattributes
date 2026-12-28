@@ -1,0 +1,14 @@
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.cmd text eol=crlf
+*.cs text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.inl text eol=lf
+*.csv text eol=lf
+*.uasset binary
+*.drv binary
+*.bin binary
+*.bgra binary
+*.pcm binary
+*.ico binary

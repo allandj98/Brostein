@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Globalization;
+
+// Keep the v1 XML reader and writer, including all previously owned items,
+// balances and pending rewards. Only ride progress is mutable in this edition.
+sealed partial class Karriere {
+    internal void Enforce(Rider rider){
+        rider.StandardBike();
+        rider.Kit[0]=0;
+        if(!Ryttervalg.Unlocked(this,rider.Persona))rider.Persona=0;
+    }
+    internal double BikeKg(Rider rider){return 10;}
+    internal double Aero(Rider rider){
+        int jersey=rider.Kit[3],socks=rider.Kit[6];
+        return Math.Round((jersey==9?2.0:jersey*.20)+(socks==9?1.0:socks*.10),2);
+    }
+    internal bool RecordRide(Guid id,string route,bool trainer,double metres,double climb,double kcal,double seconds,int laps){
+        if(id==Guid.Empty||!ValidRoute(route)||metres<=0||metres>20000000||kcal>1000000||laps<0||laps>100)return false;
+        return Change(s=>{
+            if(!s.Claims.Add(id))return false;
+            LiveFinishes previous;
+            if(s.Live.TryGetValue(id,out previous)&&previous.Route!=route)return false;
+            s.Live.Remove(id);
+            if(laps>0)s.Finished.Add(route);
+            s.Metres+=(decimal)metres;s.Climb+=(decimal)climb;s.Kcal+=(decimal)kcal;
+            if(seconds>0){
+                s.Times.Add(new Time{Route=route,Sensor=trainer,Seconds=seconds,Utc=DateTime.UtcNow});
+                foreach(var t in Ranked(s,route,trainer).Skip(10).ToList())s.Times.Remove(t);
+            }
+            return true;
+        });
+    }
+}
+
+partial class Driv {
+    void SaveRideProgress(Course course,string id,Guid uuid,bool trainer,double meters,double climb,
+                          double kcal,double split,int laps,bool notify){
+        int oldXP=career.XP,level=career.Level;
+        var locked=Enumerable.Range(2,Ryttervalg.Names.Length-2)
+            .Where(i=>Ryttervalg.Valid(i)&&!Ryttervalg.Unlocked(career,i)).ToArray();
+        if(!career.RecordRide(uuid,course.Id,trainer,meters,climb,kcal,split,laps))return;
+        lastRideGain="+"+(career.XP-oldXP)+" XP";
+        var unlocked=locked.Where(i=>Ryttervalg.Unlocked(career,i)).Select(i=>Ryttervalg.Names[i]).ToArray();
+        if(unlocked.Length>0)lastRideGain+="   ·   Låst opp   "+string.Join(", ",unlocked);
+        if(notify)Notify((level==career.Level?course.Title:"Nivå "+career.Level)+"   ·   "+lastRideGain);
+        try{
+            File.Delete(id+".ride");File.Delete(id+".checkpoint");
+            if(laps==0)File.Delete(id+".ready");
+        }catch(IOException){}
+    }
+}

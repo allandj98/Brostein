@@ -1,0 +1,65 @@
+DRIV    /    WINDOWS x64    /    BETA 0.2.2
+
+NORSK
+
+Start DRIV Unreal fra Start-menyen. Bruk språkknappen på første side
+eller i Min profil. Du kan prøve spillet som gjest uten e-post. Gjestens
+økter blir borte ved utlogging og avslutning. Eksporter FIT før du går.
+
+For å beholde profilen, åpne https://driv-allan.lovable.app/konto
+og logg inn via lenken i e-posten. Velg kallenavn, koble til Windows og
+lim inn engangskoden i spillet innen fem minutter. Bruk bare Husk meg
+på din egen Windows-bruker. Bruk separate Windows-brukere på en delt PC.
+
+Velg Bluetooth eller Manuelt, angi watt, velg rute og start. Åpne
+pausemenyen med Esc for å lagre en tur. Tilpass rytteren i Garasje.
+Bruk Dagbok for å se turer og eksportere FIT.
+
+Profilen og treningsdagboka ligger i %LOCALAPPDATA%\DRIV-Unreal.
+Bare koblingskoden går til nettstedet ved tilkobling. Fremdriften er
+separat i nettleser og Windows. Hvis du sletter kontoen på nettsiden,
+blir lokale data og FIT-filer på PC-en igjen. Logg ut i spillet først.
+For avinstallasjon, lukk spillet og fjern snarveien og programmappen
+%LOCALAPPDATA%\Programs\DRIV Unreal. Ta vare på eksporterte turer.
+
+ENGLISH
+
+Launch DRIV Unreal from the Start menu. Switch languages on the welcome
+screen or in My profile. Guest rides are temporary. Export FIT files
+before signing out or closing the game.
+
+For a persistent profile, go to https://driv-allan.lovable.app/konto
+and sign in using the email link. Pick a nickname, link Windows and
+paste your one-time code in DRIV within five minutes. Remember me is for
+your own Windows account. Use separate Windows accounts on shared PCs.
+
+Choose Bluetooth or Manual, enter power, select a route and start.
+Press Esc to save a ride. Customize your rider in the garage.
+Open your ride log to review activities or export FIT files.
+
+Your profile and rides stay in %LOCALAPPDATA%\DRIV-Unreal. Only the
+one-time code is submitted to the site for linking. Windows and browser
+progress are separate. Deleting a web account leaves local data and FIT
+files on your PC. Sign out in the game first. To uninstall, close DRIV,
+remove its shortcut and remove %LOCALAPPDATA%\Programs\DRIV Unreal.
+
+KART OG KILDER    /    MAP DATA AND CREDITS
+
+Roads, routes and geographic features in Norway © OpenStreetMap
+contributors. Derived map data are available under ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Routes processed with BRouter, resampled and smoothed for riding.
+https://brouter.de/brouter-web/
+Oslo terrain and Kongsveien elevations © Kartverket. Modified DTM,
+filtered, interpolated and adjusted to the road, CC BY 4.0.
+https://hoydedata.no/arcgis/rest/services/DTM/ImageServer
+https://creativecommons.org/licenses/by/4.0/
+Tryvann elevation profile adapted from VeloViewer segment 2264963.
+Kongsveien compared with segment 632847.
+https://veloviewer.com/segments/2264963
+https://veloviewer.com/segments/632847
+
+DRIV uses Unreal® Engine. Unreal® is a trademark or registered trademark
+of Epic Games, Inc. in the United States of America and elsewhere.
+Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.

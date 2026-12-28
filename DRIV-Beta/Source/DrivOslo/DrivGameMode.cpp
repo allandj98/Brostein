@@ -1,0 +1,464 @@
+#include "DrivGameMode.h"
+#include "DrivManual.h"
+#include "VelodromePath.h"
+#include "Algo/Reverse.h"
+#include "DrivPath.h"
+#include "DrivPackPath.h"
+#include "DrivCamera.h"
+#include "DrivBalance.h"
+#include "DrivSideCamera.h"
+#include "DrivScenery.h"
+#include "DrivRoadFrame.h"
+#include "DrivPhotoFrame.h"
+#include "DrivAutumn.h"
+#include "Camera/CameraComponent.h"
+#include "Common/UdpSocketBuilder.h"
+#include "Components/SceneComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Interfaces/IPv4/IPv4Address.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "ProceduralMeshComponent.h"
+#include "SocketSubsystem.h"
+#include "Sockets.h"
+#include "DrivSupporters.inl"
+
+ADrivGameMode::ADrivGameMode()
+{
+    DefaultPawnClass = ADrivPawn::StaticClass();
+    HUDClass = ADrivHUD::StaticClass();
+}
+
+ADrivPawn::ADrivPawn()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
+    Land = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Holmenkollen"));
+    Autumn = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Birches"));
+    Autumn->SetupAttachment(GetRootComponent());
+    Autumn->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Leaves = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Windfall"));
+    Leaves->SetupAttachment(GetRootComponent());
+    Leaves->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Leaves->SetCastShadow(false);
+    Rider = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DrivCyclist"));
+    Cam = CreateDefaultSubobject<UCameraComponent>(TEXT("Follow"));
+    Land->SetupAttachment(GetRootComponent());
+    Rider->SetupAttachment(GetRootComponent());
+    Cam->SetupAttachment(GetRootComponent());
+    Land->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Rider->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    // Hide the body from the eyes camera while keeping its moving shadow.
+    Rider->SetCastShadow(true);
+    Rider->bCastHiddenShadow=true;
+    Cam->bUsePawnControlRotation = false;
+    Cam->bConstrainAspectRatio = false;
+    bUseControllerRotationYaw = false;
+    bUseControllerRotationPitch = false;
+    bUseControllerRotationRoll = false;
+}
+
+void ADrivPawn::BeginPlay()
+{
+    Super::BeginPlay();
+    SetActorTransform(FTransform::Identity);
+    Session.Init(Mass);
+    if (!ReadData())
+    {
+        UE_LOG(LogTemp, Error, TEXT("DRIV: Missing or invalid route or animation in Content/DrivData"));
+        Session.Fail(TEXT("Ugyldig rute eller rytterfil."));
+        return;
+    }
+    AddLighting();
+    FDrivLots Lots;
+    TArray<FTransform> Stands;
+    if (bTrack) BuildVelodrome(Land);
+    else if (bLyse) BuildLyseScenery(Land,Path);
+    else
+    {
+        BuildDrivScenery(Land, Path, 0., Lots, Stands);
+        BuildDrivAutumn(Autumn, Path, Lots);
+    }
+    PrepareLanes();
+    for (int32 J=0;J<FDrivRiders::Count;++J)
+    {
+        UProceduralMeshComponent* Other=NewObject<UProceduralMeshComponent>(this);
+        Other->SetupAttachment(GetRootComponent());
+        Other->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Other->SetCastShadow(true);
+        Other->SetVisibility(false);
+        Other->RegisterComponent();
+        Pacers.Add(Other);
+    }
+    if (!bTrack && !bLyse) UpdateLeaves(true);
+    Animate(true);
+    UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour"));
+    if (Paint)
+    {
+        UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"),nullptr,LOAD_NoWarn);
+        Land->SetMaterial(0, Ground && !bTrack ? Ground : Paint);
+        Autumn->SetMaterial(0, Ground ? Ground : Paint);
+        UMaterialInterface* Jersey = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/DrivMaterials/M_DrivJersey.M_DrivJersey"),nullptr,LOAD_NoWarn);
+        Leaves->SetMaterial(0, Paint);
+        DrivSupporters::Build(GetRootComponent(),Paint,Stands,SignHolders);
+        // The alpha channel identifies a surface on this rider only.
+        // Keep the authored palette as the fallback when content is missing.
+        UMaterialInterface* LocalPaint=Paint;
+        if(HeroBuffers.Style.Enabled && HeroBuffers.Style.Persona==1 &&
+            !FParse::Param(FCommandLine::Get(),TEXT("DrivBasicPaint")))
+        {
+            UMaterialInterface* Surface=LoadObject<UMaterialInterface>(nullptr,
+                TEXT("/Game/DrivMaterials/M_DrivAllan.M_DrivAllan"),nullptr,LOAD_NoWarn);
+            if(Surface) LocalPaint=Surface;
+            UE_LOG(LogTemp,Display,TEXT("DRIV: Allan surface %s"),Surface?TEXT("active"):TEXT("fallback"));
+        }
+        Rider->SetMaterial(0, LocalPaint);
+        Rider->SetMaterial(1, Jersey && !HeroBuffers.Style.Enabled ? Jersey : LocalPaint);
+        for (UProceduralMeshComponent* Other : Pacers)
+        {
+            Other->SetMaterial(0, Paint);
+            Other->SetMaterial(1, Paint);
+        }
+        UMaterialInterface* FoliageMaterial = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/DrivMaterials/M_DrivCanopy.M_DrivCanopy"),nullptr,LOAD_NoWarn);
+        bMaterialReady = Ground && Jersey && FoliageMaterial;
+        if (!Ground) UE_LOG(LogTemp, Warning, TEXT("DRIV: M_DrivGround missing"));
+        if (!Jersey) UE_LOG(LogTemp, Warning, TEXT("DRIV: M_DrivJersey missing"));
+        if (!FoliageMaterial) UE_LOG(LogTemp, Warning, TEXT("DRIV: M_DrivCanopy missing"));
+    }
+    // Optional headless review. Never attach to a trainer during captures.
+    bBatchPhotos = IsRunningGame() && FParse::Param(FCommandLine::Get(),TEXT("DrivPhotoTour"));
+    bShowcase=IsRunningGame() && !bBatchPhotos && FParse::Param(FCommandLine::Get(), TEXT("DrivPreview"));
+    if (bShowcase)
+    {
+        FParse::Value(FCommandLine::Get(), TEXT("DrivFrames="),CaptureLimit);
+        FParse::Value(FCommandLine::Get(), TEXT("DrivCaptureHz="),CaptureHz);
+        CaptureHz=FMath::Clamp(CaptureHz,24,60);
+        bQuickShots=FParse::Param(FCommandLine::Get(), TEXT("DrivContact"));
+        bBench=FParse::Param(FCommandLine::Get(), TEXT("DrivBench"));
+        bFullPack=FParse::Param(FCommandLine::Get(), TEXT("DrivPeloton"));
+        UE_LOG(LogTemp,Display,TEXT("DRIV: Offline preview. %d samples, %d vertices, materials %d"),Path.Num(),int32(HeroBuffers.Clip.Verts),int(bMaterialReady));
+    }
+    if (!bBatchPhotos && !bShowcase)
+    {
+        bSensorCheck=FParse::Param(FCommandLine::Get(),TEXT("DrivTestInput"));
+        bSensorOnly=FParse::Param(FCommandLine::Get(),TEXT("DrivSensorOnly")) || bSensorCheck;
+        if (DrivManualWatts()<0)
+        {
+            Socket = FUdpSocketBuilder(TEXT("DrivLocal")).AsNonBlocking()
+                .BoundToAddress(FIPv4Address::InternalLoopback).BoundToPort(bSensorCheck?47638:47639);
+            if (!Socket) UE_LOG(LogTemp, Warning, TEXT("DRIV: Loopback unavailable."));
+        }
+        if (bSensorCheck)
+        {
+            SensorCheckStart=FPlatformTime::Seconds();
+            UE_LOG(LogTemp,Display,TEXT("DRIV: Sensor check ready, socket=%d."),Socket?1:0);
+        }
+        if (bSensorOnly) DemoWatts=0.;
+    }
+    if (Session.IsOpen() && bSensorOnly && !Socket)
+    {
+        Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre DRIV-vinduer og start igjen."));
+        return;
+    }
+    if (!bBatchPhotos && !bShowcase && !bSensorCheck && !Session.bCheck && !Session.bStreetDemo &&
+        !GroupRide.Open(Path[0].Equals(Path.Last(),.01)))
+    {
+        Session.Fail(TEXT("Kunne ikke koble til fellesturen. Åpne turen på nytt."));
+        return;
+    }
+    bDataReady = true;
+    ResetRide(0.);
+    if (!bBatchPhotos && !bShowcase) UE_LOG(LogTemp,Display,TEXT("DRIV: Ride ready. Sensor only %d."),int(bSensorOnly));
+    if (bBatchPhotos)
+    {
+        UE_LOG(LogTemp, Display, TEXT("DRIV: Photo tour ready, %d route samples, %d cyclist vertices."), Path.Num(), int32(HeroBuffers.Clip.Verts));
+        UpdatePhotos(0.f,true);
+    }
+    else
+    {
+        if (bShowcase) { bHideHUD=!FParse::Param(FCommandLine::Get(),TEXT("DrivShowHUD")); bPausedRide=false; }
+        StartForest();
+    }
+}
+
+void ADrivPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+    bPausedRide = true;
+    LastSent = -100.;
+    if (Socket)
+    {
+        ReadDevice();
+        Socket->Close();
+        if (ISocketSubsystem* Subsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+            Subsystem->DestroySocket(Socket);
+        Socket = nullptr;
+    }
+    GroupRide.Close();
+    StopForest();
+    Traffic.Reset(*this);
+    if (!Dock.bExiting) Session.SaveTotals(true);
+    Super::EndPlay(Reason);
+}
+
+bool ADrivPawn::ReadData()
+{
+    const FString Dir = FPaths::ProjectContentDir() / TEXT("DrivData");
+    FString Course;
+    FParse::Value(FCommandLine::Get(),TEXT("DrivNorge="),Course);
+    bTrack=Course==TEXT("ghettodromen");
+    Session.bTrack=bTrack;
+    bReverse=Course==TEXT("sirdal-lysebotn");
+    bLyseOpp=Course==TEXT("lysebotn-opp");
+    bLyse=bReverse || bLyseOpp || Course==TEXT("lysebotn-sirdal");
+    if (!Course.IsEmpty() && !bTrack && !bLyse) return false;
+    if (bTrack)
+    {
+        for(int32 I=0;I<=125;++I) Path.Add(Velodrome::At(2.*I));
+    }
+    else
+    {
+        TArray<FString> Lines;
+        FString Csv=Dir/TEXT("tryvann.csv");
+        if (bLyse)
+        {
+            Csv=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/lysebotn.csv");
+            if(!FPaths::FileExists(Csv)) Csv=Dir/TEXT("lysebotn.csv");
+        }
+        if (!FFileHelper::LoadFileToStringArray(Lines,*Csv) ||
+            (bLyse ? Lines.Num()<8000 || Lines.Num()>35001 : Lines.Num()!=2796)) return false;
+        Path.Reserve(Lines.Num());
+        for (const FString& Line : Lines)
+        {
+            TArray<FString> Fields;
+            if (Line.ParseIntoArray(Fields, TEXT(","), false) != 3) return false;
+            if (!Fields[0].IsNumeric() || !Fields[1].IsNumeric() || !Fields[2].IsNumeric()) return false;
+            const FVector P(FCString::Atod(*Fields[0]),FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]));
+            if (P.ContainsNaN() || FMath::Abs(P.X)>(bLyse?50000.:6000.) ||
+                FMath::Abs(P.Y)>(bLyse?50000.:5000.) || FMath::Abs(P.Z)>1200.) return false;
+            if (!Path.IsEmpty())
+            {
+                const FVector Delta = P - Path.Last()*.01;
+                if (FMath::Abs(Delta.Size2D()-2.)>(bLyse?.18:.08) || FMath::Abs(Delta.Z)>.5) return false;
+            }
+            Path.Add(P*100.);
+        }
+        if (!bLyse && !FDrivRoadFrame::IsUsable(Path)) return false;
+    }
+    return FFileHelper::LoadFileToArray(MotionBytes, *(Dir / TEXT("rider.drv"))) &&
+        HeroBuffers.Build(MotionBytes.GetData(),MotionBytes.Num(),false) &&
+        FFileHelper::LoadFileToArray(PackBytes, *(Dir / TEXT("peloton.drv"))) &&
+        PackBuffers.Build(PackBytes.GetData(),PackBytes.Num(),true);
+}
+
+void ADrivPawn::PrepareLanes()
+{
+    // The landscape always sees the entire road in fjord-to-mountain order.
+    // Reorient only the racing line so either start has an increasing station.
+    if(bReverse) Algo::Reverse(Path);
+    if(bLyseOpp)
+    {
+        int32 Finish=7500;
+        FParse::Value(FCommandLine::Get(),TEXT("DrivOppMetres="),Finish);
+        Path.SetNum(1+FMath::Clamp(Finish/2,3000,4500));
+    }
+    AltMin=AltMax=Path[0].Z*.01;
+    for (const FVector& P:Path)
+    {
+        AltMin=FMath::Min(AltMin,P.Z*.01);
+        AltMax=FMath::Max(AltMax,P.Z*.01);
+    }
+    if (bTrack) return;
+    // Use precisely the road mesh's cross sections. Both lanes travel on
+    // the right, even where the road loops back or runs east-west.
+    UpLane.Reserve(Path.Num());
+    DownLane.Reserve(Path.Num());
+    constexpr double Lane = 1.52;
+    const double Crown = 2.8*FMath::Square(Lane/FDrivRoadFrame::RoadEdge);
+    for (int32 I=0; I<Path.Num(); ++I)
+    {
+        const FVector Axis = Path[FMath::Min(I+1,Path.Num()-1)] - Path[FMath::Max(0,I-1)];
+        const FVector Across = FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal();
+        const FVector Contact = Path[I] - FVector::UpVector*Crown;
+        UpLane.Add(Contact + Across*(100.*Lane));
+        DownLane.Add(Contact - Across*(100.*Lane));
+    }
+}
+
+static_assert(FDrivRiders::Count==FDrivGroupCycle::Count);
+
+const DrivPackPath::Pose& ADrivPawn::PacerAt(int32 K,double S)
+{
+    return GroupPoses[K].Get([this](double D){return LaneAt(D);},Path,S,DrivSpin::Offset(K,Support));
+}
+
+void ADrivPawn::Animate(bool bFirst)
+{
+    const TArray<FProcMeshTangent> Tangents;
+    for (int32 K=0;K<=Pacers.Num();++K)
+    {
+        if (K && !bFirst && (!bGroup || (!bFullPack && K>3) || bReturning || IsPhotoTour())) continue;
+        UProceduralMeshComponent* Mesh=K ? Pacers[K-1].Get() : Rider.Get();
+        const double Gap=DrivSpin::Gap(K,Support);
+        const double Cycle=K ? GroupCycle.Phase[K] : Phase;
+        const float Steer=float(FMath::Clamp(Curvature(Metres+Gap)*1.028,-.14,.14));
+        const double Upright=Effort.Stance(K);
+        FDrivRiders& Buffers=K ? PackBuffers : HeroBuffers;
+        const double Travel=K ? PackTravel.Update(K,Metres,Distance,Support,PacerAt(K,Metres+Gap).Base) : Distance;
+        if(!K) Buffers.Style.SetPower(Power,Buffers.Kit[0],(bFirst||bQuickShots)?1.:GetWorld()->GetDeltaSeconds());
+        Buffers.Sample(Cycle,Travel,float(DrivBalance::PoseBlend(Upright)),Steer,&Effort.Body,K);
+        for (int32 J=0;J<2;++J)
+        {
+            if (bFirst)
+            {
+                Mesh->CreateMeshSection(J,Buffers.Positions[J],Buffers.Indices[J],Buffers.Normals[J],
+                    Buffers.UVs[J],Buffers.Kit[K][J],Tangents,false);
+            }
+            else
+            {
+                Mesh->UpdateMeshSection(J,Buffers.Positions[J],Buffers.Normals[J],
+                    Buffers.UVs[J],Buffers.Kit[K][J],Tangents);
+            }
+        }
+    }
+}
+
+FVector ADrivPawn::At(double Dist) const
+{
+    if (bTrack) return Velodrome::At(Dist);
+    const double T = FMath::Clamp(Dist*.5, 0., double(Path.Num()-1));
+    const int32 I = FMath::Min(int32(T), Path.Num()-2);
+    return Path[I] + (Path[I+1]-Path[I])*(T-I);
+}
+
+FVector ADrivPawn::LaneAt(double Dist) const
+{
+    if (bTrack) return Velodrome::At(Dist);
+    const TArray<FVector>& Lane = bReturning ? DownLane : UpLane;
+    // Extrapolate beyond both timing gates so a chase camera never collapses
+    // onto the cyclist. The simulation itself remains clamped to the course.
+    const double U=Dist*.5;
+    const int32 I=FMath::Clamp(FMath::FloorToInt32(U),0,Lane.Num()-2);
+    return Lane[I]+(Lane[I+1]-Lane[I])*(U-I);
+}
+
+FVector ADrivPawn::VisualAt(double Dist) const
+{
+    if (bTrack) return Velodrome::At(Dist);
+    return DrivPath::Smooth([this](double S){return LaneAt(S);},Dist);
+}
+
+double ADrivPawn::Curvature(double Dist) const
+{
+    // Signed inverse circumradius in 1/m, measured on the ridden lane.
+    const double D=bReturning ? -5. : 5.;
+    const FVector A=(LaneAt(Dist)-LaneAt(Dist-D))*.01;
+    const FVector B=(LaneAt(Dist+D)-LaneAt(Dist))*.01;
+    return 2.*(A.X*B.Y-A.Y*B.X)/FMath::Max(1.,A.Size2D()*B.Size2D()*(A+B).Size2D());
+}
+
+void ADrivPawn::Pose()
+{
+    DrivSupporters::Cheer(SignHolders,Metres,Seconds);
+    if (!bTrack && !bLyse && (Metres!=LeafStation || Seconds!=LeafTime)) UpdateLeaves(false);
+    const double Dir=bReturning ? -1. : 1.;
+    const double Scale=FMath::Clamp((LaneAt(Metres+1.)-LaneAt(Metres-1.)).Size()*.005,.70,1.30);
+    const double Half=Dir*.514/Scale;
+    FVector Base=VisualAt(Metres);
+    // Seat the tyres on the actual road surface at the two axle stations.
+    FVector FrontContact=VisualAt(Metres+Half), RearContact=VisualAt(Metres-Half);
+    FrontContact.Z=LaneAt(Metres+Half).Z;
+    RearContact.Z=LaneAt(Metres-Half).Z;
+    Base.Z=.5*(FrontContact.Z+RearContact.Z)-.095;
+    const FVector Tangent=(FrontContact-RearContact).GetSafeNormal();
+    const double Bend=Curvature(Metres);
+    const double Bank=FMath::RadiansToDegrees(FMath::Atan(Speed*Speed*Bend/9.80665));
+    FRotator Lean = Tangent.Rotation();
+    Lean.Roll=bTrack ? FMath::Clamp(Bank,-48.,0.)+DrivBalance::SwayDegrees(Phase,Rise,LoadBlend) :
+        DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Phase,Rise,LoadBlend);
+    Rider->SetWorldLocationAndRotation(Base,Lean);
+    if (GroupRide.Active()) PoseGroup();
+    else for (int32 I=0;I<Pacers.Num();++I)
+    {
+        const int32 K=I+1;
+        const double S=Metres+DrivSpin::Gap(K,Support);
+        UProceduralMeshComponent* Other=Pacers[I].Get();
+        const bool Visible=bGroup && (bFullPack || K<=3) && !bReturning && !IsPhotoTour();
+        if (Other->IsVisible()!=Visible) Other->SetVisibility(Visible);
+        if (!Visible) continue;
+        const auto& RiderPose=PacerAt(K,S);
+        FRotator Turn=RiderPose.Axis.Rotation();
+        const double Cycle=GroupCycle.Phase[K];
+        const double OtherBank=FMath::RadiansToDegrees(FMath::Atan(Speed*Speed*Curvature(S)/9.80665));
+        Turn.Roll=DrivBalance::RollDegrees(FMath::Clamp(OtherBank,-30.,30.),Cycle,Effort.Stance(K),LoadBlend);
+        Other->SetWorldLocationAndRotation(RiderPose.Base,Turn);
+    }
+    Rider->SetHiddenInGame(CameraMode==1);
+    FVector Rig,Aim;
+    double Field;
+    // Retain the original photo framing for direct comparisons across builds.
+    if (IsPhotoTour() || bSideShot)
+    {
+        const bool bEyes = CameraMode==1;
+        const bool bWide = CameraMode==2;
+        const double Approach = FMath::SmoothStep(5180.,5350.,Metres);
+        const double Jump = FMath::SmoothStep(2420.,2590.,Metres)*(1.-FMath::SmoothStep(2960.,3150.,Metres));
+        const double Open = (bReturning || bEyes || bWide) ? 0. : FMath::Max(Approach,.7*Jump);
+        // Follow the road behind the rider instead of extending a tangent
+        // through the outside wall. A short look-ahead leads tight turns.
+        const double Tight = FMath::SmoothStep(.018,.078,FMath::Abs(Bend));
+        const double Gap = bEyes ? -.31 : (bWide ? 7.-1.5*Tight : 5.65+.78*Open);
+        const double Look = bEyes ? 13.-6.*Tight : (bWide ? 4.-2.*Tight : 2.75-1.25*Tight);
+        Rig = VisualAt(Metres-Dir*Gap) + FVector::UpVector*(bEyes ? 156. : (bWide ? 295. : 180.));
+        Aim = VisualAt(Metres+Dir*Look) +
+            FVector::UpVector*(bEyes ? 156.-4.6*Look : (bWide ? 124. : 102.+53.*Open));
+        Field=bEyes ? 83.f : (bWide ? 73.f : 65.f+10.f*float(Open));
+        DrivPhotoAngle(Metres,Base,Tangent,Rig,Aim,Field,bSideShot);
+    }
+    // Stay on the carriageway, including through hairpins. The side camera
+    // travels on the opposite lane, where roadside posts cannot cut across it.
+    else if (CameraMode==3)
+    {
+        const auto View=DrivSideCamera::Evaluate([this](double S){return LaneAt(S);},Metres,bReturning);
+        Rig=View.Rig;
+        Aim=View.Aim;
+        Field=View.Fov;
+    }
+    else
+    {
+        const auto View=DrivCamera::Evaluate([this](double S) { return LaneAt(S); },
+            Metres,bReturning,CameraMode,!bLyse && !bTrack);
+        Rig=View.Rig;
+        Aim=View.Aim;
+        Field=View.Fov;
+        if(bTrack && CameraMode==0) Field=73.;
+    }
+    // Editorial stills. A lens and a rider-relative dolly position per take.
+    // All distances are centimetres, with the tyres still on the live course.
+    if (bQuickShots && FParse::Param(FCommandLine::Get(),TEXT("DrivHero")))
+    {
+        const FString Key=FString::Printf(TEXT("DrivCam%d="),CaptureN);
+        FString Lens;
+        TArray<FString> V;
+        if (FParse::Value(FCommandLine::Get(),*Key,Lens,false) &&
+            Lens.ParseIntoArray(V,TEXT(","),false)==6)
+        {
+            const FVector Across=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal();
+            Rig=Base-Tangent*FCString::Atod(*V[0])+Across*FCString::Atod(*V[1])
+                +FVector::UpVector*FCString::Atod(*V[2]);
+            const FVector ScreenX=FVector::CrossProduct(FVector::UpVector,Base-Rig).GetSafeNormal();
+            Aim=Base+ScreenX*FCString::Atod(*V[3])+FVector::UpVector*FCString::Atod(*V[4]);
+            Field=FMath::Clamp(FCString::Atod(*V[5]),26.,92.);
+        }
+    }
+    Cam->SetWorldLocationAndRotation(Rig, (Aim-Rig).Rotation());
+    Cam->SetFieldOfView(float(Field));
+    if (!bTrack && !bLyse) Traffic.Pose(*this);
+}

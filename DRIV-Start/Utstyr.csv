@@ -1,0 +1,81 @@
+slot;id;name;primary;secondary;accent;detail
+bike;0;Fjord R48;#0D8E9D;#0D3D53;#F88940;Allround · 48 mm
+bike;1;Varde S32;#E7EADF;#28323E;#D04F30;Klatring · 32 mm
+bike;2;Skifer 62;#313944;#121820;#BFE550;Aero · 62 mm
+bike;3;Føn 54;#E14334;#6C142B;#FFF4CE;Tempo · 54 mm
+bike;4;Jotun 36;#255EE0;#102655;#A3E9EF;Klatring · 36 mm
+bike;5;Vidde 42;#E2BB7F;#47342D;#FFF3C7;Endurance · 42 mm
+bike;6;Lyn 68;#C2E13B;#212F2B;#FFFFFF;Aero · 68 mm
+bike;7;Dis 38;#8271BE;#353050;#FFC1AD;Endurance · 38 mm
+bike;8;Furu RS;#277359;#123835;#F2C067;Allround · 45 mm
+bike;9;Glød 58;#FF7440;#221C37;#FFD875;Tempo · 58 mm
+helmet;0;Snø;#F0F3F4;#CED7DE;#FA4613;Kort hale
+helmet;1;Grafitt;#252C38;#0E121C;#DFE1D9;Smal profil
+helmet;2;Ras;#C8ED42;#253137;#FCFFE3;Lang hale
+helmet;3;Flamme;#E43432;#87243C;#FFDEBB;Lav profil
+helmet;4;Isbre;#B1E7F0;#407EC6;#FFFFFF;Midtfelt
+helmet;5;Sand;#F4DBA7;#653C36;#FF793B;Kontrastkant
+helmet;6;Nord;#283E72;#121D43;#64EBC9;Aeroskall
+helmet;7;Kveld;#CAB6FF;#7545A0;#FFCFCA;Sidedetaljer
+helmet;8;Mose;#42735A;#273E37;#F3D195;Tvillingstriper
+helmet;9;Blink;#FF753D;#232535;#FFC748;Visuell kontrast
+glasses;0;Lagune;#16A6B7;#0A2337;#B3F2FC;Turkist speil
+glasses;1;Røyk;#556377;#172235;#D4DFE6;Grå linse
+glasses;2;Volt;#C9E749;#334C21;#FFFFBF;Gulgrønt speil
+glasses;3;Rubin;#DD2842;#641735;#FFC15A;Rødt speil
+glasses;4;Pol;#377BF5;#11274F;#9FE7FF;Blått speil
+glasses;5;Kobber;#DB843D;#603B36;#FFF7AD;Kobberlinse
+glasses;6;Stål;#ACCCDA;#4C5B73;#FFFFFF;Sølvspeil
+glasses;7;Prisme;#B654CF;#4C2F78;#FFC5E3;Fiolett speil
+glasses;8;Sjø;#47B993;#153F45;#E7FD99;Grønt speil
+glasses;9;Sol;#FF8745;#793343;#FFFF9F;Oransje speil
+jersey;0;Oslo;#FA531C;#1D2B40;#F0F1E6;Ryggfelt
+jersey;1;Brostein;#F3F1E9;#171C24;#C2C8CF;Kontrastkrage
+jersey;2;Sprint;#202935;#394759;#CAF044;Skråbånd
+jersey;3;Tinde;#D82E3F;#841A42;#FFDDD0;Fjellmønster
+jersey;4;Bølge;#175CCF;#0F2048;#7DE2EF;Bølger
+jersey;5;Korn;#E4C797;#714A38;#FFF7DB;Brede striper
+jersey;6;Nordlys;#4BDFBA;#152A47;#B7F583;Fargespill
+jersey;7;Skumring;#AE83EC;#533379;#FFB8BB;Gradient
+jersey;8;Marka;#22674A;#103833;#EEC465;Smal ryggstripe
+jersey;9;Rule23 Aero-trøye;#FC7040;#50254D;#FFDC66;Aero · Toppmodell
+bibs;0;Pro;#161B2A;#2C394D;#F15A26;Sidepanel
+bibs;1;Brostein;#15171C;#252A30;#EFF1E8;Lys kant
+bibs;2;Spurt;#222B33;#3B4351;#BEEC42;Kort ben
+bibs;3;Vin;#411E35;#792841;#F8C7B7;Vinrøde felt
+bibs;4;Hav;#0F2449;#1B448F;#98DDED;Langt ben
+bibs;5;Jord;#3E2B26;#76533D;#F3D49F;Sandfarget kant
+bibs;6;Tråkk;#122630;#205254;#75EDCD;Smale felt
+bibs;7;Plomme;#30223F;#563A70;#FFB8BB;Høy kant
+bibs;8;Skog;#142D26;#25533F;#F5CA73;Gullstripe
+bibs;9;Natt;#211A36;#48254D;#FF853E;Brede felt
+gloves;0;Grep;#202938;#101622;#F45B24;Kort mansjett
+gloves;1;Silke;#EFF2EB;#333844;#8D9CA9;Lys håndbak
+gloves;2;Rask;#CBEF3B;#1B252E;#FFFFFF;Neonfelt
+gloves;3;Rød;#D52C42;#4B2130;#FEC2A2;Rød håndbak
+gloves;4;Vind;#2359C7;#121F4B;#98ECF0;Lang mansjett
+gloves;5;Skinn;#CCA879;#49332B;#FFF2D5;Sandfarget felt
+gloves;6;Mint;#45DAB0;#123B43;#E8F8CF;Lys kant
+gloves;7;Lyng;#A27BCC;#3C2958;#FFD1D2;Lilla håndbak
+gloves;8;Furu;#306848;#112D29;#EECC86;Gullkant
+gloves;9;Flare;#FF703D;#372037;#FED462;Oransje felt
+socks;0;Klassisk;#EFF1EE;#B5C0CD;#F25423;Normal høyde
+socks;1;Linje;#FBF8EE;#1C2431;#2F3944;Dobbel stripe
+socks;2;Volt;#CBEF43;#394832;#FAFFE6;Kort
+socks;3;Puls;#C72E3F;#701E39;#FFDCC5;Høy
+socks;4;Bølge;#1E56BD;#132C5C;#B0F1FF;Blå mansjett
+socks;5;Strå;#E4C897;#714F3D;#FFF3DC;Todelt
+socks;6;Is;#96F2D0;#1B5D62;#F2FFE4;Høy
+socks;7;Høst;#E4CAF9;#75519D;#FFD5C0;Kort
+socks;8;Gran;#215742;#122F2B;#FFDA96;Gullkant
+socks;9;Rule23 Aero-sokker;#202433;#44495E;#FF813D;Aero · Toppmodell
+shoes;0;Frost;#EFF2ED;#232C38;#F35826;Lys overdel
+shoes;1;Kull;#252A35;#141A21;#CBD1DB;Mørk såle
+shoes;2;Sikt;#C6F444;#172528;#F9FFDA;Neonhæl
+shoes;3;Ild;#D82A3A;#421C31;#FFE7D7;Rød overdel
+shoes;4;Hav;#316DDC;#11244A;#A5EBFF;Blå hælkappe
+shoes;5;Leire;#C39E70;#432D29;#FAEED3;Sandfarget overdel
+shoes;6;Bekk;#77E2C7;#183443;#FFFFFF;Lys hælkappe
+shoes;7;Fiol;#B598E2;#352541;#F9D3DF;Lilla overdel
+shoes;8;Tind;#267554;#132721;#FFDF8D;Gulldetaljer
+shoes;9;Komet;#FF773C;#372143;#FFDA57;Oransje overdel

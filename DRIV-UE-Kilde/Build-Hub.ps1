@@ -1,0 +1,111 @@
+param([string]$Work='C:\workspace\DrivUEHub',[string]$Engine='C:\workspace\DrivUEworlds\UE\Engine',
+      [ValidateRange(1,16)][int]$Jobs=3,[string]$BuildCache='')
+$ErrorActionPreference='Stop'
+if(!(Test-Path -LiteralPath "$Engine\Build\BatchFiles\Build.bat")){
+    throw "Unreal build tools missing in $Engine. Run .\DRIV-UE-Kilde\Worlds\Prepare-Engine.ps1 to recreate the local build copy, or supply -Engine."
+}
+$Project="$Work\Project"
+$Module="$Project\Source\DrivOslo"
+$Original=Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta'
+foreach($dir in 'Project\Source\DrivOslo','Project\Config','Temp','Logs'){ $null=New-Item -Type Directory -Path "$Work\$dir" -Force }
+function Set-ChangedSource($name,$data) {
+    if(!(Test-Path -LiteralPath $name) -or [IO.File]::ReadAllText($name) -cne $data){[IO.File]::WriteAllText($name,$data,[Text.UTF8Encoding]::new($false))}
+}
+function Patch-Source($text,$needle,$insert){
+    if(!$text.Contains($needle)){throw "Cannot find $needle"}
+    return $text.Replace($needle,$insert)
+}
+# All three route sets run in this process. Only game code reads the current
+# ride parameters; engine startup, HWND, monitor and display settings stay put.
+function Update-RideSource([string]$Name,[string]$s){
+    $s=$s.Replace('FCommandLine::Get()','DrivHub::Args()')
+    switch($Name){
+        'DrivCelebration.h' {
+            # Use the original fireworks in each world, with no reward code or file polling.
+            $begin=$s.IndexOf('    // Read an already committed receipt.')
+            $art=$s.IndexOf('    inline float Rise(')
+            $end=$s.IndexOf('    inline void Chest(')
+            if($begin -lt 0 -or $art -le $begin -or $end -le $art){throw 'Missing celebration source markers'}
+            $s=$s.Substring(0,$begin)+$s.Substring($art,$end-$art)+[IO.File]::ReadAllText("$PSScriptRoot\RouteFinish.inl")
+        }
+        'DrivMarine.h' {
+            # Translate before Canvas measures the caption. Peer names bypass the table.
+            $wrapper=@'
+            if(DrivHub::English())RawCaption(X,Y,DrivHub::Translate(S),Colour,Size,Width,Centre,Bold);
+            else RawCaption(X,Y,S,Colour,Size,Width,Centre,Bold);
+        }
+        void RawCaption(float X,float Y,const FString& S,FLinearColor Colour,float Size=14.f,
+            float Width=0.f,bool Centre=false,bool Bold=false) const
+        {
+            if(!Typeface || S.IsEmpty()) return;
+'@
+            $s=Patch-Source $s '            if(!Typeface || S.IsEmpty()) return;' $wrapper
+        }
+        'DrivHUD.cpp' {
+            $s=$s.Replace('Label(48,Y,Peer.Name.Len()', 'Paint.RawCaption(48,Y,Peer.Name.Len()')
+        }
+        'DrivManual.h' {
+            $s=Patch-Source $s 'static const int32 Initial=' 'const int32 Initial='
+        }
+        'DrivSession.h' {
+            $s=Patch-Source $s 'if (!IsOpen()) return;' 'if (DrivHub::InRide()) DrivHub::Leave(true); if (!IsOpen()) return;'
+            $s=Patch-Source $s 'FPlatformMisc::RequestExitWithStatus(false,1);' 'if(!DrivHub::InRide()) FPlatformMisc::RequestExitWithStatus(false,1);'
+        }
+        'DrivGameMode.cpp' {
+            $s=Patch-Source $s 'FFileHelper::LoadFileToArray(' 'DrivHub::LoadMotion('
+        }
+        'DrivRide.cpp' {
+            $s=Patch-Source $s 'FPlatformMisc::RequestExit(false);' 'DrivHub::Leave();'
+            $s=Patch-Source $s 'Super::Tick(DeltaTime);' ('Super::Tick(DeltaTime);'+[Environment]::NewLine+'    if (DrivHub::InRide()) DrivHub::RideFrame(bDataReady && (Session.bReady || bShowcase),bPausedRide,Metres,Power);')
+            $logic='DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar)'
+            $s=Patch-Source $s $logic ($logic+' || DrivHub::StartOnce(bPausedRide,Session.bReady && !bDropped && (!bSensorOnly || bLive) && !Dock.Asking() && !Dock.bFailed,Escape || Action!=EDock::None)')
+        }
+    }
+    return $s
+}
+$inputs=Get-ChildItem "$Original\Source\DrivOslo","$PSScriptRoot\Hub" -File
+foreach($file in $inputs){
+    $s=[IO.File]::ReadAllText($file.FullName)
+    if($file.Directory.Name -ne 'Hub') {
+      $s=Update-RideSource $file.Name $s
+      switch($file.Name){
+        'DrivOslo.Build.cs' {
+          $s=Patch-Source $s '"Networking"' '"Networking","Json","Slate","SlateCore","ApplicationCore"'
+          $s=Patch-Source $s 'PCHUsage =' 'bUseUnity = false; PrivateIncludePaths.Add(ModuleDirectory); PCHUsage ='
+        }
+        'DrivOutfit.h' {
+          $s=Patch-Source $s 'const TCHAR* Args=DrivHub::Args();' 'const TCHAR* Args=DrivHub::Appearance();'
+          $s=Patch-Source $s '    void SetPower(double Watts' ('    int32 WorkshopHead() const { return Portrait.empty()?0:PortraitStart; }'+[Environment]::NewLine+'    void WorkshopTrim(TArray<FVector>* P,TArray<FVector>* N) const { if(Persona==1) PoseTrim(P,N); }'+[Environment]::NewLine+'    void SetPower(double Watts')
+        }
+        'DrivHUD.cpp' {
+          $s=Patch-Source $s 'DrivWindow::FreeCursor(GetOwningPlayerController());' 'if(DrivHub::Lobby()){DrivHub::Attach(GetOwningPlayerController());return;} DrivWindow::FreeCursor(GetOwningPlayerController());'
+          $s=Patch-Source $s 'Super::DrawHUD();' 'Super::DrawHUD(); if(DrivHub::Lobby())return;'
+        }
+        'DrivGameMode.cpp' {
+          $s=Patch-Source $s 'bShowcase=IsRunningGame() && !bBatchPhotos && FParse::Param(DrivHub::Args(), TEXT("DrivPreview"));' 'bShowcase=DrivHub::Lobby() || (IsRunningGame() && !bBatchPhotos && FParse::Param(DrivHub::Args(), TEXT("DrivPreview")));'
+          $s=Patch-Source $s 'StartForest();' 'if(!DrivHub::Lobby())StartForest();'
+          $s=Patch-Source $s 'Cam->SetWorldLocationAndRotation' 'if(DrivHub::Lobby())DrivHub::View(Base,Tangent,Rig,Aim,Field); Cam->SetWorldLocationAndRotation'
+        }
+        'DrivRide.cpp' {
+          $s=Patch-Source $s 'Super::Tick(DeltaTime);' ('Super::Tick(DeltaTime);'+[Environment]::NewLine+'    #include "DrivLobby.inl"')
+          $s=Patch-Source $s '#include "DrivWindow.h"' ('#include "DrivWindow.h"'+[Environment]::NewLine+'#include "ProceduralMeshComponent.h"'+[Environment]::NewLine+'#include "Materials/MaterialInterface.h"')
+        }
+      }
+      if($s.Contains('DrivHub::') -and $file.Extension -ne '.inl'){
+          $first=[regex]::Match($s,'(?m)^#include[ \t]+["<][^\n]*\n')
+          $s=$s.Insert($first.Index+$first.Length,'#include "DrivHub.h"'+[Environment]::NewLine)
+      }
+    }
+    Set-ChangedSource "$Module\$($file.Name)" $s
+}
+& "$PSScriptRoot\Merge-Worlds.ps1" -Module $Module -Original $Original
+foreach($file in (Get-ChildItem "$Original\Source" -File)){Set-ChangedSource "$Project\Source\$($file.Name)" ([IO.File]::ReadAllText($file.FullName))}
+foreach($file in (Get-ChildItem "$Original\Config" -Filter *.ini)){ Set-ChangedSource "$Project\Config\$($file.Name)" ([IO.File]::ReadAllText($file.FullName)) }
+Set-ChangedSource "$Project\DrivOslo.uproject" ([IO.File]::ReadAllText("$Original\DrivOslo.uproject"))
+$env:UBA_ROOT="$Work\Temp\Uba"; $env:TEMP=$env:TMP="$Work\Temp"; $env:DOTNET_CLI_HOME="$Work\Temp";$env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
+if($BuildCache){$env:UBA_ROOT=$BuildCache}
+& "$Engine\Build\BatchFiles\Build.bat" DrivOslo Win64 Shipping "-Project=$Project\DrivOslo.uproject" -NoUBA "-MaxParallelActions=$Jobs" -WaitMutex -NoXGE "-Log=$Work\Logs\UE.log"
+if($LASTEXITCODE){throw "UnrealBuildTool stopped ($LASTEXITCODE)"}
+$exe="$Project\Binaries\Win64\DrivOslo-Win64-Shipping.exe"
+if(!(Test-Path -LiteralPath $exe)){throw 'Missing game executable'}
+Get-Item $exe | Select-Object FullName,Length,LastWriteTime

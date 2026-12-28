@@ -1,0 +1,214 @@
+#include "DrivHub.h"
+#include "VelodromePath.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/PlayerController.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/SWindow.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/CoreStyle.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
+#include "Fonts/FontMeasure.h"
+#include "Misc/CommandLine.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/Parse.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Dom/JsonObject.h"
+#include "UnrealClient.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "HAL/FileManager.h"
+#include "Containers/Ticker.h"
+#include "Kismet/GameplayStatics.h"
+#include "Engine/World.h"
+#include "Async/Async.h"
+#include "GameFramework/Pawn.h"
+#include "Camera/CameraComponent.h"
+#include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "DrivRiders.h"
+#include "Components/PointLightComponent.h"
+#include "WorkshopRig.inl"
+
+namespace DrivHub {
+static FString KitString=TEXT(" -DrivPersona=0 -RiderHeight=175 -RiderBuild=1 -KitBike=0");
+static bool ChangeKit=false, OnRoad=false;
+static bool Ready=false, EnterSent=false, Leaving=false, Failed=false, Returning=false, WaitingForImport=false, Armed=false;
+static FString Parameters, WorldMode, FilmKit;
+static double FilmTime=-1., ClipTime=0., ClockOffset=0., RideMetres=0., RidePower=0.;
+static bool IsPaused=true, Dressing=false;
+static constexpr double FilmLength=24.;
+using FFiles=TMap<FString,TArray<uint8>>;
+static TFuture<FFiles> Preparing;
+static FFiles Prepared;
+static void Preload(const FString& World){
+    const bool Island=World==TEXT("Solara");
+    const FString Dir=(World==TEXT("DRIV-Beta") ? FPaths::ProjectContentDir() : (FPaths::ProjectContentDir()/TEXT("Rides")/World))/TEXT("DrivData");
+    Preparing=Async(EAsyncExecution::ThreadPool,[Dir,Island](){
+        FFiles Data;
+        for(const TCHAR* File : {TEXT("rider.drv"),Island?TEXT("hero.drv"):TEXT("peloton.drv")}){
+            TArray<uint8> Bytes;
+            if(FFileHelper::LoadFileToArray(Bytes,*(Dir/File)))Data.Add(File,MoveTemp(Bytes));
+        }
+        return Data;
+    });
+}
+bool LoadMotion(TArray<uint8>& Bytes,const TCHAR* Path){
+    if(OnRoad && Prepared.RemoveAndCopyValue(FPaths::GetCleanFilename(Path),Bytes))return true;
+    return FFileHelper::LoadFileToArray(Bytes,Path);
+}
+static double GarageAngle=0., CameraYaw=0., Zoom=0., Bias=.197, Vertical=0.;
+static int Lens=0;
+static FTSTicker::FDelegateHandle HubTicker;
+bool Enabled(){static bool Active=FParse::Param(FCommandLine::Get(),TEXT("DrivHub")); return Active;}
+bool Lobby(){return Enabled() && !OnRoad;}
+const TCHAR* Args(){return OnRoad?*Parameters:FCommandLine::Get();}
+const TCHAR* Appearance(){return Dressing?*FilmKit:Lobby()?*KitString:Args();}
+bool TakeChange(){bool Value=ChangeKit; ChangeKit=false;return Value;}
+bool InRide(){return OnRoad;}
+void RideFrame(bool IsReady,bool Paused,double Metres,double Power){
+    Ready=IsReady;IsPaused=Paused;RideMetres=Metres;RidePower=Power;
+}
+bool StartOnce(bool Paused,bool Available,bool Handled){
+    if(!OnRoad || !Armed)return false;
+    if(!Paused || Handled){Armed=false;return false;}
+    if(!Available)return false;
+    Armed=false;
+    return true;
+}
+void Leave(bool Error){
+    if(!OnRoad){FPlatformMisc::RequestExit(false);return;}
+    Leaving=true;Failed|=Error;Armed=false;
+}
+void View(const FVector& Base,const FVector& Axis,FVector& Rig,FVector& Aim,double& Fov)
+{
+    const double Time=FPlatformTime::Seconds();
+    const FVector Across=FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal();
+    const double A=CameraYaw+.085*FMath::Sin(Time*.37);
+    const double Distance=360.-Zoom;
+    const FVector Look=-Axis*FMath::Cos(A)+Across*FMath::Sin(A);
+    Rig=Base-Look*Distance+FVector::UpVector*(97.+Vertical+6.*FMath::Sin(Time*.48));
+    const FVector Right=FVector::CrossProduct(FVector::UpVector,Look).GetSafeNormal();
+    Fov=54.;
+    Aim=Base-Right*(Bias*Distance*1.025)+FVector::UpVector*(79.+Vertical);
+}
+using Obj=TSharedPtr<FJsonObject>;
+using Val=TSharedPtr<FJsonValue>;
+using Arr=TArray<Val>;
+using Col=FLinearColor;
+static const Col Paper=FLinearColor::FromSRGBColor(FColor(245,250,255));
+static const Col Muted=FLinearColor::FromSRGBColor(FColor(164,191,217));
+static const Col Blue=FLinearColor::FromSRGBColor(FColor(119,218,255));
+static const Col Mint=FLinearColor::FromSRGBColor(FColor(115,246,202));
+static const Col Gold=FLinearColor::FromSRGBColor(FColor(255,204,122));
+static const Col Pink=FLinearColor::FromSRGBColor(FColor(255,135,143));
+static const Col Ink=FLinearColor::FromSRGBColor(FColor(4,18,35));
+static const Col Card=FLinearColor::FromSRGBColor(FColor(10,31,56));
+static const Col Panel=FLinearColor::FromSRGBColor(FColor(17,43,73));
+static const Col Line=FLinearColor::FromSRGBColor(FColor(47,75,106));
+static Col Op(Col C,float A){C.A=A;return C;}
+static FString Txt(const Obj& O,const TCHAR* Key,FString Fallback=FString()){
+    FString V; return O && O->TryGetStringField(Key,V)? V:Fallback;
+}
+static double Num(const Obj& O,const TCHAR* Key,double Fallback=0.){
+    double V;return O && O->TryGetNumberField(Key,V)?V:Fallback;
+}
+static bool Yes(const Obj& O,const TCHAR* Key){
+    bool B=false;return O && O->TryGetBoolField(Key,B) && B;
+}
+static Obj Child(const Obj& O,const TCHAR* Key){
+    const Obj* V=nullptr;return O && O->TryGetObjectField(Key,V)?*V:nullptr;
+}
+static const Arr& Items(const Obj& O,const TCHAR* Key){
+    static Arr Empty;
+    const Arr* V=nullptr;return O && O->TryGetArrayField(Key,V)?*V:Empty;
+}
+static FString I(int32 V){return FString::FromInt(V);}
+static FString Decimal(double V){return FString::Printf(TEXT("%.1f"),V).Replace(TEXT("."),TEXT(","));}
+static Obj Find(const Arr& A,const FString& Id){
+    for(const auto& V:A) if (Txt(V->AsObject(),TEXT("id"))==Id) return V->AsObject();
+    return nullptr;
+}
+static bool Write(const FString& Path,const FString& Data){
+    return FFileHelper::SaveStringToFile(Data,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+static FString Read(const FString& Path){
+    FString Out;
+    FFileHelper::LoadFileToString(Out,*Path);
+    return Out;
+}
+static TSharedPtr<SWidget> Widget;
+static TWeakPtr<SWindow> Win;
+static FProcHandle Service;
+static FString Root,QA;
+#include "HubLanguage.inl"
+static void Travel(bool Riding){
+    if(!GEngine || !GEngine->GameViewport)return;
+    UGameViewportClient* Viewport=GEngine->GameViewport;
+    UWorld* Current=Viewport->GetWorld();
+    if(!Current)return;
+    if(Riding){
+        OnRoad=true;Ready=EnterSent=Leaving=Failed=false;
+        Armed=FParse::Param(Args(),TEXT("DrivAutoStart")) && !FParse::Param(Args(),TEXT("DrivPreview")) &&
+            !Parameters.Contains(TEXT("-DrivGroupPort="));
+        Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
+        FSlateApplication::Get().SetAllUserFocusToGameViewport();
+        GEngine->SetMaxFPS(0.f);
+    }else{
+        Leaving=OnRoad=Armed=Ready=false;
+        Returning=true;
+        Parameters.Empty();Prepared.Empty();
+        GEngine->SetMaxFPS(45.f);
+    }
+    const FString Mode=Riding?WorldMode:FString(TEXT("DrivGameMode"));
+    UGameplayStatics::OpenLevel(Current,FName(TEXT("/Engine/Maps/Entry")),true,TEXT("game=/Script/DrivOslo.")+Mode);
+}
+static bool Closed=false;
+void Close(){
+    if(Closed)return;
+    Closed=true;
+    // Release the pooled completion event before the Windows task system shuts down.
+    if(Preparing.IsValid()){Preparing.Wait();Preparing.Reset();}
+    Prepared.Empty();
+    if(HubTicker.IsValid())FTSTicker::RemoveTicker(HubTicker);
+    if(Service.IsValid()){
+        if(FPlatformProcess::IsProcRunning(Service) && !OnRoad)Write(Root/TEXT("command.json"),TEXT("{\"action\":\"close\",\"value\":\"\"}"));
+        FPlatformProcess::CloseProc(Service);
+    }
+    Widget.Reset();
+}
+#include "Workshop.inl"
+#include "HubDraw.inl"
+#include "HubUI.inl"
+void Attach(APlayerController* PC){
+    if(!PC || !GEngine || !GEngine->GameViewport) return;
+    UGameViewportClient* VP=GEngine->GameViewport;
+    Win=VP->GetWindow();
+    PC->SetShowMouseCursor(true);
+    if(!Widget.IsValid()){
+        // LoadMap destroys the outgoing pawn before EndPlay(LevelTransition).
+        // Login, device forwarding and the lobby ticker belong to the process.
+        FCoreDelegates::OnEnginePreExit.AddStatic(&DrivHub::Close);
+        auto Hub=SNew(SDrivLobby);
+        Widget=Hub;
+        HubTicker=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak=TWeakPtr<SDrivLobby>(Hub)](float) {
+            if(auto UI=Weak.Pin()){UI->Pump();return true;}return false;
+        }),0.f);
+    }else if(Returning){
+        Returning=false;
+        StaticCastSharedPtr<SDrivLobby>(Widget)->Returned();
+    }else return;
+    VP->AddViewportWidgetContent(Widget.ToSharedRef(),100);
+    FInputModeUIOnly Input;
+    Input.SetWidgetToFocus(Widget);
+    Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    PC->SetInputMode(Input);
+    FSlateApplication::Get().SetKeyboardFocus(Widget,EFocusCause::SetDirectly);
+    if(Win.IsValid()) Win.Pin()->SetTitle(FText::FromString(TEXT("DRIV")));
+}
+}

@@ -1,0 +1,233 @@
+#include "DrivGroupRide.h"
+#include "DrivGameMode.h"
+#include "DrivBalance.h"
+#include "DrivManual.h"
+#include "Common/UdpSocketBuilder.h"
+#include "Containers/StringConv.h"
+#include "HAL/PlatformTime.h"
+#include "Interfaces/IPv4/IPv4Address.h"
+#include "IPAddress.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "ProceduralMeshComponent.h"
+#include "SocketSubsystem.h"
+#include "Sockets.h"
+#include <cmath>
+#include <cstring>
+
+bool FDrivGroupRide::Open(bool Loop)
+{
+    const TCHAR* Cmd=FCommandLine::Get();
+    if (!FParse::Value(Cmd,TEXT("DrivGroupPort="),Port)) return true; // solo ride
+    if (Port<1024 || Port>65535 || (DrivManualWatts()<0 && !FParse::Param(Cmd,TEXT("DrivSensorOnly"))))
+        return false;
+    bLoop=Loop;
+    Bridge=FUdpSocketBuilder(TEXT("DrivGroup")).AsNonBlocking()
+        .BoundToAddress(FIPv4Address::InternalLoopback).BoundToPort(0);
+    return Active();
+}
+
+void FDrivGroupRide::Close()
+{
+    if (!Bridge) return;
+    Bridge->Close();
+    if (ISocketSubsystem* Net=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)) Net->DestroySocket(Bridge);
+    Bridge=nullptr;
+}
+
+void FDrivGroupRide::Clear()
+{
+    for (FPeer& P:Peers) P=FPeer{};
+    SecondsLeft=-1;
+    Online=0;
+    Gate=-1.;
+}
+
+double FDrivGroupRide::Gap(double Delta,double End) const
+{
+    return bLoop ? std::remainder(Delta,End) : Delta;
+}
+
+namespace DrivGroupWire
+{
+    static bool Number(const FString& V,double Max,double& Out)
+    {
+        if (V.Len()>18 || V.IsEmpty() || !V.IsNumeric()) return false;
+        Out=FCString::Atod(*V);
+        return FMath::IsFinite(Out) && Out>=0. && Out<=Max;
+    }
+
+    static bool Digits(const FString& V,int32 Limit)
+    {
+        if (V.IsEmpty() || V.Len()>Limit) return false;
+        for (TCHAR Ch:V) if (Ch<'0' || Ch>'9') return false;
+        return true;
+    }
+}
+
+void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
+{
+    using namespace DrivGroupWire;
+    TArray<FString> Lines,Fields;
+    if (Text.ParseIntoArrayLines(Lines,true)<1 || Lines.Num()>MaxPeers+1 ||
+        Lines[0].ParseIntoArray(Fields,TEXT("|"),false)!=3 || Fields[0]!=TEXT("G1") ||
+        !Digits(Fields[2],6)) return;
+    if (Fields[1]==TEXT("-1")) { Clear(); return; }
+    if (!Digits(Fields[1],12)) return;
+    const double Delay=FCString::Atod(*Fields[1])*.001;
+    // Never release the gate from elapsed local time, only from a fresh
+    // explicit zero. Once underway, losing the network never pauses the ride.
+    Gate=Now+Delay;
+    Online=FCString::Atoi(*Fields[2]);
+    LastRx=Now;
+    FPeer Next[MaxPeers];
+    for (int32 I=1;I<Lines.Num();++I)
+    {
+        if (Lines[I].ParseIntoArray(Fields,TEXT("|"),false)!=7 ||
+            !Digits(Fields[0],20) || Fields[1].IsEmpty() || Fields[1].Len()>18 ||
+            (Fields[4]!=TEXT("1") && (bLoop || Fields[4]!=TEXT("-1")))) continue;
+        bool Bad=false;
+        for (TCHAR Ch:Fields[1]) if (Ch<32 || Ch==127) Bad=true;
+        if (Bad) continue;
+        FPeer P;
+        P.Id=Fields[0];
+        P.Name=Fields[1];
+        P.Sign=Fields[4]==TEXT("1")?1:-1;
+        if (!Number(Fields[2],End,P.Station) || !Number(Fields[3],40.,P.Speed) ||
+            !Number(Fields[5],260.,P.Rpm) || !Number(Fields[6],3500.,P.Watts)) continue;
+        P.Display=P.Station;
+        for (const FPeer& Old:Peers)
+        {
+            if (Old.Id!=P.Id) continue;
+            P.Phase=Old.Phase;
+            P.Travel=Old.Travel;
+            P.Crank=Old.Crank;
+            if (Old.Sign==P.Sign && FMath::Abs(Gap(Old.Display-P.Station,End))<12.)
+                P.Display=Old.Display;
+            break;
+        }
+        // Preserve the mesh/colour slot across distance sorting and overtakes.
+        int32 Slot=INDEX_NONE;
+        for (int32 K=0;K<MaxPeers;++K)
+        {
+            if (Next[K].Id==P.Id) Bad=true;
+            if (!Next[K].Present() && (Slot==INDEX_NONE || Peers[K].Id==P.Id)) Slot=K;
+        }
+        if (!Bad && Slot!=INDEX_NONE) Next[Slot]=MoveTemp(P);
+    }
+    for (int32 K=0;K<MaxPeers;++K) Peers[K]=MoveTemp(Next[K]);
+}
+
+void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
+{
+    if (!Bridge) return;
+    const double Now=FPlatformTime::Seconds();
+    if (ISocketSubsystem* Net=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+    {
+        if (Now-LastTx>=.2)
+        {
+            LastTx=Now;
+            const bool Moving=!P.bPausedRide && !P.Traffic.Stopped();
+            FString Out=FString::Printf(TEXT("D1|%.3f|%.3f|%d|%.1f|%.1f"),P.Metres,
+                Moving?P.Speed:0.,P.bReturning?-1:1,Moving?P.Rpm:0.,Moving?P.Power:0.);
+            Out.ReplaceCharInline(TEXT(','),TEXT('.'));
+            FTCHARToUTF8 Bytes(*Out);
+            TSharedRef<FInternetAddr> To=Net->CreateInternetAddr();
+            To->SetIp(0x7f000001u);
+            To->SetPort(Port);
+            int32 Sent=0;
+            Bridge->SendTo(reinterpret_cast<const uint8*>(Bytes.Get()),Bytes.Length(),Sent,*To);
+        }
+        uint32 Pending=0;
+        for (int32 I=0;I<16 && Bridge->HasPendingData(Pending);++I)
+        {
+            TSharedRef<FInternetAddr> From=Net->CreateInternetAddr();
+            uint8 Packet[2048];
+            int32 Count=0;
+            if (!Bridge->RecvFrom(Packet,sizeof(Packet),Count,*From,ESocketReceiveFlags::None)) break;
+            if (Count<6 || Count>=int32(sizeof(Packet)) || From->GetPort()!=Port ||
+                From->ToString(false)!=TEXT("127.0.0.1") || std::memchr(Packet,0,Count)) continue;
+            FUTF8ToTCHAR Input(reinterpret_cast<const ANSICHAR*>(Packet),Count);
+            Receive(FString(Input.Length(),Input.Get()),Now,End);
+        }
+    }
+    if (Now-LastRx>2. && Gate>=0.) Clear();
+    if (!Connected() && Gate<0.) return;
+    SecondsLeft=Gate==LastRx ? 0 : FMath::Max(1,FMath::CeilToInt32(Gate-Now));
+    const double Step=FMath::Clamp(Dt,0.,.10);
+    for (FPeer& Other:Peers)
+    {
+        if (!Other.Present()) continue;
+        // Short extrapolation bridges network jitter. Freeze before the
+        // timeout instead of allowing a rider to coast out of sight.
+        const double Age=Now-LastRx, Rate=Other.Speed*Other.Sign;
+        const double Target=Other.Station+Rate*FMath::Min(Age,.65);
+        const double Old=Other.Display;
+        if (Age<.65) Other.Display+=Rate*Step;
+        Other.Display+=Gap(Target-Other.Display,End)*(1.-std::exp(-Step/.13));
+        Other.Display=bLoop ? std::fmod(Other.Display+End,End) : FMath::Clamp(Other.Display,0.,End);
+        Other.Gap=Gap(Other.Display-P.Metres,End)*(P.bReturning?-1.:1.);
+        Other.Travel+=FMath::Abs(Gap(Other.Display-Old,End));
+        Other.Phase=Other.Crank.AdvanceBy(Step,Age<.65?Other.Rpm:0.,Other.Speed,Other.Phase);
+    }
+}
+
+void ADrivPawn::PoseGroup()
+{
+    static_assert(FDrivGroupRide::MaxPeers<=FDrivRiders::Count);
+    const TArray<FProcMeshTangent> Tangents;
+    const double End=(Path.Num()-1)*2.;
+    const bool Loop=Path[0].Equals(Path.Last(),.01);
+    // Keep equal-position riders side by side. Stagger a dense start grid
+    // slightly in the view only. The received station and HUD gaps stay exact.
+    double Occupied[FDrivGroupRide::MaxPeers]={};
+    for (int32 I=0;I<FDrivGroupRide::MaxPeers;++I)
+    {
+        const auto& Peer=GroupRide.Peers[I];
+        UProceduralMeshComponent* Mesh=Pacers[I].Get();
+        const bool Visible=Peer.Present() && FMath::Abs(Peer.Gap)<180.;
+        if (Mesh->IsVisible()!=Visible) Mesh->SetVisibility(Visible);
+        if (!Visible) continue;
+        const double Dir=Peer.Sign;
+        const double Offset=(I%2==0?-.93:.93);
+        double S=Peer.Display;
+        for (int32 Pass=0;Pass<I/2;++Pass)
+        {
+            bool Clear=true;
+            for (int32 K=I%2;K<I;K+=2)
+            {
+                if (!Pacers[K]->IsVisible() || GroupRide.Peers[K].Sign!=Peer.Sign) continue;
+                const double Diff=Loop ? std::remainder(S-Occupied[K],End) : S-Occupied[K];
+                if (FMath::Abs(Diff)>=2.05) continue;
+                S+=Dir*2.06-Diff;
+                Clear=false;
+            }
+            if (Clear) break;
+        }
+        Occupied[I]=S;
+        if (!Loop) S=FMath::Clamp(S,0.,End);
+        const auto Lane=[&](double D)
+        {
+            if (Loop) D-=std::floor(D/End)*End;
+            const auto& Points=Dir>0.?UpLane:DownLane;
+            const double T=D*.5;
+            const int32 N=FMath::Clamp(FMath::FloorToInt32(T),0,Points.Num()-2);
+            return Points[N]+(Points[N+1]-Points[N])*(T-N);
+        };
+        const double Half=Dir*.514/FMath::Clamp((Lane(S+1.)-Lane(S-1.)).Size()*.005,.70,1.30);
+        const FVector F=Lane(S+Half), R=Lane(S-Half);
+        const FVector Axis=(DrivPath::Smooth(Lane,S+Half)-DrivPath::Smooth(Lane,S-Half)).GetSafeNormal();
+        FVector Base=DrivPath::Smooth(Lane,S)+FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal()*(100.*Offset);
+        Base.Z=.5*(F.Z+R.Z)-.095-2.8*Offset*(3.04+Offset)/(3.35*3.35);
+        const FVector A=(Lane(S)-Lane(S-5.*Dir))*.01, B=(Lane(S+5.*Dir)-Lane(S))*.01;
+        const double Bend=2.*(A.X*B.Y-A.Y*B.X)/FMath::Max(1.,A.Size2D()*B.Size2D()*(A+B).Size2D());
+        FRotator Turn=Axis.Rotation();
+        const double Bank=FMath::RadiansToDegrees(FMath::Atan(Peer.Speed*Peer.Speed*Bend/9.80665));
+        Turn.Roll=DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Peer.Phase,0.,FMath::Min(1.,Peer.Watts/250.));
+        Mesh->SetWorldLocationAndRotation(Base,Turn);
+        PackBuffers.Sample(Peer.Phase,Peer.Travel,0.f,float(FMath::Clamp(Bend*1.028,-.14,.14)));
+        for (int32 J=0;J<2;++J)
+            Mesh->UpdateMeshSection(J,PackBuffers.Positions[J],PackBuffers.Normals[J],
+                PackBuffers.UVs[J],PackBuffers.Kit[I+1][J],Tangents);
+    }
+}

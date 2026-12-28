@@ -1,0 +1,145 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+
+partial class Driv {
+    bool preview,playing,lastSwitch,probeRun;
+    // Only standalone QA has a child process. Shipping rides use the existing
+    // Unreal viewport, including previews and group rides.
+    Process game;
+    string rideArgs;
+    bool InProcess {get{return rideArgs!=null;}}
+    bool Riding {get{return InProcess||game!=null;}}
+
+    static string WorldName(Course c){
+        return (c.Id=="tryvann"||Course.IsNorwayAddition(c.Id))?"DRIV-Beta":c.Id=="kongsveien"?"DRIV-Kongsveien":"Solara";
+    }
+    static string HubFolder(){
+        return Path.GetFullPath(Path.Combine(Home,"..","Worlds","DRIV-Beta"));
+    }
+    static bool InstalledInHub(Course c){
+        string root=Path.Combine(HubFolder(),"DrivOslo");
+        return File.Exists(Path.Combine(root,@"Binaries\Win64\DrivOslo-Win64-Shipping.exe")) &&
+            (WorldName(c)=="DRIV-Beta"?
+                (c.Id=="tryvann"||c.IsTrack||File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\lysebotn.csv"))):
+                Directory.Exists(Path.Combine(root,@"Content\Rides",WorldName(c),"DrivData")));
+    }
+    object RouteDto(Course c){
+        var curve=c.Curve();
+        int count=Math.Min(96,curve.Length);
+        return new{
+            id=c.Id,title=c.Title,region=c.Region,type=c.Type,description=c.Description,km=c.Km,
+            length=c.Length,ascent=c.Ascent,done=c.Done,free=c.IsFree,network=c.IsFree?c.Atlas.networkMetres:0,
+            installed=InstalledInHub(c),
+            profile=Enumerable.Range(0,count).Select(i=>Math.Round(curve[(int)Math.Round(i*(curve.Length-1d)/Math.Max(1,count-1))],1)).ToArray()
+        };
+    }
+    void CheckMode(){
+        if(!chosen)throw new InvalidOperationException("Velg Bluetooth eller manuelt wattnivå først.");
+        if(sensor&&!DrivSensor.Live)throw new InvalidOperationException("Vent på watt fra rulla, eller velg manuelt.");
+    }
+    void StartGame(string id,bool tour,Nett.Event ev,bool probe){
+        var route=routes.FirstOrDefault(c=>c.Id==id);
+        if(route==null)throw new InvalidDataException("Ukjent rute.");
+        if(!tour)CheckMode();
+        if(probe&&sensor)throw new InvalidOperationException("Testen krever manuell modus.");
+        bool integrated=parent!=null&&!probe;
+        if(!integrated&&!testing)throw new InvalidOperationException("Start turen fra DRIV.");
+        if(!InstalledInHub(route))throw new InvalidDataException("Ruten mangler spillfiler.");
+        selected=route;preview=tour;playing=false;probeRun=probe;
+        try{
+            career.Enforce(rider);
+            Save();
+            if(sensor&&!tour){
+                try{using(var check=new UdpClient(new IPEndPoint(IPAddress.Loopback,47639))){}}
+                catch(SocketException){throw new IOException("Rulla er opptatt. Lukk andre DRIV-turer før ny start.");}
+            }
+            session=selected.NewSession(dir);lastRideGain="";
+            var start=selected.Launch(rider,session,sensor,tour,manualWatts,HubFolder());
+            if(ev!=null){
+                bridge=new Feltbro(net,ev,konto.Name);
+                start.Arguments+=" -DrivGroupPort="+bridge.Port;
+            }
+            start.Arguments+=GearArgs();
+            if(testing)File.WriteAllText(Path.Combine(ipc,"last-session.txt"),session,dutf);
+            DrivSensor.BeginForward(start,sensor&&!tour,rider.Kg);
+            if(integrated){
+                // BeginForward may have added this ride's trainer control ID.
+                rideArgs=start.Arguments+(tour?"":" -DrivAutoStart");
+                return;
+            }
+            start.EnvironmentVariables.Remove("DRIV_ADMIN_TOKEN");
+            start.EnvironmentVariables.Remove("DRIV_PACK_PASSPHRASE");
+            string world=WorldName(route);
+            if(world!="DRIV-Beta"){
+                const string map="/Engine/Maps/Entry";
+                string mode=world=="Solara"?"IslandDrivGameMode":"KongDrivGameMode";
+                start.Arguments=start.Arguments.Replace(map,map+"?game=/Script/DrivOslo."+mode);
+            }
+            string settings=Path.Combine(profileHome,"Spill",world);
+            Directory.CreateDirectory(settings);
+            start.Arguments+=" -UserDir=\""+settings+"\"";
+            if(probe){
+                start.Arguments+=" -nullrhi -nosound -unattended -NoCrashDialog -DrivSessionCheck";
+                start.WindowStyle=ProcessWindowStyle.Hidden;
+            }
+            game=Process.Start(start);
+            if(game==null)throw new IOException("Spillet startet ikke.");
+        }catch{
+            if(game==null)EndForwarding();
+            throw;
+        }
+    }
+    void EndForwarding(){
+        if(bridge!=null){bridge.Dispose();bridge=null;}
+        DrivSensor.EndForward();RideBars.ResetGear();Veistemme.Stop();
+        if(session!=null)try{File.Delete(session+".speak");}catch(IOException){}
+    }
+    void TickRide(){
+        if(InProcess||!game.HasExited){
+            if(!preview&&!probeRun)Veistemme.Tick(session);
+            if(!InProcess&&!playing&&(preview||Course.ReadText(session+".ready")=="ready")){
+                playing=true;
+                Publish(false);
+            }
+            return;
+        }
+        int code=game.ExitCode;
+        game.Dispose();game=null;
+        FinishRide(code);
+        Publish(true);
+    }
+    void FinishRide(int code){
+        playing=false;
+        rideArgs=null;
+        try{
+            EndForwarding();
+            selected.Check(dir);
+            string error=Course.ReadText(session+".error");
+            bool ready=Course.ReadText(session+".ready")=="ready";
+            bool complete=code==0&&error==""&&(preview||ready);
+            if(!complete)Error(error.Length>0?error:"Spillet stoppet før turen var ferdig. Feilkode "+code+".");
+            if(!preview&&error.Length==0&&(!probeRun||(testing&&File.Exists(session+".ride")))){
+                string request=session+".switch";
+                lastSwitch=complete&&Course.ReadText(request)=="routes";
+                if(File.Exists(request))File.Delete(request);
+                if(!File.Exists(session+".ride")&&File.Exists(session+".checkpoint"))
+                    File.Move(session+".checkpoint",session+".ride");
+                ImportRide(selected,session,sensor);
+                string key=Path.GetFileName(session);
+                if(File.Exists(Path.Combine(DiaryHome,key+".tour"))){
+                    if(!lastSwitch){finished=key;ExtraAction("stats",finished);}
+                }else if(complete)Notify("Ingen tur lagret. Du hadde ikke begynt å sykle.");
+            }
+            if((probeRun||!File.Exists(session+".done"))&&!File.Exists(session+".ride")&&ready)
+                File.Delete(session+".ready");
+            if(testing&&probeRun&&complete)Notify("UE Ready");
+        }catch(Exception ex){
+            Error("Turen kunne ikke ferdigbehandles. "+ex.Message);
+            if(testing)File.AppendAllText(Path.Combine(ipc,"actions.log"),ex.ToString()+"\n");
+        }
+    }
+}

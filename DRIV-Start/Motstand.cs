@@ -1,0 +1,215 @@
+using System;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+
+partial class DrivSensor {
+    // This setting scales only the physical gradient, never game physics or watts.
+    internal static volatile int GradePercent=100;
+    internal static volatile string GradeStatus="";
+    static volatile GradeRide gradeRide;
+    static volatile bool gradeUnavailable;
+    static volatile Task gradeWorker;
+    // Sample controller/UDP changes once per frame during a controlled ride.
+    // This is not the write frequency. GradeMotor gates each acknowledged write.
+    const int ControlPollMs=15;
+    static void ShowGrade(string message) {
+        GradeStatus=message;
+        var dispatcher=ui;
+        if(dispatcher!=null && !dispatcher.HasShutdownStarted)
+            dispatcher.BeginInvoke(new Action(delegate{if(Changed!=null)Changed();}));
+    }
+    internal static void BeginForward(ProcessStartInfo start,bool trainer,double kg=90) {
+        EndForward();RideBars.CancelLearn();
+        if(!trainer)return;
+        var percent=GradePercent;
+        if(!gradeUnavailable && (percent==50 || percent==100)){
+            var ride=new GradeRide(Guid.NewGuid().ToString("N"),percent,kg);
+            start.Arguments+=" -DrivControl="+ride.Key;
+            gradeRide=ride;
+        }
+        Forward=true;
+    }
+    internal static void EndForward(){Forward=false;gradeRide=null;}
+    internal static void AwaitRelease(){
+        // Worker runs on the pool. It does not wait for the WPF dispatcher.
+        var job=gradeWorker;
+        if(job!=null)try{job.Wait(6500);}catch(AggregateException){}
+    }
+
+    // Compare gears using exactly the same terrain and flywheel speed. A
+    // simultaneous change in either must never be treated as a quick shift.
+    struct GradeDemand {
+        internal readonly int Gear;
+        readonly int road;
+        readonly double speed,kg;
+        internal GradeDemand(int road,int gear,double speed,double kg){
+            this.road=road;Gear=gear;this.speed=speed;this.kg=kg;
+        }
+        internal int AtGear(int gear){return GradeRide.Geared(road,gear,speed,kg);}
+        internal int Grade {get{return AtGear(Gear);}}
+    }
+
+    // Only a heartbeat from the current local game is a valid target. A
+    // deliberate STOP invalidates the previous demand, including during BLE I/O.
+    sealed class GradeRide {
+        internal readonly string Key;
+        readonly string prefix;
+        readonly int scale;
+        long wattsAt=-10000,gradeAt=-10000,reportAt=-10000;
+        int target,shown;
+        readonly double kg;
+        double speed=8.5;
+        bool stopped=true;
+        internal volatile bool Disabled;
+        internal GradeRide(string key,int percent,double riderKg=90) {
+            Key=key;prefix="DRIV,"+key+",";scale=percent;kg=riderKg+9;
+        }
+        internal void Power(long when,double velocity=8.5){lock(this){wattsAt=when;speed=velocity;}}
+        // Resolve the change in wheel force of a virtual transmission into
+        // an equivalent FTMS grade. At cog 12 the original grade is untouched.
+        // Gravity scales with ratio, aerodynamic power with ratio cubed.
+        internal static int Geared(int road,int gear,double speed,double kg){
+            if(gear==12)return road;
+            double ratio=Math.Pow(gear<12?1.095:1.046,gear-12);
+            double v=Math.Max(4.5,Math.Min(13.5,speed));
+            double drag=.5*1.21*.32*v*v/(Math.Max(44,kg)*9.80665)*10000;
+            double delta=(ratio-1)*(Math.Max(0,road)+40)+(ratio*ratio*ratio-1)*drag;
+            return (int)Math.Round(Math.Max(-200,Math.Min(1600,road+delta)));
+        }
+        internal bool Input(byte[] packet,IPEndPoint from,long when) {
+            if(from.Port!=47639 || !IPAddress.Loopback.Equals(from.Address) ||
+               packet.Length<=prefix.Length || packet.Length>prefix.Length+4)return false;
+            string text=Encoding.ASCII.GetString(packet);
+            if(!text.StartsWith(prefix,StringComparison.Ordinal))return false;
+            string v=text.Substring(prefix.Length);
+            lock(this){
+                if(v=="STOP"){stopped=true;gradeAt=when;return true;}
+                if(v=="UP" || v=="DN"){
+                    if(Disabled || when-wattsAt>=3000)return false;
+                    RideBars.Shift(v=="UP"?1:-1);
+                    return true; // never count a keyboard event as an active grade
+                }
+                bool negative=v[0]=='-';
+                int pos=negative?1:0,point=v.Length-2;
+                if(point<=pos || v[point]!='.' || (point-pos==2 && v[pos]=='0'))return false;
+                int n=0;
+                for(int i=pos;i<v.Length;i++){
+                    if(i==point)continue;
+                    if(v[i]<'0'||v[i]>'9')return false;
+                    n=n*10+v[i]-'0';
+                }
+                if(n>(negative?20:160))return false;
+                target=(negative?-n:n)*scale/10; // tenths to hundredths of a percent
+                gradeAt=when;stopped=false;return true;
+            }
+        }
+        internal GradeDemand? Demand(long now) {
+            lock(this){
+                if(Disabled || stopped || now-wattsAt>=3000 || now-gradeAt>=1500 ||
+                   now<wattsAt || now<gradeAt)return null;
+                return new GradeDemand(target,RideBars.Gear,speed,kg);
+            }
+        }
+        internal void Report(UdpClient udp,IPEndPoint game,long now) {
+            int g=Disabled?-1:RideBars.Gear;
+            if(shown==g && now-reportAt<600)return;
+            var msg=Encoding.ASCII.GetBytes(prefix+(g<0?"OFF":"G"+g.ToString("00",System.Globalization.CultureInfo.InvariantCulture)));
+            udp.Send(msg,msg.Length,game);reportAt=now;shown=g;
+        }
+    }
+
+    static void Feedback(UdpClient udp,IPEndPoint game,long now,Measurements data) {
+        var ride=gradeRide;
+        if(!Forward || ride==null)return;
+        ride.Power(data.LastPower,data.RollerSpeed(now));
+        if(gradeUnavailable)ride.Disabled=true;
+        var from=new IPEndPoint(IPAddress.Loopback,0);
+        try{
+            for(int i=0;i<32 && udp.Available>0;i++){
+                byte[] packet=udp.Receive(ref from);
+                ride.Input(packet,from,now);
+            }
+            ride.Report(udp,game,now);
+        } catch(SocketException ex){
+            // Windows can return ICMP port-unreachable while UE starts.
+            if(ex.SocketErrorCode!=SocketError.ConnectionReset && ex.SocketErrorCode!=SocketError.WouldBlock)
+                ride.Disabled=true;
+        }
+    }
+
+    // The telemetry path never waits for GATT discovery or a control response.
+    static async Task RideBluetooth(BluetoothLEDevice device,GattDeviceService service,Measurements data,
+                                      UdpClient udp,IPEndPoint game) {
+        // Do not interpret an ICMP reply from the still-loading game as a BLE failure.
+        try{udp.Client.IOControl(unchecked((int)0x9800000C),new byte[4],null);}
+        catch(SocketException){}
+        var worker=new GradeWorker();
+        var job=worker.RunAsync(device,service);
+        gradeWorker=job;
+        Exception failure=null;
+        try{
+            long last=Clock.ElapsedMilliseconds;
+            while(Running){
+                long now=Clock.ElapsedMilliseconds;
+                string line=data.Send(Forward?udp:null,game,now);
+                if(line!=null)last=now;
+                else if(now-last>12000)throw new Exception("Mangler wattdata. Koble til rulla på nytt.");
+                Feedback(udp,game,now,data);
+                await Task.Delay(gradeRide!=null?ControlPollMs:80);
+            }
+        }catch(Exception e){failure=e;}
+        worker.End=true;
+        await job;
+        gradeWorker=null;
+        if(failure!=null)throw failure;
+    }
+
+    sealed class GradeWorker {
+        internal volatile bool End;
+        GradeRide bound;
+        GradeDemand? Desired(){
+            if(End || !Running || !Forward || bound==null || gradeRide!=bound)return null;
+            return bound.Demand(Clock.ElapsedMilliseconds);
+        }
+        internal async Task RunAsync(BluetoothLEDevice device,GattDeviceService service){
+            using(var link=new FitnessLink(device,service)){
+                var motor=new GradeMotor(link.Port,Desired,()=>Clock.ElapsedMilliseconds);
+                string warning=null;
+                try{
+                    ShowGrade("Sjekker om rulla støtter automatisk motstand …");
+                    if(!await link.Discover()){
+                        gradeUnavailable=true;
+                        ShowGrade("Kun målinger. Fant ikke FTMS for bakkesimulering.");
+                        return;
+                    }
+                    ShowGrade("Stigning støttes. DRIV ber om styring ved start.");
+                    while(!End && Running){
+                        var next=gradeRide;
+                        if(bound!=next){
+                            await motor.Release();
+                            bound=next;
+                        }
+                        if(link.Port.Lost)throw new InvalidOperationException("Styring mistet. Koble til rulla på nytt.");
+                        if(Desired().HasValue && !link.Enabled)await link.Enable();
+                        await motor.Step();
+                        await Task.Delay(bound!=null?ControlPollMs:65);
+                    }
+                }catch(Exception e){
+                    warning=e is InvalidOperationException && e.Message.StartsWith("FTMS ")
+                        ? e.Message : "Sjekk rulla og koble til på nytt.";
+                    if(bound!=null)bound.Disabled=true;
+                    gradeUnavailable=true;
+                }
+                try{await motor.Release();}
+                catch(Exception){warning="Nullstilling ubekreftet. Sjekk rulla.";gradeUnavailable=true;}
+                if(warning!=null)ShowGrade("Kun målinger. "+warning);
+            }
+        }
+    }
+}

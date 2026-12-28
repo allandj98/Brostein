@@ -1,0 +1,27 @@
+[Unit]
+Description=DRIV Online
+After=network-online.target
+
+[Service]
+Type=simple
+User=driv
+Group=driv
+WorkingDirectory=/opt/driv/server
+Environment=DRIV_HOST=127.0.0.1
+Environment=DRIV_PORT=8787
+Environment=DRIV_DB=/var/lib/driv/events.sqlite
+Environment=DRIV_PUBLIC=/srv/driv/public
+Environment=DRIV_TRUST_PROXY=1
+EnvironmentFile=/etc/driv/server.env
+ExecStart=/usr/bin/node /opt/driv/server/server.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/driv
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
