@@ -60,23 +60,53 @@ const post=data=>{if(embedded)parent.postMessage(data,location.origin)};
 const titles=r=>lang==='en'?r.en||r.n:r.n;
 const defaults=()=>({bikeType:0,gravel:false,kg:75,watts:200,history:[]});
 const key=()=>'driv.web.v1.'+owner;
+function readProfile(){
+ const raw=localStorage.getItem(key());
+ if(raw===null)return defaults();
+ const p=JSON.parse(raw);
+ if(!p||!Number.isInteger(p.kg)||p.kg<35||p.kg>200||!Number.isInteger(p.watts)||p.watts<0||p.watts>1800||!Array.isArray(p.history))throw Error();
+ // Unrelated legacy bike, owned and credit values stay intact but never affect this garage.
+ if(!validBike(p.bikeType))p.bikeType=0;
+ p.gravel=p.gravel===true;
+ p.history=p.history.filter(r=>r&&Number.isInteger(r.i)&&routes[r.i]&&[r.sec,r.m,r.w,r.h,r.date].every(x=>Number.isFinite(x)&&x>=0)&&r.date<=8640000000000000).slice(0,50);
+ return p;
+}
 function loadProfile(){
  player=defaults();saved=true;if(!owner)return;
+ try{player=readProfile()}catch{saved=false}
+}
+async function persist(record){
+ if(!owner)return true;
+ const active=player;
+ const {bikeType,gravel,kg,watts}=active;
+ function write(){
+  // A queued request must never write into a newly selected profile.
+  if(player!==active)return false;
+  const latest=readProfile();
+  Object.assign(latest,{bikeType,gravel,kg,watts});
+  if(record)latest.history=[record,...latest.history].slice(0,50);
+  localStorage.setItem(key(),JSON.stringify(latest));
+  active.history=latest.history;
+  saved=true;
+  return true;
+ }
  try{
-  const p=JSON.parse(localStorage.getItem(key()));if(!p)return;
-  if(!Number.isInteger(p.kg)||p.kg<35||p.kg>200||!Number.isInteger(p.watts)||p.watts<0||p.watts>1800||!Array.isArray(p.history))throw Error();
-  // Unrelated legacy bike, owned and credit values stay intact but never affect this garage.
-  if(!validBike(p.bikeType))p.bikeType=0;
-  p.gravel=p.gravel===true;
-  p.history=p.history.filter(r=>r&&Number.isInteger(r.i)&&routes[r.i]&&[r.sec,r.m,r.w,r.h,r.date].every(x=>Number.isFinite(x)&&x>=0)&&r.date<=8640000000000000).slice(0,50);
-  player=p;
- }catch{saved=false}
+  // Serialize the whole read/modify/write, including settings-only saves.
+  return navigator.locks?await navigator.locks.request(key(),write):write();
+ }catch{
+  if(player===active){
+   saved=false;
+   if(!record)toast(t('Lagring i nettleseren er utilgjengelig.','Browser storage is unavailable.'));
+  }
+  return false;
+ }
 }
-function persist(){
- if(!owner)return;
- if(saved)try{localStorage.setItem(key(),JSON.stringify(player));return}catch{saved=false}
- toast(t('Lagring i nettleseren er utilgjengelig.','Browser storage is unavailable.'));
-}
+window.addEventListener('storage',e=>{
+ if(!owner||e.key!==key())return;
+ // Refresh only the diary. Keep the current ride and its controls untouched.
+ try{player.history=readProfile().history}catch{return}
+ if(state==='menu'&&tab==='log')render();
+});
 function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 function init(userId,newLang){
  if(typeof userId!=='string'||(userId!==''&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId))||!['nb','en'].includes(newLang))return;
@@ -144,9 +174,10 @@ function render(){
   const r=trip,done=state==='done',ok=r.m>=1&&r.sec>=1;
   html='<small class="accent">'+titles(routes[idx])+'</small><h1>'+ (done?t('I mål!','Finished!'):t('På pause','Paused'))+'</h1><div class="spread">'+metric(fmt(r.m/1000,2),'km')+metric(time(r.sec),'')+'</div><div class="divider"></div><div class="spread">'+metric(fmt(r.j/max(.01,r.sec)),'W',t('Snitt','Average'))+metric(fmt(r.h),'m',t('Stigning','Ascent'))+metric(fmt(r.m*3.6/max(.01,r.sec),1),'km/h',t('Snittfart','Avg. speed'))+'</div><div class="divider"></div>';
   html+='<p>'+setupText(r)+'</p>';
-  if(!done)html+=button('resume',t('Fortsett','Resume'),'main');
-  html+=button('finish',t('Avslutt og lagre tur','Finish and save'),done?'main':'space',!ok);
-  if(!done)html+='<div id="warning">'+button('discard',t('Forkast tur','Discard ride'),'sub space')+'</div>';
+  if(r.saveFailed)html+='<p role="alert">'+t('Turen er ikke lagret. Hold fanen åpen og prøv igjen.','Ride not saved. Keep this tab open and try again.')+'</p>';
+  if(!done&&!r.saving)html+=button('resume',t('Fortsett','Resume'),'main');
+  html+=button('finish',r.saving?t('Lagrer …','Saving …'):r.saveFailed?t('Prøv igjen','Try again'):t('Avslutt og lagre tur','Finish and save'),done||r.saveFailed?'main':'space',!ok||r.saving);
+  if(!r.saving&&(!done||r.saveFailed))html+='<div id="warning">'+button('discard',t('Forkast tur','Discard ride'),'sub space')+'</div>';
   if(!ok)html+='<p>'+t('Sykle minst én meter og ett sekund for å lagre.','Ride for at least one metre and one second to save.')+'</p>';
  }
  $('panel').innerHTML=html;$('view').scrollTop=0;
@@ -168,17 +199,23 @@ document.addEventListener('keydown',e=>{
 });
 window.addEventListener('pagehide',()=>{stopSensor();if(state==='play')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
-function resume(){state='play';last=performance.now();render()}
+function resume(){if(trip.saving)return;trip.saveFailed=false;state='play';last=performance.now();render()}
 function pause(){if(state!=='play')return;state='pause';render()}
-function closeRide(save){
- const r=trip;if(!r||state==='play')return;
- if(save&&(r.m<1||r.sec<1))return;
- trip=null;stopSensor();state='menu';tab=save?'log':'ride';
+async function closeRide(save){
+ const r=trip;if(!r||state==='play'||r.saving)return;
  if(save){
+  if(r.m<1||r.sec<1)return;
   const record={i:idx,bikeType:r.bikeType,gravel:r.gravel,sec:round(r.sec),m:round(r.m),h:round(r.h),w:round(r.j/r.sec),date:Date.now()};
-  player.history.unshift(record);player.history.length=min(50,player.history.length);
-  persist();if(embedded&&owner&&typeof crypto.randomUUID==='function')post({type:'driv:ride',id:crypto.randomUUID(),metres:record.m,seconds:record.sec});
+  if(owner){
+   r.saving=true;r.saveFailed=false;render();
+   const ok=await persist(record);
+   if(trip!==r)return;
+   r.saving=false;
+   if(!ok){r.saveFailed=true;render();return}
+   if(embedded&&typeof crypto.randomUUID==='function')post({type:'driv:ride',id:crypto.randomUUID(),metres:record.m,seconds:record.sec});
+  }else player.history=[record,...player.history].slice(0,50);
  }
+ trip=null;stopSensor();state='menu';tab=save?'log':'ride';
  render()
 }
 function handle(a){
@@ -187,10 +224,10 @@ function handle(a){
  if(state==='play'){if(a==='pause')pause();else if(a==='more'||a==='less')adjust(a==='more'?10:-10);return}
  if(state!=='menu'){
   if(a==='resume'&&state==='pause')resume();
-  if(a==='finish')closeRide(true);
-  if(a==='discard'&&state==='pause')$('warning').innerHTML='<p>'+t('Slette turen uten å lagre?','Discard this ride without saving?')+'</p><div class="flex">'+button('cancel',t('Avbryt','Cancel'))+button('drop',t('Ja, forkast','Yes, discard'))+'</div>';
+  if(a==='finish')return closeRide(true);
+  if(a==='discard'&&!trip.saving&&(state==='pause'||trip.saveFailed))$('warning').innerHTML='<p>'+t('Slette turen uten å lagre?','Discard this ride without saving?')+'</p><div class="flex">'+button('cancel',t('Avbryt','Cancel'))+button('drop',t('Ja, forkast','Yes, discard'))+'</div>';
   if(a==='cancel')render();
-  if(a==='drop'&&state==='pause')closeRide(false);
+  if(a==='drop'&&(state==='pause'||trip.saveFailed))closeRide(false);
   return;
  }
  updateOptions();

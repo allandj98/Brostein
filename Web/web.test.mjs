@@ -34,8 +34,8 @@ test('Oslo and Solerna routes include usable elevation profiles', () => {
 });
 
 // Run the bundled game against isolated DOM and storage doubles, without a live profile or radio.
-function game(width = 1366, height = 768) {
-  const store = new Map(), elements = new Map();
+function game(width = 1366, height = 768, store = new Map(), embedded = false, locks) {
+  const elements = new Map(), messages = [], listeners = {};
   const noop = () => {};
   const canvas = new Proxy({
     createLinearGradient: () => ({ addColorStop: noop }),
@@ -52,15 +52,17 @@ function game(width = 1366, height = 768) {
       createElement: element, getElementById: id => elements.get(id), addEventListener: noop,
       documentElement: {}, body: { classList: { toggle: noop } }
     },
-    localStorage: { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) },
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
     innerWidth: width, innerHeight: height, devicePixelRatio: 1, URLSearchParams,
-    location: { search: '' }, performance: { now: () => 0 }, requestAnimationFrame: noop,
-    addEventListener: noop
+    location: { search: '', protocol: 'https:', origin: 'https://example.invalid' }, performance: { now: () => 0 }, requestAnimationFrame: noop,
+    addEventListener: (name, fn) => { listeners[name] = fn; }, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop,
+    navigator: { locks }, crypto: { randomUUID: () => 'test-id' },
+    parent: { postMessage: message => messages.push(message) }
   });
   const run = source => new Script(source).runInContext(context);
-  run('window = parent = globalThis');
+  run(embedded ? 'window = globalThis' : 'window = parent = globalThis');
   run(scripts[0][2]);
-  return { run, store, html: (id = 'panel') => elements.get(id).innerHTML };
+  return { run, store, messages, listeners, html: (id = 'panel') => elements.get(id).innerHTML };
 }
 
 test('Three bikes, two surfaces and a ride log work in both languages and stay fixed in a ride', () => {
@@ -126,4 +128,87 @@ test('At 251 W the TT wins on a paved flat and the gravel bike wins on gravel', 
     if (surface === 'asphalt') assert.ok(tt > road && road > gravel);
     else assert.ok(gravel > road && road > tt);
   }
+});
+
+const profile = '12345678-1111-2222-3333-000000000005';
+const profileKey = 'driv.web.v1.' + profile;
+function rideTab(store, locks) {
+  const tab = game(390, 844, store, true, locks);
+  tab.run(`init('${profile}', 'nb'); player.watts=251; handle('start');
+    for(let i=0;i<300;i++)advance(1/30); handle('pause')`);
+  return tab;
+}
+
+test('Stale tabs preserve the other ride when changing settings, starting and finishing', async () => {
+  const store = new Map(), a = rideTab(store), b = rideTab(store);
+  await a.run("handle('finish')");
+  await b.run("handle('finish')");
+  assert.equal(JSON.parse(store.get(profileKey)).history.length, 2);
+  a.listeners.storage({ key: profileKey });
+  assert.equal(a.html().match(/class="rideEntry"/g).length, 2);
+  await a.run("handle('ride'); handle('bike:1'); handle('gravel'); handle('start')");
+  const p = JSON.parse(store.get(profileKey));
+  assert.equal(p.history.length, 2);
+  assert.equal(p.bikeType, 1);
+  assert.equal(p.gravel, true);
+});
+
+test('Failed save keeps a completed ride until retry and only then notifies the parent once', async () => {
+  const store = new Map(), tab = rideTab(store);
+  const original = store.get(profileKey);
+  store.set = () => { throw Error('quota'); };
+  await tab.run("state='done'; handle('finish')");
+  assert.equal(tab.run('state'), 'done');
+  assert.equal(tab.run('player.history.length'), 0);
+  assert.equal(store.get(profileKey), original);
+  assert.match(tab.html(), /Prøv igjen/);
+  assert.equal(tab.messages.filter(m => m.type === 'driv:ride').length, 0);
+  tab.run("handle('lang')");
+  assert.match(tab.html(), /Try again/);
+  delete store.set;
+  await tab.run("handle('finish')");
+  assert.equal(tab.run('trip'), null);
+  assert.equal(JSON.parse(store.get(profileKey)).history.length, 1);
+  assert.equal(tab.messages.filter(m => m.type === 'driv:ride').length, 1);
+});
+
+test('Profile locks cover settings and simultaneous finishes, including a double click', async () => {
+  let queue = Promise.resolve();
+  const keys = [];
+  const locks = { request(key, write) {
+    keys.push(key);
+    queue = queue.then(write);
+    return queue;
+  }};
+  const store = new Map(), a = rideTab(store, locks), b = rideTab(store, locks);
+  await Promise.all([a.run("handle('finish')"), a.run("handle('finish')"), b.run("handle('finish')")]);
+  assert.deepEqual(keys, Array(4).fill(profileKey));
+  assert.equal(JSON.parse(store.get(profileKey)).history.length, 2);
+  assert.equal(a.messages.filter(m => m.type === 'driv:ride').length, 1);
+  const reload = game(1366, 768, store);
+  reload.run(`init('${profile}','nb')`);
+  assert.equal(reload.run('player.history.length'), 2);
+});
+
+test('Queued saves never cross a profile switch', async () => {
+  const store = new Map();
+  const tab = rideTab(store, { request: (_, write) => Promise.resolve().then(write) });
+  const pending = tab.run("handle('finish')");
+  tab.run("init('12345678-1111-2222-3333-000000000006','nb')");
+  await pending;
+  assert.equal(store.size, 0);
+  assert.equal(tab.run('player.history.length'), 0);
+  assert.equal(tab.messages.filter(m => m.type === 'driv:ride').length, 0);
+});
+
+test('Unreadable storage is preserved and the paused ride can be discarded explicitly', async () => {
+  const store = new Map([[profileKey, 'invalid']]);
+  const tab = rideTab(store);
+  await tab.run("handle('finish')");
+  assert.equal(tab.run('state'), 'pause');
+  assert.match(tab.html(), /Turen er ikke lagret/);
+  tab.run("handle('drop')");
+  assert.equal(tab.run('trip'), null);
+  assert.equal(store.get(profileKey), 'invalid');
+  assert.equal(tab.messages.filter(m => m.type === 'driv:ride').length, 0);
 });
