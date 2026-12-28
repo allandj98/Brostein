@@ -283,6 +283,50 @@ try{
     Send-DrivAction login (('B'*15)+'C|1')
     Assert-DrivQA (!$state.diary.Count -and $state.kg -eq '64.0') 'Wrong account B.'
     Stop-DrivTest
+    # Simulate both processes stopping before the final receipt was written.
+    # Only the mock profile B is used. Keep the middle receipt locked on first boot.
+    $profileB=Join-Path "$data\Profiles" ('b'*64)
+    $careerB=Join-Path $profileB 'karriere-v1.xml'
+    $partial='DRIV1|0|500|10|20|0|100|0'
+    $keys=@{}
+    foreach($case in 'partial','locked','final','assisted','invalid','error','unready','unfinished'){
+        $key=Join-Path $profileB ('tryvann_'+[guid]::NewGuid().ToString('N'))
+        $keys[$case]=$key
+        if($case -ne 'unready'){Write-DrivText "$key.ready" 'ready'}
+        Write-DrivText "$key.checkpoint" $partial
+    }
+    Write-DrivText ($keys.partial+'.gravel') '1'
+    Write-DrivText ($keys.assisted+'.assisted') '1'
+    Write-DrivText ($keys.error+'.error') 'failed'
+    Write-DrivText ($keys.invalid+'.checkpoint') 'DRIV1|0|broken'
+    Write-DrivText ($keys.unfinished+'.checkpoint') 'DRIV1|1|6012|380|301|1035|1042|0'
+    Write-DrivText ($keys.locked+'.ride') 'DRIV1|0|700|10|20|0|100|0'
+    Write-DrivText ($keys.final+'.ride') 'DRIV1|0|900|10|20|0|100|0'
+    [IO.File]::SetLastWriteTimeUtc($keys.partial+'.checkpoint',[DateTime]::UtcNow.AddMinutes(-2))
+    [IO.File]::SetLastWriteTimeUtc($keys.locked+'.ride',[DateTime]::UtcNow.AddMinutes(-1))
+    $lock=[IO.File]::Open($keys.locked+'.ride','Open','Read','None')
+    try{
+        Start-DrivTest
+        $first=[xml][IO.File]::ReadAllText($careerB)
+        Assert-DrivQA ($state.diary.Count -eq 2 -and [double]$first.career.metres -eq 1400) 'Recovery skipped a ride or preferred a stale checkpoint.'
+        Assert-DrivQA ($state.message -and [IO.File]::Exists($keys.locked+'.ride')) 'Missing retry notice or receipt.'
+        $tour=Join-Path "$profileB\Treningsdagbok" ([IO.Path]::GetFileName($keys.partial)+'.tour')
+        Assert-DrivQA ([IO.File]::ReadAllText($tour).EndsWith('Grus')) 'Lost checkpoint surface.'
+        Assert-DrivQA ([IO.File]::Exists($keys.invalid+'.checkpoint')) 'Invalid checkpoint was promoted.'
+        Stop-DrivTest
+    }finally{$lock.Dispose()}
+    Start-DrivTest
+    $retry=[xml][IO.File]::ReadAllText($careerB)
+    Assert-DrivQA ($state.diary.Count -eq 3 -and [double]$retry.career.metres -eq 2100) 'Locked receipt was not recovered exactly once.'
+    Stop-DrivTest
+    # Replay an already credited checkpoint, including its original session ID.
+    Write-DrivText ($keys.partial+'.ready') 'ready'
+    Write-DrivText ($keys.partial+'.checkpoint') $partial
+    Start-DrivTest
+    $again=[xml][IO.File]::ReadAllText($careerB)
+    Assert-DrivQA ($state.diary.Count -eq 3 -and [double]$again.career.metres -eq 2100 -and !$state.records.Count) 'Replayed or excluded ride received credit.'
+    Stop-DrivTest
+    Write-Host 'PASS checkpoint recovery, final precedence, exclusions, retry and replay.'
     Write-DrivText "$data\profile.dat" 'invalid-data'
     Start-DrivTest
     Assert-LoggedOut

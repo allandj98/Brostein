@@ -41,13 +41,17 @@ partial class Driv {
         // Also applies to crash recovery and any checkpoint from before fast-forward.
         if(File.Exists(id+".assisted"))return false;
         string src=id+(checkpoint?".checkpoint":".ride");
+        // Only profile recovery passes a null mode. Never replace a final receipt.
+        bool recoverCheckpoint=!mode.HasValue&&!checkpoint&&!File.Exists(src);
+        if(recoverCheckpoint)src=id+".checkpoint";
         if(!File.Exists(src)||new FileInfo(src).Length>512||File.Exists(id+".error")||
            Course.ReadText(id+".ready")!="ready")return false;
         string key=Path.GetFileName(id);
         Guid uuid;
         if(!key.StartsWith(course.Id+"_",StringComparison.Ordinal)||
             !Guid.TryParseExact(key.Substring(course.Id.Length+1),"N",out uuid))return false;
-        string[] fields=Course.ReadText(src).Split('|');
+        // Let recovery distinguish a locked receipt from invalid data.
+        string[] fields=(mode.HasValue?Course.ReadText(src):File.ReadAllText(src).Trim()).Split('|');
         if(fields.Length!=8||fields[0]!="DRIV1"||(fields[7]!="0"&&fields[7]!="1"))return false;
         bool trainer=fields[7]=="1";
         if(mode.HasValue&&mode.Value!=trainer)return false;
@@ -69,6 +73,11 @@ partial class Driv {
         if(course.IsTrack){
             if(meters+.001<course.Length*laps)return false;
             laps=Math.Min(laps,1);
+        }
+        if(recoverCheckpoint){
+            // Promote only after validation. A failed archive can retry the .ride.
+            File.Move(src,id+".ride");
+            src=id+".ride";
         }
         if(checkpoint){
             if(laps<=paidLap)return true;
@@ -104,13 +113,24 @@ partial class Driv {
         return saved&&laps>0;
     }
     void RecoverRides(){
+        bool pending=false;
         try{
-            foreach(string path in Directory.EnumerateFiles(dir,"*.ride").OrderBy(File.GetLastWriteTimeUtc)){
-                string id=Path.Combine(dir,Path.GetFileNameWithoutExtension(path));
-                Course route=routes.Find(r=>Path.GetFileName(id).StartsWith(r.Id+"_",StringComparison.Ordinal));
-                if(route!=null)ImportRide(route,id,null);
+            // Snapshot once before importing. A session can have both files.
+            var receipts=new DirectoryInfo(dir).GetFiles()
+                .Where(f=>f.Extension==".ride"||f.Extension==".checkpoint")
+                .GroupBy(f=>Path.GetFileNameWithoutExtension(f.Name))
+                .Select(g=>g.FirstOrDefault(f=>f.Extension==".ride")??g.First())
+                .OrderBy(f=>f.LastWriteTimeUtc);
+            foreach(var file in receipts){
+                try{
+                    string key=Path.GetFileNameWithoutExtension(file.Name);
+                    Course route=routes.Find(r=>key.StartsWith(r.Id+"_",StringComparison.Ordinal));
+                    if(route!=null)ImportRide(route,Path.Combine(dir,key),null);
+                }catch(Exception){pending=true;}
             }
-        }catch(Exception){Notify("En tidligere tur venter på lagring. Kontroller skrivemappen.");}
+        }catch(IOException){pending=true;}
+        catch(UnauthorizedAccessException){pending=true;}
+        if(pending)Notify("En tidligere tur venter på lagring. Kontroller skrivemappen.");
     }
     static void TestLiveChest(string target){
         var t=new Driv(true,Path.Combine(target,Guid.NewGuid().ToString("N")),"tryvann");
