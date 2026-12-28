@@ -38,6 +38,8 @@ partial class Driv {
     // a .done for this exact launch must exist before we can award a chest.
     // Partial rides still count towards XP and the two currency meters.
     bool ImportRide(Course course,string id,bool? mode,bool checkpoint=false){
+        // Also applies to crash recovery and any checkpoint from before fast-forward.
+        if(File.Exists(id+".assisted"))return false;
         string src=id+(checkpoint?".checkpoint":".ride");
         if(!File.Exists(src)||new FileInfo(src).Length>512||File.Exists(id+".error")||
            Course.ReadText(id+".ready")!="ready")return false;

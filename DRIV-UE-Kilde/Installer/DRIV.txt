@@ -1,4 +1,4 @@
-DRIV    /    WINDOWS x64    /    BETA 0.2.2
+DRIV    /    WINDOWS x64    /    BETA 0.2.3
 
 NORSK
 
@@ -14,6 +14,19 @@ på din egen Windows-bruker. Bruk separate Windows-brukere på en delt PC.
 Velg Bluetooth eller Manuelt, angi watt, velg rute og start. Åpne
 pausemenyen med Esc for å lagre en tur. Tilpass rytteren i Garasje.
 Bruk Dagbok for å se turer og eksportere FIT.
+
+Velg Sykler i garasjen. Landeveissykkelen (8 kg) ruller lettest på
+asfalt. Grussykkelen (8,7 kg) ruller lettest på grus. Temposykkelen
+(8 kg) har 20 % lavere luftmotstand ved samme fart og bekledning.
+I rutevalget kan du bytte sykkel og velge asfalt eller grus for hele
+turen. Ghettodromen har trebane. På Kopparen bytter veien automatisk
+fra asfalt til grus ved 4,67 km og tilbake på returen.
+
+I manuell wattmodus kan du spole fra 1x til 64x. Klikk på hastigheten
+under Pause eller trykk X for å doble hastigheten. Bekreft første gang
+med X eller musa. Z avbryter valget eller setter farten tilbake til 1x.
+Hele turen blir en testtur uten lagring, XP og rekorder når du spoler.
+Start en ny tur for å lagre igjen. Spoling er av ved bruk av rulle.
 
 Profilen og treningsdagboka ligger i %LOCALAPPDATA%\DRIV-Unreal.
 Bare koblingskoden går til nettstedet ved tilkobling. Fremdriften er
@@ -35,7 +48,20 @@ your own Windows account. Use separate Windows accounts on shared PCs.
 
 Choose Bluetooth or Manual, enter power, select a route and start.
 Press Esc to save a ride. Customize your rider in the garage.
+
+Open Bikes in the garage. The road bike (8 kg) has the lowest rolling
+resistance on asphalt. The gravel bike (8.7 kg) rolls best on gravel.
+The time trial bike (8 kg) has 20% less drag at the same speed and
+with the same kit. On the route screen you can switch bikes and select
+asphalt or gravel for the entire ride, except on the wooden track
+and on Kopparen, which switches surface automatically at 4.67 km.
 Open your ride log to review activities or export FIT files.
+
+With manual watts, click a speed below Pause or press X to double
+playback speed up to 64x. Confirm the first change with X or the mouse.
+Z cancels the choice or returns to 1x. Fast-forwarding makes the whole
+ride a test without saving, XP or records. Start a new ride to save again.
+Fast-forward is unavailable with a trainer.
 
 Your profile and rides stay in %LOCALAPPDATA%\DRIV-Unreal. Only the
 one-time code is submitted to the site for linking. Windows and browser
@@ -45,6 +71,33 @@ remove its shortcut and remove %LOCALAPPDATA%\Programs\DRIV Unreal.
 
 KART OG KILDER    /    MAP DATA AND CREDITS
 
+Sørkedalen – Tryvann
+Bogstad camping – Skansebakken – Olaf Bulls vei – Gressbanen – Tryvann.
+Mål ved Tryvannstårnet etter 28,85 km. Følg pilene via parkeringen.
+Returen stopper ved foten av Olaf Bulls vei. Også den korte Tryvann-
+løypa går til tårnet og videre via parkeringen ned til Gressbanen.
+The climb uses the existing Tryvann course and segment timing gates.
+The four dinosaurs at Bogstadvannet are fictional.
+Road centreline, selected signs and markings adapted from Statens
+vegvesen, NVDB (NLOD 2.0). © Kartverket, DTM and DOM (CC BY 4.0).
+© OpenStreetMap contributors, via BBBike (ODbL 1.0). The derived
+landscape data are in Rides/Norge/DrivData/sorkedalen-scene.csv.
+https://www.nvdb.no/
+https://wcs.geonorge.no/
+https://download.bbbike.org/osm/bbbike/Oslo/
+
+Kopparen
+Road geometry and elevations © Statens vegvesen, Nasjonal vegdatabank
+(NVDB), NLOD 2.0. The route was joined, smoothed and sampled every 2 m.
+https://dataut.vegvesen.no/nb/dataset/nasjonal-vegdatabank
+https://data.norge.no/nlod/no/2.0
+Terrain, canopy and roof estimates © Kartverket, DTM1 and DOM1, CC BY 4.0.
+The first 200 m are a fictional prologue. Upper climb heights were
+interpolated along the road and blended into the NVDB profile.
+https://hoydedata.no/
+https://creativecommons.org/licenses/by/4.0/
+
+Other Norwegian routes
 Roads, routes and geographic features in Norway © OpenStreetMap
 contributors. Derived map data are available under ODbL 1.0.
 https://www.openstreetmap.org/copyright

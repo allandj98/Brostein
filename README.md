@@ -1,6 +1,6 @@
 # DRIV
 
-DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruker Unreal Engine 5.9. Du kan sykle med manuelt valgt watt eller en Bluetooth-rulle. Dette prosjektet tar utgangspunkt i Windows-beta **0.2.2**.
+DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruker Unreal Engine 5.9. Du kan sykle med manuelt valgt watt eller en Bluetooth-rulle. Dette prosjektet tar utgangspunkt i Windows-beta **0.2.3**.
 
 ## Kom i gang
 
@@ -17,6 +17,26 @@ python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py
 
 Første kommando tester nettspillets skript og ruter, to simulerte klienter mot den lokale serveren, de ni Solara-rutene, FTP Hill og Solerna Island. Øya bygges i en midlertidig mappe og sammenlignes med spillfilene. Andre kommando tester den valgfrie Python-broen. Se [Windows-bygg og tester](docs/Windows.md) for C#-tjenesten og hele spillet.
 
+## Syklene
+
+I Windows finner du de tre syklene i **Garasje → Sykler**. Du kan også trykke på sykkelnavnet i rutevalget. I nettspillet velger du direkte før turen. Syklene er tilgjengelige fra start. Gamle profiler starter med landeveissykkel og beholder treningshistorikk, opptjente belønninger og fremdrift.
+
+| Sykkel | Vekt | CdA | Rullemotstand på asfalt | Rullemotstand på grus |
+| --- | ---: | ---: | ---: | ---: |
+| Landeveissykkel | 8 kg | 0,340 m² | 0,0040 | 0,0130 |
+| Grussykkel | 8,7 kg | 0,340 m² | 0,0055 | 0,0075 |
+| Temposykkel | 8 kg | 0,272 m² | 0,0045 | 0,0180 |
+
+Dette er spillverdier. Temposykkelen har 20 % lavere luftmotstand enn de andre ved lik fart og samme bekledning. På bratte asfaltbakker i lav fart kan landeveissykkelen være raskest. Underlagsvalget simulerer hele turen på asfalt eller grus. Ghettodromen har alltid tredekke. Garasjen viser beregnet fart på flat vei med din profilvekt ved 250 W i vindstille og standardklær.
+
+## Nye turer i Norge
+
+I Windows-utgaven finner du **Sørkedalen – Tryvann** på tredje rad under **Ruter → Norge**. Du kan også åpne `Start-Sorkedalen.cmd` i den utpakkede spillmappen. Da er langturen valgt når du logger inn eller går inn som gjest. Velg syklemodus og start turen ved Bogstad camping. Målporten står ved Tryvannstårnet etter 28,85 km. Returen går gjennom parkeringsplassen og ned til Olaf Bulls vei. Den korte Tryvann-ruten har samme målport, med egen tidtaking på det opprinnelige segmentet.
+
+[Kopparen](DRIV-Beta/Route/Kopparen) går fra Fosenhallen via Botngård til toppen. Ved manuell watt kan du spole med X og gå tilbake til normal fart med Z. Spoling gjør turen til en test uten lagring.
+
+Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [grafikkeksperimentet Tryvann Studio](experiments/tryvann-studio). Studio er et separat forsøk basert på en tidligere versjon av spillet.
+
 ## Hvor skal jeg endre koden?
 
 | Oppgave | Start her |
@@ -24,7 +44,7 @@ Første kommando tester nettspillets skript og ruter, to simulerte klienter mot 
 | Menyer, språk, garasje og dagbok | [Unreal-menyen](DRIV-UE-Kilde/Hub) og [Windows-tjenesten](DRIV-UE-Kilde/Service) |
 | Tråkk, sykkel, kamera, HUD og fysikk | [Grunnprosjektet](DRIV-Beta/Source/DrivOslo) og [C++-testene](DRIV-Beta/Tests) |
 | Rulle, sensorer, gir og FIT | [Sensorbro](DRIV-Beta/Bridge/DrivSensor.cs), [delte C#-filer](DRIV-Start) og [Sensors.cs](DRIV-UE-Kilde/Service/Sensors.cs) |
-| Norge | [Tryvann, Lysebotn og Ghettodromen](DRIV-Beta) og [Kongsveien](DRIV-Kongsveien) |
+| Norge | [Tryvann, Sørkedalen, Kopparen, Lysebotn og Ghettodromen](DRIV-Beta) og [Kongsveien](DRIV-Kongsveien) |
 | FTP Hill, Solara og Solerna Island | [Rutegeneratorer](Solara/Route) og [Unreal-kode](Solara/Source/DrivOslo) |
 | Nettspillet | [HTML og test](Web) |
 | Fellesturer, posisjoner og påmelding | [Node-server og API](Online/server) |
@@ -42,7 +62,7 @@ Spillere trenger bare en lenke til nettspillet eller et ferdig installasjonsprog
 
 - **Windows** kjører på spillerens PC. Tjenesten og treningsdagboken ligger lokalt. Kontokobling bruker en separat tjeneste på DRIV-nettstedet. Koden til Lovable-nettstedet og kontotjenesten ligger utenfor dette prosjektet.
 - **Nettspillet** kan leveres som en statisk fil over HTTPS. Publiser kun spillfilen. Da kan en spiller åpne siden uten GitHub-konto.
-- **Fellesturer** krever en server som kjører mens spillerne sykler. [Serveren](Online/server/README.md) kan testes separat. Windows 0.2.2 bygges med `-Standalone`, der fellesturer er slått av. En nettutgave av Windows-klienten må kobles til serveren og prøves med to PC-er før lansering.
+- **Fellesturer** krever en server som kjører mens spillerne sykler. [Serveren](Online/server/README.md) kan testes separat. Windows 0.2.3 bygges med `-Standalone`, der fellesturer er slått av. En nettutgave av Windows-klienten må kobles til serveren og prøves med to PC-er før lansering.
 
 ## Hva som følger med
 

@@ -90,8 +90,8 @@ void ADrivPawn::RecordPower(double Dt)
 
 void ADrivPawn::MoveRide(double Dt)
 {
-    const double Slope = Grade*.01, M = Mass+Session.BikeKg;
-    const double Resistance = M*9.80665*(Slope+.004)/std::sqrt(1.+Slope*Slope) + .5*1.21*.34*(1.-Session.AeroPct*.01)*Speed*Speed;
+    const double Slope = Grade*.01, M = Mass+Session.Bike.Kg;
+    const double Resistance = Session.Bike.Resistance(M,Slope,Speed,Session.bGravel);
     // A fixed minimum speed in P/v can pin the bike on a steep slope.
     // At walking pace solve for the end speed implicitly instead:
     // vNext * (vNext - vFree) = dt * wheelPower / effectiveMass.

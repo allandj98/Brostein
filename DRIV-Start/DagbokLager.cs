@@ -36,8 +36,7 @@ partial class Driv {
             File.Move(id+".stream",dst+".stream");
         if(File.Exists(dst+".tour"))return;
         var date=File.GetLastWriteTimeUtc(id+".ride");
-        string bike=kit[0,rider.Kit[0]].Label;
-        if(rider.Rim>0)bike+="   ·   "+rider.Rim+"/"+(rider.RearRim>0?rider.RearRim:rider.Rim)+" mm";
+        string bike=rider.Bike.Name+(File.Exists(id+".gravel")?" · Grus":"");
         var meta=string.Join("|",fields)+"|"+date.Ticks.ToString(dinv)+"|"+rider.Kg.ToString("R",dinv)+"|"+bike.Replace('|',' ');
         WriteDiaryFile(dst+".tour",meta);
     }

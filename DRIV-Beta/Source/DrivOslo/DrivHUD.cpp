@@ -76,7 +76,12 @@ void ADrivHUD::DrawHUD()
     const int32 Time=int32(Bike->Seconds);
     const bool Down=Bike->bReturning;
     const double End=Bike->RouteLength();
-    const double Remain=Down ? Bike->Metres : End-Bike->Metres;
+    const double ClimbPosition=Bike->Metres-Bike->Valley.Climb;
+    const bool TowerRide=Bike->IsTryvann() || Bike->bValley;
+    const double Extra=TowerRide?FMath::Max(0.,ClimbPosition-FDrivValley::Access):0.;
+    const bool ViaParking=Down && Extra>0.;
+    const double Remain=Down ? Bike->Metres-Bike->Valley.Return + Extra*(FDrivValley::DescentScale-1.) :
+        (Bike->bValley ? Bike->Valley.Next(Bike->Metres) : End)-Bike->Metres;
     const float Split=float(Bike->Metres/End);
     const FLinearColor ModeColour=Bike->bLive?Green:Gold;
     Box(28,26,292,181,Ink);
@@ -137,13 +142,22 @@ void ADrivHUD::DrawHUD()
     else
     {
     Box(X,26,304,147,Ink);
-    const TCHAR* Destination=Bike->bLyse ?
+    const TCHAR* Destination=ViaParking ? (Extra>120.?TEXT("VIA PARKERING"):TEXT("TRYVANNSVEIEN")) :
+        (TowerRide && !Down && ClimbPosition>5100.) ? TEXT("TRYVANNSTÅRNET") : Bike->bValley ? (Down ? TEXT("OLAF BULLS VEI") : Bike->Valley.Name(Bike->Metres)) :
+        Bike->bKopparen ? (Down?TEXT("FOSENHALLEN"):TEXT("KOPPAREN")) :
+        Bike->bLyse ?
         (Bike->bReverse!=Down ? TEXT("LYSEBOTN") : Bike->bLyseOpp ? TEXT("ØYGARDSTØL") : TEXT("SIRDAL")) :
         (Down?TEXT("GRESSBANEN"):TEXT("TRYVANN"));
     Label(X+18,41,Destination,Ice,16.f);
-    Label(X+220,42,FString::Printf(TEXT("RUNDE  %d"),Bike->Lap),Ash,12.f);
+    if (Bike->bKopparen)
+    {
+        const bool Gravel=Kopparen::IsGravel(Bike->Metres);
+        Label(X+220,42,Gravel?TEXT("GRUS"):TEXT("ASFALT"),Gravel?Gold:Ice,13.f,70.f,true,true);
+    }
+    else if (Bike->bValley) Label(X+220,42,Down?TEXT("RETUR"):TEXT("ASFALT"),Ash,12.f);
+    else Label(X+220,42,FString::Printf(TEXT("RUNDE  %d"),Bike->Lap),Ash,12.f);
     Digits(X+14,67,Decimal(Bike->Grade)+TEXT("%"),Bike->Grade<0.?Green:Gold,44.f);
-    Label(X+183,66,TEXT("TIL VENDING"),Ash,12.f);
+    Label(X+183,66,TowerRide ? (Down?TEXT("TILBAKE"):ClimbPosition>=0.?TEXT("TIL MÅL"):TEXT("TIL DELMÅL")) : TEXT("TIL VENDING"),Ash,12.f);
     Label(X+183,83,Remain>=10000.?Decimal(Remain*.001)+TEXT(" km"):Whole(Remain)+TEXT(" m"),Ice,18.f);
     // The profile and simulation use the same height function.
     for (int32 I=0; I<90; ++I)
@@ -154,7 +168,7 @@ void ADrivHUD::DrawHUD()
     }
     Box(X+17+267*Split,117,3,45,Ice);
 
-    if (Bike->bLyse && Bike->PanelMode!=2)
+    if ((Bike->bLyse || Bike->bKopparen) && Bike->PanelMode!=2)
     {
         Box(X,177,304,55,Ink);
         Label(X+18,184,Down?TEXT("RETUR"):TEXT("RUTETID"),Gold,12.f);
@@ -164,7 +178,7 @@ void ADrivHUD::DrawHUD()
     }
     }
     const FDrivSegment& Clock = Bike->ClimbTimer;
-    if (!Bike->bTrack && !Bike->bLyse && Bike->PanelMode!=2 && (Clock.bRunning || Clock.bFinished || (!Down && Bike->Metres<=Clock.StartGate)))
+    if ((Bike->IsTryvann() || (Bike->bValley && ClimbPosition>=-100.)) && Bike->PanelMode!=2 && (Clock.bRunning || Clock.bFinished || (!Down && ClimbPosition<=Clock.StartGate)))
     {
         const FLinearColor Accent = Clock.bFinished ? Green : Gold;
         Box(X,177,304,53,Ink);
@@ -172,13 +186,13 @@ void ADrivHUD::DrawHUD()
         if (!Clock.bRunning && !Clock.bFinished)
         {
             Label(X+17,185,TEXT("TRYVANN    /    5,56 KM"),Ice,14.f);
-            Label(X+17,206,Whole(Clock.StartGate-Bike->Metres)+TEXT(" m til tidtaking"),Gold,15.f);
+            Label(X+17,206,Whole(Clock.StartGate-ClimbPosition)+TEXT(" m til tidtaking"),Gold,15.f);
         }
         else
         {
-            Label(X+17,185,Clock.bFinished ? TEXT("SEGMENTTID") : TEXT("TRYVANN"),Accent,13.f);
+            Label(X+17,185,Clock.bFinished ? TEXT("SEGMENTTID") : TEXT("TRYVANN  /  SEGMENT"),Accent,13.f);
             Label(X+17,205,Clock.bFinished ? Whole(Clock.Joules/Clock.Elapsed)+TEXT(" W i snitt") :
-                Whole(Clock.Remaining(Bike->Metres))+TEXT(" m til mål"),Ice,15.f);
+                Whole(Clock.Remaining(ClimbPosition))+TEXT(" m igjen"),Ice,15.f);
             const int32 Tenths = FMath::FloorToInt32(Clock.Elapsed*10.);
             Digits(X+160,188,FString::Printf(TEXT("%02d:%02d,%d"),Tenths/600,Tenths/10%60,Tenths%10),Ice,29.f);
         }
@@ -250,7 +264,9 @@ void ADrivHUD::DrawHUD()
         const FString Pedalling=Bike->Style==0 ? TEXT("auto") : (Bike->Style==1 ? TEXT("sittende") : TEXT("stående"));
         const FString Pack=Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("av");
         #include "DrivPausePanel.inl"
-        if (!Bike->bTrack) Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
+        if (Bike->bValley) Label(30,H-23,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),Ash,12.f);
+        else if (Bike->bKopparen) Label(30,H-23,TEXT("Statens vegvesen / NVDB    ·    © Kartverket / DTM1 + DOM1    ·    Bearbeidet"),Ash,12.f);
+        else if (!Bike->bTrack) Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
     }
     else if (Bike->bPausedRide)
     {
@@ -276,17 +292,21 @@ void ADrivHUD::DrawHUD()
         {
         Label(Left+22,Top+81,Bike->bSensorOnly||Bike->bLive||Bike->bDropped ?
             TEXT("R    Start på nytt         V    Bytt datafelt         H    Skjul målinger"):
+            Bike->bValley ? TEXT("1–6    Delmål       J    Gressbanen       T    Siste 300 m       R    Til start") :
+            Bike->bKopparen ? TEXT("J    Før grus       T    Siste 300 m       R    Til start       B    Fototur") :
             TEXT("1–6    Svinger       J    Bakken       T    Siste 300 m       R    Til start       B    Fototur"),Gold,15.f);
-        Label(Left+22,Top+108,FString::Printf(TEXT("S   Tråkk   %s      G   Felt   %s      P   Pissestopp"),
+        Label(Left+22,Top+108,FString::Printf(TEXT("S   Tråkk   %s      G   Felt   %s%s"),
             Bike->Style==0 ? TEXT("Auto") : (Bike->Style==1 ? TEXT("Sittende") : TEXT("Stående")),
-            Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("Av")),Ice,15.f);
+            Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("Av"), Bike->IsTryvann()?TEXT("      P   Pissestopp"):TEXT("")),Ice,15.f);
         }
         if (Bike->Session.IsOpen())
         {
             Label(Left+517,Top+108,TEXT("ESC    Hovedmeny"),Gold,15.f);
             if (Bike->Session.bCompleted) Label(Left+517,Top+22,TEXT("RUTE FULLFØRT"),Green,15.f);
         }
-        if (!Bike->bTrack) Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
+        if (Bike->bValley) Label(30,H-23,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),Ash,12.f);
+        else if (Bike->bKopparen) Label(30,H-23,TEXT("Statens vegvesen / NVDB    ·    © Kartverket / DTM1 + DOM1    ·    Bearbeidet"),Ash,12.f);
+        else if (!Bike->bTrack) Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
     }
     if (!Bike->bPausedRide)
     {

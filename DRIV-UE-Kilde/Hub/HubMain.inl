@@ -156,6 +156,8 @@ void SDrivLobby::PaintHome(FInk& D)const{
     }
     if(CanRide(Data) && (Mode?(Txt(Data,TEXT("mode"))==TEXT("manual") && Watt==I(int(Num(Data,TEXT("watts"))))):(Yes(Data,TEXT("live")) && Txt(Data,TEXT("mode"))==TEXT("bluetooth")))){
         auto RouteObj=Find(Items(Data,TEXT("routes")),Route);
+    const TCHAR* Surface=Route==TEXT("sorkedalen")?TEXT("Asfalt"):Route==TEXT("kopparen")?TEXT("Asfalt + grus"):Route==TEXT("ghettodromen")?TEXT("Trebane"):Gravel?TEXT("Grus"):TEXT("Asfalt");
+        D.Button(981,606,390,44,Txt(Data,TEXT("equipmentName"))+TEXT(" · ")+Surface,TEXT("bikes"),0,17);
         D.Button(981,663,390,64,TEXT("Start   ·   ")+Txt(RouteObj,TEXT("title"),Route),TEXT("start"),1,20);
     }
 }

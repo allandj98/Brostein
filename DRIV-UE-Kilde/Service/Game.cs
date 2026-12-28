@@ -22,9 +22,13 @@ partial class Driv {
     }
     static bool InstalledInHub(Course c){
         string root=Path.Combine(HubFolder(),"DrivOslo");
+        if((c.Id=="tryvann"||c.Id=="sorkedalen") &&
+            (c.Length!=(c.Id=="tryvann"?6012:28848) ||
+             !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\tryvann-tarn.csv"))))return false;
+        if(c.Id=="sorkedalen" && !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\sorkedalen-scene.csv")))return false;
         return File.Exists(Path.Combine(root,@"Binaries\Win64\DrivOslo-Win64-Shipping.exe")) &&
             (WorldName(c)=="DRIV-Beta"?
-                (c.Id=="tryvann"||c.IsTrack||File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\lysebotn.csv"))):
+                (c.Id=="tryvann"||c.IsTrack||File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData",Path.GetFileName(c.Data)))):
                 Directory.Exists(Path.Combine(root,@"Content\Rides",WorldName(c),"DrivData")));
     }
     object RouteDto(Course c){
@@ -42,8 +46,15 @@ partial class Driv {
         if(sensor&&!DrivSensor.Live)throw new InvalidOperationException("Vent på watt fra rulla, eller velg manuelt.");
     }
     void StartGame(string id,bool tour,Nett.Event ev,bool probe){
+        const string gravelSuffix="|gravel";
+        bool gravel=id.EndsWith(gravelSuffix,StringComparison.Ordinal);
+        if(gravel)id=id.Substring(0,id.Length-gravelSuffix.Length);
         var route=routes.FirstOrDefault(c=>c.Id==id);
         if(route==null)throw new InvalidDataException("Ukjent rute.");
+        // Mixed roads report each surface from Unreal. A previous global
+        // gravel selection must not make the approach to Kopparen unpaved.
+        if(route.Id=="kopparen"||route.Id=="sorkedalen")gravel=false;
+        if(gravel&&route.IsTrack)throw new InvalidDataException("Velodromen har fast dekke.");
         if(!tour)CheckMode();
         if(probe&&sensor)throw new InvalidOperationException("Testen krever manuell modus.");
         bool integrated=parent!=null&&!probe;
@@ -64,8 +75,13 @@ partial class Driv {
                 start.Arguments+=" -DrivGroupPort="+bridge.Port;
             }
             start.Arguments+=GearArgs();
+            if(gravel){
+                start.Arguments+=" -DrivGravel";
+                // Preserve the surface on a recovered receipt after a restart.
+                if(!tour)File.WriteAllText(session+".gravel","1",dutf);
+            }
             if(testing)File.WriteAllText(Path.Combine(ipc,"last-session.txt"),session,dutf);
-            DrivSensor.BeginForward(start,sensor&&!tour,rider.Kg);
+            DrivSensor.BeginForward(start,sensor&&!tour,rider.Kg,rider.Bike,gravel);
             if(integrated){
                 // BeginForward may have added this ride's trainer control ID.
                 rideArgs=start.Arguments+(tour?"":" -DrivAutoStart");
@@ -89,7 +105,10 @@ partial class Driv {
             game=Process.Start(start);
             if(game==null)throw new IOException("Spillet startet ikke.");
         }catch{
-            if(game==null)EndForwarding();
+            if(game==null){
+                EndForwarding();
+                if(gravel&&session!=null&&!File.Exists(session+".ride"))File.Delete(session+".gravel");
+            }
             throw;
         }
     }
@@ -126,6 +145,18 @@ partial class Driv {
                 string request=session+".switch";
                 lastSwitch=complete&&Course.ReadText(request)=="routes";
                 if(File.Exists(request))File.Delete(request);
+                if(File.Exists(session+".assisted")){
+                    // Discard only this launch, even if an earlier lap reached the finish.
+                    // Remove the marker last so an interrupted cleanup cannot grant credit.
+                    finished=lastRideGain="";
+                    ResetExtras();
+                    try{
+                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".assisted"})
+                            File.Delete(session+suffix);
+                    }catch(IOException){}catch(UnauthorizedAccessException){}
+                    if(complete)Notify("Hurtigspoling brukt. Turen gir ingen XP eller rekorder og lagres ikke.");
+                    return;
+                }
                 if(!File.Exists(session+".ride")&&File.Exists(session+".checkpoint"))
                     File.Move(session+".checkpoint",session+".ride");
                 ImportRide(selected,session,sensor);
@@ -134,8 +165,10 @@ partial class Driv {
                     if(!lastSwitch){finished=key;ExtraAction("stats",finished);}
                 }else if(complete)Notify("Ingen tur lagret. Du hadde ikke begynt å sykle.");
             }
-            if((probeRun||!File.Exists(session+".done"))&&!File.Exists(session+".ride")&&ready)
-                File.Delete(session+".ready");
+            if(!File.Exists(session+".ride")){
+                File.Delete(session+".gravel");
+                if((probeRun||!File.Exists(session+".done"))&&ready)File.Delete(session+".ready");
+            }
             if(testing&&probeRun&&complete)Notify("UE Ready");
         }catch(Exception ex){
             Error("Turen kunne ikke ferdigbehandles. "+ex.Message);

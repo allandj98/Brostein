@@ -73,7 +73,7 @@ void ADrivPawn::BeginPlay()
     }
     AddLighting();
     FDrivLots Lots;
-    BuildDrivScenery(Land, Path, 0., Lots);
+    BuildDrivScenery(Land, Path, 0., Lots, Session.bGravel);
     BuildDrivAutumn(Autumn, Path, Lots);
     OsloSanta=NewObject<UProceduralMeshComponent>(this);
     OsloSanta->SetupAttachment(GetRootComponent());

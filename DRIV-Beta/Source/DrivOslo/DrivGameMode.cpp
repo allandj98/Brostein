@@ -26,6 +26,7 @@
 #include "SocketSubsystem.h"
 #include "Sockets.h"
 #include "DrivSupporters.inl"
+#include "KopparenRoad.inl"
 
 ADrivGameMode::ADrivGameMode()
 {
@@ -77,13 +78,40 @@ void ADrivPawn::BeginPlay()
     FDrivLots Lots;
     TArray<FTransform> Stands;
     if (bTrack) BuildVelodrome(Land);
-    else if (bLyse) BuildLyseScenery(Land,Path);
+    else if (bValley)
+    {
+        TArray<FVector> Summit;
+        Summit.Append(Path.GetData()+Path.Num()-2796,2796);
+        BuildDrivScenery(Land,Summit,0.,Lots,Stands,false);
+        BuildDrivAutumn(Autumn,Summit,Lots);
+        Valley.Summit.Add(Land.Get());
+        Valley.Summit.Add(Autumn.Get());
+        Valley.Build(GetRootComponent(),Path);
+    }
+    else if (bKopparen)
+    {
+        Kopparen::BuildRoad(Land,Path);
+        if (!DrivScenery::Fosen::Build(Land,Path))
+        {
+            Session.Fail(TEXT("Mangler terrengdata for Kopparen."));
+            return;
+        }
+    }
+    else if (bLyse) BuildLyseScenery(Land,Path,Session.bGravel);
     else
     {
-        BuildDrivScenery(Land, Path, 0., Lots, Stands);
+        BuildDrivScenery(Land, Path, 0., Lots, Stands, Session.bGravel);
         BuildDrivAutumn(Autumn, Path, Lots);
     }
     PrepareLanes();
+    // The scenery and the timed climb use the original alignment. Add the
+    // two different ridden lanes only after that landscape has been built.
+    if ((bValley || IsTryvann()) && !FDrivValley::ExtendToTower(Land,Path,UpLane,DownLane))
+    {
+        Session.Fail(TEXT("Mangler veien til Tryvannstårnet."));
+        return;
+    }
+    AltMax=FMath::Max(AltMax,Path.Last().Z*.01);
     for (int32 J=0;J<FDrivRiders::Count;++J)
     {
         UProceduralMeshComponent* Other=NewObject<UProceduralMeshComponent>(this);
@@ -94,7 +122,7 @@ void ADrivPawn::BeginPlay()
         Other->RegisterComponent();
         Pacers.Add(Other);
     }
-    if (!bTrack && !bLyse) UpdateLeaves(true);
+    if (IsTryvann()) UpdateLeaves(true);
     Animate(true);
     UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour"));
@@ -103,7 +131,7 @@ void ADrivPawn::BeginPlay()
         UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"),nullptr,LOAD_NoWarn);
         Land->SetMaterial(0, Ground && !bTrack ? Ground : Paint);
-        Autumn->SetMaterial(0, Ground ? Ground : Paint);
+        Autumn->SetMaterial(0, Ground && !bKopparen ? Ground : Paint);
         UMaterialInterface* Jersey = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/DrivMaterials/M_DrivJersey.M_DrivJersey"),nullptr,LOAD_NoWarn);
         Leaves->SetMaterial(0, Paint);
@@ -215,10 +243,13 @@ bool ADrivPawn::ReadData()
     FParse::Value(FCommandLine::Get(),TEXT("DrivNorge="),Course);
     bTrack=Course==TEXT("ghettodromen");
     Session.bTrack=bTrack;
+    bKopparen=Course==TEXT("kopparen");
+    bValley=Course==TEXT("sorkedalen");
+    if (bTrack || bKopparen || bValley) Session.bGravel=false;
     bReverse=Course==TEXT("sirdal-lysebotn");
     bLyseOpp=Course==TEXT("lysebotn-opp");
     bLyse=bReverse || bLyseOpp || Course==TEXT("lysebotn-sirdal");
-    if (!Course.IsEmpty() && !bTrack && !bLyse) return false;
+    if (!Course.IsEmpty() && IsTryvann()) return false;
     if (bTrack)
     {
         for(int32 I=0;I<=125;++I) Path.Add(Velodrome::At(2.*I));
@@ -227,13 +258,15 @@ bool ADrivPawn::ReadData()
     {
         TArray<FString> Lines;
         FString Csv=Dir/TEXT("tryvann.csv");
-        if (bLyse)
+        if (bLyse || bKopparen || bValley)
         {
-            Csv=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/lysebotn.csv");
-            if(!FPaths::FileExists(Csv)) Csv=Dir/TEXT("lysebotn.csv");
+            const FString File=bValley ? TEXT("sorkedalen.csv") : bKopparen ? TEXT("kopparen.csv") : TEXT("lysebotn.csv");
+            Csv=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData")/File;
+            if(!FPaths::FileExists(Csv)) Csv=Dir/File;
         }
-        if (!FFileHelper::LoadFileToStringArray(Lines,*Csv) ||
-            (bLyse ? Lines.Num()<8000 || Lines.Num()>35001 : Lines.Num()!=2796)) return false;
+        if (!FFileHelper::LoadFileToStringArray(Lines,*Csv)) return false;
+        if ((bLyse || bValley) ? Lines.Num()<8000 || Lines.Num()>35001 :
+            Lines.Num()!=(bKopparen ? Kopparen::Stations : 2796)) return false;
         Path.Reserve(Lines.Num());
         for (const FString& Line : Lines)
         {
@@ -241,16 +274,17 @@ bool ADrivPawn::ReadData()
             if (Line.ParseIntoArray(Fields, TEXT(","), false) != 3) return false;
             if (!Fields[0].IsNumeric() || !Fields[1].IsNumeric() || !Fields[2].IsNumeric()) return false;
             const FVector P(FCString::Atod(*Fields[0]),FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]));
-            if (P.ContainsNaN() || FMath::Abs(P.X)>(bLyse?50000.:6000.) ||
-                FMath::Abs(P.Y)>(bLyse?50000.:5000.) || FMath::Abs(P.Z)>1200.) return false;
+            if (P.ContainsNaN() || FMath::Abs(P.X)>((bLyse || bValley)?50000.:6000.) ||
+                FMath::Abs(P.Y)>((bLyse || bValley)?50000.:bKopparen?6000.:5000.) || FMath::Abs(P.Z)>1200.) return false;
             if (!Path.IsEmpty())
             {
                 const FVector Delta = P - Path.Last()*.01;
-                if (FMath::Abs(Delta.Size2D()-2.)>(bLyse?.18:.08) || FMath::Abs(Delta.Z)>.5) return false;
+                if (FMath::Abs(Delta.Size2D()-2.)>(bValley?.30:bLyse?.18:.08) || FMath::Abs(Delta.Z)>.5) return false;
             }
             Path.Add(P*100.);
         }
-        if (!bLyse && !FDrivRoadFrame::IsUsable(Path)) return false;
+        if (bValley && !Valley.Load(FPaths::GetPath(Csv)/TEXT("sorkedalen-scene.csv"),Path)) return false;
+        if (IsTryvann() && !FDrivRoadFrame::IsUsable(Path)) return false;
     }
     return FFileHelper::LoadFileToArray(MotionBytes, *(Dir / TEXT("rider.drv"))) &&
         HeroBuffers.Build(MotionBytes.GetData(),MotionBytes.Num(),false) &&
@@ -286,9 +320,11 @@ void ADrivPawn::PrepareLanes()
     {
         const FVector Axis = Path[FMath::Min(I+1,Path.Num()-1)] - Path[FMath::Max(0,I-1)];
         const FVector Across = FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal();
-        const FVector Contact = Path[I] - FVector::UpVector*Crown;
-        UpLane.Add(Contact + Across*(100.*Lane));
-        DownLane.Add(Contact - Across*(100.*Lane));
+        const double Offset=bKopparen ? Kopparen::Lane(2.*I) : Lane;
+        const double Height=bKopparen ? Kopparen::CrownCm(Offset,Kopparen::HalfWidth(2.*I)) : -Crown;
+        const FVector Contact=Path[I]+FVector::UpVector*Height;
+        UpLane.Add(Contact + Across*(100.*Offset));
+        DownLane.Add(Contact - Across*(100.*Offset));
     }
 }
 
@@ -296,7 +332,8 @@ static_assert(FDrivRiders::Count==FDrivGroupCycle::Count);
 
 const DrivPackPath::Pose& ADrivPawn::PacerAt(int32 K,double S)
 {
-    return GroupPoses[K].Get([this](double D){return LaneAt(D);},Path,S,DrivSpin::Offset(K,Support));
+    const double Spread=bKopparen ? Kopparen::HalfWidth(S)/3.5 : 1.;
+    return GroupPoses[K].Get([this](double D){return LaneAt(D);},Path,S,Spread*DrivSpin::Offset(K,Support));
 }
 
 void ADrivPawn::Animate(bool bFirst)
@@ -333,6 +370,8 @@ void ADrivPawn::Animate(bool bFirst)
 FVector ADrivPawn::At(double Dist) const
 {
     if (bTrack) return Velodrome::At(Dist);
+    if (bReturning && (IsTryvann() || bValley) && Dist>RouteLength()-FDrivValley::SummitLength)
+        return LaneAt(FMath::Min(RouteLength(),Dist));
     const double T = FMath::Clamp(Dist*.5, 0., double(Path.Num()-1));
     const int32 I = FMath::Min(int32(T), Path.Num()-2);
     return Path[I] + (Path[I+1]-Path[I])*(T-I);
@@ -341,7 +380,11 @@ FVector ADrivPawn::At(double Dist) const
 FVector ADrivPawn::LaneAt(double Dist) const
 {
     if (bTrack) return Velodrome::At(Dist);
-    const TArray<FVector>& Lane = bReturning ? DownLane : UpLane;
+    // Beyond the finish, look ahead into the opposite lane. Camera,
+    // steering and the two wheel contacts all cross the same physical arc.
+    const bool AcrossTop=(IsTryvann() || bValley) && Dist>RouteLength();
+    if(AcrossTop)Dist=2.*RouteLength()-Dist;
+    const TArray<FVector>& Lane = (bReturning!=AcrossTop) ? DownLane : UpLane;
     // Extrapolate beyond both timing gates so a chase camera never collapses
     // onto the cyclist. The simulation itself remains clamped to the course.
     const double U=Dist*.5;
@@ -366,10 +409,12 @@ double ADrivPawn::Curvature(double Dist) const
 
 void ADrivPawn::Pose()
 {
-    DrivSupporters::Cheer(SignHolders,Metres,Seconds);
-    if (!bTrack && !bLyse && (Metres!=LeafStation || Seconds!=LeafTime)) UpdateLeaves(false);
+    DrivSupporters::Cheer(SignHolders,Metres-Valley.Climb,Seconds);
+    if (bValley) Valley.Update(Metres,Seconds,At(Metres));
+    if (bKopparen) DrivScenery::Fosen::Race(Autumn,Path,Seconds,Metres);
+    if (IsTryvann() && (Metres!=LeafStation || Seconds!=LeafTime)) UpdateLeaves(false);
     const double Dir=bReturning ? -1. : 1.;
-    const double Scale=FMath::Clamp((LaneAt(Metres+1.)-LaneAt(Metres-1.)).Size()*.005,.70,1.30);
+    const double Scale=FMath::Clamp((LaneAt(Metres+1.)-LaneAt(Metres-1.)).Size()*.005,.70,(IsTryvann() || bValley)?1.55:1.30);
     const double Half=Dir*.514/Scale;
     FVector Base=VisualAt(Metres);
     // Seat the tyres on the actual road surface at the two axle stations.
@@ -390,7 +435,7 @@ void ADrivPawn::Pose()
         const int32 K=I+1;
         const double S=Metres+DrivSpin::Gap(K,Support);
         UProceduralMeshComponent* Other=Pacers[I].Get();
-        const bool Visible=bGroup && (bFullPack || K<=3) && !bReturning && !IsPhotoTour();
+        const bool Visible=(!(bValley || IsTryvann() || bKopparen) || S<=RouteLength()) && bGroup && (bFullPack || K<=3) && !bReturning && !IsPhotoTour();
         if (Other->IsVisible()!=Visible) Other->SetVisibility(Visible);
         if (!Visible) continue;
         const auto& RiderPose=PacerAt(K,S);
@@ -434,11 +479,68 @@ void ADrivPawn::Pose()
     else
     {
         const auto View=DrivCamera::Evaluate([this](double S) { return LaneAt(S); },
-            Metres,bReturning,CameraMode,!bLyse && !bTrack);
+            Metres,bReturning,CameraMode,IsTryvann());
         Rig=View.Rig;
         Aim=View.Aim;
         Field=View.Fov;
         if(bTrack && CameraMode==0) Field=73.;
+        if((IsTryvann() || bValley) && (CameraMode==0 || CameraMode==2))
+        {
+            const double Left=RouteLength()-Metres;
+            const double High=1.-FMath::SmoothStep(32.,132.,Left);
+            const double ViewDeck=FMath::SmoothStep(26.,63.,Left)*(1.-FMath::SmoothStep(116.,188.,Left));
+            const FVector Side=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal();
+            const double Parking=bReturning?FMath::SmoothStep(68.,124.,Left)*(1.-FMath::SmoothStep(315.,399.,Left)):0.;
+            Rig+=FVector::UpVector*(High*155.+Parking*131.)+Side*(High*118.);
+            Aim.Z+=High*48.+Parking*36.+ViewDeck*77.;
+            Aim-=Side*(High*94.);
+            Field+=High*14.+Parking*9.+ViewDeck*9.;
+        }
+        if (bValley && CameraMode==0 && Metres<Valley.Camp)
+        {
+            // Open a view to the left across the fairways and the lake.
+            // Keep the rider and the upcoming turn in the shot at all times.
+            const bool Homeward=Metres>Valley.Skanse;
+            const double D=Homeward ? Valley.Camp-Metres : Metres;
+            const double Pan=FMath::SmoothStep(176.,237.,D)*(1.-FMath::SmoothStep(365.,451.,D))+
+                FMath::SmoothStep(592.,710.,D)*(1.-FMath::SmoothStep(1100.,1210.,D))+
+                .77*FMath::SmoothStep(1250.,1350.,D)*(1.-FMath::SmoothStep(1480.,1575.,D));
+            const FVector Y=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal()*(Homeward?-1.:1.);
+            Rig+=(Y*243.+FVector::UpVector*92.)*Pan;
+            Aim+=(-Y*104.+FVector::UpVector*24.)*Pan;
+            Field+=15.*Pan;
+            const double Lake=FMath::SmoothStep(644.,735.,D)*(1.-FMath::SmoothStep(855.,943.,D));
+            Rig+=(Y*138.+FVector::UpVector*106.)*Lake;
+            Aim-=Y*(98.*Lake);
+        }
+        if(bKopparen && CameraMode==0 && Metres<235.)
+        {
+            const double Ice=1.-FMath::SmoothStep(73.,106.,Metres);
+            const double Gate=FMath::SmoothStep(90.,109.,Metres)*(1.-FMath::SmoothStep(164.,185.,Metres));
+            const double Kiosk=FMath::SmoothStep(170.,198.,Metres)*(1.-FMath::SmoothStep(207.,231.,Metres));
+            const FVector Right=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal();
+            // Pan gently from the ice back to the exit. Follow the arc through the portal.
+            Aim+=Right*(Dir*(Kiosk*194.-Ice*231.));
+            Rig+=FVector::UpVector*(Ice*73.+Kiosk*36.);
+            Field+=Ice*10.+Kiosk*9.+Gate*6.;
+            Rig=FMath::Lerp(Rig,VisualAt(Metres-Dir*4.65)+FVector::UpVector*206.,Gate);
+            Aim=FMath::Lerp(Aim,VisualAt(Metres+Dir*3.2)+FVector::UpVector*115.,Gate);
+        }
+    }
+    // Ease up over the last crest, keeping the cyclist in the lower
+    // half of the picture. The eyes and side views retain their own rigs.
+    if(bKopparen && !IsPhotoTour() && !bSideShot && (CameraMode==0 || CameraMode==2) && Metres>8950.)
+    {
+        const double Ridge=FMath::SmoothStep(8950.,9180.,Metres);
+        const double Summit=FMath::SmoothStep(9585.,9718.,Metres);
+        const double Panorama=CameraMode==2?1.:.62;
+        const double Lift=(Ridge*78.+Summit*272.)*Panorama;
+        const FVector Right=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal();
+        const double West=FMath::SmoothStep(9100.,9190.,Metres)*(1.-FMath::SmoothStep(9400.,9480.,Metres));
+        Rig.Z+=Lift;
+        Aim.Z+=Lift*.38;
+        Aim-=Right*(Dir*West*138.);
+        Field+=5.*Ridge+6.*Summit;
     }
     // Editorial stills. A lens and a rider-relative dolly position per take.
     // All distances are centimetres, with the tyres still on the live course.
@@ -460,5 +562,5 @@ void ADrivPawn::Pose()
     }
     Cam->SetWorldLocationAndRotation(Rig, (Aim-Rig).Rotation());
     Cam->SetFieldOfView(float(Field));
-    if (!bTrack && !bLyse) Traffic.Pose(*this);
+    if (IsTryvann()) Traffic.Pose(*this);
 }

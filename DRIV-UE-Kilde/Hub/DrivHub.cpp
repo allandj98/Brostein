@@ -1,5 +1,7 @@
 #include "DrivHub.h"
+#include "DrivBikePhysics.h"
 #include "VelodromePath.h"
+#include "Kopparen.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
@@ -51,7 +53,7 @@ static void Preload(const FString& World){
     const FString Dir=(World==TEXT("DRIV-Beta") ? FPaths::ProjectContentDir() : (FPaths::ProjectContentDir()/TEXT("Rides")/World))/TEXT("DrivData");
     Preparing=Async(EAsyncExecution::ThreadPool,[Dir,Island](){
         FFiles Data;
-        for(const TCHAR* File : {TEXT("rider.drv"),Island?TEXT("hero.drv"):TEXT("peloton.drv")}){
+        for(const TCHAR* File : {Island?TEXT("hero.drv"):TEXT("rider.drv"),TEXT("peloton.drv")}){
             TArray<uint8> Bytes;
             if(FFileHelper::LoadFileToArray(Bytes,*(Dir/File)))Data.Add(File,MoveTemp(Bytes));
         }
@@ -71,6 +73,18 @@ const TCHAR* Args(){return OnRoad?*Parameters:FCommandLine::Get();}
 const TCHAR* Appearance(){return Dressing?*FilmKit:Lobby()?*KitString:Args();}
 bool TakeChange(){bool Value=ChangeKit; ChangeKit=false;return Value;}
 bool InRide(){return OnRoad;}
+// The station-specific test driver is separate from manual playback.
+static double QATarget=0.;
+static int32 QAChoice=0, QARate=1, QAPending=0;
+static bool QAAssisted=false;
+static double QARideSeconds=0.;
+int32 PlaybackTest(int32 Rate,int32 Pending,bool Assisted,double Elapsed){
+    QARate=Rate;QAPending=Pending;QAAssisted=Assisted;QARideSeconds=Elapsed;
+    const int32 Request=QAChoice;
+    QAChoice=0;
+    return Request;
+}
+double TestDistance(){return QATarget;}
 void RideFrame(bool IsReady,bool Paused,double Metres,double Power){
     Ready=IsReady;IsPaused=Paused;RideMetres=Metres;RidePower=Power;
 }
@@ -83,7 +97,8 @@ bool StartOnce(bool Paused,bool Available,bool Handled){
 }
 void Leave(bool Error){
     if(!OnRoad){FPlatformMisc::RequestExit(false);return;}
-    Leaving=true;Failed|=Error;Armed=false;
+    Leaving=true;Failed|=Error;Armed=false;QATarget=0.;
+    QAChoice=QAPending=0;QARate=1;QAAssisted=false;QARideSeconds=0.;
 }
 void View(const FVector& Base,const FVector& Axis,FVector& Rig,FVector& Aim,double& Fov)
 {

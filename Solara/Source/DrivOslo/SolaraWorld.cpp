@@ -24,7 +24,7 @@ namespace SolaraWorld
         int32 Tile=-1;
     };
     using FRoad=TSharedPtr<TArray<FVector>,ESPMode::ThreadSafe>;
-    static FSection Make(FRoad Points,int32 Route,int32 Tile,bool bVista)
+    static FSection Make(FRoad Points,int32 Route,int32 Tile,bool bVista,bool bGravel=false)
     {
         FSection Result;
         Result.Tile=Tile;
@@ -35,7 +35,7 @@ namespace SolaraWorld
             else
             {
                 BuildFtpTerrain(Result.Ground,*Points,First,Last);
-                SolaraRoad::Build(Result.Ground,Route,*Points,First,Last);
+                SolaraRoad::Build(Result.Ground,Route,*Points,First,Last,bGravel);
                 BuildFtpLandmarks(Result.Objects,*Points,First,Last);
             }
         }
@@ -43,7 +43,7 @@ namespace SolaraWorld
         else
         {
             BuildSolaraTerrain(Result.Ground,Route,*Points,First,Last);
-            SolaraRoad::Build(Result.Ground,Route,*Points,First,Last);
+            SolaraRoad::Build(Result.Ground,Route,*Points,First,Last,bGravel);
             BuildSolaraLandmarks(Result.Objects,Route,*Points,First,Last);
         }
         return Result;
@@ -85,14 +85,15 @@ void ADrivPawn::LoadCatalog()
             Tours.Add(FSolaraTour{Tour.Title,0,double(Tour.Length),double(Tour.Ascent)});
     }
     FString Saved;
-    if(FFileHelper::LoadFileToString(Saved,*(FPaths::ProjectSavedDir()/TEXT("SolaraLook.txt"))))
+    const bool NewKit=FFileHelper::LoadFileToString(Saved,*(FPaths::ProjectSavedDir()/TEXT("SolaraKit2.txt")));
+    if(NewKit || FFileHelper::LoadFileToString(Saved,*(FPaths::ProjectSavedDir()/TEXT("SolaraLook.txt"))))
     {
         TArray<FString> Bits;
         if(Saved.ParseIntoArray(Bits,TEXT(","),false)==4)
         {
             Kit=FMath::Clamp(FCString::Atoi(*Bits[0]),0,5);
             Helmet=FMath::Clamp(FCString::Atoi(*Bits[1]),0,3);
-            BikePaint=FMath::Clamp(FCString::Atoi(*Bits[2]),0,2);
+            BikePaint=NewKit ? FMath::Clamp(FCString::Atoi(*Bits[2]),0,2) : 0;
             Complexion=FMath::Clamp(FCString::Atoi(*Bits[3]),0,4);
         }
     }
@@ -146,7 +147,7 @@ bool ADrivPawn::SetRoute(int32 Id)
     Stream.Reset();
     if(!Id)
     {
-        BuildDrivScenery(Land,Path,0.);
+        BuildDrivScenery(Land,Path,0.,Session.bGravel);
         BuildDrivAutumn(Autumn,Path);
     }
     else
@@ -202,14 +203,15 @@ void ADrivPawn::StreamRoad()
     const bool Running=Station==S.Current+1 && !bPausedRide;
     S.Current=Station;
     const auto P=S.Extended;
+    const bool bGravel=Session.bGravel;
     const int32 Id=RouteId;
     S.Near=TFuture<FSection>(); S.Distant=TFuture<FSection>();
     for(int32 I=FMath::Max(0,Station-3);I<=Station+Ahead;++I)
     {
         if(I*N>=P->Num()-1 || S.Loaded[I%Count]==I) continue;
         if(Running && I==Station+Ahead)
-            S.Near=Async(EAsyncExecution::ThreadPool,[P,Id,I](){return Make(P,Id,I,false);});
-        else Upload(Make(P,Id,I,false),false);
+            S.Near=Async(EAsyncExecution::ThreadPool,[P,Id,I,bGravel](){return Make(P,Id,I,false,bGravel);});
+        else Upload(Make(P,Id,I,false,bGravel),false);
     }
     for(int32 Slot=0;Slot<Count;++Slot)
     {
@@ -224,7 +226,7 @@ bool ADrivPawn::HandleMenus(APlayerController* PC)
 {
     auto Key=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
     if(Key(EKeys::G)) { if(bGarage) { bGarage=false; Animate(false); } bAtlas=!bAtlas; TourError.Reset(); return true; }
-    if(Key(EKeys::K)) { bAtlas=false; bGarage=!bGarage; CameraMode=0; Animate(false); return true; }
+    if(bLocalKit && Key(EKeys::K)) { bAtlas=false; bGarage=!bGarage; CameraMode=0; Animate(false); return true; }
     if(bAtlas)
     {
         if(Key(EKeys::I)&&IslandMap){ IslandMenu=!IslandMenu;return true; }
