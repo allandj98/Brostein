@@ -45,7 +45,7 @@ Brotestene simulerer Bluetooth. Importtesten dekker installasjon, mens tilkoblin
 
 ## Frittstående C++-tester
 
-Alle 19 testene besto med Apple Clang 21 og C++20. Kjør fra `DRIV-Beta` slik at testene finner spilldataene. Eksempel for macOS med kommandolinjeverktøyene fra Xcode installert, kjørt fra prosjektroten i en egen prosess.
+De 19 testene i 0.2.2 besto med Apple Clang 21 og C++20. I 0.2.3 er også sykkelfysikken dekket av en egen test. Kjør fra `DRIV-Beta` slik at testene finner spilldataene. Eksempel for macOS med kommandolinjeverktøyene fra Xcode installert, kjørt fra prosjektroten i en egen prosess.
 
 ~~~sh
 (

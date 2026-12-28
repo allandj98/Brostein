@@ -4,11 +4,11 @@ Broen er valgfri. Den bruker Bluetooth til en rulle som støtter FTMS Indoor Bik
 
 ## Første økt med måledata
 
-Åpne PowerShell i denne mappen på spill-PC-en med Python 3.11 eller nyere. Disse kommandoene installerer Bleak i et lokalt miljø og starter broen.
+Åpne PowerShell i denne mappen på spill-PC-en med Python 3.14. Disse kommandoene installerer Bleak i et lokalt miljø og starter broen.
 
 ```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install bleak
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe kickr.py
 ```
 
@@ -46,8 +46,8 @@ Broen sender ASCII via UDP fra en ledig port på 127.0.0.1 til 127.0.0.1 port 47
 
 ## Test uten utstyr
 
-Kjør testene i denne mappen med Python 3.11 eller nyere. De bruker kun standardbiblioteket og simulerer rulle, pulsbelte og spillet lokalt.
+Kjør testene i denne mappen med Python 3.14. Bytt til `-3.11` for å teste kompatibilitet. De bruker kun standardbiblioteket og simulerer rulle, pulsbelte og spillet lokalt.
 
 ```powershell
-py -3 -m unittest -v test_kickr
+py -3.14 -m unittest -v test_kickr
 ```
