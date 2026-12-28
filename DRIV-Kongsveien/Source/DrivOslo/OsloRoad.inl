@@ -1,4 +1,4 @@
-static void OsloRoad(const TArray<FVector>& Path, FBatch& B,UProceduralMeshComponent* Mesh,UMaterialInterface* Mat)
+static void OsloRoad(const TArray<FVector>& Path, FBatch& B,UProceduralMeshComponent* Mesh,UMaterialInterface* Mat,bool bGravel)
 {
     using namespace Oslo;
     const FColor White=Paint(0xe4e3d7),Edge=Paint(0xbab6ad),Zinc=Paint(0x899499),Iron=Paint(0x37414a);
@@ -49,6 +49,12 @@ static void OsloRoad(const TArray<FVector>& Path, FBatch& B,UProceduralMeshCompo
         const double Vary=.975+.024*std::sin(.029*S)+.009*Rng.FRand();
         FColor Tar=Paint(Red?0x464751:0x45474b,Vary); Tar.A=250;
         FColor Cycle=Paint(Red?0x963e38:0x92433b,Vary); Cycle.A=250;
+        if(bGravel)
+        {
+            Tar=Paint(0xad9272,Vary+.023*std::sin(1.73*S));
+            Tar.A=250;
+            Cycle=Tar;
+        }
         const double Band=Red?52.:Upper?305.:Right;
         Strip(Left,0.,0.,0.,Tar);
         Strip(0.,0.,Band,0.,Tar);
@@ -60,9 +66,9 @@ static void OsloRoad(const TArray<FVector>& Path, FBatch& B,UProceduralMeshCompo
         if(Red || Upper)
         {
             Strip(Band,0.,Right,0.,Cycle);
-            Strip(Band-6.,1.4,Band+6.,1.4,White);
+            if(!bGravel)Strip(Band-6.,1.4,Band+6.,1.4,White);
         }
-        if(Red && S>Circle+32. && S<School-11. && I%39==9)
+        if(!bGravel && Red && S>Circle+32. && S<School-11. && I%39==9)
         {
             const FVector Axis=(Path[I+1]-Path[I-1])*.0025;
             for(int32 K:{-1,1})
@@ -88,7 +94,7 @@ static void OsloRoad(const TArray<FVector>& Path, FBatch& B,UProceduralMeshCompo
                 }
             }
         }
-        if(!LoopSide && !Mid && !Plaza && !Tight)
+        if(!bGravel && !LoopSide && !Mid && !Plaza && !Tight)
         {
             if(!Red && I%6<3)Strip(-5.,1.4,5.,1.4,Paint(0xeac24e));
             if(!Red && !Upper)Strip(Right-37.,1.5,Right-27.,1.5,White);

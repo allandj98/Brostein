@@ -42,6 +42,8 @@ Thumbs.db
 /PrototypeLab/
 /UE/
 /Engine/
+# Unpacked Kopparen terrain for the editor. The compressed source is tracked.
+/DRIV-Beta/Content/DrivData/kopparen-land.bin
 
 # External art, local exports and old launcher media
 Stylized_PBR_Nature/

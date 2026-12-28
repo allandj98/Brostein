@@ -7,6 +7,7 @@
 #include "Misc/Paths.h"
 #include "DrivRideStream.h"
 #include "DrivDock.h"
+#include "DrivBikePhysics.h"
 
 // Course stations, not wheel distance. Inside and outside lanes have different
 // lengths. Only uninterrupted physics steps beginning at station 0 count.
@@ -81,11 +82,18 @@ struct FDrivSession
             FParse::Param(Cmd,TEXT("DrivBench")) || FParse::Param(Cmd,TEXT("FtpCheck")) ||
             FParse::Param(Cmd,TEXT("SolaraCheck")));
         double Kg=RiderKg;
+        int32 KitBike=0;
+        FParse::Value(Cmd,TEXT("KitBike="),KitBike);
+        Bike=FDrivBikePhysics::For(KitBike);
+        bGravel=FParse::Param(Cmd,TEXT("DrivGravel"));
+        // The service combines bike and clothing drag multiplicatively.
+        // Trust only values inside this bike's 0-3% clothing allowance.
         double Spec=0.;
-        if (FParse::Value(Cmd,TEXT("DrivBikeKg="),Spec) && Spec>=6.8 && Spec<=10.) BikeKg=Spec;
-        if (FParse::Value(Cmd,TEXT("DrivAero="),Spec) && Spec>=0. && Spec<=10.) AeroPct=Spec;
+        if (FParse::Value(Cmd,TEXT("DrivAero="),Spec) &&
+            Spec>=Bike.AeroPct && Spec<=Bike.AeroPct+(100.-Bike.AeroPct)*.03)
+            Bike.AeroPct=Spec;
         // Original Solara courses were calibrated against a 9 kg reference bike.
-        if (FParse::Param(Cmd,TEXT("FtpCheck")) || FParse::Param(Cmd,TEXT("SolaraCheck"))) BikeKg=9.;
+        if (FParse::Param(Cmd,TEXT("FtpCheck")) || FParse::Param(Cmd,TEXT("SolaraCheck"))) Bike.Kg=9.;
         if (FParse::Value(Cmd,TEXT("RiderWeight="),Kg) && FMath::IsFinite(Kg) && Kg>=35. && Kg<=200.)
             RiderKg=Kg;
         if (!IsRunningGame() || !FParse::Value(Cmd,TEXT("DrivSession="),File,false)) return;
@@ -105,7 +113,7 @@ struct FDrivSession
         {
             ControlId=Id;
         }
-        UE_LOG(LogTemp,Display,TEXT("DRIV SESSION: Rider %.2f kg, bike %.2f kg, aero %.2f pct"),RiderKg,BikeKg,AeroPct);
+        UE_LOG(LogTemp,Display,TEXT("DRIV SESSION: Rider %.2f kg, bike %.2f kg, aero %.2f pct"),RiderKg,Bike.Kg,Bike.AeroPct);
     }
 
     bool Write(const TCHAR* Suffix,const TCHAR* Message) const
@@ -141,7 +149,9 @@ struct FDrivSession
 
     // A single launch can contain repeated climbs, laps and partial rides.
     // Keep independent totals: ResetRide also resets the HUD counters.
-    double BikeKg=10., AeroPct=0., MetresEarned=0., Ascent=0., Kilocalories=0.;
+    FDrivBikePhysics Bike=FDrivBikePhysics::For(0);
+    bool bGravel=false;
+    double MetresEarned=0., Ascent=0., Kilocalories=0.;
     double Best=0., MovingTime=0., NextSave=60., LegTime=0.;
     int32 Finishes=0;
     bool bTrainer=false, bReturnValid=false, bStreetDemo=false;

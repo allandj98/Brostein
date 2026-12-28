@@ -92,6 +92,24 @@ partial class DrivSensor {
         }finally{Paired=false;trainerPulse=0;wattAt=rpmAt=pulseAt=-10000;}
     }
 }
+// Order matches KitBike in the renderer. The stable key, not the numeric
+// index used by the old shop, is the bike identity in new rider profiles.
+sealed class RideBike {
+    internal readonly string Key,Name;
+    internal readonly double Kg,AeroPct;
+    // FTMS encodes rolling resistance in steps of 0.0001.
+    readonly byte pavedCrr,gravelCrr;
+    RideBike(string key,string name,double kg,double aero,byte paved,byte gravel){
+        Key=key;Name=name;Kg=kg;AeroPct=aero;pavedCrr=paved;gravelCrr=gravel;
+    }
+    internal byte Rolling(bool gravel){return gravel?gravelCrr:pavedCrr;}
+    internal double TrainerDrag {get{return .32*(1.0-AeroPct*.01);}}
+    internal static readonly RideBike[] All={
+        new RideBike("road","Landeveissykkel",8,0,40,130),
+        new RideBike("gravel","Grussykkel",8.7,0,55,75),
+        new RideBike("tt","Temposykkel",8,20,45,180)
+    };
+}
 sealed class Outfit {
     internal static readonly string[] Slots={"bike","helmet","glasses","jersey","bibs","gloves","socks","shoes"};
     internal static readonly string[] Labels={"Sykkel","Hjelm","Briller","Trøye","Sykkelbukse","Hansker","Sokker","Sko"};
@@ -100,10 +118,14 @@ sealed class Outfit {
         var o=new Outfit[8,10];
         foreach(string line in File.ReadAllLines(path,Encoding.UTF8).Skip(1)){
             string[] v=line.Split(';');int slot=Array.IndexOf(Slots,v[0]),id=int.Parse(v[1]);
+            if(slot==0&&(id<0||id>=RideBike.All.Length||v[2]!=RideBike.All[id].Name))
+                throw new InvalidDataException("Ugyldig sykkelliste.");
             if(o[slot,id]!=null)throw new Exception("Duplisert utstyr.");
             o[slot,id]=new Outfit{Label=v[2],A=v[3],B=v[4],C=v[5],Detail=v[6]};
         }
-        if(o.Cast<Outfit>().Any(i=>i==null))throw new Exception("Ufullstendig utstyrsliste.");
+        for(int slot=0;slot<Slots.Length;slot++)
+            for(int i=0;i<(slot==0?RideBike.All.Length:o.GetLength(1));i++)
+                if(o[slot,i]==null)throw new Exception("Ufullstendig utstyrsliste.");
         return o;
     }
 }
@@ -119,6 +141,7 @@ sealed partial class Rider {
         return preview;
     }
     internal void StandardBike(){Paint=Rim=RearRim=ProIndex=WheelIndex=0;}
+    internal RideBike Bike { get { return RideBike.All[Kit[0]]; } }
     internal double Kg=90;
     internal int[] Kit={0,0,0,0,0,0,0,0,185,1};
     internal string Last="tryvann";
@@ -136,7 +159,9 @@ sealed partial class Rider {
     }
     internal void Save(string dir){
         string p=Path.Combine(dir,"rytter.txt"),tmp=p+".new";
-        File.WriteAllLines(tmp,new[]{Kg.ToString("0.0",CultureInfo.InvariantCulture),string.Join(",",Kit),Last,World.ToString(),Sort.ToString(),Desc?"1":"0",Paint.ToString(),Rim.ToString(),ProIndex.ToString(),WheelIndex.ToString(),RearRim.ToString(),Persona.ToString(),Colours()},Encoding.UTF8);
+        // Older clients should see their default frame, never a paid frame.
+        var legacyKit=(int[])Kit.Clone();legacyKit[0]=0;
+        File.WriteAllLines(tmp,new[]{Kg.ToString("0.0",CultureInfo.InvariantCulture),string.Join(",",legacyKit),Last,World.ToString(),Sort.ToString(),Desc?"1":"0",Paint.ToString(),Rim.ToString(),ProIndex.ToString(),WheelIndex.ToString(),RearRim.ToString(),Persona.ToString(),Colours(),"bike-v2="+Bike.Key},Encoding.UTF8);
         if(File.Exists(p))File.Replace(tmp,p,null);else File.Move(tmp,p);
     }
     internal static Rider Read(string dir) {
@@ -144,7 +169,9 @@ sealed partial class Rider {
         var text=File.ReadAllLines(p);if(text.Length<6)return r;
         double kg;if(double.TryParse(text[0],NumberStyles.Float,CultureInfo.InvariantCulture,out kg)&&kg>=35&&kg<=200)r.Kg=kg;
         var items=text[1].Split(',');
-        for(int i=0;i<10&&i<items.Length;i++){
+        // Legacy numeric frames 1 and 2 must not select gravel or TT.
+        if(text.Length>=14)r.Kit[0]=Math.Max(0,Array.FindIndex(RideBike.All,b=>text[13]=="bike-v2="+b.Key));
+        for(int i=1;i<10&&i<items.Length;i++){
             int n;if(int.TryParse(items[i],out n)&&n>=(i==8?135:0)&&n<=(i==8?225:i==9?2:i==1?18:9))r.Kit[i]=n;
         }
         int v;r.Last=text[2];
@@ -180,15 +207,19 @@ sealed partial class Course {
     internal string Km {get{return (Length/1000d).ToString(IsTrack?"0.00":"0.0",CultureInfo.GetCultureInfo("nb-NO"));}}
     internal string NewSession(string dir){return Path.Combine(dir,Id+"_"+Guid.NewGuid().ToString("N"));}
     internal void Check(string dir){
-        Done=!IsFree&&Directory.EnumerateFiles(dir,Id+"_*.done").Any(path=>ReadText(path)=="done"&&ReadText(Path.ChangeExtension(path,".ready"))=="ready");
+        Done=!IsFree&&Directory.EnumerateFiles(dir,Id+"_*.done").Any(path=>
+            !File.Exists(Path.ChangeExtension(path,".assisted"))&&ReadText(path)=="done"&&ReadText(Path.ChangeExtension(path,".ready"))=="ready");
     }
     internal static string ReadText(string p){try{return File.ReadAllText(p,Encoding.UTF8).Trim();}catch(IOException){return "";}}
     internal static List<Course> Load(string root,string dir){
         var list=new List<Course>();
         var oslo=Path.Combine(root,"DRIV-Beta");
-        list.Add(new Course{Id="tryvann",Title="Tryvann",Project=oslo,Region="Norge",Type="Klatring",Length=5590,Ascent=380,
-            Data=Path.Combine(oslo,"Content","DrivData","tryvann.csv"),Photo="tryvann",Params="",
-            Description="Fra Gressbanen forbi Holmenkollbakken til toppen. Automatisk retur."});
+        string climbData=Path.Combine(oslo,"Content","DrivData","tryvann.csv");
+        var tryvann=new Course{Id="tryvann",Title="Tryvann",Project=oslo,Region="Norge",Type="Klatring",Length=5590,Ascent=380,
+            Data=climbData,Photo="tryvann",Params="",
+            Description="Til Tryvannstårnet. Retur via parkeringsplassen og ned til Gressbanen."};
+        var original=ReadNorwayProfile(climbData,2796,2796);
+        list.Add(original==null?tryvann:NorwayRoad(tryvann,ToTower(oslo,original)));
         var kong=Path.Combine(root,"DRIV-Kongsveien");
         string stable=Path.Combine(root,"DRIV-Start","Kongsveien");
         if(!Installed(kong)&&Installed(stable))kong=stable;
@@ -225,21 +256,44 @@ sealed partial class Course {
     internal const string TrackId="ghettodromen";
     internal bool IsTrack {get{return Id==TrackId;}}
     internal static bool IsNorwayAddition(string id){
-        return id==TrackId || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
+        return id==TrackId || id=="sorkedalen" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
     }
-    // All three profiles use the same two-metre centreline as the game.
-    // Reverse before computing ascent so the descent has its own statistics.
-    static double[][] ReadNorwayProfile(string path){
+    // Match the per-road station limits in the Unreal route loader.
+    static double[][] ReadNorwayProfile(string path,int minRows=8000,int maxRows=35001){
         // A damaged optional profile should never block login or the other worlds.
         try{
-            var rows=File.ReadLines(path).Take(35002).Select(row=>row.Split(',').Select(v=>double.Parse(v,CultureInfo.InvariantCulture)).ToArray()).ToArray();
-            if(rows.Length<8000||rows.Length>35001||rows.Any(p=>p.Length!=3||p.Any(v=>double.IsNaN(v)||Math.Abs(v)>50000)||Math.Abs(p[2])>1200))return null;
+            var rows=File.ReadLines(path).Take(maxRows+1).Select(row=>row.Split(',').Select(v=>double.Parse(v,CultureInfo.InvariantCulture)).ToArray()).ToArray();
+            if(rows.Length<minRows||rows.Length>maxRows||rows.Any(p=>p.Length!=3||p.Any(v=>double.IsNaN(v)||Math.Abs(v)>50000)||Math.Abs(p[2])>1200))return null;
             return rows;
         }catch(IOException){return null;}
          catch(FormatException){return null;}
          catch(OverflowException){return null;}
     }
+    // Compute totals from the full two-metre profile in riding order.
+    // Only the menu preview is downsampled.
+    static Course NorwayRoad(Course course,double[][] points){
+        course.Length=(points.Length-1)*2;
+        course.Ascent=(int)Math.Round(points.Zip(points.Skip(1),(a,b)=>Math.Max(0,b[2]-a[2])).Sum());
+        var preview=Enumerable.Range(0,620).Select(i=>points[(int)Math.Round(i*(points.Length-1d)/619)]).ToArray();
+        course.East=preview.Select(a=>a[0]).ToArray();
+        course.North=preview.Select(a=>a[1]).ToArray();
+        course.curve=preview.Select(a=>a[2]).ToArray();
+        return course;
+    }
+    static double[][] ToTower(string project,double[][] points){
+        var top=ReadNorwayProfile(Path.Combine(project,"Content","DrivData","tryvann-tarn.csv"),424,424);
+        if(top==null)return points;
+        var end=points.Last();
+        return points.Concat(top.Skip(1).Take(211).Select(p=>new[]{end[0]+p[0],end[1]+p[1],end[2]+p[2]})).ToArray();
+    }
     static void AddNorway(List<Course> list,string project){
+        string valley=Path.Combine(project,"Content","DrivData","sorkedalen.csv");
+        var longRide=File.Exists(valley)?ReadNorwayProfile(valley):null;
+        if(longRide!=null){
+            list.Add(NorwayRoad(new Course{Id="sorkedalen",Title="Sørkedalen – Tryvann",Region="Norge",Type="Langtur",
+                Project=project,Data=valley,Photo="sorkedalen",Params=" -DrivNorge=sorkedalen",
+                Description="Bogstad camping · Skansebakken · Olaf Bulls vei · Gressbanen · Tryvannstårnet"},ToTower(project,longRide)));
+        }
         string path=Path.Combine(project,"Content","DrivData","lysebotn.csv");
         const int climbMetres=7500;
         var points=File.Exists(path)?ReadNorwayProfile(path):null;
@@ -247,14 +301,11 @@ sealed partial class Course {
             foreach(string id in new[]{"lysebotn-sirdal","sirdal-lysebotn","lysebotn-opp"}){
                 bool up=id=="lysebotn-opp",reverse=id=="sirdal-lysebotn";
                 var p=up?points.Take(1+climbMetres/2).ToArray():reverse?points.Reverse().ToArray():points;
-                var preview=Enumerable.Range(0,620).Select(i=>p[(int)Math.Round(i*(p.Length-1d)/619)]).ToArray();
-                list.Add(new Course{Id=id,Title=up?"Lysebotn Opp":reverse?"Sirdal – Lysebotn":"Lysebotn – Sirdal",
+                list.Add(NorwayRoad(new Course{Id=id,Title=up?"Lysebotn Opp":reverse?"Sirdal – Lysebotn":"Lysebotn – Sirdal",
                     Region="Norge",Type=up?"Klatring":reverse?"Fjell og utforkjøring":"Fjellovergang",Project=project,
                     Data=path,Photo=id,Params=" -DrivNorge="+id+(up?" -DrivOppMetres="+climbMetres:""),
-                    Length=(p.Length-1)*2,Ascent=(int)Math.Round(p.Zip(p.Skip(1),(a,b)=>Math.Max(0,b[2]-a[2])).Sum()),
-                    East=preview.Select(a=>a[0]).ToArray(),North=preview.Select(a=>a[1]).ToArray(),curve=preview.Select(a=>a[2]).ToArray(),
                     Description=up?"Fra fjorden gjennom tunnelen og hårnålssvingene til Øygardstøl.":
-                        reverse?"Over fjellet fra Sirdal og ned hårnålssvingene til Lysefjorden.":"Fra Lysefjorden via Øygardstøl og over høyfjellet til Sirdal."});
+                        reverse?"Over fjellet fra Sirdal og ned hårnålssvingene til Lysefjorden.":"Fra Lysefjorden via Øygardstøl og over høyfjellet til Sirdal."},p));
             }
         }
         var track=new Course{Id=TrackId,Title="Ghettodromen",Region="Norge",Type="Velodrom · Valle Hovin",Project=project,
@@ -267,6 +318,13 @@ sealed partial class Course {
             track.North[i]=sign*72/Math.PI*Math.Cos(a);
         }
         list.Add(track);
+        string kopparen=Path.Combine(project,"Content","DrivData","kopparen.csv");
+        var climb=File.Exists(kopparen)?ReadNorwayProfile(kopparen,4865,4865):null;
+        if(climb!=null){
+            list.Add(NorwayRoad(new Course{Id="kopparen",Title="Kopparen",Region="Norge",Type="Klatring",
+                Project=project,Data=kopparen,Photo="kopparen",Params=" -DrivNorge=kopparen",
+                Description="Fosenhallen via Botngård til Kopparen (483 moh.). Mål ved veienden 481 moh."},climb));
+        }
     }
     internal static List<Course> ExtraRoutes(Rutepakker.Catalog catalog,string dir){
         var courses=new List<Course>();

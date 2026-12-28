@@ -63,7 +63,7 @@ void ADrivHUD::DrawHUD()
     if (!Bike->bDataReady)
     {
         Box(30,30,650,62,Ink);
-        Label(52,50,TEXT("DRIV   /   Kontroller rutefiler og rider.drv i Content/DrivData."),Rose,18.f);
+        Label(52,50,TEXT("DRIV   /   Kontroller rutefiler og hero.drv i Content/DrivData."),Rose,18.f);
         return;
     }
     const bool TestRide=Bike->RouteId==FtpHill::Id;
@@ -144,9 +144,9 @@ void ADrivHUD::DrawHUD()
         Box(A+21,B+8,346,3,Sea,1.5f);
         Label(A+22,B+23,TEXT("R Y T T E R"),Ice,27.f);
         Label(A+23,B+68,TEXT("Trykk på tallet for å bytte"),Muted,16.f);
-        const TCHAR* Jersey[]={TEXT("Oslo  /  Hvit"),TEXT("Oslo  /  Svart"),TEXT("Oslo  /  Korall"),TEXT("Laguna  /  Turkis"),TEXT("Racing  /  Blå"),TEXT("Sierra  /  Sand")};
-        const TCHAR* Lid[]={TEXT("Hvit"),TEXT("Grafitt"),TEXT("Kongeblå"),TEXT("Oransje")};
-        const TCHAR* Model[]={TEXT("Lidl-Trek Madone   /   RED AXS"),TEXT("DRIV   /   Karbon"),TEXT("DRIV   /   Perlehvit")};
+        const TCHAR* Jersey[]={TEXT("Brostein"),TEXT("Sprint"),TEXT("Oslo"),TEXT("Nordlys"),TEXT("Bølge"),TEXT("Korn")};
+        const TCHAR* Lid[]={TEXT("Snø"),TEXT("Grafitt"),TEXT("Nord"),TEXT("Flamme")};
+        const TCHAR* Model[]={TEXT("Landeveissykkel · 8 kg"),TEXT("Grussykkel · 8,7 kg"),TEXT("Temposykkel · 8 kg")};
         const TCHAR* Skin[]={TEXT("02"),TEXT("01"),TEXT("03"),TEXT("04"),TEXT("05")};
         const TCHAR* Titles[]={TEXT("TRØYE"),TEXT("HJELM"),TEXT("SYKKEL"),TEXT("HUDTONE")};
         const TCHAR* Picks[]={Jersey[Bike->Kit],Lid[Bike->Helmet],Model[Bike->BikePaint],Skin[Bike->Complexion]};

@@ -24,12 +24,12 @@ partial class DrivSensor {
         if(dispatcher!=null && !dispatcher.HasShutdownStarted)
             dispatcher.BeginInvoke(new Action(delegate{if(Changed!=null)Changed();}));
     }
-    internal static void BeginForward(ProcessStartInfo start,bool trainer,double kg=90) {
+    internal static void BeginForward(ProcessStartInfo start,bool trainer,double kg=90,RideBike bike=null,bool gravel=false) {
         EndForward();RideBars.CancelLearn();
         if(!trainer)return;
         var percent=GradePercent;
         if(!gradeUnavailable && (percent==50 || percent==100)){
-            var ride=new GradeRide(Guid.NewGuid().ToString("N"),percent,kg);
+            var ride=new GradeRide(Guid.NewGuid().ToString("N"),percent,kg,bike,gravel);
             start.Arguments+=" -DrivControl="+ride.Key;
             gradeRide=ride;
         }
@@ -47,11 +47,14 @@ partial class DrivSensor {
     struct GradeDemand {
         internal readonly int Gear;
         readonly int road;
-        readonly double speed,kg;
-        internal GradeDemand(int road,int gear,double speed,double kg){
-            this.road=road;Gear=gear;this.speed=speed;this.kg=kg;
+        readonly double speed,kg,drag;
+        internal readonly byte Crr;
+        // FTMS wind coefficient resolution is 0.01 kg/m.
+        internal byte Wind {get{return (byte)Math.Round(drag*100);}}
+        internal GradeDemand(int road,int gear,double speed,double kg,byte rolling,double drag){
+            this.road=road;Gear=gear;this.speed=speed;this.kg=kg;Crr=rolling;this.drag=drag;
         }
-        internal int AtGear(int gear){return GradeRide.Geared(road,gear,speed,kg);}
+        internal int AtGear(int gear){return GradeRide.Geared(road,gear,speed,kg,Crr,drag);}
         internal int Grade {get{return AtGear(Gear);}}
     }
 
@@ -63,28 +66,32 @@ partial class DrivSensor {
         readonly int scale;
         long wattsAt=-10000,gradeAt=-10000,reportAt=-10000;
         int target,shown;
-        readonly double kg;
+        readonly double kg,drag;
+        readonly byte baseCrr,gravelCrr;
+        byte rolling;
         double speed=8.5;
         bool stopped=true;
         internal volatile bool Disabled;
-        internal GradeRide(string key,int percent,double riderKg=90) {
-            Key=key;prefix="DRIV,"+key+",";scale=percent;kg=riderKg+9;
+        internal GradeRide(string key,int percent,double riderKg=90,RideBike bike=null,bool gravel=false) {
+            if(bike==null)bike=RideBike.All[0];
+            Key=key;prefix="DRIV,"+key+",";scale=percent;kg=riderKg+bike.Kg;
+            rolling=baseCrr=bike.Rolling(gravel);gravelCrr=bike.Rolling(true);drag=bike.TrainerDrag;
         }
         internal void Power(long when,double velocity=8.5){lock(this){wattsAt=when;speed=velocity;}}
         // Resolve the change in wheel force of a virtual transmission into
         // an equivalent FTMS grade. At cog 12 the original grade is untouched.
         // Gravity scales with ratio, aerodynamic power with ratio cubed.
-        internal static int Geared(int road,int gear,double speed,double kg){
+        internal static int Geared(int road,int gear,double speed,double kg,byte rolling=40,double dragCoefficient=.32){
             if(gear==12)return road;
             double ratio=Math.Pow(gear<12?1.095:1.046,gear-12);
             double v=Math.Max(4.5,Math.Min(13.5,speed));
-            double drag=.5*1.21*.32*v*v/(Math.Max(44,kg)*9.80665)*10000;
-            double delta=(ratio-1)*(Math.Max(0,road)+40)+(ratio*ratio*ratio-1)*drag;
+            double drag=.5*1.21*dragCoefficient*v*v/(Math.Max(43,kg)*9.80665)*10000;
+            double delta=(ratio-1)*(Math.Max(0,road)+rolling)+(ratio*ratio*ratio-1)*drag;
             return (int)Math.Round(Math.Max(-200,Math.Min(1600,road+delta)));
         }
         internal bool Input(byte[] packet,IPEndPoint from,long when) {
             if(from.Port!=47639 || !IPAddress.Loopback.Equals(from.Address) ||
-               packet.Length<=prefix.Length || packet.Length>prefix.Length+4)return false;
+               packet.Length<=prefix.Length || packet.Length>prefix.Length+8)return false;
             string text=Encoding.ASCII.GetString(packet);
             if(!text.StartsWith(prefix,StringComparison.Ordinal))return false;
             string v=text.Substring(prefix.Length);
@@ -95,6 +102,11 @@ partial class DrivSensor {
                     RideBars.Shift(v=="UP"?1:-1);
                     return true; // never count a keyboard event as an active grade
                 }
+                // Mixed routes use the original ",100" marker for gravel.
+                // Treat it as a surface flag, never a raw trainer instruction.
+                bool gravel=v.EndsWith(",100",StringComparison.Ordinal);
+                if(gravel)v=v.Substring(0,v.Length-4);
+                if(v.Length<3 || v.Length>4)return false;
                 bool negative=v[0]=='-';
                 int pos=negative?1:0,point=v.Length-2;
                 if(point<=pos || v[point]!='.' || (point-pos==2 && v[pos]=='0'))return false;
@@ -106,6 +118,7 @@ partial class DrivSensor {
                 }
                 if(n>(negative?20:160))return false;
                 target=(negative?-n:n)*scale/10; // tenths to hundredths of a percent
+                rolling=gravel?gravelCrr:baseCrr;
                 gradeAt=when;stopped=false;return true;
             }
         }
@@ -113,7 +126,7 @@ partial class DrivSensor {
             lock(this){
                 if(Disabled || stopped || now-wattsAt>=3000 || now-gradeAt>=1500 ||
                    now<wattsAt || now<gradeAt)return null;
-                return new GradeDemand(target,RideBars.Gear,speed,kg);
+                return new GradeDemand(target,RideBars.Gear,speed,kg,rolling,drag);
             }
         }
         internal void Report(UdpClient udp,IPEndPoint game,long now) {

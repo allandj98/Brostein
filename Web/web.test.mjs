@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Script } from 'node:vm';
+import { createContext, Script } from 'node:vm';
 
 const html = readFileSync(new URL('./DRIV-Nett.html', import.meta.url), 'utf8');
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
@@ -30,5 +30,100 @@ test('Oslo and Solerna routes include usable elevation profiles', () => {
     assert.ok(Number.isFinite(m) && m > 0, `${n}: distance`);
     assert.ok(Number.isFinite(h) && h >= 0, `${n}: climbing`);
     assert.ok(Array.isArray(z) && z.length >= 2 && z.every(Number.isFinite), `${n}: elevation`);
+  }
+});
+
+// Run the bundled game against isolated DOM and storage doubles, without a live profile or radio.
+function game(width = 1366, height = 768) {
+  const store = new Map(), elements = new Map();
+  const noop = () => {};
+  const canvas = new Proxy({
+    createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop })
+  }, { get: (obj, key) => obj[key] ?? noop });
+  const element = () => ({
+    innerHTML: '', style: {}, getContext: () => canvas, replaceChildren: noop,
+    querySelector: () => ({ focus: noop })
+  });
+  for (const id of ['world','head','view','hud','panel','language','exit','height','pause',
+    'controls','status','meters','toast','cursor','btValue']) elements.set(id, element());
+  const context = createContext({
+    document: {
+      createElement: element, getElementById: id => elements.get(id), addEventListener: noop,
+      documentElement: {}, body: { classList: { toggle: noop } }
+    },
+    localStorage: { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) },
+    innerWidth: width, innerHeight: height, devicePixelRatio: 1, URLSearchParams,
+    location: { search: '' }, performance: { now: () => 0 }, requestAnimationFrame: noop,
+    addEventListener: noop
+  });
+  const run = source => new Script(source).runInContext(context);
+  run('window = parent = globalThis');
+  run(scripts[0][2]);
+  return { run, store, html: (id = 'panel') => elements.get(id).innerHTML };
+}
+
+test('Three bikes, two surfaces and a ride log work in both languages and stay fixed in a ride', () => {
+  const { run, store, html } = game(390, 844);
+  assert.equal(html().match(/data-a="bike:/g).length, 3);
+  assert.match(html(), /Landeveissykkel, 8 kg/);
+  assert.match(html(), /Grussykkel, 8,7 kg/);
+  assert.match(html(), /Temposykkel, 8 kg/);
+  assert.doesNotMatch(html(), /DRIV One|shop|chest/i);
+  run("handle('bike:1'); handle('gravel'); player.watts=251; scene(0); handle('start')");
+  assert.match(html('status'), /Grussykkel · Grus/);
+  run("handle('bike:0'); handle('asphalt'); for(let i=0;i<300;i++)advance(1/30); scene(0); handle('pause')");
+  assert.match(html(), /Grussykkel · Grus/);
+  run("handle('finish'); handle('lang')");
+  assert.match(html(), /Gravel bike · Gravel/);
+  assert.match(html(), /251 W/);
+  assert.equal(store.size, 0, 'Guest rides must not persist');
+});
+
+test('Legacy selections never equip new bikes, and saved kit, progress and profile isolation survive reloads', () => {
+  const { run, store, html } = game();
+  const user = '12345678-1111-2222-3333-000000000001';
+  const key = 'driv.web.v1.' + user;
+  const record = { i: 1, sec: 360, m: 1240, w: 100, h: 13, date: 42 };
+  store.set(key, JSON.stringify({ kg: 90, watts: 251, bike: 2, owned: [0,2], credit: 71, history: [record] }));
+  run(`init('${user}', 'nb')`);
+  assert.equal(run('player.bikeType'), 0);
+  run("handle('bike:2'); handle('gravel'); handle('bike:3'); init('', 'en')");
+  assert.equal(run('player.bikeType'), 0);
+  assert.equal(run('player.gravel'), false);
+  const p = JSON.parse(store.get(key));
+  assert.deepEqual(p.history, [record]);
+  assert.deepEqual(p.owned, [0,2]);
+  assert.equal(p.credit, 71);
+  assert.equal(p.bike, 2);
+  run(`init('${user}', 'en')`);
+  assert.equal(run('player.bikeType'), 2);
+  assert.equal(run('player.gravel'), true);
+  assert.match(html(), /Time trial bike/);
+  assert.equal(run('player.kg'), 90);
+  assert.equal(run('player.watts'), 251);
+  run("handle('log')");
+  assert.match(html(), /Kongsveien/);
+  assert.doesNotMatch(html(), /Time trial bike/, 'Do not invent bike data for old rides');
+});
+
+test('At 251 W the TT wins on a paved flat and the gravel bike wins on gravel', () => {
+  const { run } = game();
+  run('routes[0]={n:"Flat", m:10000, h:0, z:[0,0]}; player.kg=90; player.watts=251');
+  for (const surface of ['asphalt','gravel']) {
+    const speeds = [];
+    for (const id of [0,1,2]) {
+      run(`handle('bike:${id}'); handle('${surface}'); handle('start'); scene(0);
+        for(let j=0;j<6000;j++)advance(1/30)`);
+      speeds.push(run('trip.v'));
+      const { kg, cda, asphalt, gravel } = run('bikes[trip.bikeType]');
+      const v = speeds[id], crr = surface === 'gravel' ? gravel : asphalt;
+      const wheelWatts = v * (9.80665*(90+kg)*crr + .5*1.21*cda*v*v);
+      assert.ok(Math.abs(wheelWatts - 251*.972) < .01, 'Power balance at steady speed');
+      run("handle('pause');handle('drop')");
+    }
+    const [road, gravel, tt] = speeds;
+    if (surface === 'asphalt') assert.ok(tt > road && road > gravel);
+    else assert.ok(gravel > road && road > tt);
   }
 });

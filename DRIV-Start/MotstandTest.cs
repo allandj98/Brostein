@@ -11,13 +11,14 @@ partial class DrivSensor {
         internal long Time;
         internal int? Target;
         internal int Gear=12;
+        internal byte Crr=40;
         internal Func<byte[],byte> Result;
         readonly List<string> writes = new List<string>();
 
         internal MotorFixture() {
             Port = new FitnessPort(Write);
             Motor = new GradeMotor(Port, () => Target.HasValue?
-                new GradeDemand(Target.Value,Gear,8.5,99):(GradeDemand?)null, () => Time);
+                new GradeDemand(Target.Value,Gear,8.5,99,Crr,.32):(GradeDemand?)null, () => Time);
         }
         Task<bool> Write(byte[] b) {
             writes.Add(BitConverter.ToString(b));
@@ -73,6 +74,19 @@ partial class DrivSensor {
         await f.Motor.Release(); f.Expect("");
         f.Target=400; await f.Motor.Step(); f.Expect(start);
         await f.Motor.Release(); f.Expect("08-01 01");
+
+        // A 0.9% rise and the road bike's 40 -> 130 Crr transition
+        // must share the normal terrain ramp, even when changing together.
+        var surface=new MotorFixture{Target=90,Crr=130};
+        await surface.Motor.Step();surface.Expect(start);
+        surface.Time=500;await surface.Motor.Step();surface.Expect("11-00-00-00-00-5A-20");
+        surface.Time=1000;await surface.Motor.Step();surface.Expect("11-00-00-0A-00-82-20");
+        surface.Time=1500;await surface.Motor.Step();surface.Expect("11-00-00-3C-00-82-20");
+        surface.Time=2000;await surface.Motor.Step();surface.Expect("11-00-00-5A-00-82-20");
+        surface.Crr=40;
+        surface.Time=2500;await surface.Motor.Step();surface.Expect("11-00-00-5A-00-50-20");
+        surface.Time=3000;await surface.Motor.Step();surface.Expect("11-00-00-5A-00-28-20");
+        await surface.Motor.Release();surface.Expect(flat+" 08-01 01");
 
         // A gear selected before starting is part of the gentle startup.
         var preset=new MotorFixture{Gear=22,Target=1200};

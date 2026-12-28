@@ -48,13 +48,41 @@ function Update-RideSource([string]$Name,[string]$s){
             $s=Patch-Source $s 'static const int32 Initial=' 'const int32 Initial='
         }
         'DrivSession.h' {
+            $s=Patch-Source $s 'bool bReady=false, bCompleted=false, bCheck=false;' @'
+bool bReady=false, bCompleted=false, bCheck=false;
+    int32 PlaybackRate=1, PendingRate=0;
+    double PlaybackUntil=0.;
+    bool bAssisted=false;
+'@
+            $s=Patch-Source $s 'if (!IsOpen() || !bReady || bCheck || bStreetDemo' 'if (bAssisted || !IsOpen() || !bReady || bCheck || bStreetDemo'
+            $s=Patch-Source $s 'if (!bReturnValid) return;' 'if (bAssisted || !bReturnValid) return;'
             $s=Patch-Source $s 'if (!IsOpen()) return;' 'if (DrivHub::InRide()) DrivHub::Leave(true); if (!IsOpen()) return;'
             $s=Patch-Source $s 'FPlatformMisc::RequestExitWithStatus(false,1);' 'if(!DrivHub::InRide()) FPlatformMisc::RequestExitWithStatus(false,1);'
+        }
+        'DrivWindow.h' {
+            # Insert before the world-specific C++ symbol rewrite. Each world
+            # retains its own rider, HUD coordinates and session state.
+            $controls=[IO.File]::ReadAllText("$PSScriptRoot\ManualPlayback.inl")
+            if(!$s.Contains('P.GroupRide.Waiting()')){$controls=$controls.Replace('!P.GroupRide.Active()','!P.bFinished')}
+            $s=Patch-Source $s '#include "DrivGameMode.h"' ('#include "DrivGameMode.h"'+[Environment]::NewLine+'#include "DrivManual.h"')
+            $s=Patch-Source $s '    inline EButton Hit(' ($controls+[Environment]::NewLine+'    inline EButton Hit(')
+            $s=Patch-Source $s 'Label(A+139,Top+15,TEXT("F11"),Dim,13.f);' ('Label(A+139,Top+15,TEXT("F11"),Dim,13.f);'+[Environment]::NewLine+'        DrawPlayback(PC,P,X,Box,Label);')
+        }
+        'DrivDockUI.inl' {
+            $s=Patch-Source $s 'const bool HasRide=P.Session.MetresEarned>0.;' 'const bool HasRide=!P.Session.bAssisted && P.Session.MetresEarned>0.;'
+            $s=Patch-Source $s 'FString(TEXT("Ingen distanse"))' 'FString(P.Session.bAssisted ? TEXT("Testtur") : TEXT("Ingen distanse"))'
+        }
+        'DrivPausePanel.inl' {
+            $s=Patch-Source $s 'const double Metres=Bike->Session.MetresEarned;' 'const double Metres=Bike->Session.bAssisted ? Bike->Distance : Bike->Session.MetresEarned;'
+            $s=Patch-Source $s 'Label(Left+22,Top+93,Details,Ash' 'Label(Left+22,Top+93,Bike->Session.bAssisted ? FString(TEXT("Testtur med spoling. Turen lagres ikke.")) : Details,Ash'
         }
         'DrivGameMode.cpp' {
             $s=Patch-Source $s 'FFileHelper::LoadFileToArray(' 'DrivHub::LoadMotion('
         }
         'DrivRide.cpp' {
+            $s=Patch-Source $s 'if (Pressed(EKeys::F12))' ('DrivWindow::PlaybackInput(PC,*this);'+[Environment]::NewLine+'        if (Pressed(EKeys::F12))')
+            $s=Patch-Source $s 'Traffic.Reset(*this);' ('Traffic.Reset(*this);'+[Environment]::NewLine+'    Session.PlaybackRate=1; Session.PendingRate=0;')
+            $s=Patch-Source $s 'double Left = FMath::Clamp(double(DeltaTime),0.,2.);' 'double Left = DrivWindow::PlaybackSeconds(*this,DeltaTime);'
             $s=Patch-Source $s 'FPlatformMisc::RequestExit(false);' 'DrivHub::Leave();'
             $s=Patch-Source $s 'Super::Tick(DeltaTime);' ('Super::Tick(DeltaTime);'+[Environment]::NewLine+'    if (DrivHub::InRide()) DrivHub::RideFrame(bDataReady && (Session.bReady || bShowcase),bPausedRide,Metres,Power);')
             $logic='DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar)'

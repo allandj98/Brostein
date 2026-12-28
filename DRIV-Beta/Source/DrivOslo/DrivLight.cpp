@@ -25,7 +25,9 @@ void ADrivPawn::AddLighting()
     double SunYaw=bDusk ? 143. : -52.;
     double SunElevation=bDusk ? 10.5 : 22.;
     if (bTrack) { SunYaw=-65.; SunElevation=69.; }
+    else if (bValley && !bDusk) { SunElevation=33.; SunYaw=-62.; }
     else if (bLyse && !bDusk) { SunElevation=42.; SunYaw=25.; }
+    else if (bKopparen && !bDusk) { SunElevation=28.; SunYaw=-77.; }
     if(PhotoLight)
     {
         FParse::Value(FCommandLine::Get(),TEXT("DrivSunYaw="),SunYaw);
@@ -52,6 +54,11 @@ void ADrivPawn::AddLighting()
     Sky->SetupAttachment(GetRootComponent());
     Sky->SetSkyLuminanceFactor(bDusk ? FLinearColor(1.2f,1.18f,1.24f) : FLinearColor(1.34f,1.52f,1.69f));
     Sky->SetMieScatteringScale(bDusk ? .005f : .0049f);
+    if(bKopparen)
+    {
+        Sky->SetMieScatteringScale(.0024f);
+        Sky->SetAerialPespectiveViewDistanceScale(.44f);
+    }
     Sky->RegisterComponent();
 
     if (!FParse::Param(FCommandLine::Get(),TEXT("DrivLightSky")))
@@ -83,10 +90,10 @@ void ADrivPawn::AddLighting()
     UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this);
     Fog->SetupAttachment(GetRootComponent());
     Fog->SetRelativeLocation(FVector(0.,0.,17500.));
-    Fog->SetFogDensity(bTrack ? .001f : bLyse ? .012f : bDusk ? .016f : .022f);
+    Fog->SetFogDensity(bKopparen ? .00145f : bTrack ? .001f : bLyse ? .012f : bDusk ? .016f : .022f);
     Fog->SetFogHeightFalloff(.067f);
-    Fog->SetStartDistance(3200.f);
-    Fog->SetFogMaxOpacity(.78f);
+    Fog->SetStartDistance(bKopparen?65000.f:3200.f);
+    Fog->SetFogMaxOpacity(bKopparen?.36f:.78f);
     Fog->SetVolumetricFog(!FParse::Param(FCommandLine::Get(),TEXT("DrivLightSky")));
     Fog->RegisterComponent();
 
