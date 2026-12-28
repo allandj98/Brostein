@@ -4,7 +4,7 @@
 
 ## Lokal prøve på Windows
 
-Serveren er et separat utviklingsprosjekt. Windows 0.2.2 har fellesturer slått av. Bruk [Node.js 26.15.1](../../docs/Utvikling.md) fra prosjektroten. Vi tester også Node.js 24. Testene trenger ingen pakkeinstallasjon eller ekte konto.
+Serveren er et separat utviklingsprosjekt. Windows 0.2.3 har fellesturer slått av. Bruk [Node.js 26.15.1](../../docs/Utvikling.md) fra prosjektroten. Vi tester også Node.js 24. Testene trenger ingen pakkeinstallasjon eller ekte konto.
 
 ~~~powershell
 node --test Online/server/server.test.mjs
@@ -24,7 +24,7 @@ Kjør `node Online/server/load-test.mjs` for en separat prøve med 100 simulerte
 2. Legg serverfilene i `/opt/driv/server`. Opprett `/srv/driv/public` for ferdige spillfiler og `/var/lib/driv` for databasen. Angi miljøvariablene nedenfor i en skjermet fil, eksempelvis `/etc/driv/server.env`. Sett en ny, tilfeldig arrangørnøkkel med minst 32 tilfeldige byte. Hold den utenfor kildekode, bygg, nettsted, logger og nedlastingsfiler.
 3. Tilpass [driv.service.example](driv.service.example) og [Caddyfile.example](Caddyfile.example) til verten. Bytt eksempeladresser, kontroller sertifikatet og la mellomtjeneren erstatte X-Real-IP med klientens adresse. Unngå logging av Authorization, forespørselskropper og engangskoder. Sett grenser på trafikk og antall forbindelser hos mellomtjeneren.
 4. Kontroller GET /healthz bak HTTPS. Klienten må støtte serveren før du kan prøve to separate kontoer på hver sin PC. Hold arrangørnøkkelen utenfor spillerklienten.
-5. Filserveren er valgfri. Sett DRIV_PUBLIC kun for et eget nedlastingsområde. Den tidligere protokollen for signerte rutepakker er adskilt fra Windows 0.2.2. Test at anonyme brukere får HTTP 401 på beskyttede filer før publisering.
+5. Filserveren er valgfri. Sett DRIV_PUBLIC kun for et eget nedlastingsområde. Den tidligere protokollen for signerte rutepakker er adskilt fra Windows 0.2.3. Test at anonyme brukere får HTTP 401 på beskyttede filer før publisering.
 
 | Variabel | Bruk |
 | --- | --- |
