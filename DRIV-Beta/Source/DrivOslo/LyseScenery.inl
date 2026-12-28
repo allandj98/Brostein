@@ -3,6 +3,7 @@
 // geometry submitted to UE, and the input CSV path, use centimetres.
 struct FLyse
 {
+    bool bGravel=false;
     UProceduralMeshComponent* Land;
     UMaterialInterface* Ground;
     FRandomStream Seed{4224};
@@ -159,9 +160,10 @@ struct FLyse
     }
 };
 
-static void BuildLyse(UProceduralMeshComponent* Mesh,const TArray<FVector>& Path)
+static void BuildLyse(UProceduralMeshComponent* Mesh,const TArray<FVector>& Path,bool bGravel)
 {
     if(!IsValid(Mesh)||Path.Num()<2) return;
     FLyse Scene(Mesh,Path);
+    Scene.bGravel=bGravel;
     Scene.Draw();
 }

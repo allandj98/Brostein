@@ -23,13 +23,19 @@ foreach($world in 'DRIV-Beta'){
     }
 }
 $norway=[IO.Directory]::CreateDirectory("$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData")
-Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta\Content\DrivData\lysebotn.csv') -Destination $norway.FullName -Force
+foreach($road in 'lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn'){
+    $csv=Join-Path (Split-Path $PSScriptRoot) "DRIV-Beta\Content\DrivData\$road.csv"
+    Copy-Item -LiteralPath $csv -Destination $norway.FullName -Force
+}
+& "$PSScriptRoot\Expand-Kopparen.ps1" -Destination $norway.FullName
+Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Start-Sorkedalen.cmd') -Destination $Output -Force
 # Each course uses the same shaders, window and Unreal runtime. Only the
 # sampled paths, meshes and route-specific data differ between worlds.
 foreach($world in 'DRIV-Kongsveien','Solara'){
     $from=Join-Path (Split-Path $PSScriptRoot) "$world\Content\DrivData"
     $to="$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\$world\DrivData"
-    if(!(Test-Path "$from\rider.drv")){throw "Missing ride data: $from"}
+    $rig=if($world -eq 'Solara'){'hero.drv'}else{'rider.drv'}
+    if(!(Test-Path "$from\$rig")){throw "Missing ride data: $from"}
     & robocopy.exe $from $to /E /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP
     if($LASTEXITCODE -ge 8){throw "Data copy failed: $world"}
 }

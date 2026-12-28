@@ -3,6 +3,7 @@ param(
     [string]$Output='C:\workspace\DrivUEHub\Portable',
     [string]$Work='C:\workspace\DrivUEHub',
     [string[]]$Plan=@(),
+    [hashtable]$ExpectedBikes=@{},
     [ValidateRange(1,3600)][int]$TimeoutSeconds=230,
     [switch]$NoShots,
     [switch]$Standalone,
@@ -72,15 +73,30 @@ try{
     while(!$proc.WaitForExit(120)){
         if($clock.Elapsed.TotalSeconds -gt $TimeoutSeconds){throw "Timeout after $TimeoutSeconds seconds."}
         if(Test-Path -LiteralPath "$qa\service-error.txt"){throw 'The QA service failed to start.'}
-        if(!$defaultPlan -or !(Test-Path -LiteralPath "$qa\state.json")){continue}
-        $stamp=[IO.File]::GetLastWriteTimeUtc("$qa\state.json").Ticks
-        if($stamp -eq $lastStamp){continue}
-        try{$state=Read-DrivSnapshot}catch [IO.IOException]{continue}
+        if(!$defaultPlan -and !$ExpectedBikes.Count){continue}
+        # On Windows the file can briefly be delete-pending during replacement.
+        # Only skip the transient read. The final assertions still require a valid state.
+        try{
+            if(![IO.File]::Exists("$qa\state.json")){continue}
+            $stamp=[IO.File]::GetLastWriteTimeUtc("$qa\state.json").Ticks
+            if($stamp -eq $lastStamp){continue}
+            $state=Read-DrivSnapshot
+        }catch [IO.IOException]{continue}
+        catch [UnauthorizedAccessException]{continue}
         $lastStamp=$stamp
         if($state.error){throw $state.error}
         if($state.riding){
             if($state.gamePid -ne $proc.Id){throw "Route $($state.route) started in a different process ($($state.gamePid))."}
             if($state.mode -ne 'manual' -or $state.watts -ne 251){throw 'Expected 251 W manual mode.'}
+            if($ExpectedBikes.Count){
+                $bike=$ExpectedBikes[$state.route]
+                if(!$bike){throw "Unexpected route $($state.route)"}
+                $parts=$state.rideArgs -split ' '
+                if($parts -notcontains "-KitBike=$($bike.id)" -or $parts -notcontains "-DrivBikeKg=$($bike.kg)" -or
+                   $parts -notcontains "-DrivAero=$($bike.drag)" -or ($parts -contains '-DrivGravel') -ne $bike.gravel){
+                    throw "Unexpected equipment for $($state.route)"
+                }
+            }
             if(!$seen.ContainsKey($state.route)){
                 $seen[$state.route]=$state.world
                 Write-Host "Started $($state.route) in $($state.world), PID $($proc.Id)"
@@ -100,6 +116,9 @@ try{
             $image=Join-Path $qa ([IO.Path]::GetFileName($step.Substring(5))+'.png')
             if(!(Test-Path -LiteralPath $image) -or (Get-Item -LiteralPath $image).Length -lt 100){throw "Missing image $image"}
         }
+    }
+    foreach($key in $ExpectedBikes.Keys){
+        if(!$seen.ContainsKey($key)){throw "Ride not observed for $key"}
     }
     if($defaultPlan){
         $state=Read-DrivSnapshot

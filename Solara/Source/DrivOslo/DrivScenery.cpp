@@ -147,6 +147,7 @@ struct FBatch
 struct FWorld
 {
     const TArray<FVector>& Path;
+    bool bGravel=false;
     const double Start;
     const double Length;
     FDrivRoadFrame Frame;
@@ -174,6 +175,7 @@ struct FWorld
             const double Tracks = std::abs(std::abs(A-1.68)-.75);
             const double Wear = 1. - Ease(Tracks/.53);
             const double Edge = Ease((A-2.79+.08*std::sin(D*.73))/.64);
+            if(bGravel) return Shade(Mix(Paint(0x927b62),Paint(0xc8aa82),Warm),Irregular*(1.-.14*Wear));
             const FColor Tarmac = Mix(Paint(0x50565d),Paint(0x66686a),Warm*.53+Wear*.34);
             return Shade(Mix(Tarmac,Paint(0x746e61),Edge*.47),.49+.51*Irregular);
         }
@@ -235,7 +237,7 @@ struct FWorld
             const FVector Lift=Up*1.18;
             Batch.Quad(Ground(S,A)+Lift,Ground(T,A)+Lift,Ground(T,B)+Lift,Ground(S,B)+Lift,C);
         };
-        for (int32 I=-FDrivRoadFrame::Before; I<Path.Num()-1; ++I)
+        for (int32 I=-FDrivRoadFrame::Before; !bGravel && I<Path.Num()-1; ++I)
         {
             const double S=I*2., T=S+2.;
             if (S+Start<5300. && I%3==0) Line(S,T,-.058,.058,Yellow);
@@ -828,10 +830,11 @@ void FWorld::Details()
 }
 } // namespace DrivScenery
 
-void BuildDrivScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Path, double StartDistance)
+void BuildDrivScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Path, double StartDistance, bool bGravel)
 {
     if (!IsValid(Mesh) || !FMath::IsFinite(StartDistance) || !FDrivRoadFrame::IsUsable(Path)) return;
     DrivScenery::FWorld World(Path,StartDistance);
+    World.bGravel=bGravel;
     World.Surface();
     World.Tower();
     DrivScenery::AddArena(World);

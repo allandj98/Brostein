@@ -20,6 +20,7 @@ Fortsett i samme vindu etter tjenestetesten. Installer Unreal Engine 5.9 og C++-
 
 ~~~powershell
 $ue = "$env:ProgramFiles\Epic Games\UE_5.9"
+.\DRIV-UE-Kilde\Expand-Kopparen.ps1
 $project = (Resolve-Path '.\DRIV-Beta\DrivOslo.uproject').Path
 & "$ue\Engine\Build\BatchFiles\Build.bat" DrivOsloEditor Win64 Development "-Project=$project" -WaitMutex
 if ($LASTEXITCODE) { throw 'Editor build failed' }
@@ -42,7 +43,12 @@ Editor-steget lager `Binaries/Win64` som pakkeverktøyet trenger. Bare DRIV-Beta
 
 ~~~powershell
 .\DRIV-UE-Kilde\Test-Single.ps1 -Output "$work\Portable" -Work "$work\QA" -Standalone -NoShots -VersionFolder Direkte
+.\DRIV-UE-Kilde\Test-Bikes.ps1 -Output "$work\Portable" -Work "$work\QA"
+.\DRIV-UE-Kilde\Test-Sorkedalen.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder Direkte
+.\DRIV-UE-Kilde\Test-TryvannTarn.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder Direkte
 .\DRIV-UE-Kilde\Installer\Build.ps1 -Source "$work\Portable" -Output "$work\Setup" -WorkRoot "$work\Installer"
 ~~~
+
+I den portable utgaven åpner `Start-Sorkedalen.cmd` spillet med `-DrivSorkedalen`. Dette velger langturen etter innlogging uten å starte syklingen. Standardikonet åpner den vanlige menyen. På eldre utviklingsmaskiner som har en snarvei til `DRIV-Start\DRIV.exe`, kan `LegacyEntry.cs` kompileres som Windows-program med .NET Framework og System.Windows.Forms. Behold det gamle programmet som `DRIV-Classic.exe` ved siden av dette startprogrammet. Nyinstallasjoner trenger bare `DRIV-Unreal.exe`.
 
 Start `DRIV-Unreal.exe` i Portable og test gjest, manuell watt, tur, pause og lagring. Installasjonsprogrammet ligger i `Setup\DRIV-Setup.exe`. Det er usignert. Kontroller utgaven på en ren test-PC før du gjør den tilgjengelig for spillere.

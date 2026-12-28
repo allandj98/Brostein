@@ -12,29 +12,27 @@ struct FDrivRoadBike
 {
 private:
     struct FPatch { int32 Vertex; FVector Position, Normal; };
-    std::vector<FPatch> Static, Spider, Cassette, Rotors[2], Chain[2], Caliper;
+    std::vector<FPatch> Static, Spider, Cassette, Wheels[2], Chain[2], Caliper, Extensions;
     FVector ChainStep[2];
+    int32 HardwareStart=0,HardwareEnd=0;
     // Centimetres in the DRV2 frame. Each family uses the same contact points
-    // for the hands, saddle, pedals and road. Only the frame tubes change.
-    struct FFrame { double StayRise, Slope, TopDepth, ForkDepth, Bow, SeatDepth; };
+    // for the hands, saddle, pedals and road.
+    struct FFrame
+    {
+        double StayRise, Slope, TopDepth, ForkDepth, Bow, SeatDepth;
+        double RearDepth, FrontDepth, TyreWidth;
+    };
     static constexpr FFrame Profiles[]={
-        { .0,  .6,.83, .86,.82,.86},  // Fjord
-        {4.3, 2.5,.65, .67,.47,.67},  // Varde
-        {-3.1,-.9,.95,1.13,.95,1.07}, // Skifer
-        {-1.8,-.4,.87,1.03,.62,1.01}, // Føn
-        {3.8, 1.4,.71, .73,.56,.74},  // Jotun
-        {1.8, 3.5,.76, .79,1.1,.81},  // Vidde
-        {-4.0,-1.3,1.,1.21,.98,1.13}, // Lyn
-        {2.7, 3.1,.69, .76,.95,.76},  // Dis
-        { .9,  .9,.81, .82,.69,.82},  // Furu
-        {-2.4, .0,.91,1.08,.86,1.05}  // Glød
+        { 1.1, 1.2,.76, .81,.73,.79, 4.5,4.5,2.8}, // Road
+        { 2.4, 3.7,.82, .92,1.8,.86, 3.0,3.0,4.2}, // Gravel
+        {-3.8,-1.1,.98,1.17,.85,1.1, 8.5,6.8,2.8}  // Time trial
     };
     static FVector Centre() { return FVector(-10.5,0.,27.2); }
 
     // Extra metal parts occupy the existing opaque section. Indexed rings
     // share their edges, with no additional material, tick or draw call.
     void Hardware(TArray<FVector>& P,TArray<FVector>& N,TArray<FVector2D>& UV,
-                  TArray<FColor>& Paint,TArray<int32>& Faces)
+                  TArray<FColor>& Paint,TArray<int32>& Faces,bool TimeTrial)
     {
         const FColor Machined(167,178,188),Brushed(99,112,122),Graphite(44,49,58), Black(22,25,31);
         const FVector Axle(-51.4,0.,34.), Crank=Centre(), Y=FVector::RightVector;
@@ -92,6 +90,32 @@ private:
             Parts.reserve(P.Num()-Begin);
             for (int32 I=Begin;I<P.Num();++I) Parts.push_back({I,P[I],N[I]});
         };
+        if(TimeTrial)
+        {
+            // Clip-on extensions keep the brake hoods available to the rider.
+            // Both cuffs and grips turn about the headset, not the front axle.
+            const int32 Begin=P.Num();
+            for(double Side:{-1.,1.})
+            {
+                const FVector Mount(47.6,7.9*Side,85.1),Pad(43.,9.6*Side,90.1);
+                const FVector Root(47.6,7.9*Side,88.9),Bend(65.,4.6*Side,91.8),Tip(70.,4.*Side,98.);
+                Link(Mount,Root,1.64,1.24,Graphite);
+                Link(Pad-FVector::UpVector,Root,1.08,1.05,Black);
+                Link(Root,Bend,1.12,1.03,Black);
+                Link(Bend,Tip,1.25,1.19,Graphite);
+                Link(Tip,Tip+(Tip-Bend)*.094,1.19,1.12,FColor(196,252,123));
+                // Shallow oval forearm pads, with the long axis parallel to travel.
+                const int32 FirstPad=P.Num();
+                Link(Pad-FVector::UpVector*.7,Pad+FVector::UpVector*.7,3.85,3.63,Black);
+                for(int32 K=FirstPad;K<P.Num();++K)
+                {
+                    P[K].X=Pad.X+(P[K].X-Pad.X)*1.34;
+                    N[K].X/=1.34;
+                    N[K]=N[K].GetSafeNormal();
+                }
+            }
+            Remember(Begin,Extensions);
+        }
         // Left-side brake carriers, rotor slots, through-axles and hydraulic
         // calipers. The rotor spins with its wheel. The caliper only steers.
         for(int32 J=0;J<2;++J)
@@ -118,7 +142,31 @@ private:
                     Link(CentreSlot-Cut,CentreSlot+Cut,.13,.13,Graphite);
                 }
             }
-            Remember(Start,Rotors[J]);
+            if(TimeTrial && J==0)
+            {
+                // Two slightly dished carbon panels meet the deep rear rim.
+                // The valve mark rotates with the wheel even while coasting.
+                constexpr int32 Sectors=88;
+                for(double Side:{-1.,1.})
+                {
+                    const int32 First=P.Num();
+                    for(int32 K=0;K<Sectors;++K)
+                    {
+                        const double Angle=Side*6.283185307179586*K/Sectors;
+                        const FVector Axis(std::cos(Angle),0.,std::sin(Angle));
+                        const FVector Normal=(Axis*.102+Y*Side).GetSafeNormal();
+                        const FColor Panel=K%22<2 ? FColor(49,48,76) : FColor(29,31,43);
+                        Vertex(Hub+Y*(Side*2.65)+Axis*2.15,Normal,Panel);
+                        Vertex(Hub+Y*(Side*.46)+Axis*23.5,Normal,K==0 ? FColor(96,88,232) : Panel);
+                    }
+                    for(int32 K=0;K<Sectors;++K)
+                    {
+                        const int32 A=First+K*2,B=First+((K+1)%Sectors)*2;
+                        Tri(A,B,B+1);Tri(A,B+1,A+1);
+                    }
+                }
+            }
+            Remember(Start,Wheels[J]);
             const int32 ClampStart=P.Num();
             const FVector Side=J ? FVector(-.36,0.,.93):FVector(.986,0.,.166);
             const FVector Across(-Side.Z,0.,Side.X);
@@ -215,20 +263,41 @@ private:
     }
 
 public:
+    // The first 55,050 corners form the original bicycle. Additional bike
+    // vertices follow the body, before any optional helmet and face meshes.
+    // Filter by vertex range since avatar selection can remove body faces.
+    static constexpr int32 OriginalBikeIndices=55050;
+    bool CanPark(int32 Vertices,int32 Indices) const
+    {
+        return HardwareEnd>HardwareStart && Vertices>=HardwareEnd && Indices>=OriginalBikeIndices;
+    }
+    int32 ParkedIndices(TArray<uint32>& Faces) const
+    {
+        auto IsHardware=[&](uint32 I){return I>=uint32(HardwareStart) && I<uint32(HardwareEnd);};
+        int32 Count=OriginalBikeIndices;
+        for(int32 I=OriginalBikeIndices;I+2<Faces.Num();I+=3)
+        {
+            if(!IsHardware(Faces[I]) || !IsHardware(Faces[I+1]) || !IsHardware(Faces[I+2])) continue;
+            for(int32 K=0;K<3;++K) Faces[Count++]=Faces[I+K];
+        }
+        return Count;
+    }
     void Bind(const FDrivMotion& Clip,bool Other,TArray<FVector>& P,TArray<FVector>& N,
               TArray<FVector2D>& UV,TArray<FColor> Palettes[][2],TArray<int32>& Faces,int32 Model=0)
     {
-        Static.clear(); Spider.clear(); Cassette.clear(); Caliper.clear();
-        for(int32 J=0;J<2;++J){ Rotors[J].clear(); Chain[J].clear(); }
-        const FFrame& Fit=Profiles[Other ? 0:std::clamp(Model,0,9)];
+        Static.clear(); Spider.clear(); Cassette.clear(); Caliper.clear(); Extensions.clear();
+        HardwareStart=HardwareEnd=0;
+        for(int32 J=0;J<2;++J){ Wheels[J].clear(); Chain[J].clear(); }
+        if(Other || Model<0 || Model>=int32(UE_ARRAY_COUNT(Profiles))) Model=0;
+        const FFrame& Fit=Profiles[Model];
         const bool Lite=Clip.Verts==6164;
         const FVector Crank=Centre(), Y=FVector::RightVector;
         const FVector Old=FVector(53.8,0.,38.6).GetSafeNormal();
         const FVector OldUp=FVector::CrossProduct(Old,Y);
         const FVector D=FVector(49.2,0.,47.8).GetSafeNormal();
         const FVector Up=FVector::CrossProduct(D,Y);
-        const FColor Carbon(24,29,36),Ocean(13,61,83),Lagoon(13,142,157),
-            Ice(166,230,225),Pearl(243,242,221),Copper(248,137,64);
+        const FColor Carbon(24,29,36),Ocean(8,53,74),Lagoon(22,170,187),
+            Ice(229,252,248),Pearl(243,242,221);
         auto Dot=[](const FVector& A,const FVector& B){return FVector::DotProduct(A,B);};
         auto Rotate=[&](FVector V)
         { return D*Dot(V,Old)+Up*Dot(V,OldUp)+Y*V.Y; };
@@ -258,7 +327,7 @@ public:
             const double H=Dot(A-Crank,OldUp);
             A=Crank+D*(X*1.0359)+Up*(H*.822)+Y*(A.Y*.936);
             B=Rotate(B)+Up*(.17*Dot(B,OldUp));
-            C=X<11. ? Carbon:(X<19. ? Lagoon:(X<20.9 ? Copper:(X<48.5 ? Ocean:Lagoon)));
+            C=X<11. ? Carbon:(X<19. ? Lagoon:(X<20.9 ? Ice:(X<48.5 ? Ocean:Lagoon)));
         };
         Surface(Lite?7320:33348,Lite?7740:34188,Tube);
         if(!Lite)
@@ -365,7 +434,7 @@ public:
             Shade(42336,42504,FColor(51,56,61));
             Shade(44484,44652,FColor(51,56,61));
             Shade(46860,47028,Lagoon);
-            Shade(48144,48312,Copper);
+            Shade(48144,48312,Ice);
             // Recess the original smooth cassette behind the new cogs.
             Surface(49044,49716,[](FVector& A,FVector&,FColor&)
             {
@@ -386,7 +455,34 @@ public:
                 A.Y=5.4+(A.Y-5.)*.57;
                 A.Z-=.84*FMath::Clamp((30.-A.Z)/10.,0.,1.);
             });
-            Hardware(P,N,UV,Palettes[0][0],Faces);
+            HardwareStart=P.Num();
+            Hardware(P,N,UV,Palettes[0][0],Faces,Model==2);
+            HardwareEnd=P.Num();
+            // Fit the wheel in local space once, before steering and rolling.
+            // More tyre width leaves the 34 cm rolling radius unchanged.
+            for(int32 I=0;I<int32(Clip.Front);++I)
+            {
+                const int32 Front=I>=int32(Clip.Rear) ? 1 : 0;
+                const FVector Hub(Front ? 51.4 : -51.4,0.,34.);
+                const auto* V=Clip.Samples+9*I;
+                FVector R=FVector(FDrivMotion::Coord(V),FDrivMotion::Coord(V+2),FDrivMotion::Coord(V+4))*.01-Hub;
+                const double Radius=std::sqrt(R.X*R.X+R.Z*R.Z);
+                if(Radius<=22.) continue;
+                FVector Normal(FDrivMotion::Normal(V+6),FDrivMotion::Normal(V+7),FDrivMotion::Normal(V+8));
+                if(Radius<31.5)
+                {
+                    const double Depth=Front ? Fit.FrontDepth : Fit.RearDepth;
+                    const double Scale=1.+(5.-Depth)*FMath::Clamp((31.5-Radius)/5.,0.,1.)/Radius;
+                    R.X*=Scale;R.Z*=Scale;
+                }
+                else if(Fit.TyreWidth>2.8)
+                {
+                    const double Width=1.+(Fit.TyreWidth/2.8-1.)*FMath::Clamp((Radius-31.5)/1.2,0.,1.);
+                    R.Y*=Width; Normal.Y/=Width;
+                }
+                else continue;
+                Wheels[Front].push_back({I,Hub+R,Normal.GetSafeNormal()});
+            }
         }
     }
 
@@ -414,9 +510,10 @@ public:
         const double Rolling=std::fmod(Travel/.34,Tau);
         Turn(Spider,Centre(),Cycle*Tau);
         Turn(Cassette,Rear,Cycle*Tau*4.);
-        Turn(Rotors[0],Rear,Rolling);
-        Turn(Rotors[1],FrontHub,Rolling,true);
+        Turn(Wheels[0],Rear,Rolling);
+        Turn(Wheels[1],FrontHub,Rolling,true);
         Turn(Caliper,FrontHub,0.,true);
+        Turn(Extensions,FVector(36.8,0.,0.),0.,true);
         const double Pitch=52.*Cycle-std::floor(52.*Cycle);
         for(int32 J=0;J<2;++J)
         {

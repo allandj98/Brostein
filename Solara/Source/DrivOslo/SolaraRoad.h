@@ -9,7 +9,7 @@ inline FVector RightAt(const TArray<FVector>& Path,int32 I)
     return FVector::CrossProduct(FVector::UpVector, Path[FMath::Min(I+1,Path.Num()-1)]-Path[FMath::Max(0,I-1)]).GetSafeNormal();
 }
 
-inline void Build(FSolaraMesh& M,int32 Route,const TArray<FVector>& Path,int32 Begin,int32 End)
+inline void Build(FSolaraMesh& M,int32 Route,const TArray<FVector>& Path,int32 Begin,int32 End,bool bGravel)
 {
     const FVector Z=FVector::UpVector;
     const FColor Chalk(238,234,210),Ink(26,39,55),Amber(250,183,54);
@@ -50,6 +50,11 @@ inline void Build(FSolaraMesh& M,int32 Route,const TArray<FVector>& Path,int32 B
                 }
                 if(W>3.04 && W<3.16 && S>=FtpHill::HillStart && S<FtpHill::Summit && (I%8)<3)
                     C=FColor(255,153,55);
+            }
+            if(bGravel && W<=3.35)
+            {
+                const int32 G=Tone+((I*41+J*17)%9)-(W>1.09 && W<2.03?15:0);
+                C=FColor(171+G,144+G,110+G);
             }
             M.Quad(A(L),B(L),B(U),A(U),C);
         }

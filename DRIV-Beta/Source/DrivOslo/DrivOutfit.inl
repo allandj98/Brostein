@@ -6,7 +6,7 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
     Read();
     if(!Enabled || Clip.Verts!=23563) { Enabled=false; return; }
     auto& C=Swatches[0];
-    const FSwatch Frame(RacePaint ? RaceColours[RacePaint-1] : BikePalette[Bike]);
+    const FSwatch Frame(BikePalette[Bike]);
     if(Persona) { Helmet=0; Glasses=0; Jersey=0; Bibs=0; Gloves=0; Socks=0; Shoes=0; }
     HelmetFinish.Resolve(Helmet);
     ShirtFinish.Resolve(Jersey);
@@ -45,19 +45,6 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
         }
     };
 
-    // Scale only the inner rim, spoke nipples and decals. The outer tyre
-    // and the hub remain fixed so the travelled distance stays identical.
-    const double FrontDepth=(RimMm ? RimMm : RimDepthMm[Bike])*.1;
-    const double RearDepth=RearRimMm ? RearRimMm*.1 : FrontDepth;
-    Zone(0,33348,[&](int32 I,FVector V)
-    {
-        const bool Rear=I<int32(Clip.Rear);
-        const double Hub=Rear ? -51.4 : 51.4;
-        const double Depth=Rear ? RearDepth : FrontDepth;
-        const double Radius=std::sqrt(Square(V.X-Hub)+Square(V.Z-34.));
-        if(Radius>22. && Radius<31.5)
-            Wheels.push_back({I,1.+(5.-Depth)*Sat((31.5-Radius)/5.)/Radius});
-    });
     for(int32 Base:{0,16674})
     {
         // The six rim graphics are separate mouldings, three per side.
@@ -68,21 +55,19 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
             Paint(Strip+192,Strip+264,Mix(Frame.Trim,Frame.Main,.13));
             Paint(Strip+264,Strip+312,Mix(FColor(85,92,98),Frame.Trim,.31));
         }
-        if((Base==0 ? RearDepth : FrontDepth)>=5.8)
+        if(Bike==2)
         {
             // A darker spoke bed and bright bead line accent the deep rims.
             Paint(Base+3168,Base+3696,Mix(FColor(56,62,72),Frame.Main,.11));
             Paint(Base+7920,Base+8448,Mix(FColor(56,62,72),Frame.Main,.11));
         }
-        if(Bike==1 || Bike==3 || Bike==6 || Bike==9)
-        {
-            Paint(Base+2112,Base+3168,FColor(33,33,36));
-            Paint(Base+8448,Base+9504,FColor(33,33,36));
-        }
+        const FColor Sidewall=Bike==1 ? FColor(180,129,81) : FColor(33,33,36);
+        Paint(Base+2112,Base+3168,Sidewall);
+        Paint(Base+8448,Base+9504,Sidewall);
     }
     // Cross sections vary independently of paint. Resize the down tube
     // and the raised lettering about the same axle to avoid floating marks.
-    constexpr double Width[]={1.,.81,1.12,1.06,.85,.91,1.16,.89,.96,1.09};
+    constexpr double Width[]={.93,1.02,1.14};
     const FVector BB(-10.5,0.,27.2),Axis=FVector(49.2,0.,47.8).GetSafeNormal();
     auto Resize=[&](int32 I,FVector)
     {
@@ -96,13 +81,13 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
     {
         const auto& V=P[0][I];
         const double L=FVector::DotProduct(V-BB,Axis);
-        const double Split=25.+(Bike%5)*7.;
+        const double Split=25.+Bike*7.;
         C[I]=L<Split?Frame.Dark:Frame.Main;
         if(V.Z>75.) C[I]=V.X<-16.?Frame.Dark:(V.X>24.?Frame.Trim:Frame.Main);
         if(L>19. && L<22.) C[I]=Frame.Trim;
     });
     const int32 Lightness=Frame.Main.R*3+Frame.Main.G*6+Frame.Main.B;
-    const bool UseDark=RacePaint ? Lightness>=1510 : Bike==1 || Bike==5 || Bike==6;
+    const bool UseDark=Lightness>=1510;
     Paint(50070,51798,UseDark?Frame.Dark:FColor(242,242,228));
     Paint(46860,47028,Frame.Main); Paint(48144,48312,Frame.Trim);
     for(int32 Offset:{0,1296})
@@ -243,11 +228,6 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
 inline void FDrivOutfit::Fit(TArray<FVector>* P) const
 {
     if(!Enabled) return;
-    for(const auto& D:Wheels)
-    {
-        const FVector Hub(D.I<3170?-51.4:51.4,0.,34.);
-        P[0][D.I]=Hub+(P[0][D.I]-Hub)*D.Scale;
-    }
     for(const auto& D:Shell) P[0][D.I]=P[0][D.I]+D.Delta;
     for(const auto& D:Body)
     {

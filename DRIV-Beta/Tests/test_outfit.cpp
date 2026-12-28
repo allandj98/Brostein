@@ -44,7 +44,8 @@ int main()
         FDrivRiders Rider;
         auto& S=Rider.Style;
         S.Enabled=true;
-        S.Bike=S.Helmet=S.Glasses=S.Jersey=S.Bibs=S.Gloves=S.Socks=S.Shoes=Id;
+        S.Bike=Id%3;
+        S.Helmet=S.Glasses=S.Jersey=S.Bibs=S.Gloves=S.Socks=S.Shoes=Id;
         S.Build=Id%3;
         S.Height=145.+8.*Id;
         assert(Rider.Build(File.data(),int32(File.size()),false) && S.Enabled);
@@ -84,11 +85,12 @@ int main()
             }
         }
     }
-    for(const auto& S:Distinct) assert(S.size()==10);
+    assert(Distinct[0].size()==3);
+    for(int32 J=1;J<8;++J) assert(Distinct[J].size()==10);
     int32 FDrivOutfit::*Slots[]={&FDrivOutfit::Bike,&FDrivOutfit::Helmet,&FDrivOutfit::Glasses,&FDrivOutfit::Jersey,
         &FDrivOutfit::Bibs,&FDrivOutfit::Gloves,&FDrivOutfit::Socks,&FDrivOutfit::Shoes};
     for(int32 Slot=0;Slot<8;++Slot)
-    for(int32 Id=1;Id<10;++Id)
+    for(int32 Id=1;Id<(Slot==0?3:10);++Id)
     {
         FDrivRiders Rider;
         Rider.Style.Enabled=true;
@@ -97,5 +99,5 @@ int main()
         for(int32 J=0;J<8;++J)
             assert(Channel(Rider,J)==Reference[J][Slot==J?Id:0]);
     }
-    std::cout<<"PASS 80 distinct designs, 72 independent swaps, 320 animated samples, garment seams, tyre, hand and pedal anchors.\n";
+    std::cout<<"PASS 3 bikes, 70 clothing options, 65 independent swaps, 320 animated samples, garment seams, tyre, hand and pedal anchors.\n";
 }

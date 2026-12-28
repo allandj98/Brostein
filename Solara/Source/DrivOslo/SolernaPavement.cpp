@@ -36,7 +36,7 @@ namespace SolernaRoad
     // The first three seams are the paint edges. Adjacent bands share the
     // same crown, avoiding a separate coplanar strip over the tarmac.
     static void Surface(FSolaraMesh& M,const FRow& A,const FRow& B,
-        int32 Index,double Turn,bool bOpen,bool bTunnel,double Light,int32 Kind)
+        int32 Index,double Turn,bool bOpen,bool bTunnel,double Light,int32 Kind,bool bGravel)
     {
         constexpr double Widths[]={-5.2,-4.20,-3.62,-3.35,-3.16,-3.04,-2.42,
             -1.91,-1.52,-1.07,-.63,-.063,.063,.63,1.07,1.52,1.91,2.42,3.04,
@@ -61,6 +61,11 @@ namespace SolernaRoad
             if(W>3.35) C=W<3.62?FColor(117,119,118):
                 (W<=4.20?FColor(155,151,140):Stone);
             if(bOpen && (bLine || (W>3.04 && W<3.16))) C=bTunnel?FColor(247,230,180):Chalk;
+            if(bGravel && W<=3.35)
+            {
+                const int32 G=(Index*41+K*17)%9-(bRoll?14:0);
+                C=FColor(171+G,144+G,110+G);
+            }
             M.Quad(A.At(L,H),B.At(L,H),B.At(R,T),A.At(R,T),Tone(C,Light*Shade));
         }
     }
@@ -316,7 +321,7 @@ namespace SolernaRoad
 
 void BuildSolernaPavement(FSolaraMesh& M, FSolaraMesh& Art,
     const TArray<FVector>& P, int32 First, int32 Last, int32 Kind,
-    int32 Seed, const TArray<FIntPoint>& Tunnels)
+    int32 Seed, const TArray<FIntPoint>& Tunnels, bool bGravel)
 {
     using namespace SolernaRoad;
     const int32 End=P.Num()-1;
@@ -342,7 +347,7 @@ void BuildSolernaPavement(FSolaraMesh& M, FSolaraMesh& Art,
             const double Pool=FMath::Cos((I-T->X-.5)*UE_DOUBLE_PI*.25);
             Light+=FMath::SmoothStep(0.,11.,double(Depth))*(-.22+.135*Pool);
         }
-        Surface(M,A,B,I,Turn,bOpen,T!=nullptr,Light,Kind);
+        Surface(M,A,B,I,Turn,bOpen,T!=nullptr,Light,Kind,bGravel);
         if(T) Bore(M,Art,A,B,I,*T,Kind,Light);
         else if(bOpen) Shoulder(Art,A,B,I,Kind,Turn,I/112+Seed);
         A=B;

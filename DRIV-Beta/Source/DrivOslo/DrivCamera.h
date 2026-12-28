@@ -26,7 +26,7 @@ inline auto Evaluate(const Lane& At,double Station,bool Returning,int Mode,bool 
 {
     const double Dir=Returning ? -1. : 1.;
     const bool Eyes=Mode==1, Wide=Mode==2;
-    const double Approach=Smooth(5180.,5350.,Station);
+    const double Approach=Smooth(5180.,5350.,Station)*(1.-Smooth(5620.,5840.,Station));
     const double Jump=Smooth(2420.,2590.,Station)*(1.-Smooth(2960.,3150.,Station));
     const double Open=(!Tryvann || Returning || Eyes || Wide) ? 0. : (Approach>.7*Jump ? Approach : .7*Jump);
 

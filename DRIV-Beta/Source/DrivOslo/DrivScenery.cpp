@@ -100,12 +100,12 @@ struct FBatch
     TArray<int32> CutIndices;
     TArray<FVector2D> CutUV;
 
-    FBatch()
+    explicit FBatch(int32 Capacity=1220000)
     {
-        Points.Reserve(1220000);
-        Normals.Reserve(1220000);
-        Colors.Reserve(1220000);
-        Indices.Reserve(3 * MaxTriangles);
+        Points.Reserve(Capacity);
+        Normals.Reserve(Capacity);
+        Colors.Reserve(Capacity);
+        Indices.Reserve(FMath::Min(Capacity*2,3*MaxTriangles));
     }
 
     bool Fits(int32 Triangles) const
@@ -187,6 +187,7 @@ struct FBatch
 struct FWorld
 {
     const TArray<FVector>& Path;
+    bool bGravel=false;
     const double Start;
     const double Length;
     FDrivRoadFrame Frame;
@@ -225,6 +226,14 @@ struct FWorld
             const double Resurface=Ease((std::sin(.034*D+.09*Side)+.26*std::cos(.129*D-.25*Side)-.70)*9.);
             const FColor Tar=Mix(Paint(0x2f3541),Paint(0x676768),.52*Patch+.31*Warm-.28*Resurface);
             const FColor Gravel=Mix(Paint(0x7f735f),Paint(0xa4967e),.67*Warm);
+            if (bGravel)
+            {
+                const double Speckle=GroundPatch(D*.71,Side*1.8);
+                FColor Stone=Shade(Mix(Gravel,Paint(0xc8aa82),.17+.38*Patch+.19*Speckle),
+                    Irregular*(1.-.14*Wear-.07*Edge));
+                Stone.A=238;
+                return Stone;
+            }
             FColor C=Shade(Mix(Tar,Gravel,.92*Edge),(.52+.48*Irregular)*(1.-.151*Wear));
             // Temporary roughness channel transferred to UV1 by Pavement().
             C.A=Channel(255.*(.837+.040*Patch-.142*Wear+.069*Edge));
@@ -308,7 +317,7 @@ struct FWorld
         }
         // The unmarked final section still has a white line at each edge.
         const FColor White=Paint(0xd3d1bf), Yellow=Paint(0xd7aa42);
-        for (int32 I=-FDrivRoadFrame::Before; I<Path.Num()-1; ++I)
+        for (int32 I=-FDrivRoadFrame::Before; !bGravel && I<Path.Num()-1; ++I)
         {
             const double S=I*2.;
             const FPaintArc Arc(Frame,S);
@@ -334,35 +343,7 @@ struct FWorld
             if (FDrivJunctions::Clearance(S+Start+1.,-1.)>=0.) Line(-3.20,-3.09,White);
         }
 
-        // Just past the finish the parking approach peels away to the left
-        // while the narrower service road continues uphill toward the mast.
-        const auto Branch=[&](double T,double Offset)
-        {
-            const double S=Length+52.*T;
-            // Clip the parking overlay to the left half of the junction.
-            // A full-width cap hid the crown and cut through the pack tyres.
-            const double Width=3.35*std::sqrt(1.+2.61*T*T);
-            const double Outside=-42.*T*T-Width;
-            const double Inside=FMath::Min(-3.03+2.8*Ease(T/.33),Outside+2.*Width);
-            const double Side=Outside+(Offset+3.35)*(Inside-Outside)/6.70;
-            return Ground(S,Side)+Up*(.85+2.55*Ease(T/.37));
-        };
-        for (int32 I=0; I<52; ++I)
-        {
-            const double A=I/52., B=(I+1)/52.;
-            const double Fade=Ease((A-.80)/.20);
-            const FColor Paving=Mix(Mix(Paint(0x494b4e),Paint(0x626368),Ease(A/.55)),Paint(0x626b41),Fade);
-            for (int32 J=-1; J<1; ++J)
-                Batch.Quad(Branch(A,3.35*J),Branch(B,3.35*J),
-                           Branch(B,3.35*(J+1)),Branch(A,3.35*(J+1)),Paving);
-            const FVector Lift=Up*1.2;
-            const auto Stripe=[&](double T,double Inset)
-            {
-                const double Side=-42.*T*T-(3.35-Inset)*std::sqrt(1.+2.61*T*T);
-                return Ground(Length+52.*T,Side)+Up*(.85+2.55*Ease(T/.37))+Lift;
-            };
-            Batch.Quad(Stripe(A,.15),Stripe(B,.15),Stripe(B,.26),Stripe(A,.26),Mix(White,Paving,Fade));
-        }
+        // The two paved lanes beyond this point are built in TryvannTop.inl.
     }
 
     void Tower();
@@ -384,7 +365,7 @@ void FWorld::Tower()
     // level cylindrical head, a glazed gallery, dishes and a steel aerial.
     // The timing line is below the tower. Keep both visible in perspective.
     const double MastStation=Length+390.;
-    const FVector Base = Path.Last()+FVector(39000.,-3500.,1800.);
+    const FVector Base = Path.Last()+FVector(39000.,-3500.,1230.);
     const FVector Along = ForwardAt(MastStation), Across = Right(MastStation);
     const auto Booth = [&](double X,double Y,double Z,const FVector& Size,FColor Colour)
     {
@@ -731,7 +712,7 @@ void FWorld::Details()
         FRandomStream Summit(5498);
         for (int32 Side=-1;Side<=1;Side+=2)
         {
-            const double Limit=Side<0?-6.:74.;
+            const double Limit=Side<0?-6.:8.;
             for(double D=-78.;D<Limit;D+=4.7+Summit.FRand()*6.2)
             {
                 if (Side>0 && std::abs(Length+D+Start-5558.)<4.) continue;
@@ -892,20 +873,24 @@ void FWorld::Pavement(UProceduralMeshComponent* Mesh) const
     Mesh->CreateMeshSection(1,Points,Indices,Normals,UV,SurfaceParams,Empty,Empty,Colours,Tangents,false);
 }
 #include "LyseScenery.inl"
+#if __has_include("Misc/FileHelper.h")
+#include "KopparenLandscape.inl"
+#endif
 } // namespace DrivScenery
 
-void BuildLyseScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Path)
+void BuildLyseScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Path, bool bGravel)
 {
-    DrivScenery::BuildLyse(Mesh,Path);
+    DrivScenery::BuildLyse(Mesh,Path,bGravel);
 }
 
 #include "Velodrome.inl"
 
 void BuildDrivScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Path, double StartDistance,
-                      FDrivLots& Lots,TArray<FTransform>& Stands)
+                      FDrivLots& Lots,TArray<FTransform>& Stands,bool bGravel)
 {
     if (!IsValid(Mesh) || !FMath::IsFinite(StartDistance) || !FDrivRoadFrame::IsUsable(Path)) return;
     DrivScenery::FWorld World(Path,StartDistance);
+    World.bGravel=bGravel;
     UMaterialInterface* Ground=LoadObject<UMaterialInterface>(nullptr,
         TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"),nullptr,LOAD_NoWarn);
     World.Surface(Ground!=nullptr);

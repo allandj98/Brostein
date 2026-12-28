@@ -163,17 +163,17 @@ static void Speedster(UProceduralMeshComponent* Body,UProceduralMeshComponent* H
 }
 
 static void Rest(UProceduralMeshComponent* Figure,UProceduralMeshComponent* Stream,
-    UProceduralMeshComponent* Parked,UProceduralMeshComponent* Rider,FDrivRiders& Pack)
+    UProceduralMeshComponent* Parked,UProceduralMeshComponent* Rider,FDrivRiders& Pack,const FDrivRoadBike& Model)
 {
     C Shirt(252,86,36);
     const FProcMeshSection* Main=Rider->GetProcMeshSection(0);
     const FProcMeshSection* Kit=Rider->GetProcMeshSection(1);
-    if(Main && Kit && Main->ProcVertexBuffer.Num()>=22804 && Main->ProcIndexBuffer.Num()>=118650)
+    if(Main && Kit && Model.CanPark(Main->ProcVertexBuffer.Num(),Main->ProcIndexBuffer.Num()))
     {
         if(Kit->ProcVertexBuffer.Num()) Shirt=Kit->ProcVertexBuffer[0].Color;
-        // The original rig places frame + drivetrain before the face.
+        // Preserve the rider’s own bike, including deep wheels and aero extensions.
         FProcMeshSection Bicycle=*Main;
-        Bicycle.ProcIndexBuffer.SetNum(55050);
+        Bicycle.ProcIndexBuffer.SetNum(Model.ParkedIndices(Bicycle.ProcIndexBuffer));
         Parked->SetProcMeshSection(0,Bicycle);
     }
     else if(Pack.Clip.Verts==6164)
