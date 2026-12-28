@@ -68,6 +68,12 @@
     if(InGroup) Details=TEXT("Pausen gjelder bare din rytter. De andre fortsetter å sykle.");
     else if(OnTest) Details=TEXT("FTP Hill  ·  Fullfør testen uten pause for å få et FTP-estimat.");
     else if(Bike->bTrack) Details=TEXT("Ghettodromen    ·    Valle Hovin    ·    250 m per runde    ·    Fri sykling");
+    else if(Bike->bValley) Details=Bike->bReturning && Bike->Metres<=Bike->Valley.Return ?
+        TEXT("Tilbake ved Olaf Bulls vei. Avslutt og lagre turen.") :
+        Manual ? TEXT("1–6   Delmål       J   Gressbanen       T   Siste 300 m       B   Fototur") :
+        TEXT("Mål på Tryvann    ·    Retur til Olaf Bulls vei");
+    else if(Bike->bKopparen) Details=Manual ? TEXT("1–6   Hopp i løypa       J   20 m før grus       T   Siste 300 m")
+        : TEXT("Kopparen    ·    Fra Fosenhallen via Botngård    ·    Grus fra 4,67 km");
     else if(Bike->bLyse) Details=Manual ? TEXT("1–6   Hopp i løypa       J   Halvveis       T   Siste 300 m       B   Fototur")
         : TEXT("S   Endre tråkk       G   Felt       V   Bytt datafelt");
     else if(Manual) Details=TEXT("1–6   Hopp i løypa       J   Bakke       T   Siste 300 m       B   Fototur");

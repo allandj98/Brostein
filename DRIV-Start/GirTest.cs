@@ -54,8 +54,55 @@ partial class DrivSensor {
     static int CheckSimulation(){
         try{
             Task.Run(new Func<Task>(TestMotor)).GetAwaiter().GetResult();
-            TestGears();return 0;
+            TestGears();TestBikeProfiles();return 0;
         }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+    }
+    static void TestBikeProfiles(){
+        // A 90 kg rider at 13 m/s in gear 20. Independent reference values
+        // for the six combinations catch missing mass, tyre or aero changes.
+        int[,] highGear={{679,718},{681,689},{549,607}};
+        byte[,] resistance={{40,130},{55,75},{45,180}};
+        var endpoint=new IPEndPoint(IPAddress.Loopback,47639);
+        var control=new ProcessStartInfo();
+        GradePercent=0;
+        BeginForward(control,true,90,RideBike.All[2],true);
+        Check(Forward&&gradeRide==null&&control.Arguments=="","passive trainer cannot receive a bike load");
+        GradePercent=100;
+        RideBars.ResetGear();
+        const string neutral="11-00-00-00-00-28-20";
+        for(int bike=0;bike<3;bike++)for(int surface=0;surface<2;surface++){
+            BeginForward(new ProcessStartInfo(),true,90,RideBike.All[bike],surface==1);
+            var ride=gradeRide;
+            var header="DRIV,"+ride.Key+",";
+            var f=new MotorFixture();
+            var motor=new GradeMotor(f.Port,()=>ride.Demand(f.Time),()=>f.Time);
+            Action<string> input=road=>{
+                ride.Power(f.Time,13);
+                Check(ride.Input(Encoding.ASCII.GetBytes(header+road),endpoint,f.Time),"profile input");
+                motor.Step().GetAwaiter().GetResult();
+            };
+            input("0.0");f.Expect("00 07 "+neutral);
+            var load=ride.Demand(0).Value;
+            byte crr=resistance[bike,surface],cw=(byte)(bike==2?26:32);
+            Check(load.Grade==0&&load.Crr==crr&&load.Wind==cw&&load.AtGear(20)==highGear[bike,surface],"bike and surface");
+            Check(ride.Input(Encoding.ASCII.GetBytes(header+"0.0,100"),endpoint,0)&&ride.Demand(0).Value.Crr==resistance[bike,1],"gravel segment");
+            Check(ride.Input(Encoding.ASCII.GetBytes(header+"0.0"),endpoint,0)&&ride.Demand(0).Value.Crr==crr,"return to selected surface");
+            f.Time=499;input("0.0");f.Expect("");
+            for(int r=40;r<crr;){
+                r=Math.Min(r+50,crr);f.Time+=f.Time==499?1:500;
+                input("0.0");f.Expect("11-00-00-00-00-"+r.ToString("X2")+"-"+cw.ToString("X2"));
+            }
+            if(surface==1){
+                // Uphill ramp preserves the new coefficients. Gear 12 stays
+                // at exactly 5% even on the highest-resistance surface.
+                f.Time+=500;input("5.0");
+                f.Expect("11-00-00-32-00-"+crr.ToString("X2")+"-"+cw.ToString("X2"));
+                Check(ride.Demand(f.Time).Value.Grade==500,"reference gear");
+            }
+            input("STOP");
+            f.Expect((crr!=40?neutral+" ":"")+"08-01 01");
+            EndForward();
+        }
     }
     static void TestGears(){
         CheckRidePaddles();
@@ -69,7 +116,8 @@ partial class DrivSensor {
         var ride=gradeRide;var header="DRIV,"+ride.Key+",";
         Check(ride.Key.Length==32 && manual.Arguments==" -DrivControl="+ride.Key,"session id");
         Func<string,long,bool> input=(value,now)=>ride.Input(Encoding.ASCII.GetBytes(header+value),endpoint,now);
-        foreach(string bad in new[]{"",".","NaN","3,3","17.0","3e1","0.00","0.0 ","+1.0","1","-2.1","00.0","G22","UPP"}){
+        foreach(string bad in new[]{"",".","NaN","3,3","17.0","3e1","0.00","0.0 ","+1.0","1","-2.1","00.0","G22","UPP",
+                                   ",100","3.0,255","3.0,","3.0,10","STOP,100","DN,100","17.0,100","-2.1,100","000.0"}){
             Check(!input(bad,0),"malformed grade "+bad);
         }
         Check(!ride.Input(Encoding.ASCII.GetBytes(header+"6.0"),new IPEndPoint(IPAddress.Loopback,47638),1) &&
@@ -85,6 +133,11 @@ partial class DrivSensor {
         Check(input("DN",3004) && RideBars.Gear==12,"shift down");
         Check(input("-2.0",3005) && ExpectedGrade(ride,3005)==-100,"descending");
         Check(input("16.0",3006) && ExpectedGrade(ride,3006)==800,"ceiling");
+        Check(input("16.0,100",3006) && ExpectedGrade(ride,3006)==800 && ride.Demand(3006).Value.Crr==130,
+              "difficulty scales grade independently of gravel");
+        Check(input("-2.0,100",3006) && ExpectedGrade(ride,3006)==-100 && ride.Demand(3006).Value.Crr==130,
+              "descending on gravel");
+        Check(input("-2.0",3006) && ride.Demand(3006).Value.Crr==40,"asphalt on return");
         ride.Disabled=true;
         Check(!input("UP",3007) && !ExpectedGrade(ride,3007).HasValue,"control disabled");
         EndForward();
@@ -117,10 +170,10 @@ partial class DrivSensor {
         Check(RideBars.Gear==1,"lowest");
         for(int i=0;i<40;i++)RideBars.Shift(1);
         Check(RideBars.Gear==24,"highest");
-        foreach(int road in new[]{-200,0,600,1600}){
+        foreach(var bike in RideBike.All)foreach(bool gravel in new[]{false,true})foreach(int road in new[]{-200,0,600,1600}){
             int before=-201;
             for(int g=1;g<=24;g++){
-                int next=GradeRide.Geared(road,g,9,99);
+                int next=GradeRide.Geared(road,g,9,90+bike.Kg,bike.Rolling(gravel),bike.TrainerDrag);
                 Check(next>=before && next>=-200 && next<=1600 && (g!=12 || next==road),"gear series");
                 before=next;
             }

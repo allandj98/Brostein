@@ -42,6 +42,26 @@ void SDrivLobby::PaintKit(FInk& D)const{
         else if(Owned)D.Label(670,Y+30,TEXT("Velg"),15,Blue,1,95,2);
         else D.Label(674,Y+30,TEXT("Låst"),15,Muted,1,100,2);
     }
+    if(Type==TEXT("Sykler")){
+        // Isolate the bike effect at the profile weight with neutral kit.
+        const double RiderKg=FCString::Atod(*Txt(Data,TEXT("kg")));
+        D.Seg(270,484,678,484,Line);
+        D.Label(272,511,English()?TEXT("Flat road at 250 W"):TEXT("Flat vei ved 250 W"),16,Paper,1,190);
+        D.Label(532,511,TEXT("Asfalt"),15,Blue,1,88,1);
+        D.Label(632,511,TEXT("Grus"),15,Blue,1,88,1);
+        for(int32 j=0;j<3 && List.IsValidIndex(j);++j){
+            const auto Bike=FDrivBikePhysics::For(j);
+            const float Y=544+30*j;
+            const bool Active=Yes(List[j],TEXT("active"));
+            D.Label(272,Y,Txt(List[j],TEXT("name")),16,Active?Mint:Muted,Active?1:0,205);
+            for(int32 k=0;k<2;++k){
+                const double Speed=Bike.FlatKmh(RiderKg,250.,k==1);
+                D.Label(532+100*k,Y,Decimal(Speed),17,Active?Mint:Paper,1,82,1);
+            }
+        }
+        D.Label(272,634,English()?TEXT("km/h · Your weight, standard kit, no wind"):TEXT("km/t · Din vekt, standardklær og vindstille"),14,Muted,0,402);
+        D.Button(270,663,408,47,TEXT("Velg rute"),TEXT("routes"),1,18);
+    }
     if(Slot.Len()){
         const TCHAR* Palette[]={TEXT("EFEEF1"),TEXT("191F30"),TEXT("FF733D"),TEXT("FFC747"),TEXT("1B739E"),TEXT("8057DE"),TEXT("C53052"),TEXT("21C9AE")};
         for(int j=0;j<8;++j){
@@ -51,7 +71,7 @@ void SDrivLobby::PaintKit(FInk& D)const{
         }
         D.Button(593,666,88,39,TEXT("Nullstill"),TEXT("color:")+Slot+TEXT(":reset"),0,14);
     }
-    D.Label(1043,630,Txt(Data,TEXT("avatar")),30,Paper,2,480,1);
+    D.Label(1043,630,Txt(Data,Type==TEXT("Sykler")?TEXT("equipmentName"):TEXT("avatar")),30,Paper,2,480,1);
     D.Button(848,677,68,53,TEXT("‹"),TEXT("rotate:-0.52"),0,26);
     D.Button(927,677,228,53,Lens==0?TEXT("Vis rytter"):Lens==1?TEXT("Vis sykkel"):TEXT("Vis hele"),TEXT("lens"),2);
     D.Button(1166,677,68,53,TEXT("›"),TEXT("rotate:0.52"),0,26);

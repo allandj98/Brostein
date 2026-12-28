@@ -91,7 +91,6 @@ void ADrivPawn::BeginPlay()
         bMaterialReady = true;
     }
     if(!SetRoute(RouteId)) { UE_LOG(LogTemp,Error,TEXT("SOLARA: %s"),*TourError); Session.Fail(*TourError); return; }
-    Dress(false);
     if (bSensorOnly) Power=DemoWatts=0.;
     if(IsRunningGame() && FParse::Param(FCommandLine::Get(),TEXT("SolernaCheck")))
     {
@@ -111,7 +110,7 @@ void ADrivPawn::BeginPlay()
         for(int32 Id=1;Id<=9;++Id)
         {
             if(!SetRoute(Id)) { Ok=false; break; }
-            Kit=(Id-1)%6; Helmet=Id%4; BikePaint=Id%3; Complexion=Id%5;
+            Kit=(Id-1)%6; Helmet=Id%4; Complexion=Id%5;
             Dress(false); bGarage=true; Animate(false); Pose(); bGarage=false;
             bPausedRide=false;
             bool Half=false;
@@ -184,122 +183,28 @@ void ADrivPawn::EndPlay(const EEndPlayReason::Type Reason)
 bool ADrivPawn::ReadData()
 {
     const FString Dir = FPaths::ProjectContentDir() / TEXT("DrivData");
+    // The local garage and the launcher share one indexed rider and bike rig.
     Hero.Style.Read();
-    if(Hero.Style.Enabled)
-    {
-        // The launcher uses the same full-detail rig and kit as Oslo.
-        // Direct launches still use the original Solara garage below.
-        if(!FFileHelper::LoadFileToArray(HeroMotion, *(Dir / TEXT("hero.drv"))) ||
-           !Hero.Build(HeroMotion.GetData(),HeroMotion.Num(),false) || !Hero.Style.Enabled)
-            return false;
-        NumVerts=int32(Hero.Clip.Verts);
-        NumFrames=int32(Hero.Clip.Frames);
-        return true;
-    }
-    TArray<uint8> Data;
-    if (!FFileHelper::LoadFileToArray(Data, *(Dir / TEXT("rider.drv"))) ||
-        Data.Num()<12 || FMemory::Memcmp(Data.GetData(),"DRV1",4)!=0) return false;
-    const uint8* Raw = Data.GetData();
-    FMemory::Memcpy(&NumVerts,Raw+4,4);
-    FMemory::Memcpy(&NumFrames,Raw+8,4);
-    if (NumVerts<3 || NumVerts>180000 || NumVerts%3!=0 || NumFrames<2 || NumFrames>96 ||
-        Data.Num()!=12+NumVerts*(3+6*NumFrames)) return false;
-    Positions.SetNumUninitialized(NumVerts);
-    Normals.SetNumUninitialized(NumVerts);
-    Colours.Reserve(NumVerts);
-    Indices.Reserve(NumVerts);
-    for (int32 I=0; I<NumVerts; ++I)
-    {
-        const uint8* C = Raw + 12 + I*3;
-        Colours.Add(FColor(C[0],C[1],C[2],255));
-        Indices.Add(I);
-    }
-    Animation.SetNumUninitialized(NumFrames*NumVerts);
-    Raw += 12 + NumVerts*3;
-    for (FVector3f& V : Animation)
-    {
-        int16 XYZ[3];
-        FMemory::Memcpy(XYZ, Raw, 6);
-        V = FVector3f(XYZ[0]*.01f, XYZ[1]*.01f, XYZ[2]*.01f);
-        Raw += 6;
-    }
-    Original=Colours;
-    // Weld matching points of the jersey and body only for shading. Corners
-    // of the fork, wheels and glasses keep their crisp manufactured edges.
-    if(NumVerts==59064)
-    {
-        TMap<FIntVector,int32> Map;
-        SmoothGroup.Init(-1, NumVerts);
-        for(int32 I=24114; I<NumVerts; ++I)
-        {
-            if(I>=32826 && I<36768) continue;
-            const FVector3f V=Animation[I]*50.f;
-            const FIntVector Key(FMath::RoundToInt32(V.X),FMath::RoundToInt32(V.Y),FMath::RoundToInt32(V.Z));
-            const int32 Slot=Map.Num();
-            SmoothGroup[I]=Map.FindOrAdd(Key,Slot);
-        }
-        WeightedNormals.SetNumZeroed(Map.Num());
-    }
+    bLocalKit=!Hero.Style.Enabled;
+    if(!FFileHelper::LoadFileToArray(HeroMotion, *(Dir / TEXT("hero.drv")))) return false;
+    if(!BindRider()) return false;
+    NumVerts=int32(Hero.Clip.Verts);
     return true;
 }
 
 void ADrivPawn::Animate(bool bFirst)
 {
-    if(Hero.Style.Enabled)
+    const float Steer=float(FMath::Clamp(Curvature(Metres)*1.028,-.14,.14));
+    Hero.Style.SetPower(Power,Hero.Kit[0],bFirst?1.:GetWorld()->GetDeltaSeconds());
+    Hero.Sample(Phase,Distance,float(HeroEffort.Stance(0)),Steer,&HeroEffort.Body);
+    const TArray<FProcMeshTangent> EmptyTangents;
+    for(int32 Section=0;Section<2;++Section)
     {
-        const float Steer=float(FMath::Clamp(Curvature(Metres)*1.028,-.14,.14));
-        Hero.Style.SetPower(Power,Hero.Kit[0],bFirst?1.:GetWorld()->GetDeltaSeconds());
-        Hero.Sample(Phase,Distance,float(HeroEffort.Stance(0)),Steer,&HeroEffort.Body);
-        const TArray<FProcMeshTangent> EmptyTangents;
-        for(int32 Section=0;Section<2;++Section)
-        {
-            if(bFirst) Rider->CreateMeshSection(Section,Hero.Positions[Section],Hero.Indices[Section],
-                Hero.Normals[Section],Hero.UVs[Section],Hero.Kit[0][Section],EmptyTangents,false);
-            else Rider->UpdateMeshSection(Section,Hero.Positions[Section],Hero.Normals[Section],
-                Hero.UVs[Section],Hero.Kit[0][Section],EmptyTangents);
-        }
-        return;
+        if(bFirst) Rider->CreateMeshSection(Section,Hero.Positions[Section],Hero.Indices[Section],
+            Hero.Normals[Section],Hero.UVs[Section],Hero.Kit[0][Section],EmptyTangents,false);
+        else Rider->UpdateMeshSection(Section,Hero.Positions[Section],Hero.Normals[Section],
+            Hero.UVs[Section],Hero.Kit[0][Section],EmptyTangents);
     }
-    const double Frame = bGarage ? 13.*NumFrames/32. : Phase*NumFrames;
-    const int32 K = FMath::FloorToInt32(Frame);
-    const FVector3f* A = Animation.GetData() + (K%NumFrames)*NumVerts;
-    const FVector3f* B = Animation.GetData() + ((K+1)%NumFrames)*NumVerts;
-    const float Alpha = float(Frame-K);
-    // Frame zero contains two equal wheel meshes. Their rotation must follow
-    // the road, including coasting downhill at zero cadence.
-    constexpr int32 WheelVertices = 7152;
-    const int32 Articulated = (NumVerts==59064) ? 2*WheelVertices : 0;
-    const double Theta = Distance/.35;
-    const double S = FMath::Sin(Theta), C = FMath::Cos(Theta);
-    for (int32 I=0; I<Articulated; ++I)
-    {
-        const FVector3f& P = Animation[I];
-        const double HubX = (I<WheelVertices) ? -51.4 : 51.4;
-        const double X = P.X-HubX, Z = P.Z-35.;
-        Positions[I] = FVector(HubX+X*C+Z*S, P.Y, 35.+Z*C-X*S);
-    }
-    for (int32 I=Articulated; I<NumVerts; ++I) Positions[I] = FVector(A[I]+(B[I]-A[I])*Alpha);
-    for (int32 I=0; I<NumVerts; I+=3)
-    {
-        const FVector N = FVector::CrossProduct(Positions[I+2]-Positions[I], Positions[I+1]-Positions[I]).GetSafeNormal();
-        Normals[I] = Normals[I+1] = Normals[I+2] = N;
-    }
-    if(!SmoothGroup.IsEmpty())
-    {
-        FMemory::Memzero(WeightedNormals.GetData(),WeightedNormals.Num()*sizeof(FVector));
-        for(int32 I=24114;I<NumVerts;++I) if(SmoothGroup[I]>=0)
-            WeightedNormals[SmoothGroup[I]]+=Normals[I];
-        for(FVector& N:WeightedNormals) N.Normalize();
-        for(int32 I=24114;I<NumVerts;++I) if(SmoothGroup[I]>=0)
-        {
-            const FVector& N=WeightedNormals[SmoothGroup[I]];
-            if(FVector::DotProduct(N,Normals[I])>.42) Normals[I]=N;
-        }
-    }
-    const TArray<FVector2D> UV;
-    const TArray<FProcMeshTangent> Tangents;
-    if (bFirst) Rider->CreateMeshSection(0,Positions,Indices,Normals,UV,Colours,Tangents,false);
-    else Rider->UpdateMeshSection(0,Positions,Normals,UV,Colours,Tangents);
 }
 
 FVector ADrivPawn::At(double Dist) const

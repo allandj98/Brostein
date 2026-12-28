@@ -8,13 +8,15 @@ using System.Globalization;
 sealed partial class Karriere {
     internal void Enforce(Rider rider){
         rider.StandardBike();
-        rider.Kit[0]=0;
+        if(rider.Kit[0]<0||rider.Kit[0]>=RideBike.All.Length)rider.Kit[0]=0;
         if(!Ryttervalg.Unlocked(this,rider.Persona))rider.Persona=0;
     }
-    internal double BikeKg(Rider rider){return 10;}
+    internal double BikeKg(Rider rider){return rider.Bike.Kg;}
     internal double Aero(Rider rider){
         int jersey=rider.Kit[3],socks=rider.Kit[6];
-        return Math.Round((jersey==9?2.0:jersey*.20)+(socks==9?1.0:socks*.10),2);
+        double clothes=(jersey==9?2.0:jersey*.20)+(socks==9?1.0:socks*.10);
+        // Keep the relative TT advantage at 20% for the same clothing.
+        return Math.Round(clothes+(100.0-clothes)*rider.Bike.AeroPct/100.0,3);
     }
     internal bool RecordRide(Guid id,string route,bool trainer,double metres,double climb,double kcal,double seconds,int laps){
         if(id==Guid.Empty||!ValidRoute(route)||metres<=0||metres>20000000||kcal>1000000||laps<0||laps>100)return false;
@@ -46,7 +48,7 @@ partial class Driv {
         if(unlocked.Length>0)lastRideGain+="   ·   Låst opp   "+string.Join(", ",unlocked);
         if(notify)Notify((level==career.Level?course.Title:"Nivå "+career.Level)+"   ·   "+lastRideGain);
         try{
-            File.Delete(id+".ride");File.Delete(id+".checkpoint");
+            File.Delete(id+".ride");File.Delete(id+".checkpoint");File.Delete(id+".gravel");
             if(laps==0)File.Delete(id+".ready");
         }catch(IOException){}
     }

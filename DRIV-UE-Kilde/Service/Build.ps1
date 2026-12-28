@@ -112,7 +112,6 @@ $model+=Get-ServiceSlice (Get-ServiceSource 'Dagbok.cs') '    static string Jval
 Set-ServiceSource 'Parts.cs' ($model+'}')
 # Only the installed Shipping game selected by ID can be launched.
 $data=Get-ServiceSource 'Data.cs'
-$data=Set-ServiceReplacement $data 'if(o.Cast<Outfit>().Any(i=>i==null))' 'if(o[0,0]==null||o[0,0].Label!="Fjord R48"||o.Cast<Outfit>().Skip(10).Any(i=>i==null))'
 $data=Set-ServiceReplacement $data 'if(!Installed(kong)&&Installed(stable))kong=stable;' ''
 $data=Set-ServiceReplacement $data 'if(IsIsland&&(folder!=null||!IslandInstalled))' 'if(IsIsland&&(folder==null||Atlas==null||!File.Exists(Data)))'
 $editor=Get-ServiceSlice $data '        if(folder==null){' '            string bin=Path.Combine(folder,'
@@ -162,8 +161,7 @@ $access=[IO.File]::ReadAllText("$online\server\access.mjs")
 $access=Set-ServiceReplacement $access "account:digest(endpoint + '/' + id)" "account:digest('$authId/' + id)"
 [IO.File]::WriteAllText("$app\server\access.mjs",$access,$utf8)
 }
-$kit=[IO.File]::ReadAllLines("$legacy\Utstyr.csv") | Where-Object {$_ -notmatch '^bike;' -or $_ -match '^bike;0;'}
-[IO.File]::WriteAllLines("$app\Utstyr.csv",[string[]]$kit,$utf8)
+Copy-Item -LiteralPath "$legacy\Utstyr.csv" -Destination $app
 foreach($name in 'DRIV-Beta','DRIV-Kongsveien','Solara'){
     $path="$app\$name\Content\DrivData"
     $null=New-Item -ItemType Directory -Path $path -Force
@@ -173,7 +171,12 @@ foreach($name in 'DRIV-Beta','DRIV-Kongsveien','Solara'){
             Get-ChildItem -LiteralPath "$root\$name\Content\DrivData\$folder" -File | Where-Object {$_.Extension -eq '.csv' -or $_.Name -eq 'menu.json'} | Copy-Item -Destination "$path\$folder"
         }
     }else{
-        if($name -eq 'DRIV-Beta' -and (Test-Path -LiteralPath "$root\$name\Content\DrivData\lysebotn.csv")){Copy-Item -LiteralPath "$root\$name\Content\DrivData\lysebotn.csv" -Destination $path}
+        if($name -eq 'DRIV-Beta'){
+            foreach($road in 'lysebotn','kopparen','sorkedalen','tryvann-tarn'){
+                $csv="$root\$name\Content\DrivData\$road.csv"
+                if(Test-Path -LiteralPath $csv){Copy-Item -LiteralPath $csv -Destination $path}
+            }
+        }
         $profile=if($name -eq 'DRIV-Beta'){'tryvann'}else{'kongsveien'}
         Copy-Item -LiteralPath "$root\$name\Content\DrivData\$profile.csv" -Destination $path
     }

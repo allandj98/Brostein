@@ -7,4 +7,4 @@ struct FSolaraMesh;
 // half-open in canonical edge indices. Mesh authoring units are metres.
 void BuildSolernaPavement(FSolaraMesh& M, FSolaraMesh& Art,
     const TArray<FVector>& P, int32 First, int32 Last, int32 Kind,
-    int32 Seed, const TArray<FIntPoint>& Tunnels);
+    int32 Seed, const TArray<FIntPoint>& Tunnels, bool bGravel);

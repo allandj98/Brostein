@@ -112,8 +112,8 @@ void ADrivPawn::MoveRide(double Dt)
     }
     else
     {
-        const double Slope = Grade*.01, M = Mass+Session.BikeKg;
-        const double Resistance = M*9.80665*(Slope+.004)/std::sqrt(1.+Slope*Slope) + .5*1.21*.34*(1.-Session.AeroPct*.01)*Speed*Speed;
+        const double Slope = Grade*.01, M = Mass+Session.Bike.Kg;
+        const double Resistance = Session.Bike.Resistance(M,Slope,Speed,Session.bGravel);
         double Acceleration = (.972*Power/FMath::Max(1.25,Speed)-Resistance)/(M+1.6);
         // Look down the actual riding lane before a bend. Brake progressively
         // rather than snapping the rider to a new speed at the apex.

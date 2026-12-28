@@ -13,6 +13,8 @@ namespace DrivHub
     bool Lobby();
     const TCHAR* Args();
     bool LoadMotion(TArray<uint8>& Bytes,const TCHAR* Path);
+    double TestDistance();
+    int32 PlaybackTest(int32 Rate,int32 Pending,bool Assisted,double Elapsed);
     void RideFrame(bool Ready,bool Paused,double Metres,double Power);
     bool StartOnce(bool Paused,bool Available,bool Handled);
     void Leave(bool Failed=false);
