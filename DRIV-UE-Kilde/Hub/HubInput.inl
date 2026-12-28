@@ -60,7 +60,11 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("whole")){if(FilmTime>1.65)FilmStart=FPlatformTime::Seconds();FullFilm=true;return;}
     if(PendingRide || Watching)return;
     if(K==TEXT("workshop")){StartFilm(true);return;}
-    if(K==TEXT("exit")){FPlatformMisc::RequestExit(false);return;}
+    if(K==TEXT("exit")){
+        if(!Service.IsValid() || !FPlatformProcess::IsProcRunning(Service) ||
+           CanExit(FPaths::FileExists(Root/TEXT("command.json"))))FPlatformMisc::RequestExit(false);
+        return;
+    }
     if(K==TEXT("back")){
         if(!Modal.IsEmpty()){Modal.Empty();Field.Empty();return;}
         if(Current==Page::Stats){Go(Page::Journal);return;}
@@ -84,7 +88,7 @@ void SDrivLobby::Act(FString Id){
         Note(English()?TEXT("Copy your 16-character code from My account."):TEXT("Kopier koden på 16 tegn fra Min konto."),true);return;
     }
     if(K==TEXT("guest")){
-        if(!Authorizing && Yes(Data,TEXT("ready"))){Authorizing=true;Pin.Empty();Keep=false;Send(K);}
+        if(!Authorizing && Yes(Data,TEXT("ready")) && Send(K)){Authorizing=true;Pin.Empty();Keep=false;}
         return;
     }
     if(K==TEXT("login")){
@@ -92,8 +96,8 @@ void SDrivLobby::Act(FString Id){
         if(Yes(Data,TEXT("standalone")) && Pin.Len()!=16){
             Note(English()?TEXT("Enter the 16-character code from My account."):TEXT("Skriv inn koden på 16 tegn fra Min konto."),true);return;
         }
-        Authorizing=true;
-        Send(TEXT("login"),Pin+(Keep?TEXT("|1"):TEXT("|0")));Pin.Empty();return;
+        if(Send(TEXT("login"),Pin+(Keep?TEXT("|1"):TEXT("|0")))){Authorizing=true;Pin.Empty();}
+        return;
     }
     if(K==TEXT("keep")){Keep=!Keep;return;}
     if(K==TEXT("pin")){Pin.Empty();Field=K;return;}
@@ -101,7 +105,10 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("watts")){Mode=1;Field=K;ResetText=true;return;}
     if(K==TEXT("change")){Watt=I(FMath::Clamp(FCString::Atoi(*Watt)+FCString::Atoi(*V),0,1800));Field=TEXT("watts");ResetText=true;return;}
     if(K==TEXT("manual")){Send(K,Watt);return;}
-    if(K==TEXT("bluetooth")){Mode=0;Go(Page::Sensor);if(Txt(Data,TEXT("mode"))!=TEXT("bluetooth"))Send(K);else Send(TEXT("scan"));return;}
+    if(K==TEXT("bluetooth")){
+        if(Send(Txt(Data,TEXT("mode"))==TEXT("bluetooth")?TEXT("scan"):TEXT("bluetooth"))){Mode=0;Go(Page::Sensor);}
+        return;
+    }
     if(K==TEXT("routes")){Go(Page::Routes);return;}
     if(K==TEXT("journal")){Go(Page::Journal);return;}
     if(K==TEXT("account")){Go(Page::Account);return;}
@@ -127,7 +134,7 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("delay")){GroupDelay=FMath::Clamp(GroupDelay+FCString::Atoi(*V),1,1440);return;}
     if(K==TEXT("capacity")){GroupCapacity=FMath::Clamp(GroupCapacity+FCString::Atoi(*V),2,100);return;}
     if(K==TEXT("cancelask")){Product=V;Modal=K;return;}
-    if(K==TEXT("confirm") && Modal==TEXT("cancelask")){Send(TEXT("cancel"),Product);Modal.Empty();return;}
+    if(K==TEXT("confirm") && Modal==TEXT("cancelask")){if(Send(TEXT("cancel"),Product))Modal.Empty();return;}
     if(K==TEXT("equip") || K==TEXT("locked")){
         Obj O=Find(Items(Data,TEXT("equipment")),V);
         if(Current!=Page::Garage || !Wearable(O))return;
@@ -145,8 +152,8 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("statpage")){StatsPage=FCString::Atoi(*V);return;}
     if(K==TEXT("accept")){
         if(Field==TEXT("title")) Filter=Entry;
-        else if(Field==TEXT("note"))Send(TEXT("note"),I(Rpe)+TEXT("|")+Entry);
-        else if(!Field.IsEmpty())Send(Field,Entry);
+        else if(Field==TEXT("note")){if(!Send(Field,I(Rpe)+TEXT("|")+Entry))return;}
+        else if(!Field.IsEmpty() && !Send(Field,Entry))return;
         Field.Empty();Modal.Empty();return;
     }
     if(K==TEXT("create")){Send(K,Route+TEXT("|")+Filter+TEXT("|")+I(GroupDelay)+TEXT("|")+I(GroupCapacity));return;}
@@ -212,7 +219,7 @@ void SDrivLobby::Test(double Now){
         Act(Under());Mouse=FVector2f(-1,-1);
     }else if(A.StartsWith(TEXT("act ")))Act(A.Mid(4));
     else if(A.StartsWith(TEXT("input ")))for(auto Ch:A.Mid(6))Input(Ch);
-    else if(A==TEXT("probe")){PendingRide=true;Send(TEXT("probe"),Route);}
+    else if(A==TEXT("probe")){if(Send(TEXT("probe"),Route))PendingRide=true;}
     Write(QA/TEXT("last.txt"),I(Step)+TEXT(" ")+A+TEXT(" ")+Toast);
     ++Step;NextTest=Now+(A.StartsWith(TEXT("click "))||A.StartsWith(TEXT("act "))?1.:.24);
 }

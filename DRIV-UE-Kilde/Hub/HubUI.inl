@@ -24,8 +24,6 @@ class SDrivLobby final : public SLeafWidget {
     Page Current=Page::Welcome, Previous=Page::Home;
     double Next=0., StartTime=0., ToastUntil=0., GoalYaw=0., FrameTime=0.;
     FDateTime Stamp;
-    struct FNote{FString Kind,Value;};
-    TArray<FNote> Outbox;
     TArray<FString> QAPlan;
     int32 Step=0;
     double NextTest=0;
@@ -40,13 +38,6 @@ class SDrivLobby final : public SLeafWidget {
     }
     FString CourseRequest(const FString& Id) const {
         return Gravel && Id!=TEXT("ghettodromen") && Id!=TEXT("kopparen") && Id!=TEXT("sorkedalen") ? Id+TEXT("|gravel") : Id;
-    }
-    void Send(const FString& Kind,FString Arg=FString()){
-        if(Outbox.Num()<14) Outbox.Add({Kind,Arg});
-        if(Kind==TEXT("ride")||Kind==TEXT("preview")||Kind==TEXT("join")||Kind==TEXT("open")||Kind==TEXT("quick")){
-            PendingRide=true;LastFinished.Empty();StartFilm(false);
-            if(Kind==TEXT("join")||Kind==TEXT("open"))SkipFilm=true;
-        }
     }
     void IPC(){
         if(Closed)return;
@@ -67,7 +58,9 @@ class SDrivLobby final : public SLeafWidget {
                 FString Problem=Txt(Data,TEXT("error"));
                 Note(Problem.IsEmpty()?TEXT("Testtjenesten stoppet. Lukk andre DRIV-vinduer og start på nytt."):Problem,true);
             }
-            PendingRide=false;FilmTime=-1.;Watching=false;
+            if(PendingRide || WaitingForImport || Watching)Reveal();
+            Watching=Authorizing=false;
+            Outbox.Reset();
             return;
         }
         if(Outbox.Num() && !Files.FileExists(*Cmd)){
@@ -98,7 +91,7 @@ class SDrivLobby final : public SLeafWidget {
         LastNotice=Message;
         if(In || !Error.IsEmpty())Authorizing=false;
         if(!In){
-            if(WasIn){Current=Page::Welcome;ResetText=false;Keep=false;Pin.Empty();Modal.Empty();Category=0;GearOffset=0;JournalOffset=0;Mode=0;Gravel=false;Watt=TEXT("250");Route=TEXT("tryvann");Region=TEXT("Norge");}
+            if(WasIn){Reveal();Current=Page::Welcome;ResetText=false;Keep=false;Pin.Empty();Modal.Empty();Category=0;GearOffset=0;JournalOffset=0;Mode=0;Gravel=false;Watt=TEXT("250");Route=TEXT("tryvann");Region=TEXT("Norge");}
             if(!Seen || WasIn){Seen=true; Field=TEXT("pin");}
             if(WasIn){Filter.Empty();SelectedRide.Empty();Product.Empty();Entry.Empty();LastFinished.Empty();Toast.Empty();ToastUntil=0.;Outbox.Reset();Parameters.Empty();FilmKit.Empty();Rpe=0;}
         }else if(!WasIn){
@@ -150,7 +143,8 @@ class SDrivLobby final : public SLeafWidget {
         if(Target==Page::Garage){GarageAngle=1.58;Lens=0;}
     }
     void OpenRide(const FString& Id){
-        SelectedRide=Id;Metric=0;StatsPage=0;Go(Page::Stats);Send(TEXT("stats"),Id);
+        if(!Send(TEXT("stats"),Id))return;
+        SelectedRide=Id;Metric=0;StatsPage=0;Go(Page::Stats);
     }
     void Camera(double Dt){
         bool Work=Current==Page::Garage;
@@ -214,15 +208,12 @@ public:
     }
     virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(1200,675);}
     virtual bool SupportsKeyboardFocus()const override{return true;}
-    void Returned(){
-        WaitingForImport=true;AutoFocus=true;
-        Send(TEXT("returned"),Failed?TEXT("error"):TEXT(""));
-    }
+    #include "HubCommands.inl"
     void Pump(){
         const double Now=FPlatformTime::Seconds();
         if(Closed)return;
         if(OnRoad){
-            if(Ready && !EnterSent && !Leaving){Send(TEXT("entered"));EnterSent=true;}
+            if(Ready && !Leaving)Entered();
             if(!Ready && Now-LoadStart>65.)Leave(true);
             if(Leaving){Travel(false);return;}
         }else if(FilmTime>=0.){
