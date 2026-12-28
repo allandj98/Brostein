@@ -6,7 +6,9 @@ DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruk
 
 Åpne [DRIV-Nett.html](Web/DRIV-Nett.html) fra en lokal kopi i nettleseren. Spillet ligger i én HTML-fil. I GitHubs filvisning ser du kildekoden. Nettversjonen er en egen klient med separat fremdrift.
 
-Kjør disse testene fra prosjektroten med Node.js 24 og Python 3.11 eller nyere. De bruker testdata og trenger ingen konto, fysisk rulle eller Unreal-installasjon.
+Bruk Node.js 26.15.1 og Python 3.14 for den eksterne sensorbroen. Node.js 24 og Python 3.11 er kompatibilitetsreferanser. Se [installasjon og testresultater](docs/Utvikling.md).
+
+Kjør disse testene fra prosjektroten. De bruker testdata og trenger ingen konto, fysisk rulle eller Unreal-installasjon.
 
 ~~~sh
 node scripts/check.mjs
@@ -52,7 +54,7 @@ Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [gr
 
 Bruk en egen gren per oppgave. Gi en utvikler eller AI én konkret oppgave med et synlig resultat, for eksempel «Vis stigningsprosent med én desimal på alle tre kart. Legg ved testresultat og skjermbilde». Be om en pull request til `main`. Da kan du sammenligne endringen og teste den før den tas inn.
 
-[AGENTS.md](AGENTS.md) forklarer hvordan klientene settes sammen. [DRIV checks](.github/workflows/checks.yml) kjører de plattformuavhengige testene på pull requests og kan startes manuelt. Det bygger eller publiserer ingen Windows-versjon.
+[AGENTS.md](AGENTS.md) forklarer hvordan klientene settes sammen. [DRIV checks](.github/workflows/checks.yml) kjører begge versjonene av Node.js og Python samt en separat Windows-test av C#-tjenesten på pull requests og kan startes manuelt. Arbeidsflyten bygger eller publiserer ikke selve spillet.
 
 ## Når andre skal spille
 

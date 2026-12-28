@@ -4,6 +4,8 @@ Kjør kommandoene fra prosjektroten i Windows PowerShell på Windows x64. Bruk e
 
 ## Bygg og test bare tjenesten
 
+Jobben `service` i GitHub Actions kjører kommandoen nedenfor på `windows-2025` med Windows PowerShell og en egen mappe under `RUNNER_TEMP`.
+
 Du trenger .NET Framework 4.8 og Windows SDK med Windows.winmd. Denne delen kan testes uten Unreal. Den kontrollerer blant annet gjestemodus, simulert kontokobling, adskilte profiler, FIT-eksport og lagring.
 
 ~~~powershell
