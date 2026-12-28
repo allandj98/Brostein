@@ -34,6 +34,10 @@ Bruk en egen gren per oppgave. Gi en utvikler eller AI én konkret oppgave med e
 
 [AGENTS.md](AGENTS.md) forklarer hvordan klientene settes sammen. [DRIV checks](.github/workflows/checks.yml) kjører de plattformuavhengige testene på pull requests og kan startes manuelt. Det bygger eller publiserer ingen Windows-versjon.
 
+## Frittstående C++-tester
+
+Kjør `bash scripts/check-cpp.sh` fra prosjektroten med Clang og C++20 på Linux eller macOS. Skriptet bygger og kjører alle `DRIV-Beta/Tests/test_*.cpp` med prosjektets egen `CoreMinimal.h`. Det krever ingen Unreal-installasjon. [DRIV C++ tests](.github/workflows/cpp.yml) kjører samme skript på pull requests og kan startes manuelt fra Actions når arbeidsflyten ligger på hovedgrenen.
+
 ## Når andre skal spille
 
 Spillere trenger bare en lenke til nettspillet eller et ferdig installasjonsprogram. Hold tilgangen til dette kildekodeprosjektet adskilt fra spillertilgangen.
