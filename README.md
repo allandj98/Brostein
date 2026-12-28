@@ -74,6 +74,10 @@ Ved kodeendringer bruker du [PR-malen](.github/pull_request_template.md) for å 
 
 [AGENTS.md](AGENTS.md) forklarer hvordan klientene settes sammen. [DRIV checks](.github/workflows/checks.yml) kjører begge versjonene av Node.js og Python samt en separat Windows-test av C#-tjenesten på pull requests og kan startes manuelt. Arbeidsflyten bygger eller publiserer ikke selve spillet.
 
+## Frittstående C++-tester
+
+Kjør `bash scripts/check-cpp.sh` fra prosjektroten med Clang og C++20 på Linux eller macOS. Skriptet bygger og kjører alle `DRIV-Beta/Tests/test_*.cpp` med prosjektets egen `CoreMinimal.h`. Det krever ingen Unreal-installasjon. [DRIV C++ tests](.github/workflows/cpp.yml) kjører samme skript på pull requests og kan startes manuelt fra Actions når arbeidsflyten ligger på hovedgrenen.
+
 ## Når andre skal spille
 
 Spillere trenger bare en lenke til nettspillet eller et ferdig installasjonsprogram. Hold tilgangen til dette kildekodeprosjektet adskilt fra spillertilgangen.

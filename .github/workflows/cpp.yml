@@ -1,0 +1,16 @@
+name: DRIV C++ tests
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run standalone C++20 tests without Unreal
+        run: bash scripts/check-cpp.sh
