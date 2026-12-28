@@ -4,7 +4,7 @@
 
 ## Lokal prøve på Windows
 
-Serveren er et separat utviklingsprosjekt. Windows 0.2.2 har fellesturer slått av. Bruk Node.js 24 fra prosjektroten. Testene trenger ingen pakkeinstallasjon eller ekte konto.
+Serveren er et separat utviklingsprosjekt. Windows 0.2.2 har fellesturer slått av. Bruk [Node.js 26.15.1](../../docs/Utvikling.md) fra prosjektroten. Vi tester også Node.js 24. Testene trenger ingen pakkeinstallasjon eller ekte konto.
 
 ~~~powershell
 node --test Online/server/server.test.mjs

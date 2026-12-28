@@ -5,17 +5,53 @@ on:
 permissions:
   contents: read
 jobs:
-  portable:
+  node:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24', '26']
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node }}
       - name: Web, server and routes
         run: node scripts/check.mjs
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
       - name: Simulated trainer
-        run: python3 -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py
+        run: python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py
+      - name: Check Bluetooth dependency without scanning
+        run: |
+          python -m pip install -r DRIV-Beta/Bridge/requirements.txt
+          python -c "from bleak import BleakClient, BleakScanner"
+
+  service:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Standalone service with simulated account
+        shell: powershell
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'DRIV'
+          .\DRIV-UE-Kilde\Service\Build.ps1 -Standalone -RunStandaloneTests -BuildRoot "$work\Build" -Destination "$work\Service"
