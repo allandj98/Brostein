@@ -192,7 +192,13 @@ void Close(){
     Prepared.Empty();
     if(HubTicker.IsValid())FTSTicker::RemoveTicker(HubTicker);
     if(Service.IsValid()){
-        if(FPlatformProcess::IsProcRunning(Service) && !OnRoad)Write(Root/TEXT("command.json"),TEXT("{\"action\":\"close\",\"value\":\"\"}"));
+        // On forced shutdown never overwrite an outstanding command. The service
+        // also observes parent.pid and shuts down when this process exits.
+        if(FPlatformProcess::IsProcRunning(Service) && !OnRoad){
+            const FString Cmd=Root/TEXT("command.json"), Tmp=Root/TEXT("pending.txt");
+            if(!FPaths::FileExists(Cmd) && Write(Tmp,TEXT("{\"action\":\"close\",\"value\":\"\"}")))
+                IFileManager::Get().Move(*Cmd,*Tmp,false,false,false,true);
+        }
         FPlatformProcess::CloseProc(Service);
     }
     Widget.Reset();
