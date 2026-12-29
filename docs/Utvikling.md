@@ -62,6 +62,17 @@ Jobben `browser` i GitHub Actions kjører samme test uten synlig nettleservindu.
 
 Testen bruker knappene i spillet, kontrollerer at tiden går videre etter pause og lagrer en kort del av ruten. Den lukker siden, åpner en ny i samme nettleserprofil og kontrollerer at dagboken viser nøyaktig én identisk oppføring med riktig rute og effekt. Skjermstørrelsene simulerer ulike vinduer i Chrome. [Pakket Windows-klient](Windows.md#test-spillerreisen-i-windows) testes separat.
 
+## Rute-ID i nettdagboken
+
+I [nettspillet](../Web/DRIV-Nett.html) bestemmer `routes` rekkefølgen i menyen. Hver rute har en unik `id` som følger ruten når den flyttes. `diaryRoutes` er det faste registeret for dagboken. **Ikke sorter registeret, slett oppføringer eller gjenbruk ID-er.**
+
+- **Ny rute** får en varig ID i `routes` og en oppføring med samme ID og navn sist i `diaryRoutes`. Bruk samme ID som i Windows for samme rute. En ny trasé som skal telle som en egen rute trenger egen ID.
+- **Fjernet rute** tas ut av menyen. Behold ID, norsk navn og eventuell engelsk oversettelse i registeret. Dagboken bruker disse navnene når ruten mangler i menyen.
+- **Gamle turer** fra 0.2.2 og 0.2.3 har bare feltet `i` for ruten. Dette tolkes som plass i registeret, som begynner med de 11 rutene i opprinnelig rekkefølge. Eksempelvis betyr `i: 2` Perlerunden (`solerna-14`), uansett menyplassering.
+- **Nye turer** lagrer `routeId` og den faste plassen `i` under samme profilnøkkel `driv.web.v1.<bruker>`. En oppgitt `routeId` har forrang. Ukjent ID vises som «Ukjent rute» med turdataene i behold. Åpning av dagboken skriver ikke om gamle turer. Grensen er fortsatt 50 turer.
+
+Kjør `node --test Web/web.test.mjs` ved katalogendringer. Testene kontrollerer ID-ene og prøver eldre historikk med omordnede, nye og fjernede ruter.
+
 ## Frittstående C++-tester
 
 De 19 testene i 0.2.2 besto med Apple Clang 21 og C++20. I 0.2.3 er også sykkelfysikken dekket av en egen test. Kjør fra `DRIV-Beta` slik at testene finner spilldataene. Eksempel for macOS med kommandolinjeverktøyene fra Xcode installert, kjørt fra prosjektroten i en egen prosess.
