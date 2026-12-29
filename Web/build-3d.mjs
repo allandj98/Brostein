@@ -29,8 +29,8 @@ for(const [name,bytes] of Object.entries(JSON.parse(data[4]))){
 }
 const packed=get('3d/rider.pack.js');
 const rides=JSON.parse(data[1]);
-for(const west of [false,true]){
- const ride=axarquia(west);
+for(const rideIndex of [0,1,2]){
+ const ride=axarquia(rideIndex);
  assert.ok(!rides.some(r=>r.key===ride.key||r.id===ride.id));
  rides.push(ride);
 }
