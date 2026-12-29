@@ -1,7 +1,8 @@
 param([string]$Work='C:\workspace\DrivUEHub',[string]$Engine='C:\workspace\DrivUEworlds\UE\Engine',
-      [ValidateRange(1,16)][int]$Jobs=3,[string]$BuildCache='')
+      [ValidateRange(1,16)][int]$Jobs=3,[string]$BuildCache='',[switch]$GenerateOnly)
 $ErrorActionPreference='Stop'
-if(!(Test-Path -LiteralPath "$Engine\Build\BatchFiles\Build.bat")){
+. "$PSScriptRoot\SourceChecks.ps1"
+if(!$GenerateOnly -and !(Test-Path -LiteralPath "$Engine\Build\BatchFiles\Build.bat")){
     throw "Unreal build tools missing in $Engine. Run .\DRIV-UE-Kilde\Worlds\Prepare-Engine.ps1 to recreate the local build copy, or supply -Engine."
 }
 $Project="$Work\Project"
@@ -11,21 +12,35 @@ foreach($dir in 'Project\Source\DrivOslo','Project\Config','Temp','Logs'){ $null
 function Set-ChangedSource($name,$data) {
     if(!(Test-Path -LiteralPath $name) -or [IO.File]::ReadAllText($name) -cne $data){[IO.File]::WriteAllText($name,$data,[Text.UTF8Encoding]::new($false))}
 }
-function Patch-Source($text,$needle,$insert){
-    if(!$text.Contains($needle)){throw "Cannot find $needle"}
+function Patch-Source($text,$needle,$insert,[int]$expected=1){
+    Assert-SourceCount $file.FullName $text $needle $expected
     return $text.Replace($needle,$insert)
 }
 # All three route sets run in this process. Only game code reads the current
 # ride parameters; engine startup, HWND, monitor and display settings stay put.
-function Update-RideSource([string]$Name,[string]$s){
+function Update-RideSource([string]$Name,[string]$s,[string]$World){
+    $isIsland=$World -eq 'Solara'
+    $exitCount=@{'DRIV-Beta'=9; 'DRIV-Kongsveien'=10; Solara=3}
+    $motionCount=if($isIsland){1}else{2}
+    $argsByWorld=@{
+        'DRIV-Beta'=@{ 'DrivRide.cpp'=16; 'DrivGameMode.cpp'=15 }
+        'DRIV-Kongsveien'=@{ 'DrivRide.cpp'=12; 'DrivGameMode.cpp'=11 }
+        Solara=@{ 'DrivRide.cpp'=9; 'DrivGameMode.cpp'=10 }
+    }
+    if($argsByWorld[$World].ContainsKey($Name)){
+        Assert-SourceCount $file.FullName $s 'FCommandLine::Get()' $argsByWorld[$World][$Name]
+    }
     $s=$s.Replace('FCommandLine::Get()','DrivHub::Args()')
     switch($Name){
         'DrivCelebration.h' {
             # Use the original fireworks in each world, with no reward code or file polling.
+            foreach($marker in '    // Read an already committed receipt.','    inline float Rise(','    inline void Chest('){
+                Assert-SourceCount $file.FullName $s $marker
+            }
             $begin=$s.IndexOf('    // Read an already committed receipt.')
             $art=$s.IndexOf('    inline float Rise(')
             $end=$s.IndexOf('    inline void Chest(')
-            if($begin -lt 0 -or $art -le $begin -or $end -le $art){throw 'Missing celebration source markers'}
+            if($begin -lt 0 -or $art -le $begin -or $end -le $art){throw "$($file.FullName) - celebration markers out of order"}
             $s=$s.Substring(0,$begin)+$s.Substring($art,$end-$art)+[IO.File]::ReadAllText("$PSScriptRoot\RouteFinish.inl")
         }
         'DrivMarine.h' {
@@ -42,6 +57,8 @@ function Update-RideSource([string]$Name,[string]$s){
             $s=Patch-Source $s '            if(!Typeface || S.IsEmpty()) return;' $wrapper
         }
         'DrivHUD.cpp' {
+            $labels=if($isIsland){0}else{1}
+            Assert-SourceCount $file.FullName $s 'Label(48,Y,Peer.Name.Len()' $labels
             $s=$s.Replace('Label(48,Y,Peer.Name.Len()', 'Paint.RawCaption(48,Y,Peer.Name.Len()')
         }
         'DrivManual.h' {
@@ -54,7 +71,7 @@ bool bReady=false, bCompleted=false, bCheck=false;
     double PlaybackUntil=0.;
     bool bAssisted=false;
 '@
-            $s=Patch-Source $s 'if (!IsOpen() || !bReady || bCheck || bStreetDemo' 'if (bAssisted || !IsOpen() || !bReady || bCheck || bStreetDemo'
+            $s=Patch-Source $s 'if (!IsOpen() || !bReady || bCheck || bStreetDemo' 'if (bAssisted || !IsOpen() || !bReady || bCheck || bStreetDemo' 2
             $s=Patch-Source $s 'if (!bReturnValid) return;' 'if (bAssisted || !bReturnValid) return;'
             $s=Patch-Source $s 'if (!IsOpen()) return;' 'if (DrivHub::InRide()) DrivHub::Leave(true); if (!IsOpen()) return;'
             $s=Patch-Source $s 'FPlatformMisc::RequestExitWithStatus(false,1);' 'if(!DrivHub::InRide()) FPlatformMisc::RequestExitWithStatus(false,1);'
@@ -63,7 +80,9 @@ bool bReady=false, bCompleted=false, bCheck=false;
             # Insert before the world-specific C++ symbol rewrite. Each world
             # retains its own rider, HUD coordinates and session state.
             $controls=[IO.File]::ReadAllText("$PSScriptRoot\ManualPlayback.inl")
-            if(!$s.Contains('P.GroupRide.Waiting()')){$controls=$controls.Replace('!P.GroupRide.Active()','!P.bFinished')}
+            Assert-SourceCount $file.FullName $s 'P.GroupRide.Waiting()' ([int](!$isIsland))
+            Assert-SourceCount "$PSScriptRoot\ManualPlayback.inl" $controls '!P.GroupRide.Active()'
+            if($isIsland){$controls=$controls.Replace('!P.GroupRide.Active()','!P.bFinished')}
             $s=Patch-Source $s '#include "DrivGameMode.h"' ('#include "DrivGameMode.h"'+[Environment]::NewLine+'#include "DrivManual.h"')
             $s=Patch-Source $s '    inline EButton Hit(' ($controls+[Environment]::NewLine+'    inline EButton Hit(')
             $s=Patch-Source $s 'Label(A+139,Top+15,TEXT("F11"),Dim,13.f);' ('Label(A+139,Top+15,TEXT("F11"),Dim,13.f);'+[Environment]::NewLine+'        DrawPlayback(PC,P,X,Box,Label);')
@@ -77,13 +96,13 @@ bool bReady=false, bCompleted=false, bCheck=false;
             $s=Patch-Source $s 'Label(Left+22,Top+93,Details,Ash' 'Label(Left+22,Top+93,Bike->Session.bAssisted ? FString(TEXT("Testtur med spoling. Turen lagres ikke.")) : Details,Ash'
         }
         'DrivGameMode.cpp' {
-            $s=Patch-Source $s 'FFileHelper::LoadFileToArray(' 'DrivHub::LoadMotion('
+            $s=Patch-Source $s 'FFileHelper::LoadFileToArray(' 'DrivHub::LoadMotion(' $motionCount
         }
         'DrivRide.cpp' {
             $s=Patch-Source $s 'if (Pressed(EKeys::F12))' ('DrivWindow::PlaybackInput(PC,*this);'+[Environment]::NewLine+'        if (Pressed(EKeys::F12))')
             $s=Patch-Source $s 'Traffic.Reset(*this);' ('Traffic.Reset(*this);'+[Environment]::NewLine+'    Session.PlaybackRate=1; Session.PendingRate=0;')
             $s=Patch-Source $s 'double Left = FMath::Clamp(double(DeltaTime),0.,2.);' 'double Left = DrivWindow::PlaybackSeconds(*this,DeltaTime);'
-            $s=Patch-Source $s 'FPlatformMisc::RequestExit(false);' 'DrivHub::Leave();'
+            $s=Patch-Source $s 'FPlatformMisc::RequestExit(false);' 'DrivHub::Leave();' $exitCount[$World]
             $s=Patch-Source $s 'Super::Tick(DeltaTime);' ('Super::Tick(DeltaTime);'+[Environment]::NewLine+'    if (DrivHub::InRide()) DrivHub::RideFrame(bDataReady && (Session.bReady || bShowcase),bPausedRide,Metres,Power);')
             $logic='DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar)'
             $s=Patch-Source $s $logic ($logic+' || DrivHub::StartOnce(bPausedRide,Session.bReady && !bDropped && (!bSensorOnly || bLive) && !Dock.Asking() && !Dock.bFailed,Escape || Action!=EDock::None)')
@@ -95,7 +114,7 @@ $inputs=Get-ChildItem "$Original\Source\DrivOslo","$PSScriptRoot\Hub" -File
 foreach($file in $inputs){
     $s=[IO.File]::ReadAllText($file.FullName)
     if($file.Directory.Name -ne 'Hub') {
-      $s=Update-RideSource $file.Name $s
+      $s=Update-RideSource $file.Name $s 'DRIV-Beta'
       switch($file.Name){
         'DrivOslo.Build.cs' {
           $s=Patch-Source $s '"Networking"' '"Networking","Json","Slate","SlateCore","ApplicationCore"'
@@ -127,6 +146,7 @@ foreach($file in $inputs){
     Set-ChangedSource "$Module\$($file.Name)" $s
 }
 & "$PSScriptRoot\Merge-Worlds.ps1" -Module $Module -Original $Original
+if($GenerateOnly){return}
 foreach($file in (Get-ChildItem "$Original\Source" -File)){Set-ChangedSource "$Project\Source\$($file.Name)" ([IO.File]::ReadAllText($file.FullName))}
 foreach($file in (Get-ChildItem "$Original\Config" -Filter *.ini)){ Set-ChangedSource "$Project\Config\$($file.Name)" ([IO.File]::ReadAllText($file.FullName)) }
 Set-ChangedSource "$Project\DrivOslo.uproject" ([IO.File]::ReadAllText("$Original\DrivOslo.uproject"))
