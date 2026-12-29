@@ -17,6 +17,8 @@ Kjør fra prosjektroten med Node.js 22 eller nyere. Scenetesten bruker `@napi-rs
 
 Last opp **innholdet** i `Web/dist/` til `/driv/` på webserveren. Behold mappene `assets/` og `vendor/` ved siden av `DRIV-Nett.html`. Åpne `/driv/DRIV-Nett.html` via HTTPS. Legg til `?graphics=classic` for å starte direkte i Lett.
 
+I 3D kan du velge **DRIV** (standard) eller **BROSTEIN** under grafikkvalgene før start eller i pausen. Nettleseren husker drakten på enheten.
+
 På en stor skjerm ser du watt, W/kg, stigning, fart, distanse, høydemeter og estimert energiforbruk. Trykk **C** eller **Kamera** underveis for å bytte mellom følgekamera, utsikt fra sykkelen og vidvinkel. **N** veksler mellom drone og det valgte kameraet. Tryvann åpner synsfeltet ved hoppbakken og utsiktspunktet som i Windows.
 
 ### Trollstigen og Dalsnibba
