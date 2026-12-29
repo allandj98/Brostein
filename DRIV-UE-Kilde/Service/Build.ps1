@@ -7,9 +7,11 @@ param(
     [switch]$RunStandaloneTests,
     # Former fixed port identifies this build's existing local profile only.
     # Windows allocates both listening ports independently on every start.
-    [ValidateRange(1025,65534)][int]$TestPort=42758
+    [ValidateRange(1025,65534)][int]$TestPort=42758,
+    [switch]$GenerateOnly
 )
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot\..\SourceChecks.ps1"
 $root=Split-Path (Split-Path $PSScriptRoot)
 $legacy=Join-Path $root 'DRIV-Start'
 $online=Join-Path $root 'Online'
@@ -35,15 +37,16 @@ function Get-ServiceSource([string]$Name) {
 function Set-ServiceSource([string]$Name,[string]$Content) {
     [IO.File]::WriteAllText((Join-Path $src $Name),$Content,$utf8)
 }
-function Get-ServiceSlice([string]$Body,[string]$Begin,[string]$End) {
+function Get-ServiceSlice([string]$Source,[string]$Body,[string]$Begin,[string]$End,[int]$Starts=1) {
+    Assert-SourceCount $Source $Body $Begin $Starts
+    Assert-SourceCount $Source $Body $End
     $from=$Body.IndexOf($Begin,[StringComparison]::Ordinal)
-    if($from -lt 0){throw "Missing source anchor $Begin"}
     $to=$Body.IndexOf($End,$from,[StringComparison]::Ordinal)
-    if($to -lt 0){throw "Missing source anchor $End"}
+    if($to -lt 0){throw "$Source - end marker [$End] precedes [$Begin]"}
     return $Body.Substring($from,($to-$from))
 }
-function Set-ServiceReplacement([string]$Body,[string]$Before,[string]$After){
-    if(!$Body.Contains($Before)){throw "Changed source, missing $Before"}
+function Set-ServiceReplacement([string]$Source,[string]$Body,[string]$Before,[string]$After){
+    Assert-SourceCount $Source $Body $Before
     return $Body.Replace($Before,$After)
 }
 # WindowsBase is needed by the dispatcher for BLE callbacks. No legacy menus,
@@ -60,14 +63,14 @@ foreach($name in 'Backend','Sensors','Game','Groups','RideProgress'){
 if($Standalone){
     Copy-Item -LiteralPath "$PSScriptRoot\Standalone.cs" -Destination $src
     $riders=Get-ServiceSource 'Ryttervalg.cs'
-    $riders=Set-ServiceReplacement $riders 'new RiderGoal("Allan")' 'new RiderGoal("Nord")'
-    $riders=$riders.Replace((Get-ServiceSlice $riders '        new RiderGoal("Frozone"' '        new RiderGoal("Volt"'),("        new RiderGoal(string.Empty),"+[Environment]::NewLine)*4)
-    $riders=Set-ServiceReplacement $riders 'id>=0 && id<goals.Length' 'id>=0 && id<goals.Length && (id<2 || id>=6)'
+    $riders=Set-ServiceReplacement 'Ryttervalg.cs' $riders 'new RiderGoal("Allan")' 'new RiderGoal("Nord")'
+    $riders=$riders.Replace((Get-ServiceSlice 'Ryttervalg.cs' $riders '        new RiderGoal("Frozone"' '        new RiderGoal("Volt"'),("        new RiderGoal(string.Empty),"+[Environment]::NewLine)*4)
+    $riders=Set-ServiceReplacement 'Ryttervalg.cs' $riders 'id>=0 && id<goals.Length' 'id>=0 && id<goals.Length && (id<2 || id>=6)'
     Set-ServiceSource 'Ryttervalg.cs' $riders
     $game=[IO.File]::ReadAllText("$PSScriptRoot\Game.cs")
-    $game=Set-ServiceReplacement $game 'bool tour,Nett.Event ev,bool probe' 'bool tour,bool probe'
-    $game=$game.Replace((Get-ServiceSlice $game '            if(ev!=null){' '            start.Arguments+=GearArgs();'),'')
-    $game=$game.Replace('if(bridge!=null){bridge.Dispose();bridge=null;}','')
+    $game=Set-ServiceReplacement 'Game.cs' $game 'bool tour,Nett.Event ev,bool probe' 'bool tour,bool probe'
+    $game=$game.Replace((Get-ServiceSlice 'Game.cs' $game '            if(ev!=null){' '            start.Arguments+=GearArgs();'),'')
+    $game=Set-ServiceReplacement 'Game.cs' $game 'if(bridge!=null){bridge.Dispose();bridge=null;}' ''
     Set-ServiceSource 'Game.cs' $game
 }
 if($CoreOnly){
@@ -80,15 +83,15 @@ if($CoreOnly){
 # Share the existing profile format, journal validation and recovery. Omit the
 # store and all reward mutators from the Windows service at compile time.
 $career=Get-ServiceSource 'Karriere.cs'
-$career=$career.Replace((Get-ServiceSlice $career '    internal sealed class Item {' '    internal sealed class Chest {'),'')
-$career=$career.Replace((Get-ServiceSlice $career '    internal readonly List<Item> Items' '    internal double Metres'),'')
-$career=Set-ServiceReplacement $career '        LoadCatalog(home);' ''
-$career=$career.Replace((Get-ServiceSlice $career '    // Editable balance table.' '    internal List<Time> Board('),'')
-$career=$career.Replace((Get-ServiceSlice $career '    internal bool Record(string session,' '    // Read the newest snapshot'),'')
+$career=$career.Replace((Get-ServiceSlice 'Karriere.cs' $career '    internal sealed class Item {' '    internal sealed class Chest {'),'')
+$career=$career.Replace((Get-ServiceSlice 'Karriere.cs' $career '    internal readonly List<Item> Items' '    internal double Metres'),'')
+$career=Set-ServiceReplacement 'Karriere.cs' $career '        LoadCatalog(home);' ''
+$career=$career.Replace((Get-ServiceSlice 'Karriere.cs' $career '    // Editable balance table.' '    internal List<Time> Board('),'')
+$career=$career.Replace((Get-ServiceSlice 'Karriere.cs' $career '    internal bool Record(string session,' '    // Read the newest snapshot' 2),'')
 Set-ServiceSource 'Karriere.cs' $career
-$tours=Get-ServiceSlice (Get-ServiceSource 'Turdata.cs') 'using System;' '    static void TestLiveChest('
-$tours=$tours.Replace((Get-ServiceSlice $tours '    string lastRideGain=' '    string GearArgs()'),'    string lastRideGain="";'+[Environment]::NewLine)
-$tours=$tours.Replace((Get-ServiceSlice $tours '        if(checkpoint){' '    void RecoverRides()'),@'
+$tours=Get-ServiceSlice 'Turdata.cs' (Get-ServiceSource 'Turdata.cs') 'using System;' '    static void TestLiveChest('
+$tours=$tours.Replace((Get-ServiceSlice 'Turdata.cs' $tours '    string lastRideGain=' '    string GearArgs()'),'    string lastRideGain="";'+[Environment]::NewLine)
+$tours=$tours.Replace((Get-ServiceSlice 'Turdata.cs' $tours '        if(checkpoint){' '    void RecoverRides()'),@'
         if(checkpoint)return false;
         ArchiveTour(id,fields);
         SaveRideProgress(course,id,uuid,trainer,meters,climb,kcal,split,laps,mode.HasValue);
@@ -104,28 +107,28 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Web.Script.Serialization;
 '@
-$solerna=Get-ServiceSlice (Get-ServiceSource 'Solerna.cs') 'sealed partial class Course' 'partial class Driv {'
+$solerna=Get-ServiceSlice 'Solerna.cs' (Get-ServiceSource 'Solerna.cs') 'sealed partial class Course' 'partial class Driv {'
 Set-ServiceSource 'Solerna.cs' ($shared+[Environment]::NewLine+$solerna)
 $model=$shared+[Environment]::NewLine+'partial class Driv {'+[Environment]::NewLine
-$model+=Get-ServiceSlice (Get-ServiceSource 'Hjelmer.cs') '    static Outfit HelmetModel' '    int helmetGroup;'
-$model+=Get-ServiceSlice (Get-ServiceSource 'Dagbok.cs') '    static string Jval(' '    void DiaryButton('
+$model+=Get-ServiceSlice 'Hjelmer.cs' (Get-ServiceSource 'Hjelmer.cs') '    static Outfit HelmetModel' '    int helmetGroup;'
+$model+=Get-ServiceSlice 'Dagbok.cs' (Get-ServiceSource 'Dagbok.cs') '    static string Jval(' '    void DiaryButton('
 Set-ServiceSource 'Parts.cs' ($model+'}')
 # Only the installed Shipping game selected by ID can be launched.
 $data=Get-ServiceSource 'Data.cs'
-$data=Set-ServiceReplacement $data 'if(!Installed(kong)&&Installed(stable))kong=stable;' ''
-$data=Set-ServiceReplacement $data 'if(IsIsland&&(folder!=null||!IslandInstalled))' 'if(IsIsland&&(folder==null||Atlas==null||!File.Exists(Data)))'
-$editor=Get-ServiceSlice $data '        if(folder==null){' '            string bin=Path.Combine(folder,'
+$data=Set-ServiceReplacement 'Data.cs' $data 'if(!Installed(kong)&&Installed(stable))kong=stable;' ''
+$data=Set-ServiceReplacement 'Data.cs' $data 'if(IsIsland&&(folder!=null||!IslandInstalled))' 'if(IsIsland&&(folder==null||Atlas==null||!File.Exists(Data)))'
+$editor=Get-ServiceSlice 'Data.cs' $data '        if(folder==null){' '            string bin=Path.Combine(folder,'
 $data=$data.Replace($editor,'        if(folder==null)throw new InvalidDataException("Mangler spillfiler.");{'+[Environment]::NewLine)
-$data=$data.Replace('if(!File.Exists(exe))exe=Path.Combine(bin,"DrivOslo.exe");','')
+$data=Set-ServiceReplacement 'Data.cs' $data 'if(!File.Exists(exe))exe=Path.Combine(bin,"DrivOslo.exe");' ''
 if($Standalone){
-    $data=Set-ServiceReplacement $data 'internal double Kg=90;' 'internal double Kg=75;'
-    $data=Set-ServiceReplacement $data '0,0,185,1};' '0,0,175,1};'
-    $data=$data.Replace((Get-ServiceSlice $data '        if(File.Exists(Path.Combine(root,"Online.txt"))){' '        return list;'),'')
-    $data=$data.Replace('if(!File.Exists(Path.Combine(root,"Online.txt")))list.AddRange(IslandRoutes(sol));','list.AddRange(IslandRoutes(sol));')
-    $data=$data.Replace((Get-ServiceSlice $data '    internal static List<Course> ExtraRoutes(' '    double[] curve;'),'')
-    $data=$data.Replace((Get-ServiceSlice $data '    internal static string Engine(){' '    internal ProcessStartInfo Launch('),'')
-    $data=$data.Replace((Get-ServiceSlice $data '        string cache=@' '        string cmd='),'')
-    $data=$data.Replace((Get-ServiceSlice $data '        if(folder==null&&Directory.Exists(cache))' '        if(preview)cmd+='),'')
+    $data=Set-ServiceReplacement 'Data.cs' $data 'internal double Kg=90;' 'internal double Kg=75;'
+    $data=Set-ServiceReplacement 'Data.cs' $data '0,0,185,1};' '0,0,175,1};'
+    $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '        if(File.Exists(Path.Combine(root,"Online.txt"))){' '        return list;'),'')
+    $data=Set-ServiceReplacement 'Data.cs' $data 'if(!File.Exists(Path.Combine(root,"Online.txt")))list.AddRange(IslandRoutes(sol));' 'list.AddRange(IslandRoutes(sol));'
+    $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '    internal static List<Course> ExtraRoutes(' '    double[] curve;'),'')
+    $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '    internal static string Engine(){' '    internal ProcessStartInfo Launch('),'')
+    $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '        string cache=@' '        string cmd='),'')
+    $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '        if(folder==null&&Directory.Exists(cache))' '        if(preview)cmd+='),'')
 }
 Set-ServiceSource 'Data.cs' $data
 if(!$Standalone){
@@ -137,30 +140,31 @@ Set-ServiceSource 'Runtime.cs' ('partial class Driv { const string RuntimeNode=@
 $apiId="http://127.0.0.1:$TestPort"
 $authId="http://127.0.0.1:$($TestPort+1)"
 $account=Get-ServiceSource 'Konto.cs'
-$account=Set-ServiceReplacement $account 'purpose=Encoding.UTF8.GetBytes("DRIV/desktop/v1/"+Api.Root+"/"+origin);' ('if(origin!=Driv.LocalAuthOrigin)throw new InvalidDataException("Uventet lokal innloggingstjeneste.");'+[Environment]::NewLine+'        purpose=Encoding.UTF8.GetBytes("DRIV/desktop/v1/'+$apiId+'/'+$authId+'");')
+$account=Set-ServiceReplacement 'Konto.cs' $account 'purpose=Encoding.UTF8.GetBytes("DRIV/desktop/v1/"+Api.Root+"/"+origin);' ('if(origin!=Driv.LocalAuthOrigin)throw new InvalidDataException("Uventet lokal innloggingstjeneste.");'+[Environment]::NewLine+'        purpose=Encoding.UTF8.GetBytes("DRIV/desktop/v1/'+$apiId+'/'+$authId+'");')
 Set-ServiceSource 'Konto.cs' $account
 # Test-only, with a fresh in-memory account and organiser credential per
 # launch. No production endpoint, old packs or external requests.
 $server=[IO.File]::ReadAllText("$online\Preview\local-server.mjs")
-$server=Set-ServiceReplacement $server "const host = '127.0.0.1', authPort = 42749, gamePort = 42748;" "const host = '127.0.0.1'; let authPort;"
-$server=Set-ServiceReplacement $server "const authOrigin = 'http://' + host + ':' + authPort;" ''
-$server=Set-ServiceReplacement $server 'async function bind(server, port)' 'async function bind(server)'
-$server=Set-ServiceReplacement $server 'server.listen({host,port,exclusive:true});' 'server.listen({host,port:0,exclusive:true});'
-$server=Set-ServiceReplacement $server "await once(server, 'listening');" "await once(server, 'listening'); return server.address().port;"
-$server=Set-ServiceReplacement $server '  await bind(createServer(' '  authPort = await bind(createServer('
-$server=Set-ServiceReplacement $server '}, authRequest),authPort);' "}, authRequest)); const authOrigin = 'http://' + host + ':' + authPort;"
-$server=Set-ServiceReplacement $server '  await bind(makeServer(' '  const gamePort = await bind(makeServer('
-$server=Set-ServiceReplacement $server 'anonKey}),gamePort);' 'anonKey}));'
-$obsolete=Get-ServiceSlice $server '  const folder = process.argv[2];' '  // Keep the account lookup'
+$server=Set-ServiceReplacement 'local-server.mjs' $server "const host = '127.0.0.1', authPort = 42749, gamePort = 42748;" "const host = '127.0.0.1'; let authPort;"
+$server=Set-ServiceReplacement 'local-server.mjs' $server "const authOrigin = 'http://' + host + ':' + authPort;" ''
+$server=Set-ServiceReplacement 'local-server.mjs' $server 'async function bind(server, port)' 'async function bind(server)'
+$server=Set-ServiceReplacement 'local-server.mjs' $server 'server.listen({host,port,exclusive:true});' 'server.listen({host,port:0,exclusive:true});'
+$server=Set-ServiceReplacement 'local-server.mjs' $server "await once(server, 'listening');" "await once(server, 'listening'); return server.address().port;"
+$server=Set-ServiceReplacement 'local-server.mjs' $server '  await bind(createServer(' '  authPort = await bind(createServer('
+$server=Set-ServiceReplacement 'local-server.mjs' $server '}, authRequest),authPort);' "}, authRequest)); const authOrigin = 'http://' + host + ':' + authPort;"
+$server=Set-ServiceReplacement 'local-server.mjs' $server '  await bind(makeServer(' '  const gamePort = await bind(makeServer('
+$server=Set-ServiceReplacement 'local-server.mjs' $server 'anonKey}),gamePort);' 'anonKey}));'
+$obsolete=Get-ServiceSlice 'local-server.mjs' $server '  const folder = process.argv[2];' '  // Keep the account lookup'
 $server=$server.Replace($obsolete,'  const adminToken = randomBytes(32).toString("hex");'+[Environment]::NewLine)
-$server=Set-ServiceReplacement $server 'makeServer({host,folder,database:' 'makeServer({host,adminToken,database:'
-$server=Set-ServiceReplacement $server "console.log('READY');" "console.log('READY', gamePort, authPort, adminToken);"
+$server=Set-ServiceReplacement 'local-server.mjs' $server 'makeServer({host,folder,database:' 'makeServer({host,adminToken,database:'
+$server=Set-ServiceReplacement 'local-server.mjs' $server "console.log('READY');" "console.log('READY', gamePort, authPort, adminToken);"
 [IO.File]::WriteAllText("$app\Preview\local-server.mjs",$server,$utf8)
 foreach($name in 'downloads','rides','server'){Copy-Item -LiteralPath "$online\server\$name.mjs" -Destination "$app\server"}
 $access=[IO.File]::ReadAllText("$online\server\access.mjs")
-$access=Set-ServiceReplacement $access "account:digest(endpoint + '/' + id)" "account:digest('$authId/' + id)"
+$access=Set-ServiceReplacement 'access.mjs' $access "account:digest(endpoint + '/' + id)" "account:digest('$authId/' + id)"
 [IO.File]::WriteAllText("$app\server\access.mjs",$access,$utf8)
 }
+if($GenerateOnly){return}
 Copy-Item -LiteralPath "$legacy\Utstyr.csv" -Destination $app
 foreach($name in 'DRIV-Beta','DRIV-Kongsveien','Solara'){
     $path="$app\$name\Content\DrivData"

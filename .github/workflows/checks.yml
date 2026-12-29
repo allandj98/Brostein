@@ -65,6 +65,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify Unreal and service source generation without Unreal
+        shell: powershell
+        run: .\DRIV-UE-Kilde\Test-SourceChecks.ps1
       - name: Standalone service with simulated account
         shell: powershell
         run: |

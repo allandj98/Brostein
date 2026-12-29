@@ -20,7 +20,7 @@ function Add-DrivWorld([string]$World,[string]$Prefix) {
     foreach($file in $files){
         $includes[$file.Name]=$true
         $s=[IO.File]::ReadAllText($file.FullName)
-        $s=Update-RideSource $file.Name $s
+        $s=Update-RideSource $file.Name $s $World
         $parts[$file.Name]=$s
         # Includes non-Driv names such as FAutumn, FBatch and FRoad.
         foreach($m in [regex]::Matches($s,'(?m)^struct[ \t]+(F[A-Z]\w*)\b')){
@@ -53,7 +53,15 @@ function Add-DrivWorld([string]$World,[string]$Prefix) {
         return $v
     }
     foreach($file in $files){
+        if($file.Name -eq 'DrivGameMode.h'){
+            Assert-SourceCount $file.FullName $parts[$file.Name] '#include "DrivGameMode.generated.h"'
+            Assert-SourceCount $file.FullName $parts[$file.Name] 'class DRIVOSLO_API ADrivGameMode :'
+        }
         $s=$tokens.Replace($parts[$file.Name],$rewrite)
+        if($file.Name -eq 'DrivGameMode.h'){
+            Assert-SourceCount $file.FullName $s "#include `"${Prefix}DrivGameMode.generated.h`""
+            Assert-SourceCount $file.FullName $s "class DRIVOSLO_API A${Prefix}DrivGameMode :"
+        }
         if($s.Contains('DrivHub::') -and !$s.Contains('#include "DrivHub.h"')){
             # Preserve the first include for IWYU, and keep *.generated.h last.
             $first=[regex]::Match($s,'(?m)^#include[ \t]+["<][^\n]*\n')

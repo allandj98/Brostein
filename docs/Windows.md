@@ -2,6 +2,22 @@
 
 Kjør kommandoene fra prosjektroten i Windows PowerShell på Windows x64. Bruk en kort, skrivbar mappe utenfor kildekoden. Testene bruker egne mapper.
 
+## Kontroller kildegenerering uten Unreal
+
+Kjør `.\DRIV-UE-Kilde\Test-SourceChecks.ps1` i Windows PowerShell. Testen bruker midlertidige kopier, genererer alle tre verdener og den frittstående tjenesten med `-GenerateOnly`, og prøver deretter ett treff for lite og ett for mye. GitHub Actions kjører testen før tjenesten kompileres. Testen starter verken Unreal eller spillet.
+
+Ved feil viser meldingen kildefil, søketekst, forventet og faktisk antall. Undersøk diffen før du endrer forventningen. De fleste markører skal finnes én gang. Viktige unntak i 0.2.3 er følgende.
+
+| Regel | DRIV-Beta | DRIV-Kongsveien | Solara |
+|---|---:|---:|---:|
+| DrivRide.cpp, RequestExit(false) | 9 | 10 | 3 |
+| DrivRide.cpp, FCommandLine::Get | 16 | 12 | 9 |
+| DrivGameMode.cpp, FCommandLine::Get | 15 | 11 | 10 |
+| DrivGameMode.cpp, LoadFileToArray | 2 | 2 | 1 |
+| DrivSession.h, sperre for assistert tur ved !bReady | 2 | 2 | 2 |
+
+I Karriere.cs starter utsnittet ved den første av to Record-overlaster. Begge skal finnes før utsnittet fjernes. Kontrollene dekker bestemte tekstregler. Full kompilering og test av pakket spill er fortsatt nødvendig.
+
 ## Bygg og test bare tjenesten
 
 Jobben `service` i GitHub Actions kjører kommandoen nedenfor på `windows-2025` med Windows PowerShell og en egen mappe under `RUNNER_TEMP`.
