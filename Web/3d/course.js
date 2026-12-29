@@ -10,7 +10,7 @@ function driv3Course(T,scene,camera,id,route,quality,sun,setup) {
  const index=new Map(),buildings=new Map(),land=cityGraph.art[id]||[];
  const offset=id==='tryvann'?139.5:0;
  const alpine=id==='trollstigen'||id==='dalsnibba';
- const oceania=alpine||/lysebotn|kopparen/.test(id);
+ const oceania=route.spain||alpine||/lysebotn|kopparen/.test(id);
  const xs=[],zs=[],ys=[];
  const steps=Math.ceil(n/2);
  const dense=alpine&&route.alpine?.xy?.length===steps+1?route.alpine.xy:null;
@@ -98,6 +98,7 @@ function driv3Course(T,scene,camera,id,route,quality,sun,setup) {
  }
  function zone(s){
    const p=sample(s),e=p.x,north=-p.z,z=p.y;
+   if(route.spain)return {urban:route.marks.some(([m])=>abs(s-m)<360),side:1};
    if(fjord)return fjord.zone(s,p);
    const v=osloView(route,s);
    const quay=north< -4510&&north> -5470&&e>3830&&e<5240;
