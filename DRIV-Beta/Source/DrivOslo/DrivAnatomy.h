@@ -156,17 +156,24 @@ public:
         // at the top of the shoulder rise. Ease off as crank torque drops.
         const double PressWave=std::sin(Tau*Cycle-.33);
         const double Brace=Stand*Tension*(.44+.56*PressWave*PressWave);
-        const double Pitch=.146*Tuck+.038*Tension+.060*Squat+.031*Brace;
-        const double Roll=Stroke*(.020+.038*Stand);
-        const double Twist=Stroke*(.020+.021*Stand)+.16*Drive.Look;
+        // Relax the shoulders at touring pace, narrow the frontal area
+        // at threshold and load alternate shoulders in an all-out effort.
+        const double Reach=RiderIndex?0.:Drive.ReachBottle;
+        const double LookBack=RiderIndex?0.:Drive.Glance;
+        const double Work=RiderIndex?0.:Ease((Drive.RidingWatts-170.)/215.);
+        const double Sprint=RiderIndex?0.:Ease((Drive.RidingWatts-490.)/360.);
+        const double Pitch=.146*Tuck+.038*Tension+.060*Squat+.031*Brace
+            +.048*Work*(1.-Stand)+.17*Reach;
+        const double Roll=Stroke*(.020+.038*Stand+.020*Sprint);
+        const double Twist=Stroke*(.020+.021*Stand)+.16*Drive.Look-.115*LookBack;
         const FRotation Spine=FRotation::Spine(Roll,Pitch,Twist);
         const FVector Origin=Waist.Mid(P[1]),Neck=Collar.Mid(P[1]);
-        const FVector Shift(.84*Squat+.52*Brace,-.61*Stroke,Lift);
+        const FVector Shift(.84*Squat+.52*Brace,-(.61+.55*Sprint)*Stroke,Lift-4.1*Reach);
         const FVector Base=Origin+Spine.Rotate(Neck-Origin)+Shift;
         // The eyes follow the exit of a corner. The helmet counters the
         // bicycle bank and the pitch of the trunk to stabilise the horizon.
         const FRotation View=FRotation::Spine(.52*Drive.Bank-.27*Roll,
-            .38*Pitch+.019*Inhale*Drive.Strain,Drive.Look+.16*Twist);
+            .38*Pitch+.019*Inhale*Drive.Strain,Drive.Look+.16*Twist-.95*LookBack);
         for (const FArm& A:Arms) A.Adjust(P[0],N[0],Spine,Origin,Shift);
         for(const FWeight& H:Head)
         {

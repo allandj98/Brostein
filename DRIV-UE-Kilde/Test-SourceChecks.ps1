@@ -40,17 +40,20 @@ try {
     }
     Invoke-Generation Hub
     Invoke-Generation Service
-    foreach($file in 'DrivRide.cpp','Kong\KongDrivRide.cpp','Island\IslandDrivRide.cpp'){
+    if(Test-Path -LiteralPath "$temp\hub\Project\Source\DrivOslo\Island"){throw 'Unexpected archived world in Norway build'}
+    foreach($file in 'DrivRide.cpp','Kong\KongDrivRide.cpp'){
         $ride=[IO.File]::ReadAllText("$temp\hub\Project\Source\DrivOslo\$file")
         if(!$ride.Contains('DrivHub::Leave();')){throw "Missing hub exit in $file"}
     }
     $tours=Get-ChildItem "$temp\out" -Recurse -Filter Turdata.cs
     if(![IO.File]::ReadAllText($tours.FullName).Contains('SaveRideProgress(')){throw 'Missing ride progress'}
-    $counts=@{'DRIV-Beta'=9; 'DRIV-Kongsveien'=10; Solara=3}
+    $counts=@{'DRIV-Beta'=9; 'DRIV-Kongsveien'=10}
     foreach($world in $counts.Keys){
         Test-Marker Hub "$world\Source\DrivOslo\DrivRide.cpp" 'FPlatformMisc::RequestExit(false);' $counts[$world]
     }
-    Test-Marker Hub 'Solara\Source\DrivOslo\DrivGameMode.h' '#include "DrivGameMode.generated.h"' 1
+    Test-Marker Hub 'DRIV-Kongsveien\Source\DrivOslo\DrivGameMode.h' '#include "DrivGameMode.generated.h"' 1
+    Test-Marker Hub 'DRIV-Beta\Source\DrivOslo\DrivGameMode.cpp' 'FCommandLine::Get()' 17
+    Test-Marker Hub 'DRIV-Beta\Source\DrivOslo\DrivRide.cpp' 'FCommandLine::Get()' 21
     Test-Marker Service 'DRIV-Start\Karriere.cs' '    internal bool Record(string session,' 2
     Test-Marker Service 'DRIV-Start\Turdata.cs' '    void RecoverRides()' 1
     Test-Marker Service 'DRIV-Start\Data.cs' 'internal double Kg=90;' 1
@@ -58,16 +61,16 @@ try {
     # A removed input and a renamed input must not silently survive a rebuild.
     $module="$temp\hub\Project\Source\DrivOslo"
     $probe="$build\Hub\Before.cpp"
-    $island="$temp\Solara\Source\DrivOslo\Probe.h"
+    $worldProbe="$temp\DRIV-Kongsveien\Source\DrivOslo\Probe.h"
     [IO.File]::WriteAllText($probe,'// rename')
-    [IO.File]::WriteAllText($island,'// delete')
+    [IO.File]::WriteAllText($worldProbe,'// delete')
     Invoke-Generation Hub
     Rename-Item -LiteralPath $probe -NewName After.cpp
-    Remove-Item -LiteralPath $island
+    Remove-Item -LiteralPath $worldProbe
     [IO.File]::WriteAllText("$module\User.cpp",'// private')
     $message=''
     try { Invoke-Generation Hub } catch { $message=$_.Exception.Message }
-    foreach($name in 'Before.cpp','Island\IslandProbe.h','User.cpp'){
+    foreach($name in 'Before.cpp','Kong\KongProbe.h','User.cpp'){
         if(!$message.Contains("$module\$name")){throw "Missing stale file $name in [$message]"}
     }
     if([IO.File]::ReadAllText("$module\User.cpp") -ne '// private'){throw 'User file changed'}

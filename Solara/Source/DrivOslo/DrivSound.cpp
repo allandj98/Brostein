@@ -36,7 +36,7 @@ void ADrivPawn::StartForest()
     ForestWave->Duration = INDEFINITELY_LOOPING_DURATION;
     ForestWave->bLooping = false; // The PCM queue loops, never the component.
     ForestAudio = UGameplayStatics::CreateSound2D(
-        this, ForestWave.Get(), 0.34f, 1.f, 0.f, nullptr, false, false);
+        this, ForestWave.Get(), 0.211f, 1.f, 0.f, nullptr, false, false);
     if (!ForestAudio)
     {
         StopForest();

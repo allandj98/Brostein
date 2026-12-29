@@ -31,6 +31,8 @@ with (root / "sorkedalen-scene.csv").open(encoding="utf8") as f:
         k = int(row[0])
         assert len(row) == (7 if k == 0 else 9)
         counts[k] += 1
+        if k == 0 and 11404 <= int(row[2]) <= 11418:
+            assert int(row[4]) == 256 and abs(course[int(row[2])][2] - 139.5) <= .037
         if k == 10:
             speeds.add(int(float(row[5])))
 assert counts[8] == 48 and counts[9] == 56 and counts[22] >= 18

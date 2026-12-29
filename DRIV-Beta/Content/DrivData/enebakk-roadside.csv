@@ -1,0 +1,327 @@
+place,320,5.8,0,Bogerud
+bus,412,-8.3,3.14159,Welding Olsens vei
+bus,432,6.64,0,Welding Olsens vei
+bus,1088,-8.2,3.14159,Bogerud T
+bus,1092,6.64,0,Bogerud T
+metro,1202,-25,0,Bogerud
+bus,1680,6.64,0,Martin Linges vei
+bus,1686,-8.7,3.14159,Martin Linges vei
+place,1810,5.8,0,Bøler
+bus,2080,-10.8,3.14159,Bøler T
+bus,2170,6.64,0,Bøler T
+metro,2248,-25,0,Bøler
+place,2810,5.8,0,Ulsrud
+bus,2864,-10.8,3.14159,Olav Nygards vei
+bus,2942,6.64,0,Olav Nygards veg
+bus,3262,6.64,0,Østmarkveien
+bus,3292,-10.78,3.14159,Østmarkveien
+bus,3826,6.64,0,Eftasåsen
+bus,3832,-10.8,3.14159,Eftasåsen
+bus,4022,6.64,0,Kampheimveien
+bus,4038,-10.8,3.14159,Kampheimveien
+place,4160,5.8,0,Hellerud
+bus,4256,6.64,0,Solbergliveien
+bus,4404,-10.8,3.14159,Solbergliveien
+bus,4686,6.64,0,Trasop skole
+bus,4796,-10.8,3.14159,Trasop skole
+bus,4896,6.64,0,Hellerudfaret
+bus,5450,6.64,0,Trasoppveien
+bus,5530,-8.58,3.14159,Trasoppveien
+place,5570,5.8,0,Tveita
+bus,5658,-6.64,3.14159,Stordamveien
+bus,6012,6.64,0,Tveita
+bus,6152,-10.22,3.14159,Tveita bedriftsområde
+shop,6276,-5.84,0,REMA 1000 Tveita
+bus,6312,6.64,0,Tveita bedriftsområde
+shop,6472,5.84,0,KIWI Hellerudveien
+bus,6584,6.64,0,Haugerudveien
+bus,6590,-8.26,3.14159,Haugerudveien
+place,6650,5.8,0,Haugerud
+bus,7002,-10.8,3.14159,Haugerud T
+metro,7014,-25,0,Haugerud
+bus,7026,6.64,0,Haugerud T
+shop,7092,5.84,0,Extra Haugerud
+bus,7340,-10.48,3.14159,Doktor Dedichens vei
+bus,7542,6.64,0,Doktor Dedichens vei
+place,7560,5.8,0,Trosterud
+metro,7732,-25,0,Tvetenveien
+shop,7830,5.84,0,KIWI Trosterud
+metro,7840,-25,0,Trosterud
+bus,7914,-6.64,3.14159,Trosterudkrysset
+bus,8226,-9.25,3.14159,Skjønhaug
+bus,8246,6.64,0,Skjønhaug
+bus,8662,-6.64,3.14159,Lindeberghjemmet
+bus,8678,6.72,0,Lindeberghjemmet
+place,8820,5.8,0,Lindeberg
+bus,9170,-6.64,3.14159,Lindeberg T
+shop,9172,5.84,0,KIWI Lindeberg
+bus,9184,6.64,0,Lindeberg T
+bus,9574,6.64,0,Jeriko skole
+bus,9698,-6.64,3.14159,Jeriko skole
+shop,9814,-5.84,0,KIWI Furuset
+place,9850,5.8,0,Furuset
+bus,10080,6.64,0,Furuset skole
+bus,10138,-10.8,3.14159,Furuset skole
+bus,11630,-10.8,3.14159,Folkvangveien
+bus,11636,6.64,0,Folkvangveien
+place,12140,5.8,0,Karihaugen
+bus,12398,6.64,0,Karihaugen
+bus,12410,-10.8,3.14159,Karihaugen
+municipality,12708,6.4,0,Lørenskog
+bus,12924,-10.8,3.14159,Visperud
+place,12930,5.8,0,Visperud
+bus,12968,6.64,0,Visperud
+shop,13174,5.84,0,Joker Visperud
+bus,13250,-7.21,3.14159,Georg Stangs vei
+bus,13268,6.64,0,Georg Stangs vei
+bus,13702,-10.8,3.14159,Snorres vei
+bus,13806,6.64,0,Snorres vei
+place,15060,5.8,0,Skårer
+bus,15262,6.64,0,Vallerudveien
+bus,15304,-10.8,3.14159,Vallerudveien
+shop,15452,-5.84,0,Extra Triaden
+shop,15542,-5.84,0,MENY Triaden
+bus,15586,-10.8,3.14159,Triaden
+bus,15590,6.64,0,Triaden
+shop,15672,-5.84,0,KIWI Skårersletta
+shop,15840,5.84,0,REMA 1000 Løkenhagen
+bus,15866,-10.09,3.14159,Bergerveien
+bus,15914,6.64,0,Bergerveien
+bus,16218,-10.55,3.14159,Finstadsletta
+bus,16324,6.64,0,Finstadsletta
+place,16350,5.8,0,Finstadjordet
+bus,16568,-10.69,3.14159,Finstadlia
+shop,16648,5.84,0,Extra Finstadjordet
+bus,17368,-10.11,3.14159,Sørlihavna
+bus,17454,6.64,0,Sørlihavna
+bus,17994,-9.47,3.14159,Lørenskog kirke
+bus,18144,6.64,0,Lørenskog kirke
+bus,18504,-8.63,3.14159,Østbyveien
+bus,18586,6.64,0,Østbyveien
+bus,18964,6.64,0,Hovelsrudveien
+bus,19066,-9.99,3.14159,Hovelsrudveien
+bus,19496,-8.6,3.14159,Glitnegården
+bus,19580,6.64,0,Glitnegården
+bus,19926,-10.06,3.14159,Bårlibakken
+bus,20004,6.64,0,Bårlibakken
+municipality,20578,6.4,0,Rælingen
+place,20728,5.8,0,Strømmen
+municipality,20808,6.4,0,Lillestrøm
+bus,21376,-6.64,3.14159,Stalsberghagen
+municipality,21398,6.4,0,Rælingen
+bus,21770,-8.97,3.14159,Øvre Strømsdal
+bus,21776,6.64,0,Øvre Strømsdal
+shop,21890,-5.84,0,Extra Rælingen
+bus,21948,-9.54,3.14159,Furukollen
+bus,22042,6.64,0,Furukollen
+place,22082,5.8,0,Øvre Rælingen
+shop,22098,-5.84,0,KIWI Slynga
+bus,22284,-9.1,3.14159,Petrinehøy
+bus,22306,6.64,0,Petrinehøy
+bus,22722,-8.39,3.14159,Rud skole
+bus,22742,6.64,0,Rud skole
+bus,23304,-10.17,3.14159,Hagastubakken
+bus,23416,6.64,0,Hagastubakken
+bus,23754,-10.8,3.14159,Øgardshøgda
+bus,23868,6.64,0,Øgardshøgda
+bus,24250,-9.19,3.14159,Norum
+bus,24334,6.64,0,Norum
+place,24740,5.8,0,Fjerdingby
+bus,24850,-9.68,3.14159,Dovre fabrikker
+bus,24968,6.64,0,Dovre fabrikker
+food,25044,-6.35,0,Fjerdingby Pizza & Grill
+sport,25232,6.2,0,Marikollen idrettspark
+food,25674,6.12,0,Dr. Food
+shop,25691,5.84,0,REMA 1000 Marikollen
+bus,25698,-7.65,3.14159,Marikollen
+bus,26974,-9.79,3.14159,Kirkeby
+bus,27034,6.64,0,Kirkeby
+bus,27474,6.64,0,Holt
+bus,27622,-6.77,3.14159,Holt
+place,27910,5.8,0,Smestad
+bus,28090,-10.8,3.14159,Smestad skole
+bus,28226,6.64,0,Smestad skole
+bus,28792,6.64,0,Engerhagan
+bus,28804,-9.57,3.14159,Engerhagan
+bus,29014,-10.21,3.14159,Oppsal
+bus,29148,6.64,0,Oppsal
+bus,29624,6.64,0,Hektnereika
+bus,29666,-10.06,3.14159,Hektnereika
+bus,30206,6.64,0,Årnesvegen
+bus,30218,-9.78,3.14159,Årnesvegen
+bus,30940,6.64,0,Ramstad
+bus,31150,-10.8,3.14159,Jahr
+bus,31274,6.64,0,Jahr
+bus,31692,-9.88,3.14159,Grinitajet
+bus,31714,6.64,0,Grinitajet
+bus,32524,-9.67,3.14159,Skjønberg
+bus,32596,6.64,0,Skjønberg
+place,33290,5.8,0,Nordby
+bus,33902,-10.8,3.14159,Tomter
+bus,34092,6.64,0,Tomter
+bus,34492,-10.42,3.14159,Fjellstadfeltet
+bus,34562,6.64,0,Fjellstadfeltet
+bus,34922,-9.89,3.14159,Bye
+bus,35040,6.64,0,Bye
+bus,35556,6.64,0,Narvestad
+bus,35602,-9.76,3.14159,Narvestad
+bus,36086,6.64,0,Teigen
+bus,36178,-6.97,3.14159,Teigen
+bus,36970,-7.25,3.14159,Karibekken
+bus,36992,6.64,0,Karibekken
+municipality,37568,6.4,0,Enebakk
+place,38210,5.8,0,Flateby
+bus,38462,-10.08,3.14159,Rud
+bus,38570,6.64,0,Rud
+shop,39124,5.84,0,SPAR Flateby
+bus,39214,-10.14,3.14159,Flatebysenteret
+bus,39364,6.64,0,Flatebysenteret
+bus,39858,-10.2,3.14159,Sundby
+bus,39880,6.64,0,Sundby
+bus,40664,-10.66,3.14159,Sikkebøl
+bus,40732,6.64,0,Sikkebøl
+bus,41134,-10.65,3.14159,Gjestang
+bus,41234,6.64,0,Gjestang
+bus,41854,-10.04,3.14159,Omberg
+bus,41962,6.64,0,Omberg
+bus,42386,-9.92,3.14159,Hagen
+bus,42512,6.64,0,Hagen
+bus,42856,-9.62,3.14159,Fløtten
+bus,42940,6.64,0,Fløtten
+bus,43766,6.64,0,Linås
+bus,43838,-8.63,3.14159,Linås
+bus,44180,-8.56,3.14159,Vaslestad
+bus,44302,6.64,0,Vaslestad
+bus,44800,6.64,0,Solberg
+bus,44850,-9.46,3.14159,Solberg
+bus,45158,-9.11,3.14159,Kigen
+bus,45222,6.64,0,Kigen
+bus,45784,6.64,0,Flaputten
+bus,45848,-8.22,3.14159,Flaputten
+bus,46112,-7.9,3.14159,Hobøl
+bus,46188,6.64,0,Hobøl
+bus,46736,-7.46,3.14159,Guslund
+bus,46804,6.64,0,Guslund
+place,47770,5.8,0,Kirkebygda
+bus,47824,-8.46,3.14159,Løkengarasjen
+bus,47826,6.64,0,Løkengarasjen
+shop,48540,5.84,0,Joker Enebakk
+bus,48756,-8.83,3.14159,Bolseth
+bus,48812,6.64,0,Bolseth
+bus,49262,6.64,0,Kronafeltet
+bus,49378,-9.01,3.14159,Kronafeltet
+bus,50140,-9.14,3.14159,Barbøl
+bus,50294,6.64,0,Barbøl
+bus,52992,-9.61,3.14159,Myhra
+bus,53118,6.64,0,Myhra
+bus,53390,6.64,0,Enebakk sykehjem
+bus,53396,-8.36,3.14159,Enebakk sykehjem
+bus,54248,-6.95,3.14159,Bekkevold
+bus,54278,6.64,0,Bekkevold
+bus,54744,-6.64,3.14159,Ombergtoppen
+bus,54758,6.64,0,Ombergtoppen
+bus,55092,-7.68,3.14159,Berger
+bus,55200,6.64,0,Berger
+bus,55468,-9.63,3.14159,Bjerklund
+bus,55570,6.64,0,Bjerklund
+place,55590,5.8,0,Ytre Enebakk
+bus,55706,-9.08,3.14159,Svenskerud
+bus,55804,6.64,0,Svenskerud
+bus,56138,-8.37,3.14159,Østby
+bus,56224,6.64,0,Østby
+shop,56838,5.84,0,KIWI Ytre Enebakk
+bus,57224,-9.74,3.14159,Vågsenteret
+shop,57334,5.84,0,REMA 1000 Vågsenteret
+bus,57766,6.64,0,Vestby bru
+bus,57768,-10.03,3.14159,Vestby bru
+bus,58666,6.64,0,Skovheim
+bus,59458,-8.44,3.14159,Kjellås
+bus,59482,6.64,0,Kjellås
+bus,60010,-9.71,3.14159,Vik
+bus,60018,6.64,0,Vik
+bus,61080,-9.52,3.14159,Råkendalen
+bus,61084,6.64,0,Råkendalen
+bus,61894,-9.35,3.14159,Bakken
+bus,61910,6.64,0,Bakken
+place,62210,5.8,0,Durud
+bus,62312,-6.64,3.14159,Fjellstad
+bus,62316,6.64,0,Fjellstad
+bus,62554,-8.63,3.14159,Durud
+bus,62836,10.8,0,Durud
+bus,63424,-10.5,3.14159,Landskaug
+bus,63572,6.64,0,Landskaug
+bus,64440,6.64,0,Gran
+bus,64518,-9.67,3.14159,Gran
+municipality,64736,6.4,0,Nordre Follo
+bus,65508,-6.76,3.14159,Furuberget
+bus,65550,6.64,0,Furuberget
+bus,65994,-10.26,3.14159,Bindingsvann
+bus,66084,6.64,0,Bindingsvann
+bus,66528,-10.31,3.14159,Rolborg
+bus,66624,6.64,0,Rolborg
+place,66810,5.8,0,Fjell
+bus,66950,-9.8,3.14159,Fjell
+bus,67098,6.64,0,Fjell
+bus,67638,-10.3,3.14159,Nordliveien
+bus,67774,6.64,0,Nordliveien
+bus,68508,6.64,0,Høgda
+bus,68574,-9.16,3.14159,Høgda
+bus,68976,6.64,0,Sagstua
+bus,69028,-10.8,3.14159,Sagstua
+place,69150,5.8,0,Krokhol
+bus,69428,-9.63,3.14159,Krokhol
+bus,69452,6.64,0,Krokhol
+bus,70846,-8.64,3.14159,Sørmarka
+bus,70946,6.64,0,Sørmarka
+bus,71442,6.64,0,Rolandsveien
+bus,71446,-10.33,3.14159,Rolandsveien
+bus,71888,-7.68,3.14159,Brokkenhus
+bus,71978,6.64,0,Brokkenhus
+bus,72406,6.64,0,Sværsvann bru
+municipality,72486,6.4,0,Oslo
+bus,72610,-10.5,3.14159,Sværsvann bru
+bus,73368,-8.8,3.14159,Lille stensrud
+bus,73396,6.64,0,Lille stensrud
+bus,73904,-8.63,3.14159,Hanåveien
+bus,73982,6.64,0,Hanåveien
+place,74088,5.8,0,Klemetsrud
+bus,74556,-9.6,3.14159,Store Stensrud
+bus,74606,6.64,0,Store Stensrud
+bus,75222,6.64,0,Godheim
+bus,75282,-9.82,3.14159,Godheim
+bus,75690,-9.06,3.14159,Maurtuveien
+bus,75754,6.64,0,Maurtuveien
+shop,76196,-5.84,0,Joker Klemetsrud
+bus,76258,6.64,0,Klemetsrud skole
+bus,76262,-9.47,3.14159,Klemetsrud skole
+bus,77262,6.64,0,Oredalen
+bus,77360,-9.58,3.14159,Oredalen
+place,77830,5.8,0,Ljabru
+bus,78018,-10.8,3.14159,Bjørnerud
+bus,78024,6.64,0,Bjørnerud
+bus,79060,10.8,0,Ljabru hovedgård
+bus,79120,-6.64,3.14159,Ljabru hovedgård
+bus,79436,-6.64,3.14159,Knud Øyens vei
+bus,79454,6.64,0,Knud Øyens vei
+place,79780,5.8,0,Sæter
+bus,79886,-6.64,3.14159,Ljabru
+bus,80028,6.64,0,Ljabru
+bus,80426,-8.97,3.14159,Nordstrand kirke
+bus,80442,6.64,0,Nordstrand kirke
+bus,80790,-9.15,3.14159,Sæter
+bus,80824,6.64,0,Sæter
+bus,81340,-10.63,3.14159,Munkerud
+place,81570,5.8,0,Skullerud
+bus,81608,-8.62,3.14159,P. A. Holms vei
+bus,81620,6.64,0,P. A. Holms vei
+bus,81960,-8.03,3.14159,Munkerudkleiva
+bus,81976,6.64,0,Munkerudkleiva
+bus,82178,-6.64,3.14159,Øgården
+bus,82180,6.64,0,Øgården
+bus,82388,-7.4,3.14159,Leirskallen
+bus,82406,6.64,0,Leirskallen
+bus,82766,-10.8,3.14159,Skullerudkrysset
+bus,82782,6.64,0,Skullerudkrysset
+bus,83138,-6.64,3.14159,Skullerudbakken
+bus,83140,6.64,0,Skullerudbakken
+metro,83464,-25,0,Skullerud

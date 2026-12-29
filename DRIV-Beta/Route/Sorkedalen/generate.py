@@ -93,6 +93,11 @@ base=closest(climb[0],returnCamp);top=closest(climb[-1],base);ret=closest(climb[
 entry=closest(cl[link],ret)
 marks=np.array([sk,returnCamp,base,top,ret,n])*2
 path=np.vstack([full[:-1],cl])
+# Project the turning bulb onto Tryvann's flat apron. Ease the first seam
+# under the road crown to avoid a vertical edge at the entrance.
+path[n-18:n-14,2]=cl[0,2]+np.array([.487,.345,.198,.063])
+path[n-14:n,2]=cl[0,2]
+path[n-14:n-11,2]-=np.array([.036,.022,.009])
 assert list(marks)==[8848,17694,17898,19202,20506,22836], "Road export changed. Review stations before replacing the game data."
 print('marks',marks,'entry',2*entry,'total',(len(path)-1)*2,'ascent',sum(np.maximum(0,np.diff(path[:,2]))))
 L=np.linalg.norm(np.diff(path[:,:2],axis=0),axis=1)
@@ -369,7 +374,9 @@ for a,b in sections:
   if field(side(i,8))==1:h|=128
   if min(abs(i-sk),abs(i-top),abs(i-(n-7)))<20:h=256
   if i<57: h|=32
-  if i>entry+10:h=1|4|8|32
+  # Preserve the turnaround at Gressbanen. Inside verges and the kerb
+  # on this 28 m loop would cross the opposite leg and cover the rear wheel.
+  if entry+10<i<n-14:h=1|4|8|32
   if min(abs(i-base),abs(i-ret),abs(i-entry),abs(i-returnCamp),abs(i-54),abs(i-(returnCamp-54)))<13: h=256
   roadrows.append(','.join(map(str,[0,int(i==a),i,width,h,round(10.5*slopeAt(i,-1),3),round(10.5*slopeAt(i,1),3)])))
 print('marks',np.unique(flags,return_counts=True))

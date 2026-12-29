@@ -278,7 +278,13 @@ struct FWorld
             {
                 const double Nominal=J<0 ? -FDrivRoadFrame::Profile[-J] : FDrivRoadFrame::Profile[J];
                 const double Side=Frame.Offset(I,Nominal);
-                Batch.Vertex(Frame.Grid(I,Side),Up,Soil(S,Side));
+                FVector Site=Frame.Grid(I,Side);
+                // Roll the edge of the parking hillside down into the
+                // surveyed terrain. Otherwise its vertical skirt is visible
+                // from the high lookout camera over the eastern tree line.
+                if(S>Length-540. && Length>=5500. && std::abs(Side)>178.)
+                    Site.Z-=10600.*Ease((std::abs(Side)-178.)/114.)*Ease((S-Length+540.)/330.);
+                Batch.Vertex(Site,Up,Soil(S,Side));
             }
         }
         // Shared slope normals eliminate the crosswise bands of a flat grid.
@@ -473,18 +479,29 @@ void FWorld::Village()
     // proportion, finish and fenestration, with a matching detached garage.
     const uint32 Siding[]={0xa53b30,0xe3dbc3,0xd5a557,0xac4a38,0x5a9089,0xf0ede6,0x324557};
     const FColor Slate=Paint(0x344154), Paving=Paint(0x85837e);
+    // Keep the detailed timber house kit but anchor it on mapped residential
+    // parcels, preserving the open plots between houses on Holmenkollveien.
+    FString File=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/tryvann-lots.csv");
+    if(!FPaths::FileExists(File))File=FPaths::ProjectContentDir()/TEXT("DrivData/tryvann-lots.csv");
+    TArray<FString> Lines,Fields;
+    FFileHelper::LoadFileToStringArray(Lines,*File);
     for(int32 Side : {-1,1})
     {
-        for(double S=16.+R()*21.; S+Start<1990. && S<Length-25.; S+=37.+R()*39.)
+        for(const FString& Line:Lines)
         {
+            if(Line.ParseIntoArray(Fields,TEXT(","),false)!=4)continue;
+            const double S=FCString::Atod(*Fields[0])-Start;
+            const double Setback=FCString::Atod(*Fields[1])*Side;
+            if(!(S>=12. && S<Length-17. && Setback>=11.5 && Setback<=47.))continue;
             if (!Batch.Fits(2900)) return;
-            const double Setback=16.+R()*5.4;
-            if (!Frame.Fits(S,Side*Setback,9.)) continue;
-            const double W=490.+R()*155., Depth=380.+R()*110.;
+            if (!Frame.Fits(S,Side*Setback,9.))continue;
+            const double W=FMath::Clamp(FCString::Atod(*Fields[2])*44.,417.,779.);
+            const double Depth=FMath::Clamp(FCString::Atod(*Fields[3])*46.,325.,FMath::Min(555.,(Setback-6.85)*100.));
+            if(Lots.Occupied(S+Start,Side*Setback,W*.009))continue;
             const bool Tall=R()<.64;
             const double Rise=225.+R()*93.;
             const int32 Palette=Stream.RandRange(0,6);
-            const bool RedRoof=R()<.32, HasGarage=R()>.27;
+            const bool RedRoof=R()<.32, HasGarage=R()>.27 && Setback>15. && Setback<25.;
             // Consume the same sequence of random numbers even where an
             // apron now replaces an old lot, preserving all later stations.
             const double D=S+Start;
@@ -502,8 +519,9 @@ void FWorld::Village()
                                    W,Depth,Eaves,Pitch,Seed,Wall,Roof,Trim,Style};
             House.Residence(Tall);
             Lots.Add(D,Side*Setback,W*.01,Depth*.01,false);
+            if(Setback>29.)continue;
             DrivAccess(*this,S,Side,Setback-Depth*.01-2.02,House.P(0.,-Depth-202.,8.),false,Paint(0x948e80));
-            if (std::sin(Seed)>-.73) DrivGarden(*this,S,Side,W*.01,Trim);
+            if (Setback>=15. && std::sin(Seed)>-.73) DrivGarden(*this,S,Side,W*.01,Trim);
             DrivPost(*this,S,Side);
             if (!HasGarage) continue;
             const double G=S+(W+370.)*.01;
@@ -902,8 +920,14 @@ void BuildDrivScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Pat
     DrivScenery::AddRoadside(World);
     World.SkiJump();
     World.Lake();
-    World.Hills();
-    DrivScenery::DrivHillside(World);
+#if __has_include("Misc/FileHelper.h")
+    if(!FPaths::FileExists(FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/oslo-horizon.bin")) &&
+       !FPaths::FileExists(FPaths::ProjectContentDir()/TEXT("DrivData/oslo-horizon.bin")))
+#endif
+    {
+        World.Hills();
+        DrivScenery::DrivHillside(World);
+    }
     DrivScenery::DrivOsloStreet(World);
     World.Details();
     // Reuse the actual verge triangles before the road frame goes out of scope.

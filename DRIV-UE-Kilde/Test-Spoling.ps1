@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][string]$Work,
-      [string]$VersionFolder='Spoling')
+      [string]$VersionFolder='OsloPluss')
 $ErrorActionPreference='Stop'
 # Use the playable clock only. No "pedal" jumps or station injections.
 # -1 is the X key. Slots 1..7 pass through the HUD hit test.
@@ -19,7 +19,7 @@ $plan=@(
     'finish','wait','shot After',
     'click route:kongsveien','click start','act skip','road','rate 1 0 0',
     'play 5','rate 1 16 0','play -1','rate 16 0 1','finish','wait',
-    'act region:Solerna Island','click route:solerna-13','click start','act skip','road',
+    'click route:oslo-3-kings','click start','act skip','road',
     'rate 1 0 0','play 3','rate 1 4 0','play -1','rate 4 0 1','finish','wait'
 )
 $qa=& "$PSScriptRoot\Test-Single.ps1" -Output $Output -Work $Work -Standalone -VersionFolder $VersionFolder -Plan $plan -TimeoutSeconds 450

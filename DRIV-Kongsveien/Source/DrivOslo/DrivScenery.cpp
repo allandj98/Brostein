@@ -154,6 +154,7 @@ struct FBatch
 };
 
 } // namespace DrivScenery
+#include "Kongshavn.inl"
 #include "OsloCity.inl"
 #include "OsloTraffic.inl"
 #include "DrivNisse.inl"

@@ -165,6 +165,8 @@ void ADrivPawn::ReadDevice(int32 Shift)
             }
             else if (Status>0)
             {
+                if(bFree && !bPausedRide && RouteLength()-Metres<180. && Session.TrainerGear>0 && Status!=Session.TrainerGear)
+                    Roam.Select(*this,Status>Session.TrainerGear?1:-1);
                 if (Session.TrainerGear!=Status)
                     UE_LOG(LogTemp,Verbose,TEXT("DRIV: Trainer gear %d."),Status);
                 Session.TrainerGear=Status;

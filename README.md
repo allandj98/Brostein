@@ -4,7 +4,17 @@ DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruk
 
 ## Kom i gang
 
-Åpne [DRIV-Nett.html](Web/DRIV-Nett.html) fra en lokal kopi i nettleseren. Spillet ligger i én HTML-fil. I GitHubs filvisning ser du kildekoden. Nettversjonen er en egen klient med separat fremdrift.
+**3D i nettleseren** har 16 spillbare ruter. På Trollstigen og Dalsnibba får du oppvarming i dalen og egen klatretid. Ved toppen av Tryvann kan du velge en av tre steinportaler eller sykle rett forbi. Velger du et nytt fjell, samler dagboken etappene i én tur.
+
+For å bygge [3D-versjonen](Web/README.md) lokalt, kjør disse kommandoene fra prosjektroten og åpne [spillet på den lokale serveren](http://127.0.0.1:8000/DRIV-Nett.html).
+
+~~~sh
+node Web/build-routes.mjs --check
+node Web/build-3d.mjs
+python -m http.server 8000 --bind 127.0.0.1 --directory Web/dist
+~~~
+
+Velg **3D · Høy** eller **3D · Normal** i spillet. Den frittstående [HTML-filen](Web/DRIV-Nett.html) åpner lettversjonen uten 3D. Nettspillet og Windows-spillet har separat fremdrift.
 
 ## Resultater fra teknisk fase 1
 
@@ -54,13 +64,75 @@ I Windows finner du de tre syklene i **Garasje → Sykler**. Du kan også trykke
 | Grussykkel | 8,7 kg | 0,340 m² | 0,0055 | 0,0075 |
 | Temposykkel | 8 kg | 0,272 m² | 0,0045 | 0,0180 |
 
-Dette er spillverdier. Temposykkelen har 20 % lavere luftmotstand enn de andre ved lik fart og samme bekledning. På bratte asfaltbakker i lav fart kan landeveissykkelen være raskest. Underlagsvalget simulerer hele turen på asfalt eller grus. Ghettodromen har alltid tredekke. Garasjen viser beregnet fart på flat vei med din profilvekt ved 250 W i vindstille og standardklær.
+Dette er spillverdier. Temposykkelen har 20 % lavere luftmotstand enn de andre ved lik fart og samme bekledning. På bratte asfaltbakker i lav fart kan landeveissykkelen være raskest. På ruter med underlagsvalg gjelder asfalt eller grus for hele turen. I Windows har de fleste Oslo-rutene asfalt. Kopparen skifter til grus ved 4,67 km. Ghettodromen har alltid tredekke. Garasjen viser beregnet fart på flat vei med din profilvekt ved 250 W i vindstille og standardklær.
+
+## Oslo Live i Windows
+
+### Steder i Oslo og Enebakk
+
+Skoler, butikker, bensinstasjoner og idrettsanlegg deler et [kartregister](DRIV-Beta/Route/OsloPlaces/README.md) på tvers av rutene. Det inneholder 362 steder, inkludert 25 skoleoppføringer. Tryvann har også 148 kartlagte boligtomter på den nedre delen av bakken. Fasadene er forenklet, med egne modeller for utvalgte skoler, kulturbygg og butikkjeder. Mellom km 35,29 og km 61,88 på [Enebakk Rundt](DRIV-Beta/Route/Enebakk/README.md) bruker vi 1 263 kartlagte bygningsavtrykk i tillegg til 20 steder fra egne kartpunkter. Løypa har 263 holdeplasser og sju kommunepasseringer. T-banen kjører i begge retninger og stopper ved plattformene.
+
+### Enebakk Rundt
+
+Velg **Ruter → Norge → Enebakk Rundt** eller åpne `Start-Enebakk-Rundt.cmd` i den portable utgaven **OsloPluss**. Løypa er **83,48 km med 833 høydemeter**. Den følger [GPX-sporet fra IK Hero](https://www.ikhero.no/informasjon-til-rytterneac65692e) fra Skullerud via Rælingen, Flateby og Ytre Enebakk tilbake til Skullerud. Veien er stengt for biltrafikk i spillet. Følg de gule skiltene mot mål i Olaf Helsets vei. Rytteren stopper ved målstreken.
+
+Du sykler alene uten andre ryttere eller Ghost. Du kan velge vær og årstid i **Oslo Live**. Med **Tab** kan du veksle mellom minikart, oversiktskart og skjult kart.
+
+Med manuell watt kan du hoppe til seks steder med **1–6**, til den gule porten ved 10 km igjen med **J** eller til de siste 300 meterne med **T**. Hopp setter turen på pause. Trykk **mellomrom** for å starte igjen. Vil du få registrert fullført løype, må du sykle sammenhengende fra start til mål. Trykk **B** mens turen er på pause for en automatisk fototur. Trykk **B** igjen for å gå tilbake.
+
+### Arrangementer
+
+Knappen **Oslo Live** finnes også på Tryvann, Sørkedalen – Tryvann, Maridalen – lang runde, Gressbanen – Maridalen, Oslo 3 kings, Oslo spesial og Oslo Dawn Patrol. Velg vanlig tur eller et av de fire arrangementene. Arrangementet velger ruten for deg. Alle kan startes når som helst med simulerte ryttere i den frittstående Windows-utgaven.
+
+| Arrangement | Hva skjer på turen? |
+| --- | --- |
+| Dawn Patrol | Start i morgenlys kl. 05.40 i spillet. Det er fri fart fra Svartskog til Ingierstrand. Feltet samles igjen før kaffepausen etter én runde. |
+| Onsdagstempoen | Enkeltstart i Maridalen med 12 sekunders mellomrom. Her får du ingen hjelp av dragsug. |
+| Tryvann Grand Prix | Førstemann fra Gressbanen til Tryvannstårnet vinner. |
+| Søndagsturen | Sykle sammen gjennom Sørkedalen til Tryvann. Bytt på å dra feltet. |
+
+På fellesturene er målfarten 27–29 km/t i gruppe 1 og 25 km/t i gruppe 2. Vind og le bak andre ryttere påvirker farten. Velg opphold, regn, tåke eller skiftende vær og en av fire årstider. Om vinteren kommer nedbør som snø. Langs veien kan du møte blant annet joggere, rulleskiløpere, dyr og tilskuere. Se etter ferga ved Ingierstrand.
+
+### Taster under turen
+
+| Tast | Funksjon i Windows |
+| --- | --- |
+| Tab | Veksle mellom minikart på 600 m, oversikt på 5 km og skjult kart. Fungerer også på den egne Kongsveien-runden. |
+| G / L | Slå feltet av eller på med G. Trykk L for å ta en føring på 25 sekunder på vanlige turer og fellesturer. |
+| K | Vis ukesmålet på 100 km, ukescupen i ett minutts effekt mot sju simulerte ryttere og beste snitteffekt for 1, 5, 10, 20 og 60 minutter. |
+| C / N | Bytt kamera med C. Slå automatiske dronebilder av eller på med N. De vises i vanlig følgekamera på utvalgte strekninger. |
+| I / O | La rytteren drikke med I eller justere brillene med O. |
+| Y | Sett turen på pause og se 12 sekunder med høydepunkter fra egen tur. Trykk Y igjen for å avbryte. Fortsett med mellomrom. |
+| M / F8 | M slår all spilllyd av eller på. F8 styrer musikken separat. Du kan også klikke på musikkvalget i rutemenyen. Spillet husker valget. |
+
+**Ghost** viser din beste fullførte tur på samme faste rute, underlag og arrangement. Du får mellomtider på utvalgte segmenter. Dagens KOM gjelder din lokale profil. Manuell watt og rulle har separate rekorder. Høydepunktene vises i spillet mens turen er åpen. Det lagres ingen videofil.
+
+**Nettversjonen** har eget kart, vær, årstider og et enklere simulert felt. Der viser **Y** neste sted langs ruten og **K** ruterekorden. Turhistorikk og rekorder synkroniseres ikke med Windows.
 
 ## Nye turer i Norge
 
-I Windows-utgaven finner du **Sørkedalen – Tryvann** på tredje rad under **Ruter → Norge**. Du kan også åpne `Start-Sorkedalen.cmd` i den utpakkede spillmappen. Da er langturen valgt når du logger inn eller går inn som gjest. Velg syklemodus og start turen ved Bogstad camping. Målporten står ved Tryvannstårnet etter 28,85 km. Returen går gjennom parkeringsplassen og ned til Olaf Bulls vei. Den korte Tryvann-ruten har samme målport, med egen tidtaking på det opprinnelige segmentet.
+**Oslo Dawn Patrol** går fra Dildonissen opp Kongsveien via Kolbotn og Svartskog. Du sykler tilbake langs Ingierstrand og Solveien. Én runde er 35,56 km med 561 høydemeter. Du kan fortsette rett på neste runde. Se [trasé og kilder](DRIV-Beta/Route/DawnPatrol/README.md).
+
+I Windows kan du trykke **U** når utsiktssymbolet vises ved Tryvann eller Grefsenkollen. Trykk flere ganger for å se Oslofjorden, Bjørvika og den andre toppen, og deretter gå tilbake til rytteren. [Bylandskapet](DRIV-Beta/Route/OsloPanorama/README.md) bruker samme koordinater som rutene.
+
+Rutevalget i Windows viser 15 norske rader. Du kan starte 14 av turene. **Oslo Free Ride** er merket **Kommer snart** og kan ikke velges. Velg **Lengde** for å se de korteste turene først, **Høydemeter** for å starte med minst stigning eller **Fullført** for å se turene du har syklet ferdig. Trykk på samme knapp igjen for å snu rekkefølgen og en tredje gang for å gå tilbake til standardlisten. Du beholder valgt rute. Fullføring følger profilen i den aktuelle spillutgaven.
+
+Klikk på et av de to spillbildene for å se det større. De gule merkene på høydeprofilen viser toppene på de to nye langturene. Solara og Solerna Island ligger i kildearkivet. Spilleklientene beholder tidligere økter.
+
+| Rute | Løype | Til mål | Høydemeter | Videre til Ankerveien |
+| --- | --- | ---: | ---: | ---: |
+| Oslo 3 kings | Olaf Bulls vei, Tryvann, Grefsenkollen | 36,1 km | 940 m | 21,2 km |
+| Oslo spesial | Kongsveien, Ekebergbakken, Grefsenkollen, Tryvann, Olaf Bulls vei | 56,1 km | 1 407 m | 1,3 km |
+
+Åpne `Start-Oslo-3-kings.cmd` eller `Start-Oslo-spesial.cmd` i spillmappen for å velge en av langturene direkte. Se [trasé, kartkilder og gjenbruk av veier](DRIV-Beta/Route/Oslo). Ring 3 er en virtuell forbindelse i spillet.
+
+I Windows-utgaven finner du **Sørkedalen – Tryvann** under **Ruter → Norge**. Du kan også åpne `Start-Sorkedalen.cmd` i den utpakkede spillmappen. Da er langturen valgt når du logger inn eller går inn som gjest. Velg syklemodus og start turen ved Bogstad camping. Målporten står ved Tryvannstårnet etter 28,85 km. Returen går gjennom parkeringsplassen og ned til Olaf Bulls vei. Den korte Tryvann-ruten har samme målport, med egen tidtaking på det opprinnelige segmentet.
 
 [Kopparen](DRIV-Beta/Route/Kopparen) går fra Fosenhallen via Botngård til toppen. Ved manuell watt kan du spole med X og gå tilbake til normal fart med Z. Spoling gjør turen til en test uten lagring.
+
+**Maridalen – lang runde** starter ved Teknisk museum. Sykle via Brekke, Hammeren og Gamle Maridalsvei til Skar og tilbake forbi kirkeruinene. Runden går automatisk over i neste runde ved museet etter 17,70 km og 261 høydemeter.
+
+**Gressbanen – Maridalen** går 14,22 km fra foten av Tryvann via Ring 3 til samme sted ved museet. I spillet sykler du i høyre felt gjennom Smestadtunnelen og Tåsentunnelen. Biler og vogntog passerer til venstre. Turen stopper ved museet. Velg Maridalen fra rutesiden for å sykle runden. Ring 3 er en virtuell spilltrasé og skal ikke brukes som veibeskrivelse. Se [trasé og datakilder](DRIV-Beta/Route/Maridalen).
 
 Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [grafikkeksperimentet Tryvann Studio](experiments/tryvann-studio). Studio er et separat forsøk basert på en tidligere versjon av spillet.
 
@@ -71,8 +143,8 @@ Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [gr
 | Menyer, språk, garasje og dagbok | [Unreal-menyen](DRIV-UE-Kilde/Hub) og [Windows-tjenesten](DRIV-UE-Kilde/Service) |
 | Tråkk, sykkel, kamera, HUD og fysikk | [Grunnprosjektet](DRIV-Beta/Source/DrivOslo) og [C++-testene](DRIV-Beta/Tests) |
 | Rulle, sensorer, gir og FIT | [Sensorbro](DRIV-Beta/Bridge/DrivSensor.cs), [delte C#-filer](DRIV-Start) og [Sensors.cs](DRIV-UE-Kilde/Service/Sensors.cs) |
-| Norge | [Tryvann, Sørkedalen, Kopparen, Lysebotn og Ghettodromen](DRIV-Beta) og [Kongsveien](DRIV-Kongsveien) |
-| FTP Hill, Solara og Solerna Island | [Rutegeneratorer](Solara/Route) og [Unreal-kode](Solara/Source/DrivOslo) |
+| Norge | [Tryvann, Sørkedalen, Maridalen, Ring 3, Kopparen, Lysebotn og Ghettodromen](DRIV-Beta) og [Kongsveien](DRIV-Kongsveien) |
+| Arkiv for FTP Hill, Solara og Solerna Island | [Rutegeneratorer](Solara/Route) og [Unreal-kode](Solara/Source/DrivOslo) |
 | Nettspillet | [HTML og test](Web) |
 | Fellesturer, posisjoner og påmelding | [Node-server og API](Online/server) |
 | Lage en Windows-installasjon | [Byggeveiledning](docs/Windows.md) og [installasjonsprogram](DRIV-UE-Kilde/Installer) |
@@ -100,8 +172,8 @@ Kjør `bash scripts/check-cpp.sh` fra prosjektroten med Clang og C++20 på Linux
 Spillere trenger bare en lenke til nettspillet eller et ferdig installasjonsprogram. Hold tilgangen til dette kildekodeprosjektet adskilt fra spillertilgangen.
 
 - **Windows** kjører på spillerens PC. Tjenesten og treningsdagboken ligger lokalt. Kontokobling bruker en separat tjeneste på DRIV-nettstedet. Koden til Lovable-nettstedet og kontotjenesten ligger utenfor dette prosjektet.
-- **Nettspillet** kan leveres som en statisk fil over HTTPS. Publiser kun spillfilen. Da kan en spiller åpne siden uten GitHub-konto.
-- **Fellesturer** krever en server som kjører mens spillerne sykler. [Serveren](Online/server/README.md) kan testes separat. Windows 0.2.3 bygges med `-Standalone`, der fellesturer er slått av. En nettutgave av Windows-klienten må kobles til serveren og prøves med to PC-er før lansering.
+- **Nettspillet i 3D** kjøres direkte i nettleseren. Publiser hele innholdet i `Web/dist/` samlet over HTTPS, inkludert `assets/` og `vendor/`. Del lenken til `/driv/DRIV-Nett.html` når mappen er lagt ut under `/driv/`. Spilleren trenger verken installasjon eller GitHub-konto.
+- **Fellesturer med andre spillere** krever en server som kjører mens spillerne sykler. [Serveren](Online/server/README.md) kan testes separat. Windows 0.2.3 bygges med `-Standalone`, der flerspiller er slått av. Oslo Live bruker lokale, simulerte ryttere og vær. En nettutgave av Windows-klienten må kobles til serveren og prøves med to PC-er før lansering.
 
 ## Hva som følger med
 

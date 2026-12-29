@@ -21,18 +21,26 @@ void ADrivPawn::AddLighting()
     UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this);
     Sun->SetupAttachment(GetRootComponent());
     Sun->SetMobility(EComponentMobility::Movable);
-    Sun->SetRelativeRotation(bDusk ? FRotator(-10.5,143.,0.) : FRotator(-36.,63.,0.));
-    Sun->SetIntensity(bDusk ? 31000.f : 53000.f);
-    Sun->SetLightColor(bDusk ? FLinearColor(1.f,.80f,.60f) : FLinearColor(1.f,.934f,.847f));
+    const bool PhotoLight=FParse::Param(FCommandLine::Get(),TEXT("DrivHero"));
+    double SunYaw=bDusk ? 143. : 59.;
+    double SunElevation=bDusk ? 10.5 : 29.;
+    if(PhotoLight)
+    {
+        FParse::Value(FCommandLine::Get(),TEXT("DrivSunYaw="),SunYaw);
+        FParse::Value(FCommandLine::Get(),TEXT("DrivSunHeight="),SunElevation);
+    }
+    Sun->SetRelativeRotation(FRotator(-SunElevation,SunYaw,0.));
+    Sun->SetIntensity(bDusk ? 31000.f : 47000.f);
+    Sun->SetLightColor(bDusk ? FLinearColor(1.f,.80f,.60f) : FLinearColor(1.f,.899f,.777f));
     Sun->SetCastShadows(true);
     Sun->SetAtmosphereSunLight(true);
-    Sun->SetLightSourceAngle(bDusk ? 1.25f : .80f);
+    Sun->SetLightSourceAngle(bDusk ? 1.25f : 1.18f);
     Sun->SetDynamicShadowDistanceMovableLight(20500.f);
     Sun->SetDynamicShadowCascades(4);
     // Only close the very small gap at the tyres and the bases of trunks.
     // Long screen-space rays flicker on the moving spokes.
     Sun->ContactShadowLengthInWS = true;
-    Sun->ContactShadowLength = 8.f;
+    Sun->ContactShadowLength = 13.f;
     Sun->ContactShadowCastingIntensity = .60f;
     Sun->SetVolumetricScatteringIntensity(bDusk ? .55f : .30f);
     Sun->RegisterComponent();
@@ -40,8 +48,8 @@ void ADrivPawn::AddLighting()
 
     USkyAtmosphereComponent* Sky = NewObject<USkyAtmosphereComponent>(this);
     Sky->SetupAttachment(GetRootComponent());
-    Sky->SetSkyLuminanceFactor(bDusk ? FLinearColor(1.2f,1.18f,1.24f) : FLinearColor(1.15f,1.44f,1.80f));
-    Sky->SetMieScatteringScale(bDusk ? .005f : .0029f);
+    Sky->SetSkyLuminanceFactor(bDusk ? FLinearColor(1.2f,1.18f,1.24f) : FLinearColor(1.34f,1.52f,1.69f));
+    Sky->SetMieScatteringScale(bDusk ? .005f : .0049f);
     Sky->RegisterComponent();
 
     if (!FParse::Param(FCommandLine::Get(),TEXT("DrivLightSky")))
@@ -55,7 +63,7 @@ void ADrivPawn::AddLighting()
             Clouds->SetMaterial(Vapour);
             Clouds->SetLayerBottomAltitude(2.15f);
             Clouds->SetLayerHeight(2.9f);
-            Clouds->SetViewSampleCountScale(.65f);
+            Clouds->SetViewSampleCountScale(.86f);
             Clouds->SetShadowViewSampleCountScale(.36f);
             Clouds->SetReflectionViewSampleCountScale(.25f);
             DrivSkyArt::Apply(Sky,Clouds,Vapour,bDusk);
@@ -66,17 +74,17 @@ void ADrivPawn::AddLighting()
     USkyLightComponent* Fill = NewObject<USkyLightComponent>(this);
     Fill->SetupAttachment(GetRootComponent());
     Fill->SetMobility(EComponentMobility::Movable);
-    Fill->SetIntensity(bDusk ? 2.48f : 2.73f);
+    Fill->SetIntensity(PhotoLight ? 3.25f : (bDusk ? 2.48f : 3.06f));
     Fill->SetRealTimeCaptureEnabled(true);
     Fill->RegisterComponent();
 
     UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this);
     Fog->SetupAttachment(GetRootComponent());
     Fog->SetRelativeLocation(FVector(0.,0.,17500.));
-    Fog->SetFogDensity(bDusk ? .014f : .0115f);
-    Fog->SetFogHeightFalloff(.028f);
-    Fog->SetStartDistance(1800.f);
-    Fog->SetFogMaxOpacity(.78f);
+    Fog->SetFogDensity(bDusk ? .014f : .013f);
+    Fog->SetFogHeightFalloff(.067f);
+    Fog->SetStartDistance(3500.f);
+    Fog->SetFogMaxOpacity(.70f);
     Fog->SetVolumetricFog(!FParse::Param(FCommandLine::Get(),TEXT("DrivLightSky")));
     Fog->RegisterComponent();
 
@@ -88,9 +96,9 @@ void ADrivPawn::AddLighting()
     PP.bOverride_MotionBlurTargetFPS = true;
     PP.MotionBlurTargetFPS = 60;
     PP.bOverride_VignetteIntensity = true;
-    PP.VignetteIntensity = .19f;
+    PP.VignetteIntensity = .225f;
     PP.bOverride_BloomIntensity = true;
-    PP.BloomIntensity = bDusk ? .32f : .19f;
+    PP.BloomIntensity = bDusk ? .32f : .245f;
     PP.bOverride_LensFlareIntensity = true;
     PP.LensFlareIntensity = .025f;
     // Ignore isolated specular flashes. Hold detail across a short tree
@@ -108,10 +116,28 @@ void ADrivPawn::AddLighting()
     PP.bOverride_AutoExposureBias = true;
     PP.AutoExposureBias = bDusk ? .18f : .26f;
     PP.bOverride_ColorSaturation = true;
-    PP.ColorSaturation = FVector4(1.016,1.,1.022,1.125);
+    PP.ColorSaturation = FVector4(1.03,1.005,1.025,bDusk ? 1.06 : 1.145);
+    if (FParse::Param(FCommandLine::Get(),TEXT("DrivHero")))
+    {
+        PP.ColorSaturation=FVector4(1.012,1.01,1.025,bDusk ? 1.09 : 1.12);
+        PP.AutoExposureBias+=.04f;
+    }
+    // Reduce cold spill from the sky on grey asphalt and white timber.
+    PP.bOverride_ColorSaturationShadows=true;
+    PP.ColorSaturationShadows=FVector4(1.,1.,1.04,1.025);
+    PP.bOverride_ColorContrast=true;
+    PP.ColorContrast=FVector4(1.,1.,1.,1.025);
+    PP.bOverride_ColorOffsetShadows=true;
+    PP.ColorOffsetShadows=FVector4(.002,.004,.010,0.);
+    PP.bOverride_AmbientOcclusionIntensity=true;
+    PP.AmbientOcclusionIntensity=.91f;
+    PP.bOverride_AmbientOcclusionRadius=true;
+    PP.AmbientOcclusionRadius=72.f;
+    PP.bOverride_AmbientOcclusionRadiusInWS=true;
+    PP.AmbientOcclusionRadiusInWS=true;
     PP.bOverride_ColorGainShadows = true;
-    PP.ColorGainShadows = FVector4(.972,1.,1.046,1.02);
+    PP.ColorGainShadows = FVector4(.987,1.019,1.083,1.05);
     PP.bOverride_ColorGainHighlights = true;
-    PP.ColorGainHighlights = FVector4(1.025,1.,.963,.986);
+    PP.ColorGainHighlights = FVector4(1.031,1.01,.968,1.);
     Cam->PostProcessBlendWeight = 1.f;
 }

@@ -513,8 +513,15 @@ void ADrivPawn::Tick(float DeltaTime)
         if (!GroupRide.Active() && Pressed(EKeys::F)) { bFullPack=!bFullPack; bGroup=true; Animate(false); }
         if (Pressed(EKeys::S)) Style=(Style+1)%3;
         if (Pressed(EKeys::H)) bHideHUD=!bHideHUD;
+#if __has_include("DrivHub.h")
+        if(Pressed(EKeys::F8))DrivHub::AudioChange(true);
+        if(Pressed(EKeys::M))DrivHub::AudioChange(false);
+        bMuted=DrivHub::AllMuted();
+#else
         if (Pressed(EKeys::M)) bMuted=!bMuted;
+#endif
         if (Pressed(EKeys::V)) PanelMode=(PanelMode+1)%3;
+        if (Pressed(EKeys::Tab)) StreetMapMode=(StreetMapMode+1)%3;
         if (bPausedRide)
         {
             if (Pressed(EKeys::Left)) Mass=FMath::Max(35.,Mass-1.);

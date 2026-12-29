@@ -22,7 +22,7 @@
     }
     else
         for(int32 I=0;I<6;++I) Box(Left+33+I*1.7f,IconY+8+I,1.8f,14-2*I,Status);
-    const TCHAR* Title=LinkPending ? TEXT("Venter på fellesturen") :
+    const TCHAR* Title=Bike->Journal.Coffee?TEXT("Kaffestopp ved mål"):LinkPending ? TEXT("Venter på fellesturen") :
         WaitingForGroup && !NeedsWatt ? TEXT("Turen starter automatisk") :
         Lost ? TEXT("Mistet kontakten med rulla") : NeedsWatt ? TEXT("Venter på watt fra rulla") :
         Finished ? (Complete?TEXT("Rute fullført"):TEXT("I mål uten rutemerke")) :
@@ -58,7 +58,11 @@
     else Hint(22,49,28,TEXT("R"),TEXT("Start på nytt"),194);
     if(Finished) Hint(225,49,28,TEXT("P"),TEXT("Stopp"),133);
     else Hint(225,49,28,TEXT("V"),TEXT("Datafelt"),133);
+#if __has_include("DrivHub.h")
+    Hint(366,49,32,TEXT("F8"),DrivHub::MusicEnabled()?TEXT("Musikk på"):TEXT("Musikk av"),133);
+#else
     Hint(366,49,28,TEXT("H"),Bike->bHideHUD?TEXT("Vis tall"):TEXT("Skjul tall"),133);
+#endif
     if(Manual) Hint(503,49,52,TEXT("↑ ↓"),TEXT("±10 W"),Wide-520);
     else if(Bike->Session.ControlsGrade()) Hint(503,49,52,TEXT("↑ ↓"),TEXT("Gir"),Wide-520);
     else Label(Left+503,Top+52,TEXT("Kun målinger"),Ash,16.f,Wide-520);
@@ -68,6 +72,22 @@
     if(InGroup) Details=TEXT("Pausen gjelder bare din rytter. De andre fortsetter å sykle.");
     else if(OnTest) Details=TEXT("FTP Hill  ·  Fullfør testen uten pause for å få et FTP-estimat.");
     else if(Bike->bTrack) Details=TEXT("Ghettodromen    ·    Valle Hovin    ·    250 m per runde    ·    Fri sykling");
+    else if(Bike->Tour.Active) Details=Bike->bReturning && Bike->Metres<=Bike->Tour.Stop() ?
+        TEXT("Tilbake ved Olaf Bulls vei. Avslutt og lagre turen.") : Bike->Tour.Special ?
+        TEXT("Oslo spesial    ·    Mål på toppen av Olaf Bulls vei") :
+        TEXT("Oslo 3 kings    ·    Mål på Grefsenkollen og valgfri retur via Ring 3");
+    else if(Bike->bEnebakk) Details=Bike->Metres>=Bike->RouteLength() ?
+        TEXT("I mål på Skullerud. Avslutt og lagre turen.") :
+        Manual ? TEXT("1–6   Delmål       J   10 km igjen       T   Siste 300 m       B   Fototur") :
+        TEXT("Enebakk Rundt    ·    Mål på Skullerud");
+    else if(Bike->bRing3) Details=Bike->Metres>=Bike->RouteLength() ?
+        TEXT("Fremme ved Teknisk museum. Avslutt og lagre turen.") :
+        Manual ? TEXT("1–6   Delmål       J   Smestadtunnelen       T   Siste 300 m       B   Fototur") :
+        TEXT("Gressbanen til Teknisk museum    ·    Ring 3 er en spilltrasé");
+    else if(Bike->bDawn) Details=Manual?TEXT("1–6   Delmål       J   Svartskog       T   Siste 300 m       B   Fototur"):
+        TEXT("Oslo Dawn Patrol    ·    Ny runde ved Dildonissen");
+    else if(Bike->bMaridalen) Details=Manual?TEXT("1–6   Delmål       J   Skar       T   Siste 300 m       B   Fototur"):
+        TEXT("Maridalen    ·    Ny runde ved Teknisk museum");
     else if(Bike->bValley) Details=Bike->bReturning && Bike->Metres<=Bike->Valley.Return ?
         TEXT("Tilbake ved Olaf Bulls vei. Avslutt og lagre turen.") :
         Manual ? TEXT("1–6   Delmål       J   Gressbanen       T   Siste 300 m       B   Fototur") :
@@ -79,6 +99,8 @@
     else if(Manual) Details=TEXT("1–6   Hopp i løypa       J   Bakke       T   Siste 300 m       B   Fototur");
     else Details=FString::Printf(TEXT("← →   Vekt %s       S   Tråkk %s       G   Felt %s       P   Stopp ved veien"),
         *Weight,*Pedalling,*Pack);
+    if(Bike->Journal.Coffee)Details=TEXT("Y   Se høydepunktene      ·      Fortsett eller lagre turen");
+    else if(Bike->bFree)Details=TEXT("← →   Velg vei     Tab   Kart     G   Felt     Y   Se høydepunktene");
     Label(Left+22,Top+93,Details,Ash,15.f,Wide-44,true);
 }
 

@@ -6,17 +6,17 @@ For målinger i pakket spill, følg [ytelsesplanen for Windows](Ytelse.md).
 
 ## Kontroller kildegenerering uten Unreal
 
-Kjør `.\DRIV-UE-Kilde\Test-SourceChecks.ps1` i Windows PowerShell. Testen bruker midlertidige kopier, genererer alle tre verdener og den frittstående tjenesten med `-GenerateOnly`, og prøver deretter ett treff for lite og ett for mye. GitHub Actions kjører testen før tjenesten kompileres. Testen starter verken Unreal eller spillet.
+Kjør `.\DRIV-UE-Kilde\Test-SourceChecks.ps1` i Windows PowerShell. Testen bruker midlertidige kopier, genererer begge de norske spillmodulene og den frittstående tjenesten med `-GenerateOnly`, og prøver deretter ett treff for lite og ett for mye. GitHub Actions kjører testen før tjenesten kompileres. Testen starter verken Unreal eller spillet.
 
-Ved feil viser meldingen kildefil, søketekst, forventet og faktisk antall. Undersøk diffen før du endrer forventningen. De fleste markører skal finnes én gang. Viktige unntak i 0.2.3 er følgende.
+Ved feil viser meldingen kildefil, søketekst, forventet og faktisk antall. Undersøk diffen før du endrer forventningen. De fleste markører skal finnes én gang. Tabellen viser forventede treff for de to modulene i OsloPluss.
 
-| Regel | DRIV-Beta | DRIV-Kongsveien | Solara |
-|---|---:|---:|---:|
-| DrivRide.cpp, RequestExit(false) | 9 | 10 | 3 |
-| DrivRide.cpp, FCommandLine::Get | 16 | 12 | 9 |
-| DrivGameMode.cpp, FCommandLine::Get | 15 | 11 | 10 |
-| DrivGameMode.cpp, LoadFileToArray | 2 | 2 | 1 |
-| DrivSession.h, sperre for assistert tur ved !bReady | 2 | 2 | 2 |
+| Regel | DRIV-Beta | DRIV-Kongsveien |
+|---|---:|---:|
+| DrivRide.cpp, RequestExit(false) | 9 | 10 |
+| DrivRide.cpp, FCommandLine::Get | 21 | 12 |
+| DrivGameMode.cpp, FCommandLine::Get | 17 | 11 |
+| DrivGameMode.cpp, LoadFileToArray | 2 | 2 |
+| DrivSession.h, sperre for assistert tur ved !bReady | 2 | 2 |
 
 I Karriere.cs starter utsnittet ved den første av to Record-overlaster. Begge skal finnes før utsnittet fjernes. Kontrollene dekker bestemte tekstregler. Full kompilering og test av pakket spill er fortsatt nødvendig.
 
@@ -57,23 +57,32 @@ $engineBuild = $ue
 .\DRIV-UE-Kilde\Worlds\Build-World.ps1 -World DRIV-Beta -BuildRoot "$work\Worlds" -Unreal $ue -BuildEngine $engineBuild
 .\DRIV-UE-Kilde\Build-Hub.ps1 -Work "$work\Hub" -Engine "$engineBuild\Engine"
 $hub = "$work\Hub\Project\Binaries\Win64\DrivOslo-Win64-Shipping.exe"
-.\DRIV-UE-Kilde\Package.ps1 -Output "$work\Portable" -Worlds "$work\Worlds\Ready" -Hub $hub -Service "$work\Service" -VersionFolder Direkte
+.\DRIV-UE-Kilde\Package.ps1 -Output "$work\Portable" -Worlds "$work\Worlds\Ready" -Hub $hub -Service "$work\Service" -VersionFolder OsloPluss
 Copy-Item .\DRIV-UE-Kilde\Installer\DRIV.txt "$work\Portable\DRIV.txt"
 ~~~
 
-Editor-steget lager `Binaries/Win64` som pakkeverktøyet trenger. Bare DRIV-Beta trenger å pakkes som grunnverden. Menybygget legger inn kildekoden til Kongsveien og Solara. Pakkesteget kopierer rutedataene deres og bruker den eksplisitte banen til den frittstående tjenesten. Byggeskriptene endrer blant annet TEMP i gjeldende prosess. Lukk PowerShell-vinduet etter bygging.
+Editor-steget lager `Binaries/Win64` som pakkeverktøyet trenger. Bare DRIV-Beta trenger å pakkes som grunnverden. Menybygget legger inn kildekoden til Kongsveien. Bruk en ny byggemappe ved overgang fra en versjon med øyene. Pakkesteget kopierer norske rutedata og bilder og bruker den eksplisitte banen til den frittstående tjenesten. Byggeskriptene endrer blant annet TEMP i gjeldende prosess. Lukk PowerShell-vinduet etter bygging.
 
 ## Kontroller pakken og lag installasjonsfil
 
 ~~~powershell
-.\DRIV-UE-Kilde\Test-Single.ps1 -Output "$work\Portable" -Work "$work\QA" -Standalone -NoShots -VersionFolder Direkte
-.\DRIV-UE-Kilde\Test-Bikes.ps1 -Output "$work\Portable" -Work "$work\QA"
-.\DRIV-UE-Kilde\Test-Sorkedalen.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder Direkte
-.\DRIV-UE-Kilde\Test-TryvannTarn.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder Direkte
+.\DRIV-UE-Kilde\Test-Single.ps1 -Output "$work\Portable" -Work "$work\QA" -Standalone -NoShots -VersionFolder OsloPluss
+.\DRIV-UE-Kilde\Test-RouteSort.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+.\DRIV-UE-Kilde\Test-Bikes.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+.\DRIV-UE-Kilde\Test-Sorkedalen.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+.\DRIV-UE-Kilde\Test-TryvannTarn.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
 .\DRIV-UE-Kilde\Installer\Build.ps1 -Source "$work\Portable" -Output "$work\Setup" -WorkRoot "$work\Installer"
 ~~~
 
-I den portable utgaven åpner `Start-Sorkedalen.cmd` spillet med `-DrivSorkedalen`. Dette velger langturen etter innlogging uten å starte syklingen. Standardikonet åpner den vanlige menyen. På eldre utviklingsmaskiner som har en snarvei til `DRIV-Start\DRIV.exe`, kan `LegacyEntry.cs` kompileres som Windows-program med .NET Framework og System.Windows.Forms. Behold det gamle programmet som `DRIV-Classic.exe` ved siden av dette startprogrammet. Nyinstallasjoner trenger bare `DRIV-Unreal.exe`.
+Kjør `python DRIV-Beta/Route/Oslo/check.py --rebake` med NumPy for å sjekke profilene og returene. Filene i `DRIV-UE-Kilde/RoutePhotos` er to skjermbilder fra spillet per rute, i JPEG på 640 × 320 piksler. Kjør `node Web/build-routes.mjs` etter endringer i bilder eller profiler. Kjør begge langturene med 251 W, målgang, retur og visning av bildene i Windows med følgende kommando.
+
+~~~powershell
+.\DRIV-UE-Kilde\Test-Oslo.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+~~~
+
+Etter pakking kan du kjøre `Test-Maridalen.ps1` med `-Route maridalen` og `-Route ring3`, samme `-Output` som ved pakking, en egen `-Work` for QA og tilsvarende `-VersionFolder`. Begge testene bruker en isolert gjest på 251 W og lagrer bilder, kontrollerer turstatistikk og verifiserer passering eller stopp ved Teknisk museum. Kartfilene testes uten Unreal med `python DRIV-Beta/Route/Maridalen/check.py`.
+
+`Start-Maridalen.cmd` og `Start-Ring3.cmd` forhåndsvelger henholdsvis Maridalen og Gressbanen. I den portable utgaven åpner `Start-Sorkedalen.cmd` spillet med `-DrivSorkedalen`. Dette velger langturen etter innlogging uten å starte syklingen. Standardikonet åpner den vanlige menyen. På eldre utviklingsmaskiner som har en snarvei til `DRIV-Start\DRIV.exe`, kan `LegacyEntry.cs` kompileres som Windows-program med .NET Framework og System.Windows.Forms. Behold det gamle programmet som `DRIV-Classic.exe` ved siden av dette startprogrammet. Nyinstallasjoner trenger bare `DRIV-Unreal.exe`.
 
 Start `DRIV-Unreal.exe` i Portable og test gjest, manuell watt, tur, pause og lagring. Installasjonsprogrammet ligger i `Setup\DRIV-Setup.exe`. Det er usignert. Kontroller utgaven på en ren test-PC før du gjør den tilgjengelig for spillere.
 
@@ -82,10 +91,10 @@ Start `DRIV-Unreal.exe` i Portable og test gjest, manuell watt, tur, pause og la
 **Automatisk med ferdig pakke.** Kjør fra prosjektroten etter pakkesteget ovenfor. Bruk den samme midlertidige arbeidsmappen. Utelat `-NoShots` for å beholde skjermbilder.
 
 ~~~powershell
-.\DRIV-UE-Kilde\Test-Single.ps1 -Output "$work\Portable" -Work "$work\QA" -Standalone -VersionFolder Direkte
+.\DRIV-UE-Kilde\Test-Single.ps1 -Output "$work\Portable" -Work "$work\QA" -Standalone -VersionFolder OsloPluss
 ~~~
 
-Standardplanen kjører den pakkede Unreal-klienten i et usynlig vindu på 1440 × 810 med gjest og 251 W manuelt. Den prøver Tryvann, Kongsveien og Monte Solerna (`solerna-13`). Den kontrollerer riktig verden og prosess, retur til menyen, tre dagbokoppføringer og statistikk fra siste tur. Se etter `PASS` og mappen med testresultater. GitHub-jobben `service` bruker simulerte turfiler og dekker bare C#-tjenesten.
+Standardplanen kjører den pakkede Unreal-klienten i et usynlig vindu på 1440 × 810 med gjest og 251 W manuelt. Den prøver Tryvann, Kongsveien og Oslo 3 kings (`oslo-3-kings`). Den kontrollerer riktig verden og prosess, retur til menyen, tre dagbokoppføringer og statistikk fra siste tur. Se etter `PASS` og mappen med testresultater. GitHub-jobben `service` bruker simulerte turfiler og dekker bare C#-tjenesten.
 
 **Manuelt i den pakkede klienten.** Bruk en ren Windows-testbruker og gjestemodus. Gjenta for hver av de tre rutene med 251 W manuelt.
 
@@ -96,3 +105,60 @@ Standardplanen kjører den pakkede Unreal-klienten i et usynlig vindu på 1440 �
 5. Registrer resultat og eventuelle avvik per rute. Etter alle tre turene skal en ny gjesteøkt starte uten den forrige gjestens turer.
 
 Disse kontrollene tester manuell effekt. Fysisk Bluetooth-utstyr og varig lagring for en innlogget Windows-profil krever egne tester.
+
+## Oslo Dawn Patrol og utsikten over byen
+
+Kjør følgende etter pakking. Bruk samme versjonsmappe som ved pakking.
+
+~~~powershell
+python DRIV-Beta/Route/DawnPatrol/check.py
+python DRIV-Beta/Route/OsloPanorama/check.py
+.\DRIV-UE-Kilde\Test-DawnPatrol.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+~~~
+
+Testen bruker en gjest med 251 W, åpner begge rutebildene, passerer mål, fortsetter på neste runde og kontrollerer dagboka. Start-Dawn-Patrol.cmd forhåndsvelger runden. Ved toppene på Oslo 3 kings og Oslo spesial skal fire trykk på U vise Oslofjorden, Bjørvika, den andre toppen og til slutt vanlig kamera. Test også Tryvann alene, der løypa har en egen nullhøyde.
+
+## Kontroller Oslo Live i OsloPluss
+
+Den portable utgaven bruker `DRIV-Spill\OsloPluss`. Oppgi samme versjonsmappe til alle testene. Under **Ruter → Norge** skal det være 15 rader og 14 valgbare ruter. **Oslo Free Ride** skal vise **Kommer snart**, mangle klikkfelt og være uten egen startsnarvei. `Test-RouteSort.ps1` kontrollerer alle tre sorteringsknappene mot de valgbare radene.
+
+**Enebakk Rundt** har rute-ID `enebakk`. Spillet følger [GPX-sporet fra IK Hero](https://www.ikhero.no/informasjon-til-rytterneac65692e) og stopper ved målstreken på Skullerud etter 83 484 m med 833 høydemeter. Kontroller at ruteprofilen, landskapet, snarveien og begge rutebildene er med i pakken.
+
+~~~powershell
+$rides = "$work\Portable\DRIV-Spill\OsloPluss\Worlds\DRIV-Beta\DrivOslo\Content\Rides"
+foreach ($name in 'enebakk','enebakk-scene') {
+    $source = Get-FileHash -LiteralPath "DRIV-Beta\Content\DrivData\$name.csv"
+    $copy = Get-FileHash -LiteralPath "$rides\Norge\DrivData\$name.csv"
+    if ($source.Hash -ne $copy.Hash) { throw "Unexpected road data in $name.csv" }
+}
+Get-Item -ErrorAction Stop -LiteralPath "$work\Portable\Start-Enebakk-Rundt.cmd",
+    "$rides\RoutePhotos\enebakk-1.jpg", "$rides\RoutePhotos\enebakk-2.jpg"
+if (Test-Path -LiteralPath "$work\Portable\Start-Oslo-Free.cmd") {
+    throw 'Unexpected shortcut for disabled Oslo Free Ride'
+}
+~~~
+
+Kjør begge prøveturene med den frittstående Windows-utgaven. De bruker hver sin midlertidige gjest med 251 W.
+
+- `Test-Enebakk.ps1` åpner rutebildene, sjekker at rytteren er alene uten Ghost ved start, etter G, F og L, ved omstart og ved mål. Den kontrollerer J og T, starter på nytt ved null og sykler hele rittet. Den sjekker stopp ved mål, fullført tur og dagbok.
+- `Test-OsloLive.ps1` prøver værvalg, kart og lyd på Enebakk Rundt og sjekker at G ikke legger til ryttere. Den starter så Dawn Patrol to ganger, prøver regn og høydepunkter og sjekker at gjesten har tre turer i dagboka.
+
+~~~powershell
+.\DRIV-UE-Kilde\Test-Enebakk.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+.\DRIV-UE-Kilde\Test-OsloLive.ps1 -Output "$work\Portable" -Work "$work\QA" -VersionFolder OsloPluss
+~~~
+
+### Prøvetur i den portable utgaven
+
+Bruk gjest, manuell effekt på 251 W og et vindu på 1440 × 810. Hold vanlig hastighet for å kontrollere lagring og rekorder. [Tastelisten](../README.md#taster-under-turen) gjelder Windows.
+
+1. Åpne `Start-Enebakk-Rundt.cmd` og sjekk at rutesiden og Oslo Live er uten valg for felt, gruppefart og Ghost. Start turen og trykk G, F og L. Sjekk at du fortsatt sykler alene, at kartet bare viser deg, og at løypa er fri for biler. Prøv 1–6, J ved 10 km igjen og T ved 300 m igjen. Fortsett med mellomrom etter et hopp. Prøv B to ganger i pause for å åpne og avslutte fototuren.
+2. Velg **Oslo Dawn Patrol** for å starte ved Dildonissen. Sjekk Kongsveien opp mot Solveien. Test også den separate Kongsveien-runden. Tab skal veksle mellom to målestokker og skjult kart. På den separate runden viser kartet også de to tidtakingsportene. Den har egne innstillinger og ingen Oslo Live-meny.
+3. Velg **Oslo Live → Dawn Patrol**. Sjekk morgenlyset, ta en føring med L og følg feltet. Det skal være fri fart fra 18,208 til 23,108 km og deretter samling. Etter første runde tar feltet kaffepause. På vanlig Oslo Dawn Patrol skal turen fortsette over målstreken uten pause.
+4. Velg **Onsdagstempoen** i Maridalen. Sjekk enkeltstart og at le forblir 0 %. I **Tryvann Grand Prix** skal målplasseringen vises ved tårnet. På **Søndagsturen** skal feltet samle seg og bytte på å dra.
+5. Prøv samme strekning i sommerregn og vinter med nedbør. Se etter våt asfalt, snø langs veien og snøfnugg om vinteren. Sjekk at nedbøren opphører inne i Ring 3-tunnelene. Velg skiftende vær for å se vind, skyer og nedbør endre seg underveis.
+6. Trykk Y etter minst 15 sekunder. Sjekk tre klipp à fire sekunder uten at tid eller distanse øker. Prøv også å avbryte med Y. I begge tilfeller skal turen stå på pause. Fortsett med mellomrom.
+7. Fullfør en vanlig tur på Tryvann med Ghost på og start samme rute på nytt i samme gjesteøkt. Kontroller tidsforskjell og K-panelet. Test også en tur med spoling. Den skal ikke gi nye rekorder. Rulle og manuell watt har egne rekorder.
+8. Slå musikken av i rutemenyen og kontroller at valget overlever en omstart. Test F8 med spilllyden på, og sjekk at M også demper musikken. Lyden av trafikk, underlag og omgivelser er senket med omtrent 4 dB.
+
+Arrangementene bruker lokale, simulerte ryttere. En frakoblet nettindikator er forventet med `-Standalone`. Prøveturen dekker verken flerspiller over nett eller en fysisk Bluetooth-rulle. Nettleserutgaven har egne kontroller og lagrer fremdrift separat.

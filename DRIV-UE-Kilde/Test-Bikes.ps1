@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Output,
     [Parameter(Mandatory)][string]$Work,
-    [string]$VersionFolder='Direkte',
+    [string]$VersionFolder='OsloPluss',
     [switch]$NoShots
 )
 $ErrorActionPreference='Stop'
@@ -16,13 +16,13 @@ $plan=@(
     'click routes','click route:kongsveien','click surface:paved','click bikes',
     'click equip:0:2','shot TT','click routes','click start','act skip','road','shot TTRide','finish','wait',
     'click garage','click category:1','click equip:0:0','click routes',
-    'act region:Solerna Island','click route:solerna-13','click start','act skip',
-    'road','shot IslandRide','finish','wait'
+    'click route:oslo-3-kings','click start','act skip',
+    'road','shot KingsRide','finish','wait'
 )
 $expected=@{
     'tryvann'=@{id=1; kg='8.7'; drag=0; gravel=$true}
     'kongsveien'=@{id=2; kg='8'; drag=20; gravel=$false}
-    'solerna-13'=@{id=0; kg='8'; drag=0; gravel=$false}
+    'oslo-3-kings'=@{id=0; kg='8'; drag=0; gravel=$false}
 }
 $qa=& "$PSScriptRoot\Test-Single.ps1" -ExpectedBikes $expected -Standalone -Output $Output -Work $Work -VersionFolder $VersionFolder -Plan $plan -NoShots:$NoShots
 $state=[IO.File]::ReadAllText("$qa\state.json") | ConvertFrom-Json

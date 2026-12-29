@@ -124,7 +124,6 @@ if($Standalone){
     $data=Set-ServiceReplacement 'Data.cs' $data 'internal double Kg=90;' 'internal double Kg=75;'
     $data=Set-ServiceReplacement 'Data.cs' $data '0,0,185,1};' '0,0,175,1};'
     $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '        if(File.Exists(Path.Combine(root,"Online.txt"))){' '        return list;'),'')
-    $data=Set-ServiceReplacement 'Data.cs' $data 'if(!File.Exists(Path.Combine(root,"Online.txt")))list.AddRange(IslandRoutes(sol));' 'list.AddRange(IslandRoutes(sol));'
     $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '    internal static List<Course> ExtraRoutes(' '    double[] curve;'),'')
     $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '    internal static string Engine(){' '    internal ProcessStartInfo Launch('),'')
     $data=$data.Replace((Get-ServiceSlice 'Data.cs' $data '        string cache=@' '        string cmd='),'')
@@ -166,24 +165,17 @@ $access=Set-ServiceReplacement 'access.mjs' $access "account:digest(endpoint + '
 }
 if($GenerateOnly){return}
 Copy-Item -LiteralPath "$legacy\Utstyr.csv" -Destination $app
-foreach($name in 'DRIV-Beta','DRIV-Kongsveien','Solara'){
+foreach($name in 'DRIV-Beta','DRIV-Kongsveien'){
     $path="$app\$name\Content\DrivData"
     $null=New-Item -ItemType Directory -Path $path -Force
-    if($name -eq 'Solara'){
-        foreach($folder in 'Solara','Solerna'){
-            $null=New-Item -ItemType Directory -Path "$path\$folder" -Force
-            Get-ChildItem -LiteralPath "$root\$name\Content\DrivData\$folder" -File | Where-Object {$_.Extension -eq '.csv' -or $_.Name -eq 'menu.json'} | Copy-Item -Destination "$path\$folder"
+    if($name -eq 'DRIV-Beta'){
+        foreach($road in 'lysebotn','kopparen','sorkedalen','tryvann-tarn','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-free-edges','oslo-3-kings','oslo-spesial'){
+            $csv="$root\$name\Content\DrivData\$road.csv"
+            if(Test-Path -LiteralPath $csv){Copy-Item -LiteralPath $csv -Destination $path}
         }
-    }else{
-        if($name -eq 'DRIV-Beta'){
-            foreach($road in 'lysebotn','kopparen','sorkedalen','tryvann-tarn'){
-                $csv="$root\$name\Content\DrivData\$road.csv"
-                if(Test-Path -LiteralPath $csv){Copy-Item -LiteralPath $csv -Destination $path}
-            }
-        }
-        $profile=if($name -eq 'DRIV-Beta'){'tryvann'}else{'kongsveien'}
-        Copy-Item -LiteralPath "$root\$name\Content\DrivData\$profile.csv" -Destination $path
     }
+    $profile=if($name -eq 'DRIV-Beta'){'tryvann'}else{'kongsveien'}
+    Copy-Item -LiteralPath "$root\$name\Content\DrivData\$profile.csv" -Destination $path
 }
 $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $gac="$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL"

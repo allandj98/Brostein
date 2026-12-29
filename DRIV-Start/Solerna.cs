@@ -14,7 +14,7 @@ sealed partial class Course {
     internal const string Island="Solerna Island",FreeId="solerna-11";
     // Mirrors FSolernaGraph::Free and the ten slots in the UE route menu.
     const int FirstIsland=11,IslandCount=10;
-    internal bool IsFree {get{return Id==FreeId;}}
+    internal bool IsFree {get{return Id==FreeId||Id=="oslo-free";}}
     internal bool IsIsland {get{return Region==Island;}}
     internal IslandCard Atlas;
     internal sealed class IslandCard {

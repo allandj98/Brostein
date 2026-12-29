@@ -58,7 +58,8 @@ Jobben `browser` i GitHub Actions kjører samme test uten synlig nettleservindu.
 | --- | --- | --- |
 | Tryvann | 390 × 844 | 251 W |
 | Kongsveien | 1366 × 768 | 251 W |
-| Monte Solerna | 1440 × 810 | 251 W |
+| Dalsnibba | 1440 × 810 | 251 W |
+| Trollstigen | 1366 × 768 | 251 W |
 
 Testen bruker knappene i spillet, kontrollerer at tiden går videre etter pause og lagrer en kort del av ruten. Den lukker siden, åpner en ny i samme nettleserprofil og kontrollerer at dagboken viser nøyaktig én identisk oppføring med riktig rute og effekt. Skjermstørrelsene simulerer ulike vinduer i Chrome. [Pakket Windows-klient](Windows.md#test-spillerreisen-i-windows) testes separat.
 

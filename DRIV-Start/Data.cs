@@ -236,27 +236,17 @@ sealed partial class Course {
             list.Add(k);
         }
         AddNorway(list,oslo);
-        string sol=Path.Combine(root,"Solara"),road=Path.Combine(sol,"Content","DrivData","Solara");
-        if(File.Exists(Path.Combine(road,"index.csv"))){
-            foreach(var line in File.ReadLines(Path.Combine(road,"index.csv")).Concat(new[]{"10,FTP Hill,1,30738,419"})){
-                string[] a=line.Split(',');int n=int.Parse(a[0]);
-                list.Add(new Course{Id="s"+n,Title=a[1].Replace("Aguila","Águila"),Region="Solara",Type=n==10?"FTP-test":n<=3?"Kyst":n<=6?"Kupert":"Fjell",
-                    Project=sol,Photo="s"+n,Data=Path.Combine(road,n+".csv"),Params=" -Solara="+n+" -RideNow",Length=int.Parse(a[3]),Ascent=int.Parse(a[4]),
-                    Description=n==10?"20 minutter med 6 % stigning etter oppvarming og en kort bakke.":n<=3?"Langtur langs kysten med slake høydeforskjeller.":n<=6?"Bølgende terreng med korte bakker og raske utforkjøringer.":"Lang klatring med mål på toppen av fjellet."});
-            }
-        }
-        if(!File.Exists(Path.Combine(root,"Online.txt")))list.AddRange(IslandRoutes(sol));
         foreach(var r in list)r.Check(dir);
         if(File.Exists(Path.Combine(root,"Online.txt"))){
             var catalog=Rutepakker.CachedCatalog();
-            if(catalog!=null)list.AddRange(ExtraRoutes(catalog,dir));
+            if(catalog!=null)list.AddRange(ExtraRoutes(catalog,dir).Where(r=>r.Region=="Norge"));
         }
         return list;
     }
     internal const string TrackId="ghettodromen";
     internal bool IsTrack {get{return Id==TrackId;}}
     internal static bool IsNorwayAddition(string id){
-        return id==TrackId || id=="sorkedalen" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
+        return id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
     }
     // Match the per-road station limits in the Unreal route loader.
     static double[][] ReadNorwayProfile(string path,int minRows=8000,int maxRows=35001){
@@ -293,6 +283,51 @@ sealed partial class Course {
             list.Add(NorwayRoad(new Course{Id="sorkedalen",Title="Sørkedalen – Tryvann",Region="Norge",Type="Langtur",
                 Project=project,Data=valley,Photo="sorkedalen",Params=" -DrivNorge=sorkedalen",
                 Description="Bogstad camping · Skansebakken · Olaf Bulls vei · Gressbanen · Tryvannstårnet"},ToTower(project,longRide)));
+        }
+        foreach(string routeId in new[]{"maridalen","ring3"}){
+            bool loop=routeId=="maridalen";
+            int rows=loop?8852:7110;
+            string roadData=Path.Combine(project,"Content","DrivData",routeId+".csv");
+            var roadPoints=File.Exists(roadData)?ReadNorwayProfile(roadData,rows,rows):null;
+            if(roadPoints==null)continue;
+            list.Add(NorwayRoad(new Course{Id=routeId,Title=loop?"Maridalen – lang runde":"Gressbanen – Maridalen",
+                Region="Norge",Type=loop?"Rundløype":"Punkt til punkt",Project=project,Data=roadData,Photo=routeId,Params=" -DrivNorge="+routeId,
+                Description=loop?"Via Hammeren og Maridalen skole til Skar. Retur via Kirkeby.":
+                    "Fra Gressbanen via Smestadtunnelen og Tåsentunnelen til Teknisk museum."},roadPoints));
+        }
+        foreach(string id in new[]{"oslo-3-kings","oslo-spesial"}){
+            bool kings=id=="oslo-3-kings";
+            string line=Path.Combine(project,"Content","DrivData",id+".csv");
+            var trackData=ReadNorwayProfile(line);
+            if(trackData==null || trackData.Length!=(kings?18038:28049))continue;
+            list.Add(NorwayRoad(new Course{Id=id,Title=kings?"Oslo 3 kings":"Oslo spesial",Region="Norge",Type="Langtur",
+                Project=project,Data=line,Photo=id,Params=" -DrivNorge="+id,
+                Description=kings?"Olaf Bulls vei og Tryvann før Ring 3 og mål på Grefsenkollen.":"Fra Operaen via Kongsveien, Ekebergbakken, Grefsenkollen og Tryvann til Olaf Bulls vei."},trackData));
+        }
+        string dawnFile=Path.Combine(project,"Content","DrivData","dawn-patrol.csv");
+        var dawn=ReadNorwayProfile(dawnFile,16000,21000);
+        if(dawn!=null && dawn.First().SequenceEqual(dawn.Last())){
+            list.Add(NorwayRoad(new Course{Id="dawn-patrol",Title="Oslo Dawn Patrol",Region="Norge",Type="Rundløype",
+                Project=project,Data=dawnFile,Photo="dawn-patrol",Params=" -DrivNorge=dawn-patrol",
+                Description="Fra Dildonissen opp Kongsveien via Kolbotn til Svartskog. Hjem langs Ingierstrand og Solveien."},dawn));
+        }
+        string racePath=Path.Combine(project,"Content","DrivData","enebakk.csv");
+        var enebakk=ReadNorwayProfile(racePath,40000,43000);
+        if(enebakk!=null){
+            list.Add(NorwayRoad(new Course{Id="enebakk",Title="Enebakk Rundt",Region="Norge",Type="Ritt",
+                Project=project,Data=racePath,Photo="enebakk",Params=" -DrivNorge=enebakk",
+                Description="Fra Skullerud via Rælingen og Ytre Enebakk. Bilfri rittløype med mål i Olaf Helsets vei."},enebakk));
+        }
+        string networkFile=Path.Combine(project,"Content","DrivData","oslo-free.csv");
+        var network=ReadNorwayProfile(networkFile,15000,160000);
+        if(network!=null){
+            var open=NorwayRoad(new Course{Id="oslo-free",Title="Oslo Free Ride",Region="Norge",Type="Fri sykling",
+                Project=project,Data=networkFile,Photo="oslo-free",Params=" -DrivNorge=oslo-free",
+                Description="Velg startsted og vei underveis. Bruk piltastene eller styret før hvert kryss."},network);
+            string edgeTable=Path.Combine(project,"Content","DrivData","oslo-free-edges.csv");
+            if(File.Exists(edgeTable))open.Length=(network.Length-File.ReadLines(edgeTable).Count())*2;
+            open.Ascent=0;
+            list.Add(open);
         }
         string path=Path.Combine(project,"Content","DrivData","lysebotn.csv");
         const int climbMetres=7500;

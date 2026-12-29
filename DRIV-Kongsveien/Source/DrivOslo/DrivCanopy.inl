@@ -49,6 +49,30 @@ struct FLeafLayer
         Index.Add(I); Index.Add(I+3); Index.Add(I+2);
     }
 
+    // A single bent lateral shoot. Endpoints hug the branch axis and
+    // the colour and wind gradient run from bole to tip. Atlas tile 3.
+    void Bough(const FVector& Joint,const FVector& Tip,const FVector& Plume,FColor Tint)
+    {
+        if (bOmit) return;
+        const int32 I=P.Num();
+        const FVector Radial=(Tip-Joint).GetSafeNormal();
+        const FVector A=Joint-Radial*(Plume.Size()*.067);
+        const FVector B=Tip-ZAxis*(Plume.Size()*.08);
+        const FVector BaseNormal=(ZAxis+Radial*.11).GetSafeNormal();
+        const FVector TipNormal=(ZAxis+Radial*.39).GetSafeNormal();
+        const FVector RootSpread=Plume*.41, TopSpread=Plume*.54;
+        P.Add(A-RootSpread); P.Add(A+RootSpread);
+        P.Add(B-TopSpread); P.Add(B+TopSpread);
+        FColor Root=Tone(Tint,.91), Light=Tone(Tint,1.09);
+        Root.A=15; Light.A=112;
+        C.Add(Root); C.Add(Root); C.Add(Light); C.Add(Light);
+        N.Add(BaseNormal); N.Add(BaseNormal); N.Add(TipNormal); N.Add(TipNormal);
+        UV.Emplace(.753,.247); UV.Emplace(.753,.003);
+        UV.Emplace(.997,.247); UV.Emplace(.997,.003);
+        Index.Add(I); Index.Add(I+1); Index.Add(I+2);
+        Index.Add(I+1); Index.Add(I+3); Index.Add(I+2);
+    }
+
     void Spray(const FVector& Root,const FVector& Tip,const FVector& Lift,
                const FVector& Curve,int32 Tile,FColor Tint,double Wind)
     {
@@ -80,33 +104,165 @@ struct FLeafLayer
         }
     }
 
+    // An individual spray is laid along a real limb. Its two ends have
+    // unequal axes and radii, with the free edge turned towards daylight.
+    // The stem sits inside the lower atlas margin and shares the branch joint.
+    void LeafSpray(const FVector& Root,const FVector& End,const FVector& Cross,
+                   double Roll,int32 Tile,FColor Tint,double Wind)
+    {
+        if (bOmit) return;
+        const int32 I=P.Num();
+        const FVector Reach=End-Root;
+        const FVector Across=Cross.GetSafeNormal();
+        const FVector Out=Reach.GetSafeNormal();
+        const FVector Foot=Root-Reach*.065;
+        const FVector Axis=(Across+Out*(Roll*.37)).GetSafeNormal();
+        const FVector Wide=Axis*Cross.Size()*(1.+.18*Roll);
+        const FVector Normal=ZAxis*1.48+Out*.37;
+        P.Add(Foot-Cross*.83); P.Add(Foot+Cross*.83);
+        P.Add(End-Wide-Reach*(Roll*.12)); P.Add(End+Wide+Reach*(Roll*.12));
+        N.Add((Normal-Across*.24).GetSafeNormal());
+        N.Add((Normal+Across*.24).GetSafeNormal());
+        N.Add((Normal-Axis*.55+Out*.26).GetSafeNormal());
+        N.Add((Normal+Axis*.55+Out*.26).GetSafeNormal());
+        const double U=(Tile%4)*.25;
+        UV.Emplace(U+.003,.497); UV.Emplace(U+.247,.497);
+        UV.Emplace(U+.003,.253); UV.Emplace(U+.247,.253);
+        FColor Inner=Tone(Tint,.79), Edge=Tone(Tint,1.08);
+        Inner.A=Byte(13.*Wind); Edge.A=Byte(255.*Wind);
+        C.Add(Inner); C.Add(Inner); C.Add(Edge); C.Add(Edge);
+        Index.Add(I); Index.Add(I+3); Index.Add(I+1);
+        Index.Add(I); Index.Add(I+2); Index.Add(I+3);
+    }
+
+    void LeafFork(const FVector& Root,double Radius,double Height,double Yaw,
+                  int32 Tile,FColor Tint,int32 Count,double Wind,const FVector& Sweep)
+    {
+        // Build a loose tapering volume instead of two symmetric folds.
+        // Each shoot leaves the same stem at a slightly different height.
+        const int32 Shoots=2*Count;
+        const bool Bush=Tile==7;
+        const FVector Rise=ZAxis*Height+Sweep;
+        for (int32 J=0;J<Shoots;++J)
+        {
+            const double A=Yaw+2.39996*J;
+            const double F=std::sin(A*3.173+.7*Yaw);
+            const double HeightScale=J==0?1.05:(Bush?.80:.91)+F*.156;
+            const FVector Offset=Direction(A)*(Radius*(J==0?.21:.56+.12*F));
+            const FVector Spread=Direction(A+1.57)*(Radius*(Bush?.75:.70)*(1.+.16*F));
+            const FVector Origin=Root+Rise*(.054*(J%3));
+            LeafSpray(Origin,Root+Rise*HeightScale+Offset,Spread,F,Tile,
+                      Tone(Tint,.976+.075*F),Wind);
+        }
+    }
+
+    void CopseCrown(const FVector& Base,const FVector& Stem,double Radius,
+                    double Angle,FColor Tint,bool Birch)
+    {
+        if (bOmit) return;
+        const double Height=Stem.Size();
+        // The surrounding tree line uses sixteen radial shoots rather
+        // than several intersecting silhouettes of an entire birch.
+        for (int32 J=0;J<16;++J)
+        {
+            const double F=J/16., A=Angle+2.39996*J;
+            const double Q=std::sin(A*2.67+Angle);
+            const double Branch=(Birch?.275:.248)+.48*F+.027*Q;
+            const double Reach=Radius*(.70-.37*F)*(.92+.19*Q);
+            const FVector End=Base+Stem*(Branch+.236+.021*Q)+Direction(A)*Reach;
+            const FVector Width=Direction(A+1.54)*(Radius*(.357-.103*F));
+            const FColor Shade=Tone(Tint,.811+.268*F+.105*Q);
+            LeafSpray(Base+Stem*Branch,End,Width,Q,6,Shade,.49+.19*F);
+            if (Birch && J%4==0)
+            {
+                const FVector Joint=Base+Stem*Branch;
+                const FVector Fork=Joint+(End-Joint)*.74;
+                LeafSpray(Fork,Fork+Direction(A+.53)*(Reach*.63)-ZAxis*(Height*.155),
+                          Width*.81,-Q,6,Tone(Shade,1.09),.72);
+            }
+        }
+    }
+
     void Foliage(const FVector& Root,double HalfWidth,double Height,double Heading,
                  int32 Tile,FColor Colour,int32 Count,double Wind,
                  const FVector& Sweep=FVector::ZeroVector)
     {
         if (bOmit) return;
+        if (Tile==6 || Tile==7)
+        {
+            LeafFork(Root,HalfWidth,Height,Heading,Tile,Colour,Count,Wind,Sweep);
+            return;
+        }
+        if (Tile<3)
+        {
+            // No two surfaces share a straight, full-height intersection.
+            // The leader keeps its stem. Two shorter, staggered sprays
+            // start inside it and bow outwards, each on its own axis.
+            // Wind follows height on the common trunk.
+            const FVector Tree=ZAxis*Height+Sweep;
+            const double Twist=std::sin(Heading*3.41);
+            for (int32 J=0;J<(Count==1?2:3);++J)
+            {
+                const double Angle=Heading+J*1.083+.114*J*Twist;
+                const FVector Axis=Direction(Angle), Across=Direction(Angle+Circle*.25);
+                const double Bias=std::sin(Angle*4.73);
+                const int32 Kind=J==2?(Tile+1)%3:Tile;
+                const double Centre=Kind*.25+.125;
+                const double Bottom=J==0?0.:(J==1?.114:.246)+Bias*.039;
+                const double Top=J==0?1.:(J==1?.922:.814)+Bias*.041;
+                const double Width=HalfWidth*(.96-.064*J+.089*Bias);
+                const double Bow=Width*(J==0?.052:(J==1?-.305:.354));
+                const int32 Start=P.Num();
+                for (int32 K=0;K<3;++K)
+                {
+                    const double T=K==0?0.:(K==2?1.:.507+.072*Bias);
+                    const double Altitude=Bottom+(Top-Bottom)*T;
+                    const double Side=K==1?Bow:(K==2?-.18*Bow:0.);
+                    const FVector Joint=Root+Tree*Altitude+Across*Side;
+                    const double Roll=K==1?.137*Bias:(K==0?.023:-.108*Twist);
+                    const FVector Reach=(Axis+ZAxis*Roll+Across*(.133*Bias*T))*(Width*.87);
+                    const FVector Normal=ZAxis+Across*(K==1?.12*Bias:.0);
+                    FColor ToneAtHeight=Tone(Colour,.907+.216*Altitude+.037*Bias);
+                    ToneAtHeight.A=Byte(255.*Wind*Altitude);
+                    for (int32 Sign=-1;Sign<=1;Sign+=2)
+                    {
+                        P.Add(Joint+Reach*double(Sign));
+                        UV.Emplace(Centre+Sign*(.123*.87),.248-.246*T);
+                        N.Add((Normal+Axis*(Sign*.31)).GetSafeNormal());
+                        C.Add(ToneAtHeight);
+                    }
+                    if (K>0)
+                    {
+                        const int32 I=Start+2*K;
+                        Index.Add(I-2); Index.Add(I+1); Index.Add(I-1);
+                        Index.Add(I-2); Index.Add(I); Index.Add(I+1);
+                    }
+                }
+            }
+            return;
+        }
         // For a two-plane tree, use the same eight triangles across four
         // directions. The first pair shares the trunk. Shorter angled
         // crowns start on the stem at different heights to interrupt the
         // straight edge visible when looking along either primary plane.
-        if (Count==2 && (Tile<3 || Tile==4 || Tile==5))
+        if (Tile==4 || Tile==5)
         {
-            const bool SpruceTile=Tile<3;
+
             for (int32 K=0; K<4; ++K)
             {
                 const double Angle=Heading+Circle*.25*(K%2)+(K>1?.79:0.);
                 const double Vary=std::sin(Angle*3.19);
                 const FVector Dir=Direction(Angle), Cross=Direction(Angle+Circle*.25);
-                const double Wide=HalfWidth*(K<2?.97:(SpruceTile?.77:.70))*(1.+.06*Vary);
+                const double Wide=HalfWidth*(K<2?.97:.70)*(1.+.06*Vary);
                 const FVector Wing=Dir*Wide;
                 const FVector Drift=Cross*(HalfWidth*(K<2?.03:.23)*Vary);
-                const double Start=K<2?0.:(SpruceTile?(Tile==1?.31:.23):.37)+.18*(K-2);
-                const double End=K<2?1.-(SpruceTile?.075:.012)*K:(SpruceTile?.53:.64)+.18*(K-2);
+                const double Start=K<2?0.:.37+.18*(K-2);
+                const double End=K<2?1.-.012*K:.64+.18*(K-2);
                 const FVector Stem=ZAxis*Height+Sweep;
                 const FVector Base=Root+Stem*Start;
                 const FVector Top=Root+Stem*End+Drift;
                 const FVector Tilt=ZAxis*(Wide*(K<2?.025:.12)*Vary);
-                const int32 Which=K<2 || !SpruceTile ? Tile : (Tile+K)%3;
+                const int32 Which=Tile;
                 const double U=(Which%4)*.25+.125,V=(Which/4)*.25;
                 const int32 I=P.Num();
                 FColor Foot=Tone(Colour,.78+.20*Start), Tip=Tone(Colour,.81+.27*End);
@@ -114,7 +270,7 @@ struct FLeafLayer
                 // Crop the empty gutters in T_DrivCanopy. The atlas test
                 // checks a transparent border of at least 12 source texels.
                 // Use the same coordinate for width, UV and normal slope.
-                const double Crop=SpruceTile?.87:(Which==4?.956:.91);
+                const double Crop=Which==4?.956:.91;
                 for(int32 L=-1;L<=1;L+=2)
                 {
                     const double Q=Crop*L;
@@ -129,50 +285,15 @@ struct FLeafLayer
             }
             return;
         }
+        // Herbaceous tiles have individual, naturally anchored roots.
+        // Vary inclination around the clump instead of an aligned cross.
         for (int32 J=0; J<Count; ++J)
         {
             const double Angle=Heading+J*(Circle+.23)/(Count*2.);
             const FVector Span=Direction(Angle)*HalfWidth;
             const FVector Across=Direction(Angle+Circle*.25);
-            if (Tile>=8)
-            {
-                Fan(Root-Span,Root+Span,ZAxis*Height+Across*(Height*.12),Tile,Colour,Wind);
-                continue;
-            }
-            // Curve each pair around the central leader. Offset and rescale
-            // the wings independently to keep the moving silhouette uneven.
-            const double F=std::sin(3.73*Angle);
-            const FVector Bend=Across*(HalfWidth*(.33+.12*F));
-            const bool Conifer=Tile<3;
-            const double Shape=Conifer ? .024 : (Tile==6?.103:.064);
-            const FVector Rise=Sweep+ZAxis*(Height*(J==0?1.:1.-Shape*(1.-F)))+
-                Across*((Conifer?.055:.16)*HalfWidth*F);
-            // Vary the facing of each crown rather than stacking three
-            // equally wide upright outlines at exactly the same height.
-            const int32 Which=Conifer && J>0 && F<-.30 ? (Tile+1)%3 : Tile;
-            const double U=(Which%4)*.25+.125, V=(Which/4)*.25;
-            // Both wings have the same colour, wind, UV and normal on
-            // their shared stem. Emit that pair once, never once per wing.
-            const int32 Stem=P.Num();
-            FColor Foot=Tone(Colour,.65), Tip=Tone(Colour,1.05);
-            Foot.A=0; Tip.A=Byte(255.*Wind);
-            P.Add(Root); P.Add(Root+Rise);
-            UV.Emplace(U,V+.248); UV.Emplace(U,V+.002);
-            N.Add(ZAxis); N.Add(ZAxis); C.Add(Foot); C.Add(Tip);
-            for (int32 K=-1; K<=1; K+=2)
-            {
-                const FVector Wing=Span*(K*(1.+.14*F))+Bend;
-                const double Twist=(Conifer?.137:(Tile==6?.32:.19))*K*std::sin(Heading*5.+K+J);
-                const FVector Edge=Root+Wing;
-                const FVector NEdge=(ZAxis+Wing.GetSafeNormal()*.72).GetSafeNormal();
-                const int32 Base=P.Num();
-                P.Add(Edge); P.Add(Edge+Rise+ZAxis*(Twist*HalfWidth));
-                N.Add(NEdge); N.Add(NEdge);
-                UV.Emplace(U+K*.123,V+.248); UV.Emplace(U+K*.123,V+.002);
-                C.Add(Foot); C.Add(Tip);
-                Index.Add(Stem); Index.Add(Base+1); Index.Add(Base);
-                Index.Add(Stem); Index.Add(Stem+1); Index.Add(Base+1);
-            }
+            const double Scale=J==0?1.:.87+.16*std::sin(Angle*2.9);
+            Fan(Root-Span,Root+Span,ZAxis*(Height*Scale)+Across*(Height*.12),Tile,Colour,Wind);
         }
     }
 };
@@ -185,10 +306,10 @@ static void Spruce(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
     // Tall spruce in a stand shed their shaded lower boughs. The top of
     // the slim inner crown coincides with the leader, never the ground.
     const double Bare=(Species==2?.256:(Species==1?.378:.321))+.045*std::sin(Angle*4.23);
-    Width*=.82+.088*std::sin(Angle*6.19);
+    Width*=.892+.121*std::sin(Angle*6.19);
     const double Girth=H*(.0087+.0017*std::cos(Angle*2.16));
     const FColor Bark=Tone(Colour(0x6d5541),.68+G.Random()*.35);
-    G.Limb(Root-ZAxis*25.,Root+Stem*.36,Girth*1.32,Girth*.81,Bark,7);
+    G.Bole(Root,Root+Stem*.36,Girth,Bark,Angle);
     G.Limb(Root+Stem*.358,Root+Stem*.99,Girth*.83,H*.00085,Tone(Bark,.84),5);
     // Short, broken snags are concentrated below the live crown.
     for(int32 J=0;J<5;++J)
@@ -199,10 +320,11 @@ static void Spruce(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
         const double Reach=Girth*(1.75+V*(3.98+1.39*std::sin(Angle*5.+J)));
         G.Limb(Start,Start+Twig*Reach,Girth*.217,1.15,Tone(Bark,.75),3);
     }
-    // A slim irregular inner crown catches sightlines between the main boughs.
-    const double Core=Bare*.91;
-    Leaves.Foliage(Root+Stem*Core,Width*.77,H*(1.-Core),Angle,Species,
-                   Tone(Tint,.94),2,.58,Lean*(1.-Core));
+    // Restrict the compact leader to the last few years of growth. The
+    // majority of the visible crown consists of independent 3D whorls.
+    const double Core=.692+.044*std::sin(Angle*3.3);
+    Leaves.Foliage(Root+Stem*Core,Width*.352,H*(1.-Core),Angle,Species,
+                   Tone(Tint,1.07),1,.58,Lean*(1.-Core));
     const int32 Count=G.Stream.RandRange(58,77);
     for (int32 I=0; I<Count; ++I)
     {
@@ -213,7 +335,7 @@ static void Spruce(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
         const double T=Bare+(1.-Bare)*Local;
         const double Heading=Angle+I*2.399963+G.Random()*.38;
         const FVector Axis=Direction(Heading), Cross=Direction(Heading+Circle*.25);
-        const double BendOut=.92+.108*std::cos(Heading*2.+Angle)+.117*std::sin(31.*F+Angle);
+        const double BendOut=.93+.119*std::cos(Heading*2.+Angle)+.182*std::sin(31.*F+Angle);
         const double R=Width*BendOut*(.69+G.Random()*.44)*(.043+.956*std::pow(1.-F,.71));
         const FVector A=Root+Stem*T;
         const FVector B=A+Axis*R+ZAxis*(R*(-.58+.63*F+.24*G.Random()));
@@ -240,6 +362,13 @@ static void Spruce(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
             Leaves.Spray(Joint,Split,(ZAxis*.35+Cross*(Sign*.17))*R,
                          Curve*.22,3,Tone(Variant,1.09),Flex);
         }
+        if (I%3==0 && F<.86)
+        {
+            const double Shift=I%2==0?1.:-1.;
+            const FVector Fork=A+(B-A)*.33+Curve*.64;
+            const FVector Hanging=A+(B-A)*.786-Cross*(Shift*R*.27)-ZAxis*(R*.23);
+            Leaves.Bough(Fork,Hanging,(ZAxis*.48-Cross*(Shift*.27))*R,Tone(Variant,1.05));
+        }
         if (F<.52 && I%4==0)
             G.Limb(A,A+(B-A)*.68,.021*R,.004*R,Bark,3);
     }
@@ -254,9 +383,9 @@ static void Broadleaf(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
     // Avoid round stamped crowns: use smaller sprays, a tall exposed
     // bole and a strong windward/leeward difference for each individual.
     Width*=.875+.096*std::cos(Angle*2.3);
-    const double Radius=H*(bBirch?.0081:.0103);
+    const double Radius=H*(bBirch?.0078:.0098);
     const FVector Elbow=Root+Stem*.37;
-    G.Limb(Root-ZAxis*15.,Elbow,Radius*1.37,Radius*.81,Bark,9);
+    G.Bole(Root,Elbow,Radius,Bark,Angle);
     G.Limb(Elbow,Root+Stem*.93,Radius*.84,Radius*.07,Twig,7);
     if (bBirch)
     {
@@ -275,14 +404,14 @@ static void Broadleaf(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
         const double Heading=Angle+J*2.4+.246*std::sin(J*1.48+Angle);
         const FVector Axis=Direction(Heading);
         const FVector Joint=Root+Stem*T;
-        const double Aspect=.92+.16*std::cos(Heading+Angle)+.18*std::sin(Angle-3.*Heading);
+        const double Aspect=1.08+.20*std::cos(Heading+Angle)+.19*std::sin(Angle-3.*Heading);
         const double Spread=Width*Aspect*(.56+G.Random()*.24)*(1.-.57*F);
         const FVector Mid=Joint+Axis*(Spread*.53)+ZAxis*(H*(.089+.021*std::sin(Angle+J*3.6)));
         const FVector End=Mid+Axis*(Spread*.47)+ZAxis*(H*(.045+.076*G.Random()));
         G.Limb(Joint,Mid,Radius*(.45-.25*F),.19*Radius,Twig,4);
         G.Limb(Mid,End,Radius*.22,.05*Radius,Twig,3);
-        const double Size=Width*(.286+.202*G.Random())*(1.-.243*F);
-        const double Lift=Size*(bBirch?1.14:.95);
+        const double Size=Width*(.245+.199*G.Random())*(1.-.162*F);
+        const double Lift=Size*(bBirch?.98:.82);
         // Tile 6 includes the terminal twig. Grow it from the actual
         // fork, instead of stamping a vertical cut stem below the leaves.
         const FVector Start=Joint+(Mid-Joint)*.72;
@@ -299,8 +428,7 @@ static void Broadleaf(FAutumn& G,FLeafLayer& Leaves,const FVector& Root,
         // Small descending sprays hang from the ends of the outer birch
         // limbs. The stem starts on the limb even on the downward cards.
         if (J%2==0 && (bBirch || F<.74))
-            Leaves.Foliage(Tip,Size*.48,-.74*Lift,Heading+.51,6,
+            Leaves.Foliage(Tip,Size*.56,-1.16*Lift,Heading+.51,6,
                            Tone(Tint,.84+.29*F),1,.57,Lateral*(Size*.52));
     }
 }
-

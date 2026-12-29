@@ -29,10 +29,13 @@ void ADrivHUD::BeginPlay()
     Numerals->UpdateResource();
 }
 
+#include "CanvasItem.h"
+#include "RingSpray.inl"
+
 void ADrivHUD::DrawHUD()
 {
     Super::DrawHUD();
-    const ADrivPawn* Bike=Cast<ADrivPawn>(GetOwningPawn());
+    ADrivPawn* Bike=Cast<ADrivPawn>(GetOwningPawn());
     if (!Canvas || !Bike || !GEngine) return;
     const float Scale=DrivWindow::ScaleFor(Canvas->ClipX,Canvas->ClipY);
     const float W=Canvas->ClipX/Scale, H=Canvas->ClipY/Scale;
@@ -65,11 +68,38 @@ void ADrivHUD::DrawHUD()
         Label(52,50,TEXT("DRIV   /   Kontroller rutefil og rytterdata."),Rose,18.f);
         return;
     }
+    if (Bike->bRing3 || Bike->Tour.Active){
+        const auto& Traffic=Bike->Tour.Active?Bike->Tour.East:Bike->Valley;
+        const double Age=Bike->Seconds-Traffic.SprayTime;
+        if(Age>=0. && Age<3.5 && Traffic.SprayVehicle>=0){
+            FVector2D Nozzle(-1.,-1.);
+            auto* Controller=GetOwningPlayerController();
+            if(!Controller || !Controller->ProjectWorldLocationToScreen(Traffic.SprayOrigin,Nozzle,true))
+                Nozzle=FVector2D(-1.,-1.);
+            DrawRingSpray(Canvas,Age,Traffic.SpraySeed,Nozzle);
+        }
+    }
+    if(Bike->InOslo())Bike->Atmos.Overlay(*Bike,Canvas);
     if (Bike->IsPhotoTour()) return;
+    if(Bike->Journal.Reel>=0.){
+        Box(0,0,W,40,Ink,0);Box(0,H-62,W,62,Ink,0);
+        Label(28,H-43,TEXT("DRIV   /   HØYDEPUNKTER"),Ice,20,420,false,true);
+        const TCHAR* Cut[]={TEXT("SPURT"),TEXT("HØYESTE PUNKT"),TEXT("INNSPURT")};
+        Label(W*.5f-210,H-43,FString::Printf(TEXT("%s    ·    %.0f W    ·    %.1f km/t"),Cut[FMath::Clamp(Bike->Journal.ClipIndex,0,2)],Bike->Journal.ClipWatts,3.6*Bike->Journal.ClipVelocity),Gold,17,420,true);
+        Label(W-210,H-43,TEXT("Y   Tilbake"),Ash,16);
+        return;
+    }
     const double ClipTime=Bike->bShowcase && Bike->CaptureLimit>0 ?
         double(FMath::Max(Bike->CaptureN-1,0))/FMath::Max(1,Bike->CaptureHz) : -1.;
     DrivCelebration::Draw(Paint,Bike->Session,W,26.f,ClipTime);
     if (Bike->bHideHUD && !Bike->bPausedRide) { DrivWindow::DrawDock(*Bike,W,H,Box,Label); return; }
+    if(Bike->Lookout() && !Bike->bPausedRide && !Bike->bShowcase){
+        const TCHAR* Title=Bike->VistaMode==1?TEXT("OSLOFJORDEN"):Bike->VistaMode==2?TEXT("BJØRVIKA"):
+            Bike->VistaMode==3?(Bike->Lookout()==2?TEXT("TRYVANN"):TEXT("GREFSENKOLLEN")):TEXT("UTSIKT");
+        Box(W*.5f-114,24,228,33,Ink);
+        Label(W*.5f-101,34,TEXT("U"),Gold,14.f);
+        Label(W*.5f-65,34,Title,Ice,14.f,163.f,true,true);
+    }
     const auto Whole=[](double N) { return FString::FromInt(int32(FMath::RoundToInt(N))); };
     const auto Decimal=[](double N) { return FString::Printf(TEXT("%.1f"),N).Replace(TEXT("."),TEXT(",")); };
     const auto Pulse=[&](double N) { return N>0. ? Whole(N) : FString(TEXT("--")); };
@@ -80,9 +110,12 @@ void ADrivHUD::DrawHUD()
     const bool TowerRide=Bike->IsTryvann() || Bike->bValley;
     const double Extra=TowerRide?FMath::Max(0.,ClimbPosition-FDrivValley::Access):0.;
     const bool ViaParking=Down && Extra>0.;
-    const double Remain=Down ? Bike->Metres-Bike->Valley.Return + Extra*(FDrivValley::DescentScale-1.) :
-        (Bike->bValley ? Bike->Valley.Next(Bike->Metres) : End)-Bike->Metres;
-    const float Split=float(Bike->Metres/End);
+    const auto TourMark=Bike->Tour.Target(Bike->Metres,Down);
+    const bool Tour=Bike->Tour.Active;
+    const double Remain=Tour?FMath::Abs(TourMark.Station-Bike->Metres):Down ? Bike->Metres-Bike->Valley.Return + Extra*(FDrivValley::DescentScale-1.) :
+        (!Bike->bFree && (Bike->bValley || Bike->IsOsloNorth()) ? Bike->Valley.Next(Bike->Metres) : End)-Bike->Metres;
+    const double BaseS=Tour && Down?Bike->Tour.Stop():0.;
+    const float Split=float((Bike->Metres-BaseS)/(End-BaseS));
     const FLinearColor ModeColour=Bike->bLive?Green:Gold;
     Box(28,26,292,181,Ink);
     Box(46,44,6,12,Gold,3.f);
@@ -142,7 +175,7 @@ void ADrivHUD::DrawHUD()
     else
     {
     Box(X,26,304,147,Ink);
-    const TCHAR* Destination=ViaParking ? (Extra>120.?TEXT("VIA PARKERING"):TEXT("TRYVANNSVEIEN")) :
+    const TCHAR* Destination=Bike->bFree?*Bike->Roam.Target:Tour?TourMark.Caption:Bike->IsOsloNorth() ? Bike->Valley.Name(Bike->Metres) : ViaParking ? (Extra>120.?TEXT("VIA PARKERING"):TEXT("TRYVANNSVEIEN")) :
         (TowerRide && !Down && ClimbPosition>5100.) ? TEXT("TRYVANNSTÅRNET") : Bike->bValley ? (Down ? TEXT("OLAF BULLS VEI") : Bike->Valley.Name(Bike->Metres)) :
         Bike->bKopparen ? (Down?TEXT("FOSENHALLEN"):TEXT("KOPPAREN")) :
         Bike->bLyse ?
@@ -154,21 +187,21 @@ void ADrivHUD::DrawHUD()
         const bool Gravel=Kopparen::IsGravel(Bike->Metres);
         Label(X+220,42,Gravel?TEXT("GRUS"):TEXT("ASFALT"),Gravel?Gold:Ice,13.f,70.f,true,true);
     }
-    else if (Bike->bValley) Label(X+220,42,Down?TEXT("RETUR"):TEXT("ASFALT"),Ash,12.f);
+    else if (Tour || Bike->bValley || Bike->bRing3 || Bike->bEnebakk) Label(X+220,42,Down?TEXT("RETUR"):TEXT("ASFALT"),Ash,12.f);
     else Label(X+220,42,FString::Printf(TEXT("RUNDE  %d"),Bike->Lap),Ash,12.f);
     Digits(X+14,67,Decimal(Bike->Grade)+TEXT("%"),Bike->Grade<0.?Green:Gold,44.f);
-    Label(X+183,66,TowerRide ? (Down?TEXT("TILBAKE"):ClimbPosition>=0.?TEXT("TIL MÅL"):TEXT("TIL DELMÅL")) : TEXT("TIL VENDING"),Ash,12.f);
+    Label(X+183,66,Bike->bFree?TEXT("TIL KRYSS"):Tour?(Down?TEXT("TILBAKE"):TourMark.Station>=End?TEXT("TIL MÅL"):TEXT("TIL DELMÅL")):Bike->IsOsloNorth() ? (Bike->Valley.Next(Bike->Metres)>=End ? TEXT("TIL MÅL") : TEXT("TIL DELMÅL")) : TowerRide ? (Down?TEXT("TILBAKE"):ClimbPosition>=0.?TEXT("TIL MÅL"):TEXT("TIL DELMÅL")) : TEXT("TIL VENDING"),Ash,12.f);
     Label(X+183,83,Remain>=10000.?Decimal(Remain*.001)+TEXT(" km"):Whole(Remain)+TEXT(" m"),Ice,18.f);
     // The profile and simulation use the same height function.
     for (int32 I=0; I<90; ++I)
     {
         const float U=float(I)/89.f;
-        const float Rise=2.f+float((Bike->ElevationAt(U*End)-Bike->AltMin)/FMath::Max(1.,Bike->AltMax-Bike->AltMin))*35.f;
+        const float Rise=2.f+float((Bike->ElevationAt(BaseS+U*(End-BaseS))-Bike->AltMin)/FMath::Max(1.,Bike->AltMax-Bike->AltMin))*35.f;
         Box(X+18+3*I,157-Rise,2,Rise+1,(Down ? U>=Split : U<=Split)?Gold:Ash);
     }
     Box(X+17+267*Split,117,3,45,Ice);
 
-    if ((Bike->bLyse || Bike->bKopparen) && Bike->PanelMode!=2)
+    if ((Bike->bLyse || Bike->bKopparen || Bike->IsOsloNorth()) && Bike->PanelMode!=2)
     {
         Box(X,177,304,55,Ink);
         Label(X+18,184,Down?TEXT("RETUR"):TEXT("RUTETID"),Gold,12.f);
@@ -204,7 +237,7 @@ void ADrivHUD::DrawHUD()
         Box(28,Y,281,77,Ink);
         Label(46,Y+11,TEXT("VEIPOSISJON"),Ash,13.f);
         Label(180,Y+11,TEXT("HØYDE"),Ash,13.f);
-        Label(46,Y+31,Decimal(Bike->Metres*.001)+TEXT(" km"),Ice,25.f);
+        Label(46,Y+31,Decimal((Bike->bFree?Bike->Distance:Bike->Metres)*.001)+TEXT(" km"),Ice,25.f);
         Label(180,Y+31,Whole(Bike->ElevationAt(Bike->Metres))+TEXT(" m"),Gold,25.f);
     }
     else if (Bike->PanelMode!=2)
@@ -264,7 +297,8 @@ void ADrivHUD::DrawHUD()
         const FString Pedalling=Bike->Style==0 ? TEXT("auto") : (Bike->Style==1 ? TEXT("sittende") : TEXT("stående"));
         const FString Pack=Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("av");
         #include "DrivPausePanel.inl"
-        if (Bike->bValley) Label(30,H-23,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),Ash,12.f);
+        if (Bike->IsOsloNorth()) Label(30,H-23,TEXT("© Kartverket   ·   © OpenStreetMap-bidragsytere / ODbL   ·   Spilltrasé"),Ash,12.f);
+        else if (Bike->bValley) Label(30,H-23,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),Ash,12.f);
         else if (Bike->bKopparen) Label(30,H-23,TEXT("Statens vegvesen / NVDB    ·    © Kartverket / DTM1 + DOM1    ·    Bearbeidet"),Ash,12.f);
         else if (!Bike->bTrack) Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
     }
@@ -292,10 +326,12 @@ void ADrivHUD::DrawHUD()
         {
         Label(Left+22,Top+81,Bike->bSensorOnly||Bike->bLive||Bike->bDropped ?
             TEXT("R    Start på nytt         V    Bytt datafelt         H    Skjul målinger"):
+            Bike->IsOsloNorth() ? TEXT("1–6    Delmål       T    Siste 300 m       R    Til start       B    Fototur") :
             Bike->bValley ? TEXT("1–6    Delmål       J    Gressbanen       T    Siste 300 m       R    Til start") :
             Bike->bKopparen ? TEXT("J    Før grus       T    Siste 300 m       R    Til start       B    Fototur") :
             TEXT("1–6    Svinger       J    Bakken       T    Siste 300 m       R    Til start       B    Fototur"),Gold,15.f);
-        Label(Left+22,Top+108,FString::Printf(TEXT("S   Tråkk   %s      G   Felt   %s%s"),
+        if(Bike->bEnebakk)Label(Left+22,Top+108,TEXT("S   Tråkk     Tab   Kart     K   Rekorder"),Ice,15.f);
+        else Label(Left+22,Top+108,FString::Printf(TEXT("S   Tråkk   %s      G   Felt   %s%s"),
             Bike->Style==0 ? TEXT("Auto") : (Bike->Style==1 ? TEXT("Sittende") : TEXT("Stående")),
             Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("Av"), Bike->IsTryvann()?TEXT("      P   Pissestopp"):TEXT("")),Ice,15.f);
         }
@@ -304,7 +340,8 @@ void ADrivHUD::DrawHUD()
             Label(Left+517,Top+108,TEXT("ESC    Hovedmeny"),Gold,15.f);
             if (Bike->Session.bCompleted) Label(Left+517,Top+22,TEXT("RUTE FULLFØRT"),Green,15.f);
         }
-        if (Bike->bValley) Label(30,H-23,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),Ash,12.f);
+        if (Bike->IsOsloNorth()) Label(30,H-23,TEXT("© Kartverket   ·   © OpenStreetMap-bidragsytere / ODbL   ·   Spilltrasé"),Ash,12.f);
+        else if (Bike->bValley) Label(30,H-23,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),Ash,12.f);
         else if (Bike->bKopparen) Label(30,H-23,TEXT("Statens vegvesen / NVDB    ·    © Kartverket / DTM1 + DOM1    ·    Bearbeidet"),Ash,12.f);
         else if (!Bike->bTrack) Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
     }
@@ -319,6 +356,15 @@ void ADrivHUD::DrawHUD()
             Label(Left+19,Base+15,Note,Ice,18.f);
         }
     }
+    if(!Bike->bPausedRide){
+        #include "OsloMap.inl"
+    }
+#if __has_include("DrivHub.h")
+    if(DrivHub::AudioHint()){
+        Box(W*.5f-102,42,204,46,Ink,14);
+        Label(W*.5f-98,55,DrivHub::AllMuted()?TEXT("M    All lyd av"):DrivHub::MusicEnabled()?TEXT("F8    Musikk på"):TEXT("F8    Musikk av"),Ice,17.f,196,true,true);
+    }
+#endif
     DrivWindow::Draw(GetOwningPlayerController(),*Bike,W,Box,Label);
     DrivWindow::DrawDock(*Bike,W,H,Box,Label);
     if (!Bike->bMaterialReady)

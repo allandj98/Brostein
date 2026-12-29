@@ -19,14 +19,14 @@ function Patch-Source($text,$needle,$insert,[int]$expected=1){
     Assert-SourceCount $file.FullName $text $needle $expected
     return $text.Replace($needle,$insert)
 }
-# All three route sets run in this process. Only game code reads the current
+# All Norwegian routes run in this process. Only game code reads the current
 # ride parameters; engine startup, HWND, monitor and display settings stay put.
 function Update-RideSource([string]$Name,[string]$s,[string]$World){
     $isIsland=$World -eq 'Solara'
     $exitCount=@{'DRIV-Beta'=9; 'DRIV-Kongsveien'=10; Solara=3}
     $motionCount=if($isIsland){1}else{2}
     $argsByWorld=@{
-        'DRIV-Beta'=@{ 'DrivRide.cpp'=16; 'DrivGameMode.cpp'=15 }
+        'DRIV-Beta'=@{ 'DrivRide.cpp'=21; 'DrivGameMode.cpp'=17 }
         'DRIV-Kongsveien'=@{ 'DrivRide.cpp'=12; 'DrivGameMode.cpp'=11 }
         Solara=@{ 'DrivRide.cpp'=9; 'DrivGameMode.cpp'=10 }
     }

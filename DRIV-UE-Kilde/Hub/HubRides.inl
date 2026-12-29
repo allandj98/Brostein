@@ -1,102 +1,198 @@
 void SDrivLobby::PaintRoutes(FInk& D)const{
     D.Label(55,144,TEXT("Velg rute"),43,Paper,2);
-    TArray<FString> Worlds;
-    TArray<Obj> List;
-    const Arr& All=Items(Data,TEXT("routes"));
-    for(const auto& Item:All){
-        Obj O=Item->AsObject();FString Name=Txt(O,TEXT("region"));
-        Worlds.AddUnique(Name);if(Name==Region)List.Add(O);
+    if(!Gallery.Zoom){
+        D.RawButton(53,757,184,36,MusicOn?(English()?TEXT("F8   Music on"):TEXT("F8   Musikk på")):(English()?TEXT("F8   Music off"):TEXT("F8   Musikk av")),TEXT("music"),MusicOn&&!MasterOff?2:0,15);
+        D.RawButton(1204,757,183,36,MasterOff?(English()?TEXT("M   Muted"):TEXT("M   All lyd av")):(English()?TEXT("M   Sound on"):TEXT("M   Lyd på")),TEXT("sound"),MasterOff?0:2,15);
     }
-    for(int j=0;j<Worlds.Num();++j)D.Button(825+187*j,122,178,49,Worlds[j],TEXT("region:")+Worlds[j],Region==Worlds[j]?1:0,17);
+    const auto List=RouteList();
+    const Arr& All=Items(Data,TEXT("routes"));
+    const bool ByDone=RouteSort==TEXT("done"),ByGain=RouteSort==TEXT("ascent");
+    const bool En=English();
+    auto SortButton=[&](float Left,float Width,const TCHAR* Key,const TCHAR* Title){
+        const bool Active=RouteSort==Key;
+        const bool Hover=D.Hit(Left,122,Width,49,FString(TEXT("sort:"))+Key);
+        const Col Tone=Active?Ink:Hover?Blue:Muted;
+        D.Box(Left,122,Width,49,Active?(Hover?Paper:Blue):(Hover?Line:Panel),14);
+        D.RawLabel(Left+(Width-24)*.5f,146,Title,17,Active?Ink:Paper,1,Width-46,1);
+        const float X=Left+Width-24;
+        auto Chevron=[&](float Y,float Dir){
+            D.Seg(X-5,Y-Dir*2.5f,X,Y+Dir*2.5f,Tone,2.f);
+            D.Seg(X,Y+Dir*2.5f,X+5,Y-Dir*2.5f,Tone,2.f);
+        };
+        if(Active)Chevron(146,(ByDone!=ReverseSort)?1.f:-1.f);
+        else{Chevron(142,-1.f);Chevron(151,1.f);}
+    };
+    SortButton(831,163,TEXT("length"),En?TEXT("Length"):TEXT("Lengde"));
+    SortButton(1004,195,TEXT("ascent"),En?TEXT("Elevation gain"):TEXT("Høydemeter"));
+    SortButton(1209,178,TEXT("done"),En?TEXT("Completed"):TEXT("Fullført"));
+
     D.Block(53,208,577,538);
     D.Label(79,246,Region.ToUpper()+TEXT("   /   ")+I(List.Num())+TEXT(" RUTER"),15,Blue,1,373);
+    if(!RouteSort.IsEmpty()){
+        const TCHAR* Order=ByDone?
+            (ReverseSort?(En?TEXT("Unfinished first"):TEXT("Ikke fullført først")):(En?TEXT("Completed first"):TEXT("Fullført først"))):
+            ByGain?(ReverseSort?(En?TEXT("Most climbing first"):TEXT("Flest høydemeter først")):(En?TEXT("Least climbing first"):TEXT("Færrest høydemeter først"))):
+            (ReverseSort?(En?TEXT("Longest first"):TEXT("Lengst først")):(En?TEXT("Shortest first"):TEXT("Kortest først")));
+        D.RawLabel(349,246,Order,14,Blue,1,List.Num()>RoutesPerPage()?141:254);
+    }
     const int Limit=RoutesPerPage();
+    const bool Compact=Limit>=10;
+    const float Pitch=Compact?458.f/Limit:64.f;
     if(List.Num()>Limit){
         D.Button(497,227,47,37,TEXT("↑"),TEXT("scroll:-")+I(Limit));
         D.Button(554,227,47,37,TEXT("↓"),TEXT("scroll:")+I(Limit));
     }
     for(int j=0;j<Limit&&List.IsValidIndex(Offset+j);++j){
         Obj O=List[Offset+j];FString Id=Txt(O,TEXT("id"));
-        const float Pitch=Limit==8?57.f:64.f;
         float Y=278+Pitch*j;bool Pick=Id==Route;
+        if(Id==TEXT("oslo-free")){
+            const float Mid=Y+(Pitch-4)*.5f;
+            D.Label(86,Mid,TEXT("Oslo Free Ride"),18,Muted,1,250);
+            D.RawLabel(573,Mid,En?TEXT("Coming soon"):TEXT("Kommer snart"),15,Blue,1,213,2);
+            continue;
+        }
         bool Hover=D.Hit(67,Y,548,Pitch-4,TEXT("route:")+Id);
         if(Pick||Hover)D.Box(67,Y,548,Pitch-4,Pick?Op(Blue,.15f):Panel,13);
-        if(Pick)D.Box(68,Y+10,4,40,Blue,2);
-        D.Label(86,Y+19,Txt(O,TEXT("title")),19,Pick?Blue:Paper,1,350);
-        D.Label(86,Y+42,Txt(O,TEXT("type")),14,Muted,0,324);
-        D.Label(573,Y+30,Id==TEXT("ghettodromen")?TEXT("250 m"):Yes(O,TEXT("free"))?TEXT("Fritt"):Txt(O,TEXT("km"))+TEXT(" km"),18,Paper,1,102,2);
-        if(Yes(O,TEXT("done")))D.TickMark(593,Y+30,Mint);
+        const float Center=Y+(Pitch-4)*.5f;
+        if(Pick)D.Box(68,Y+(Compact?4.f:10.f),4,Compact?26.f:40.f,Blue,2);
+        if(Compact){
+            D.Label(86,Center,Txt(O,TEXT("title")),18,Pick?Blue:Paper,1,252);
+            if(ByGain)D.RawLabel(349,Center,I(int(Num(O,TEXT("ascent"))))+TEXT(" m"),15,Pick?Blue:Paper,1,134);
+            else if(ByDone){
+                const bool Done=Yes(O,TEXT("done"));
+                D.RawLabel(349,Center,Done?(En?TEXT("Completed"):TEXT("Fullført")):(En?TEXT("Unfinished"):TEXT("Ikke fullført")),14,Done?Mint:Muted,0,134);
+            }else D.Label(349,Center,Txt(O,TEXT("type")),14,Muted,0,134);
+        }else{
+            D.Label(86,Y+19,Txt(O,TEXT("title")),19,Pick?Blue:Paper,1,350);
+            D.Label(86,Y+42,Txt(O,TEXT("type")),14,Muted,0,324);
+        }
+        D.Label(573,Center,Id==TEXT("ghettodromen")?TEXT("250 m"):Yes(O,TEXT("free"))?TEXT("Fritt"):Txt(O,TEXT("km"))+TEXT(" km"),Compact?17:18,Paper,1,Compact?80:102,2);
+        if(Yes(O,TEXT("done")))D.TickMark(593,Center,Mint);
     }
     const Obj O=Find(All,Route);
     if(!O)return;
     D.Block(652,208,736,538,.91f);
-    D.Label(692,255,Region.ToUpper()+TEXT("     /     ")+Txt(O,TEXT("type")).ToUpper(),16,Blue,1,630);
-    D.Label(690,304,Txt(O,TEXT("title")),38,Paper,1,659);
+    if(IsOslo()){
+        const bool Race=Route==TEXT("enebakk");
+        if(!Gallery.Zoom)D.Button(676,122,143,49,OsloOptions?(En?TEXT("Overview"):TEXT("Oversikt")):TEXT("Oslo Live"),TEXT("oslo"),OsloOptions?2:1,17);
+        if(OsloOptions){
+            D.Label(679,244,Txt(O,TEXT("title")),30,Paper,1,534);
+            D.Label(1358,244,Outing==1?TEXT("05.40"):TEXT("OSLO LIVE"),15,Blue,1,130,2);
+            auto Option=[&](float X,float Y,float Width,const FString& Caption,const FString& Id,bool Active){
+                const bool Over=D.Hit(X,Y,Width,37,Id);
+                D.Box(X,Y,Width,37,Active?Op(Blue,.22f):Over?Line:Panel,10);
+                D.RawLabel(X+Width*.5f,Y+18.5f,Caption,15,Active?Blue:Paper,1,Width-11,1);
+            };
+            const TCHAR* Events[]={En?TEXT("Normal ride"):TEXT("Vanlig tur"),TEXT("Dawn Patrol"),TEXT("Onsdagstempoen"),TEXT("Tryvann Grand Prix"),TEXT("Søndagsturen"),TEXT("Free Ride")};
+            for(int n=0;n<5;n++)Option(680+(n%3)*229,275+43*(n/3),220,Events[n],TEXT("event:")+I(n),n==Outing);
+            D.RawLabel(1248,336,En?TEXT("Free Ride · Coming soon"):TEXT("Free Ride · Kommer snart"),14,Muted,1,220,1);
+            if(Race){
+                D.RawLabel(680,388,En?TEXT("Ride solo on closed roads from Skullerud to Ytre Enebakk and back."):TEXT("Sykle alene på bilfri vei fra Skullerud til Ytre Enebakk og tilbake."),17,Paper,1,675);
+                D.RawLabel(680,438,En?TEXT("83.48 km    /    833 m of climbing    /    Finish in Olaf Helsets vei"):TEXT("83,48 km    /    833 høydemeter    /    Mål i Olaf Helsets vei"),16,Muted,0,675);
+            }else{
+                const TCHAR* About[]={En?TEXT("Pass other riders or follow their wheel."):TEXT("Møt andre syklister og legg deg på hjul."),TEXT("05.40   /   Dildonissen   ·   Frislipp ved Svartskog   ·   Kaffe etter mål"),TEXT("Maridalen   /   Tempo med enkeltstart"),TEXT("Gressbanen   /   Først opp til Tryvannstårnet"),TEXT("Sørkedalen   /   Rolig fellestur med føringer")};
+                D.RawLabel(680,388,About[Outing],17,Paper,1,675);
+                Option(680,419,330,Pace?TEXT("Gruppe 1    ·    27–29 km/t"):TEXT("Gruppe 2    ·    25 km/t"),TEXT("pace"),true);
+                Option(1019,419,338,Outing?TEXT("Felt    ·    Arrangement"):Riders?TEXT("Andre syklister    ·    På"):TEXT("Andre syklister    ·    Av"),TEXT("riders"),Riders||Outing);
+            }
+            const TCHAR* Weathers[]={TEXT("Opphold"),TEXT("Regn"),TEXT("Tåke"),TEXT("Skiftende")};
+            const TCHAR* Seasons[]={TEXT("Sommer"),TEXT("Høst"),TEXT("Vinter"),TEXT("Vår")};
+            const TCHAR* Skies[]={TEXT("Dry"),TEXT("Rain"),TEXT("Fog"),TEXT("Changing")};
+            const TCHAR* Months[]={TEXT("Summer"),TEXT("Autumn"),TEXT("Winter"),TEXT("Spring")};
+            for(int n=0;n<4;n++){
+                Option(680+n*172,493,163,En?Skies[n]:Weathers[n],TEXT("sky:")+I(n),Sky==n);
+                Option(680+n*172,538,163,En?Months[n]:Seasons[n],TEXT("season:")+I(n),Season==n);
+            }
+            Option(680,585,330,Drone?TEXT("Drone    ·    På"):TEXT("Drone    ·    Av"),TEXT("drone"),Drone);
+            if(Race)D.RawLabel(1188,604,En?TEXT("No traffic"):TEXT("Ingen biltrafikk"),15,Muted,1,338,1);
+            else Option(1019,585,338,ShowGhost?TEXT("Ghost    ·    På"):TEXT("Ghost    ·    Av"),TEXT("ghost"),ShowGhost);
+            if(Race)D.RawLabel(680,644,En?TEXT("Tab   Map     Y   Replay     N   Drone     K   Records"):TEXT("Tab   Kart      Y   Høydepunkter      N   Drone      K   Rekorder"),14,Muted,0,680);
+            else D.RawLabel(680,644,En?TEXT("G   Riders     L   Lead     Y   Replay     N   Drone     K   Records"):TEXT("G   Felt      L   Ta føring      Y   Høydepunkter      N   Drone      K   Rekorder"),14,Muted,0,680);
+            D.Button(680,665,212,58,En?TEXT("Back"):TEXT("Tilbake"),TEXT("oslo"));
+            D.Button(906,665,453,58,CanRide(Data)?TEXT("Start tur"):TEXT("Velg syklemodus"),TEXT("start"),1,21);
+            return;
+        }
+    }
+    D.Label(679,243,Txt(O,TEXT("title")),32,Paper,1,475);
+    D.Label(1357,245,Txt(O,TEXT("type")).ToUpper(),15,Blue,1,190,2);
+    Gallery.Pair(D);
     bool Free=Yes(O,TEXT("free"));
     const bool Track=Route==TEXT("ghettodromen");
     const bool IsKopparen=Route==TEXT("kopparen");
     D.Button(293,122,275,49,Txt(Data,TEXT("equipmentName")),TEXT("bikes"),2,17);
-    if(Track)D.Label(695,146,TEXT("Trebane"),17,Muted,1,196,1);
-    else if(Route==TEXT("sorkedalen"))D.Label(695,146,TEXT("Asfalt"),17,Muted,1,196,1);
+    if(IsOslo() && !FixedAsphalt(Route))D.Button(578,122,90,49,Gravel?TEXT("Grus"):TEXT("Asfalt"),Gravel?TEXT("surface:paved"):TEXT("surface:gravel"),2,16);
+    else if(IsOslo())D.Label(621,146,TEXT("Asfalt"),16,Muted,1,95,1);
+    else if(Track)D.Label(695,146,TEXT("Trebane"),17,Muted,1,196,1);
+    else if(FixedAsphalt(Route))D.Label(695,146,TEXT("Asfalt"),17,Muted,1,196,1);
     else if(IsKopparen)D.Label(695,146,TEXT("Asfalt + grus"),17,Muted,1,196,1);
     else{
         D.Button(581,122,111,49,TEXT("Asfalt"),TEXT("surface:paved"),Gravel?0:1,17);
         D.Button(700,122,105,49,TEXT("Grus"),TEXT("surface:gravel"),Gravel?1:0,17);
     }
-    if(Track)D.Statistic(692,367,TEXT("RUNDELENGDE"),TEXT("250 m"),200);
-    else D.Statistic(692,367,Free?TEXT("VEINETT"):TEXT("DISTANSE"),(Free?Decimal(Num(O,TEXT("network"))*.001):Txt(O,TEXT("km")))+TEXT(" km"),200);
-    if(Track)D.Statistic(907,367,TEXT("RUNDER"),TEXT("Valgfritt"),192);
-    else D.Statistic(907,367,TEXT("STIGNING"),Free?TEXT("Fritt"):I(int(Num(O,TEXT("ascent"))))+TEXT(" m"),192);
-    D.Statistic(1123,367,TEXT("MODUS"),CanRide(Data)?(Yes(Data,TEXT("live"))?TEXT("Bluetooth"):I(int(Num(Data,TEXT("watts"))))+TEXT(" W")):TEXT("Velg først"),208,Blue);
+    FString A=Txt(O,TEXT("description")),B;
+    for(const auto& Guide:RideGuide)if(Route==Guide.Id){
+        A=English()?Guide.EnFirst:Guide.First;
+        B=English()?Guide.EnSecond:Guide.Second;break;
+    }
+    if(B.IsEmpty()){
+        A=English()?Translate(A):A;
+        int32 Split=A.Find(TEXT(". "),ESearchCase::CaseSensitive);
+        if(Split<0)Split=A.Find(TEXT(", "),ESearchCase::CaseSensitive);
+        if(Split<0 && A.Len()>62)Split=A.Left(48).Find(TEXT(" "),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+        if(Split>0){B=A.Mid(Split+1).TrimStart();A=A.Left(Split+1);}
+    }
+    D.RawLabel(680,467,A,17,Paper,0,680);
+    D.RawLabel(680,490,B,17,Muted,0,680);
+    auto Value=[&](float X,const FString& Label,const FString& Text,Col Tone){
+        D.Label(X,523,Label,13,Muted,1,216);
+        D.Label(X,548,Text,24,Tone,1,216);
+    };
+    Value(680,Track?TEXT("RUNDELENGDE"):Free?TEXT("VEINETT"):TEXT("DISTANSE"),
+          Track?FString(TEXT("250 m")):(Free?Decimal(Num(O,TEXT("network"))*.001):Txt(O,TEXT("km")))+TEXT(" km"),Paper);
+    Value(908,Track?TEXT("RUNDER"):TEXT("STIGNING"),Track?FString(TEXT("Valgfritt")):Free?FString(TEXT("Fritt")):I(int(Num(O,TEXT("ascent"))))+TEXT(" m"),Paper);
+    Value(1136,TEXT("MODUS"),CanRide(Data)?(Yes(Data,TEXT("live"))?FString(TEXT("Bluetooth")):I(int(Num(Data,TEXT("watts"))))+TEXT(" W")):FString(TEXT("Velg først")),Blue);
     if(Track){
-        D.Box(690,447,657,122,Panel,14);
         TArray<FVector2f> Oval;
-        for(int n=0;n<=100;++n){
-            const FVector P=Velodrome::At(2.5*n);
-            Oval.Emplace(825.f+float(P.X)*.018f,508.f+float(P.Y)*.018f);
+        for(int j=0;j<=100;++j){
+            const FVector P=Velodrome::At(2.5*j);
+            Oval.Emplace(790.f+float(P.X)*.014f,606.f+float(P.Y)*.014f);
         }
-        D.Path(Oval,Op(Gold,.66f),12);
-        D.Path(Oval,Ink,7);
-        D.Path(MoveTemp(Oval),Blue,3);
-        D.Seg(825,540,825,560,Paper,4);
-        D.Arrow(858,550,Mint);
-        D.Label(968,484,TEXT("Valle Hovin"),24,Paper,1);
-        D.Label(968,515,TEXT("Trebane med opptil 43° dosering"),17,Muted);
-        D.Label(968,540,TEXT("4 runder per kilometer"),17,Muted);
+        D.Path(Oval,Op(Gold,.66f),9);D.Path(Oval,Ink,6);D.Path(MoveTemp(Oval),Blue,3);
+        D.Label(925,605,TEXT("Trebane med opptil 43° dosering"),18,Paper);
+    }else if(Free){
+        D.Box(680,576,679,54,Panel,12);
+        D.Label(698,603,TEXT("Velg vei ved kryssene. Du bestemmer selv når turen er ferdig."),17,Paper,0,642);
+    }else{
+        D.Graph(680,575,679,53,Items(O,TEXT("profile")),Blue);
+        const float Scale=679.f/FMath::Max(1.f,float(Num(O,TEXT("length"))));
+        auto MarkPeak=[&](float Metres){
+            const float X=680+Scale*Metres;
+            D.Seg(X,574,X,628,Op(Gold,.88f),1.6f);
+            D.Box(X-3,572,6,6,Gold,3);
+        };
+        if(Route==TEXT("oslo-3-kings")){MarkPeak(1304);MarkPeak(10950);MarkPeak(36074);}
+        if(Route==TEXT("oslo-spesial")){MarkPeak(3476);MarkPeak(7248);MarkPeak(21326);MarkPeak(46244);MarkPeak(56096);}
+        if(Route==TEXT("enebakk")){MarkPeak(62820);MarkPeak(79970);MarkPeak(83060);}
+        if(Route==TEXT("dawn-patrol"))MarkPeak(1936);
+        if(Route==TEXT("maridalen"))MarkPeak(8476);
+        if(Route==TEXT("sorkedalen"))MarkPeak(22854);
+        if(Route==TEXT("ring3"))D.Seg(680+5020*Scale,628,680+11568*Scale,628,Gold,3);
+        if(IsKopparen)D.Seg(680+4666*Scale,628,1359,628,Gold,3);
     }
-    else if(IsKopparen){
-        D.Graph(695,454,649,100,Items(O,TEXT("profile")),Blue);
-        const float Split=695.f+649.f*float(Kopparen::GravelStart/(2.*(Kopparen::Stations-1)));
-        D.Seg(Split,454,Split,559,Op(Gold,.56f),1.5f);
-        D.Seg(695,559,Split-2,559,Blue,4);
-        D.Seg(Split+2,559,1344,559,Gold,4);
-        D.Label((695+Split)*.5f,578,TEXT("Asfalt til 4,67 km"),15,Blue,1,280,1);
-        D.Label((1344+Split)*.5f,578,TEXT("Grus til mål"),15,Gold,1,280,1);
-    }
-    else if(Route==TEXT("sorkedalen")){
-        D.Graph(695,454,649,100,Items(O,TEXT("profile")),Blue);
-        const float Gate=1344.f-649.f*5994.f/float(Num(O,TEXT("length")));
-        D.Seg(Gate,451,Gate,559,Gold,2);
-        D.Label(695,576,TEXT("Via parkeringen tilbake til Olaf Bulls vei"),15,Muted,0,420);
-        D.Label(1120,576,TEXT("Tryvann  •  5,56 km"),15,Gold,1,224,2);
-    }
-    else if(!Free)D.Graph(695,454,649,108,Items(O,TEXT("profile")),Blue);
-    else{
-        D.Box(690,447,657,122,Panel,14);
-        D.Label(716,486,TEXT("Fri sykling på Solerna"),24,Paper,1);
-        D.Label(716,531,TEXT("Velg vei ved kryssene. Du bestemmer selv når turen er ferdig."),18,Muted,0,591);
-    }
-    D.Label(692,607,Txt(O,TEXT("description")),17,Muted,0,659);
-    if(Route==TEXT("sorkedalen"))
-        D.Label(692,632,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),13,Muted,0,659);
+    if(Route==TEXT("enebakk"))
+        D.RawLabel(681,645,TEXT("IK Hero   /   Enebakk Rundt     ·     © OpenStreetMap-bidragsytere / ODbL"),13,Muted,0,679);
+    else if(FixedAsphalt(Route))
+        D.Label(681,645,TEXT("Statens vegvesen / NVDB  ·  © Kartverket  ·  © OpenStreetMap-bidragsytere / ODbL"),13,Muted,0,679);
     else if(IsKopparen)
-        D.Label(692,632,TEXT("Bearbeidet fra Statens vegvesen (NVDB, NLOD 2.0) og Kartverket (DTM1/DOM1, CC BY 4.0)"),13,Muted,0,659);
+        D.Label(681,645,TEXT("Bearbeidet fra Statens vegvesen (NVDB, NLOD 2.0) og Kartverket (DTM1/DOM1, CC BY 4.0)"),13,Muted,0,679);
     else if(Region==TEXT("Norge") && !Track)
-        D.Label(692,632,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),13,Muted,0,659);
-    if(Region==TEXT("Norge"))D.Button(691,650,212,59,TEXT("Vis ruten"),TEXT("preview:")+Route);
-    else D.Button(691,650,212,59,TEXT("Syklemodus"),TEXT("home"));
+        D.Label(681,645,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),13,Muted,0,679);
+    if(IsOslo() && Outing)D.Button(680,665,212,58,TEXT("Arrangement"),TEXT("oslo"));
+    else if(Region==TEXT("Norge"))D.Button(680,665,212,58,TEXT("Vis ruten"),TEXT("preview:")+Route);
+    else D.Button(680,665,212,58,TEXT("Syklemodus"),TEXT("home"));
     bool Ok=Yes(O,TEXT("installed"));
-    D.Button(918,650,429,59,!Ok?TEXT("Spillfiler mangler"):CanRide(Data)?TEXT("Start tur"):TEXT("Velg syklemodus"),Ok?TEXT("start"):TEXT(""),1,21);
+    D.Button(906,665,453,58,!Ok?TEXT("Spillfiler mangler"):CanRide(Data)?TEXT("Start tur"):TEXT("Velg syklemodus"),Ok?TEXT("start"):TEXT(""),1,21);
+    if(Gallery.Zoom)Gallery.Enlarge(D,Txt(O,TEXT("title")));
 }
 void SDrivLobby::PaintDevices(FInk& D)const{
     D.Label(54,144,TEXT("Koble til utstyr"),43,Paper,2);

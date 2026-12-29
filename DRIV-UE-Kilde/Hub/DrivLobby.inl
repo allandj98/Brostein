@@ -1,10 +1,10 @@
 // Exercise every physics step at the chosen manual wattage, including
 // hairpins and the turnaround. The test target counts both legs.
-if ((bKopparen || bValley || IsTryvann()) && !bSensorOnly && !bLive && !bPausedRide && bDataReady && Session.bReady &&
+if ((bKopparen || bValley || IsOsloNorth() || IsTryvann()) && !bSensorOnly && !bLive && !bPausedRide && bDataReady && Session.bReady &&
     DrivManualWatts()>0 && DrivHub::TestDistance()>0.)
 {
-    const double Target=FMath::Min(2.*RouteLength()-5.,DrivHub::TestDistance());
-    for(int32 I=0; I<1200 && !bPausedRide && Lap==1 && (bReturning?2.*RouteLength()-Metres:Metres)<Target; ++I)
+    const double Target=bFree?DrivHub::TestDistance():FMath::Min(2.*RouteLength()-5.,DrivHub::TestDistance());
+    for(int32 I=0; I<1200 && !bPausedRide && Lap==1 && (bFree?Distance:bReturning?2.*RouteLength()-Metres:Metres)<Target; ++I)
         MoveRide(1./60.);
 }
 // Lobby runs the rider rig in the real scene, without opening a ride or a BLE socket.

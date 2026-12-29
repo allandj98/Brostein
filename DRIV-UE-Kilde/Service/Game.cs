@@ -15,7 +15,7 @@ partial class Driv {
     bool Riding {get{return InProcess||game!=null;}}
 
     static string WorldName(Course c){
-        return (c.Id=="tryvann"||Course.IsNorwayAddition(c.Id))?"DRIV-Beta":c.Id=="kongsveien"?"DRIV-Kongsveien":"Solara";
+        return c.Id=="kongsveien"?"DRIV-Kongsveien":"DRIV-Beta";
     }
     static string HubFolder(){
         return Path.GetFullPath(Path.Combine(Home,"..","Worlds","DRIV-Beta"));
@@ -25,7 +25,18 @@ partial class Driv {
         if((c.Id=="tryvann"||c.Id=="sorkedalen") &&
             (c.Length!=(c.Id=="tryvann"?6012:28848) ||
              !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\tryvann-tarn.csv"))))return false;
-        if(c.Id=="sorkedalen" && !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\sorkedalen-scene.csv")))return false;
+        if(c.Id=="oslo-free"){
+            foreach(string suffix in new[]{"-nodes","-edges","-scene"})
+                if(!File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData","oslo-free"+suffix+".csv")))return false;
+        }
+        if(c.Id=="oslo-3-kings"||c.Id=="oslo-spesial"){
+            var roads=Path.Combine(root,@"Content\Rides\Norge\DrivData");
+            foreach(string part in new[]{"sorkedalen","sorkedalen-scene","tryvann-tarn","ring3","ring3-scene","grefsen","grefsen-scene",c.Id+"-retur"})
+                if(!File.Exists(Path.Combine(roads,part+".csv")))return false;
+            if(c.Id=="oslo-spesial" && (!File.Exists(Path.Combine(roads,"ekeberg.csv"))||!File.Exists(Path.Combine(roads,"ekeberg-scene.csv"))))return false;
+        }
+        if((c.Id=="sorkedalen"||c.Id=="enebakk"||c.Id=="dawn-patrol"||c.Id=="maridalen"||c.Id=="ring3") &&
+            !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData",c.Id+"-scene.csv")))return false;
         return File.Exists(Path.Combine(root,@"Binaries\Win64\DrivOslo-Win64-Shipping.exe")) &&
             (WorldName(c)=="DRIV-Beta"?
                 (c.Id=="tryvann"||c.IsTrack||File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData",Path.GetFileName(c.Data)))):
@@ -36,8 +47,8 @@ partial class Driv {
         int count=Math.Min(96,curve.Length);
         return new{
             id=c.Id,title=c.Title,region=c.Region,type=c.Type,description=c.Description,km=c.Km,
-            length=c.Length,ascent=c.Ascent,done=c.Done,free=c.IsFree,network=c.IsFree?c.Atlas.networkMetres:0,
-            installed=InstalledInHub(c),
+            length=c.Length,ascent=c.Ascent,done=c.Done,free=c.IsFree,network=c.Id=="oslo-free"?c.Length:c.IsFree?c.Atlas.networkMetres:0,
+            installed=InstalledInHub(c),comingSoon=c.Id=="oslo-free",
             profile=Enumerable.Range(0,count).Select(i=>Math.Round(curve[(int)Math.Round(i*(curve.Length-1d)/Math.Max(1,count-1))],1)).ToArray()
         };
     }
@@ -51,9 +62,9 @@ partial class Driv {
         if(gravel)id=id.Substring(0,id.Length-gravelSuffix.Length);
         var route=routes.FirstOrDefault(c=>c.Id==id);
         if(route==null)throw new InvalidDataException("Ukjent rute.");
-        // Mixed roads report each surface from Unreal. A previous global
-        // gravel selection must not make the approach to Kopparen unpaved.
-        if(route.Id=="kopparen"||route.Id=="sorkedalen")gravel=false;
+        if(route.Id=="oslo-free")throw new InvalidOperationException("Oslo Free Ride kommer snart.");
+        // Keep each fixed or mixed surface independent of the previous gravel selection.
+        if(route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
         if(gravel&&route.IsTrack)throw new InvalidDataException("Velodromen har fast dekke.");
         if(!tour)CheckMode();
         if(probe&&sensor)throw new InvalidOperationException("Testen krever manuell modus.");
@@ -92,7 +103,7 @@ partial class Driv {
             string world=WorldName(route);
             if(world!="DRIV-Beta"){
                 const string map="/Engine/Maps/Entry";
-                string mode=world=="Solara"?"IslandDrivGameMode":"KongDrivGameMode";
+                const string mode="KongDrivGameMode";
                 start.Arguments=start.Arguments.Replace(map,map+"?game=/Script/DrivOslo."+mode);
             }
             string settings=Path.Combine(profileHome,"Spill",world);

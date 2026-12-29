@@ -6,6 +6,7 @@
 #include "DrivSegment.h"
 #include "Kopparen.h"
 #include "DrivValley.h"
+#include "OsloTour.h"
 #include "DrivRiders.h"
 #include "DrivShowcase.h"
 #include "DrivCadence.h"
@@ -16,6 +17,11 @@
 #include "DrivEffort.h"
 #include "DrivSession.h"
 #include "DrivTraffic.h"
+#include "OsloRoam.h"
+#include "OsloWeather.h"
+#include "OsloBunch.h"
+#include "OsloJournal.h"
+#include "OsloGestures.h"
 #include "DrivGameMode.generated.h"
 
 class UCameraComponent;
@@ -54,10 +60,38 @@ public:
  virtual void Tick(float DeltaTime) override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
+ friend struct FOsloRoam;
+ friend struct FOsloBunch;
+ friend struct FOsloBunchState;
+ friend struct FOsloWeather;
+ friend struct FOsloJournal;
+ friend struct FOsloGestures;
+ FOsloRoam Roam;
+ FOsloWeather Atmos;
+ FOsloBunch Bunch;
+ FOsloJournal Journal;
+ FOsloGestures Gestures;
+ bool bFree=false;
+ bool InOslo()const {return IsTryvann() || IsOsloNorth() || bValley;}
+ FVector MapPoint(double S)const{return At(S);}
  FDrivValley Valley;
+ FOsloTour Tour;
+ bool bMaridalen=false, bRing3=false, bDawn=false, bEnebakk=false;
+ bool IsOsloLoop() const {return bMaridalen || bDawn;}
+ bool bPanoramaReady=false;
+ int32 VistaMode=0;
+ // The short climb uses Gressbanen as its height datum. Other Oslo routes use sea level.
+ int32 Lookout() const {
+    if(!bPanoramaReady || Path.IsEmpty())return 0;
+    const FVector Point=At(Metres)*.01;
+    if((Tour.Active || bFree) && FVector::DistSquared2D(Point,FVector(696.,7294.,0.))<850.*850. && Point.Z>295.)return 2;
+    if((bFree || Tour.Active || bValley || IsTryvann()) && Point.X>2360. && FMath::Abs(Point.Y)<770.)return 1;
+    return 0;
+ }
+ bool IsOsloNorth() const {return bFree || bEnebakk || IsOsloLoop() || bRing3 || Tour.Active;}
  bool bValley=false, bKopparen=false, bTrack=false, bLyse=false, bReverse=false, bLyseOpp=false;
  double LastLapTime=0., LapStartTime=0., BestLapTime=0., AltMin=0., AltMax=0.;
- bool IsTryvann() const { return !bTrack && !bLyse && !bKopparen && !bValley; }
+ bool IsTryvann() const { return !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
  bool OnGravel() const { return bKopparen ? Kopparen::IsGravel(Metres) : Session.bGravel; }
  double RouteLength() const { return (Path.Num()-1)*2.; }
  double Metres = 0, Seconds = 0, Climbing = 0, Power = 300, Speed = 0, Grade = 0;
