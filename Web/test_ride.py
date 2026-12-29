@@ -45,8 +45,11 @@ class RideJourney(unittest.TestCase):
     def test_kongsveien(self):
         self.ride("Kongsveien", 1366, 768)
 
-    def test_monte_solerna(self):
-        self.ride("Monte Solerna", 1440, 810)
+    def test_dalsnibba(self):
+        self.ride("Dalsnibba", 1440, 810)
+
+    def test_trollstigen(self):
+        self.ride("Trollstigen", 1366, 768)
 
     def ride(self, name, width, height):
         context = self.browser.new_context(viewport={"width": width, "height": height})
@@ -56,18 +59,14 @@ class RideJourney(unittest.TestCase):
         page = context.new_page()
         page.goto(ORIGIN)
         game = page.frame_locator("iframe")
-        title = game.locator(".routeTitle h1")
-        expect(title).to_be_visible()
-        seen = set()
-        while (current := title.inner_text()) != name:
-            self.assertNotIn(current, seen, f"Route not found: {name}")
-            seen.add(current)
-            game.locator('[data-a="next"]').click()
+        selector = game.locator("#routeSelect")
+        expect(selector).to_be_visible()
+        selector.select_option(label=name)
         game.locator("#watts").fill("251")
         game.locator('[data-a="start"]').click()
         expect(game.locator("#status strong")).to_have_text(name)
         expect(game.locator("#liveW")).to_have_value("251")
-        clock = game.locator("#status span")
+        clock = game.locator("#status > span, #status .alpineHead > span")
         expect(clock).to_have_text(re.compile(r"00:00:(?:0[2-9]|[1-5]\d)"), timeout=15000)
         game.locator("#pause").click()
         expect(game.get_by_role("heading", name="På pause")).to_be_visible()

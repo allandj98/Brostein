@@ -14,7 +14,7 @@ if(Test-Path -LiteralPath $dest){throw 'Output must be a new folder.'}
 foreach($dir in $dest,$work){
     if(($dir+'\').StartsWith(($root+'\'),[StringComparison]::OrdinalIgnoreCase)){throw 'Output and work must be outside Source.'}
 }
-$base='DRIV-Spill\Direkte'
+$base=if(Test-Path -LiteralPath "$root\DRIV-Spill\OsloPluss"){'DRIV-Spill\OsloPluss'}elseif(Test-Path -LiteralPath "$root\DRIV-Spill\Byliv"){'DRIV-Spill\Byliv'}else{'DRIV-Spill\Direkte'}
 $assets="$root\$base"
 $hub="$base\Worlds\DRIV-Beta\DrivOslo"
 $required=@(
@@ -22,8 +22,21 @@ $required=@(
     "$hub\Binaries\Win64\DrivOslo-Win64-Shipping.exe","$hub\Content\Paks\DrivOslo-Windows.pak",
     "$hub\Content\Paks\DrivOslo-Windows.ucas","$hub\Content\Paks\DrivOslo-Windows.utoc",
     "$hub\Content\Rides\DRIV-Kongsveien\DrivData\kongsveien.csv",
-    "$hub\Content\Rides\Solara\DrivData\Solerna\roads.bin"
+    "$hub\Content\Rides\Norge\DrivData\oslo-3-kings.csv",
+    "$hub\Content\Rides\Norge\DrivData\oslo-spesial.csv",
+    "$hub\Content\Rides\RoutePhotos\oslo-3-kings-1.jpg",
+    "$hub\Content\Rides\RoutePhotos\oslo-spesial-2.jpg"
 )
+if($base -eq 'DRIV-Spill\OsloPluss'){
+    foreach($name in 'enebakk.csv','enebakk-scene.csv','enebakk-roadside.csv','enebakk-stops.csv','oslo-places.csv','tryvann-lots.csv'){
+        if(!(Test-Path -LiteralPath "$root\$base\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData\$name")){throw "Missing route $name"}
+    }
+}
+if($base -in 'DRIV-Spill\Byliv','DRIV-Spill\OsloPluss'){
+    foreach($name in 'Oslo.wav','oslo-free.csv','oslo-free-scene.csv','oslo-free-nodes.csv','oslo-free-edges.csv'){
+        $required+="$hub\Content\Rides\Norge\DrivData\$name"
+    }
+}
 if(Test-Path -LiteralPath "$assets\Service\node.exe"){$required+="$base\Service\NODE-LICENSE.txt"}
 foreach($file in $required){if(!(Test-Path -LiteralPath "$root\$file" -PathType Leaf)){throw "Missing $file"}}
 function Get-DrivPayload([string]$Folder){
@@ -33,7 +46,7 @@ function Get-DrivPayload([string]$Folder){
             if($entry.Name -in 'Logs','Saved','Kontoer','QAData','Innlogging','Profil','Dagbok','Intermediate'){throw "Unexpected data folder: $entry"}
             Get-DrivPayload $entry.FullName
         }else{
-            if(!$entry.Length -or $entry.Extension -notin '.exe','.dll','.bgra','.bin','.drv','.ini','.txt','.csv','.tsv','.json','.mjs','.cur','.pcm','.pak','.ucas','.utoc' -or
+            if(!$entry.Length -or $entry.Extension -notin '.exe','.dll','.bgra','.bin','.drv','.ini','.txt','.csv','.tsv','.json','.mjs','.cur','.pcm','.jpg','.wav','.pak','.ucas','.utoc' -or
                $entry.Name -in 'state.json','command.json','parent.pid','pending.txt','ports.txt','qa.local'){throw "Unexpected file: $entry"}
             $entry
         }

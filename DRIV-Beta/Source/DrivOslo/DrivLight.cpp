@@ -25,17 +25,24 @@ void ADrivPawn::AddLighting()
     double SunYaw=bDusk ? 143. : -52.;
     double SunElevation=bDusk ? 10.5 : 22.;
     if (bTrack) { SunYaw=-65.; SunElevation=69.; }
-    else if (bValley && !bDusk) { SunElevation=33.; SunYaw=-62.; }
+    else if (bValley && !bDusk) { SunElevation=28.; SunYaw=-57.; }
+    else if (bDawn && !bDusk) { SunElevation=16.5; SunYaw=-78.; }
+    else if (bMaridalen && !bDusk) { SunElevation=24.; SunYaw=-51.; }
+    else if ((bRing3 || Tour.Active) && !bDusk) { SunElevation=29.; SunYaw=57.; }
     else if (bLyse && !bDusk) { SunElevation=42.; SunYaw=25.; }
     else if (bKopparen && !bDusk) { SunElevation=28.; SunYaw=-77.; }
+    const bool Early=(bDawn || Atmos.Dawn) && !bDusk && !bTrack;
+    if(Early){SunElevation=10.75;SunYaw=-99.;}
+    else if(Atmos.Season==2 && !bDusk && !bTrack)SunElevation*=.69;
     if(PhotoLight)
     {
         FParse::Value(FCommandLine::Get(),TEXT("DrivSunYaw="),SunYaw);
         FParse::Value(FCommandLine::Get(),TEXT("DrivSunHeight="),SunElevation);
     }
     Sun->SetRelativeRotation(FRotator(-SunElevation,SunYaw,0.));
-    Sun->SetIntensity(bDusk ? 31000.f : 47000.f);
-    Sun->SetLightColor(bDusk ? FLinearColor(1.f,.80f,.60f) : FLinearColor(1.f,.899f,.777f));
+    Sun->SetIntensity(Early ? 32900.f : bDusk ? 31000.f : 47000.f);
+    Sun->SetLightColor(Early ? FLinearColor(1.f,.705f,.455f) : bDusk ? FLinearColor(1.f,.80f,.60f) : FLinearColor(1.f,.899f,.777f));
+    if(IsTryvann() || bValley || IsOsloNorth())Sun->SetSpecularScale(.59f);
     Sun->SetCastShadows(true);
     Sun->SetAtmosphereSunLight(true);
     Sun->SetLightSourceAngle(bDusk ? 1.25f : 1.18f);
@@ -54,6 +61,11 @@ void ADrivPawn::AddLighting()
     Sky->SetupAttachment(GetRootComponent());
     Sky->SetSkyLuminanceFactor(bDusk ? FLinearColor(1.2f,1.18f,1.24f) : FLinearColor(1.34f,1.52f,1.69f));
     Sky->SetMieScatteringScale(bDusk ? .005f : .0049f);
+    const bool Oslo=IsTryvann() || bValley || IsOsloNorth();
+    if(Oslo){
+        Sky->SetMieScatteringScale(.0024f);
+        Sky->SetAerialPespectiveViewDistanceScale(.34f);
+    }
     if(bKopparen)
     {
         Sky->SetMieScatteringScale(.0024f);
@@ -75,7 +87,11 @@ void ADrivPawn::AddLighting()
             Clouds->SetViewSampleCountScale(.86f);
             Clouds->SetShadowViewSampleCountScale(.36f);
             Clouds->SetReflectionViewSampleCountScale(.25f);
-            DrivSkyArt::Apply(Sky,Clouds,Vapour,bDusk);
+            DrivSkyArt::Apply(Sky,Clouds,Vapour,bDusk || Early);
+            if(Atmos.Weather!=0 && !bTrack){
+                Clouds->SetLayerBottomAltitude(1.09f);
+                Clouds->SetSkyLightCloudBottomOcclusion(.63f);
+            }
             Clouds->RegisterComponent();
         }
     }
@@ -90,10 +106,10 @@ void ADrivPawn::AddLighting()
     UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this);
     Fog->SetupAttachment(GetRootComponent());
     Fog->SetRelativeLocation(FVector(0.,0.,17500.));
-    Fog->SetFogDensity(bKopparen ? .00145f : bTrack ? .001f : bLyse ? .012f : bDusk ? .016f : .022f);
+    Fog->SetFogDensity(Oslo ? .0031f : bKopparen ? .00145f : bTrack ? .001f : bLyse ? .012f : bDusk ? .016f : (IsOsloNorth() || bValley) ? .0125f : .022f);
     Fog->SetFogHeightFalloff(.067f);
-    Fog->SetStartDistance(bKopparen?65000.f:3200.f);
-    Fog->SetFogMaxOpacity(bKopparen?.36f:.78f);
+    Fog->SetStartDistance(Oslo?55000.f:bKopparen?65000.f:3200.f);
+    Fog->SetFogMaxOpacity(Oslo?.44f:bKopparen?.36f:.78f);
     Fog->SetVolumetricFog(!FParse::Param(FCommandLine::Get(),TEXT("DrivLightSky")));
     Fog->RegisterComponent();
 
@@ -148,5 +164,11 @@ void ADrivPawn::AddLighting()
     PP.ColorGainShadows = FVector4(.987,1.019,1.083,1.05);
     PP.bOverride_ColorGainHighlights = true;
     PP.ColorGainHighlights = FVector4(1.031,1.01,.968,1.);
+    if(Early){
+        PP.BloomIntensity=.4f;
+        PP.LensFlareIntensity=.058f;
+        PP.ColorGainShadows=FVector4(.96,1.01,1.12,1.);
+        PP.ColorGainHighlights=FVector4(1.082,1.012,.932,1.);
+    }
     Cam->PostProcessBlendWeight = 1.f;
 }

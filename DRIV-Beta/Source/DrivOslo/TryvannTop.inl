@@ -55,7 +55,7 @@ static void ParkedCar(Batch& B,V Base,double Heading,int Id)
     }
 }
 
-static void Crest(Batch& B,Batch& Paint,const V& Origin,const TArray<V>& East,const TArray<V>& West)
+static void Crest(Batch& B,Batch& Paint,Batch* Foliage,const V& Origin,const TArray<V>& East,const TArray<V>& West)
 {
     const V X(1.,0.,0.),Y(0.,1.,0.);
     const Tint Tar=Col(0x535659),White=Col(0xf3f0df),Navy=Col(0x112948),Sky=Col(0x52c9ec);
@@ -175,7 +175,7 @@ static void Crest(Batch& B,Batch& Paint,const V& Origin,const TArray<V>& East,co
         const double A=31.+Rng.FRand()*376.;
         const double E=J%3==0?-164.-Rng.FRand()*16.:J%3==1?-56.-Rng.FRand()*8.:6.+Rng.FRand()*12.;
         if(E<0. && E>-100. && (A<85. || A>229.))continue;
-        Tree(Paint,{1,P(A,E,-.94),Rng.FRand()*6.,10.+9.*Rng.FRand(),1.9+Rng.FRand()*1.85,double(J*15+23),TEXT("")});
+        OsloTree(Paint,Foliage,{1,P(A,E,-.94),Rng.FRand()*6.,10.+9.*Rng.FRand(),1.9+Rng.FRand()*1.85,double(J*15+23),TEXT("")});
     }
     // Dense low firs and a timber rail trace the outer edge of the lot.
     for(int I=0;I<=32;I++){
@@ -186,12 +186,12 @@ static void Crest(Batch& B,Batch& Paint,const V& Origin,const TArray<V>& East,co
             V D=P(A+4.7,-150.,-.25);
             for(double H:{.58,.98})Paint.Pole(C+Z*H,D+Z*H,.078,.078,Col(0x967854),7);
         }
-        Tree(Paint,{1,P(A+Rng.FRand()*2.,-158.-Rng.FRand()*4.,-.88),Rng.FRand()*6.,
+        OsloTree(Paint,Foliage,{1,P(A+Rng.FRand()*2.,-158.-Rng.FRand()*4.,-.88),Rng.FRand()*6.,
             4.+8.*Rng.FRand(),1.2+1.34*Rng.FRand(),double(I*41+71),TEXT("")});
     }
     for(int J=0;J<24;J++){
         const double E=-107.+J*6.5;
-        Tree(Paint,{1,P(423.+Rng.FRand()*15.,E,-1.),Rng.FRand()*6.,12.+Rng.FRand()*11.,2.3+Rng.FRand()*2.,double(J*81+4),TEXT("")});
+        OsloTree(Paint,Foliage,{1,P(423.+Rng.FRand()*15.,E,-1.),Rng.FRand()*6.,12.+Rng.FRand()*11.,2.3+Rng.FRand()*2.,double(J*81+4),TEXT("")});
     }
 }
 }
@@ -223,8 +223,51 @@ bool FDrivValley::ExtendToTower(USceneComponent* Land,TArray<FVector>& Path,TArr
         Up.Add(East[I]*100.);
         Down.Add(West[I]*100.);
     }
-    Batch Ground,Details;
-    Crest(Ground,Details,Origin,East,West);
+    auto* Canopy=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivCanopy.M_DrivCanopy"),nullptr,LOAD_NoWarn);
+    Batch Ground,Details,Grove;
+    Crest(Ground,Details,Canopy?&Grove:nullptr,Origin,East,West);
+    if(Canopy){
+        // Avoid both lanes and their shared tower plaza. Root the taller
+        // clumps on the outer verge and let the smaller flowers break up
+        // the edge of the asphalt.
+        FRandomStream Verge(86539);
+        auto OnAsphalt=[&](const V& A){
+            for(const V& P:West)if(V::DistSquared2D(A,P)<5.*5.)return true;
+            for(const V& P:East)if(V::DistSquared2D(A,P)<4.24*4.24)return true;
+            return false;
+        };
+        for(int I=12;I<181;I++){
+            const V Travel=(East[I+1]-East[I]).GetSafeNormal2D();
+            const V Across=V::CrossProduct(Z,Travel);
+            for(int S:{-1,1}){
+                if(S<0 && I<41)continue;
+                const double Density=.58+.25*std::sin(I*.23+S)+.17*std::cos(.075*I);
+                for(int J=0;J<8;J++){
+                    if(Verge.FRand()>Density)continue;
+                    const V A=East[I]+Travel*(2.*Verge.FRand())+Across*(S*(3.88+.76*J+Verge.FRand()*1.58));
+                    if(OnAsphalt(A))continue;
+                    const V Base(A.X,A.Y,Origin.Z+TopRise(A.X-Origin.X)-.17);
+                    const double H=.36+Verge.FRand()*(J>5?.89:.33);
+                    const V Lateral=Dir(Verge.FRand()*6.28)*(.29+.36*H);
+                    const int Tile=J>5?7:(I/11%4==0?12+I/44%4:8+J%3);
+                    for(V Side:{Lateral,V::CrossProduct(Z,Lateral)})
+                        OsloTuft(Grove,Base,Side,Z*H,Tile,J>5?0x778f47:0xc8ce98,1.,.26);
+                }
+            }
+        }
+        FRandomStream Scatter(145707);
+        for(int I=0;I<530;I++){
+            const double X=Scatter.FRand()*422.;
+            const double Y=I%3?28.+Scatter.FRand()*130.:-162.-Scatter.FRand()*25.;
+            const V P=Origin+V(X,Y,TopRise(X)-1.4-26.*FMath::SmoothStep(165.,286.,std::abs(Y)));
+            const V Width=Dir(I*2.395)*(3.+Scatter.FRand()*3.);
+            const V Peak=Z*(11.+Scatter.FRand()*13.);
+            const uint32 Hue=I%5?0x345540:0x788448;
+            for(V Edge:{Width,V::CrossProduct(Z,Width)})
+                OsloTuft(Grove,P,Edge,Peak,I%5?1:5,Hue,.93+.31*Scatter.FRand(),.23);
+        }
+        Grove.Submit(Land,Canopy,2200.);
+    }
     auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour"));
     auto* Soil=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"));
     Ground.Submit(Land,Soil?Soil:Mat,2400.);

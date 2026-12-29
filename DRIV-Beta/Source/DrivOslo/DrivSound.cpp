@@ -57,7 +57,7 @@ void ADrivPawn::StartForest()
     ForestWave->Duration = INDEFINITELY_LOOPING_DURATION;
     ForestWave->bLooping = false; // The PCM queue loops, never the component.
     ForestAudio = UGameplayStatics::CreateSound2D(
-        this, ForestWave.Get(), 0.34f, 1.f, 0.f, nullptr, false, false);
+        this, ForestWave.Get(), 0.211f, 1.f, 0.f, nullptr, false, false);
     if (!ForestAudio)
     {
         StopForest();
@@ -74,7 +74,7 @@ void ADrivPawn::UpdateForest()
     }
     if (bTrack)
     {
-        ForestAudio->SetVolumeMultiplier(float(FMath::Clamp(Speed*.026,0.,.46)));
+        ForestAudio->SetVolumeMultiplier(float(FMath::Clamp(Speed*.01612,0.,.2852)));
         ForestAudio->SetPitchMultiplier(float(.65+FMath::Min(1.,Speed*.044)));
     }
     if (bMuted || bPausedRide || !bDataReady)
@@ -93,7 +93,14 @@ void ADrivPawn::UpdateForest()
     while (Queued < 6 * DrivForest::ChunkBytes)
     {
         const int32 Count = FMath::Min(DrivForest::ChunkBytes, ForestPCM.Num() - ForestCursor);
-        ForestWave->QueueAudio(ForestPCM.GetData() + ForestCursor, Count);
+        if(!bTrack && !bKopparen && !bLyse){
+            // Mix into a private quarter-second block. Replaying the base
+            // ambience must never repeat the last horn or accumulate rain.
+            TArray<uint8> Block;
+            Block.Append(ForestPCM.GetData()+ForestCursor,Count);
+            Atmos.Sound(reinterpret_cast<int16*>(Block.GetData()),Count/DrivForest::FrameBytes,DrivForest::Rate);
+            ForestWave->QueueAudio(Block.GetData(),Count);
+        }else ForestWave->QueueAudio(ForestPCM.GetData()+ForestCursor,Count);
         Queued += Count;
         ForestCursor = (ForestCursor + Count) % ForestPCM.Num();
     }
@@ -106,6 +113,36 @@ void ADrivPawn::UpdateForest()
     {
         ForestAudio->SetPaused(false);
         bForestPaused = false;
+    }
+}
+
+void FOsloWeather::Sound(int16* Frames,int Count,int Rate)
+{
+    if(!Active || !Frames || Rate<=0)return;
+    const double Air=Indoors?0.:FMath::Min(1.,std::abs(Headwind)*.18+std::abs(Crosswind)*.12);
+    const double Water=Rain*(Season==2?.12:1.);
+    auto Noise=[&](){NoiseSeed=1664525U*NoiseSeed+1013904223U;return double(NoiseSeed>>8)/8388608.-1.;};
+    const double Attenuation=Indoors?.19:Season==2?.44:1.-.42*Water;
+    for(int I=0;I<Count;++I){
+        SoundLevel+=.00024*(Water-SoundLevel);
+        const double Hiss=Noise();
+        Low+=.032*(Hiss-Low);
+        Drop*=.968;
+        if(Noise()>.9989)Drop=.45+.55*Noise();
+        double Horn=0.;
+        if(AudioHorn>0.){
+            const bool Ship=HornType==1;
+            const double Age=(Ship?1.42:.48)-AudioHorn;
+            const double Fade=FMath::SmoothStep(0.,.06,Age)*FMath::SmoothStep(0.,.135,AudioHorn);
+            const double Phase=UE_TWO_PI*Age*(Ship?139.:388.);
+            Horn=Fade*(Ship?4300.:3200.)*(std::sin(Phase)+.47*std::sin(Phase*1.208)+.21*std::sin(Phase*2.));
+            AudioHorn-=1./Rate;
+        }
+        const double Mix=Horn+Air*Low*1500.+SoundLevel*(1300.*(Hiss-Low)+3700.*Drop*Noise());
+        for(int J=0;J<2;++J){
+            int16& Sample=Frames[2*I+J];
+            Sample=int16(FMath::Clamp(Sample*Attenuation+Mix+SoundLevel*Noise()*475.,-31500.,31500.));
+        }
     }
 }
 

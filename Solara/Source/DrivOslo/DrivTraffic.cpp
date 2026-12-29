@@ -240,7 +240,7 @@ struct FDrivStreetScene
         Voice->bLooping=false;
         Voice->QueueAudio(Clip.Bytes.GetData(),Clip.Bytes.Num());
         AudioPaused=false;
-        Playing=UGameplayStatics::SpawnSound2D(&P,Voice,.98f);
+        Playing=UGameplayStatics::SpawnSound2D(&P,Voice,.608f);
         AudioUntil=Time+Clip.Duration+.3;
     }
     void HideCar()

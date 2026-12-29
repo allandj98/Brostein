@@ -74,4 +74,4 @@ function Add-DrivWorld([string]$World,[string]$Prefix) {
     }
 }
 Add-DrivWorld 'DRIV-Kongsveien' 'Kong'
-Add-DrivWorld 'Solara' 'Island'
+# Fictional worlds are archived outside the Norway build.

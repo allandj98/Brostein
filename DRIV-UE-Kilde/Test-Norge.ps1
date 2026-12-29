@@ -2,7 +2,7 @@
 param(
     [string]$Output=(Split-Path $PSScriptRoot),
     [string]$Work='C:\workspace\DrivNorge\QA',
-    [string]$VersionFolder='Direkte',
+    [string]$VersionFolder='OsloPluss',
     [switch]$TrackOnly,
     [switch]$Guest
 )

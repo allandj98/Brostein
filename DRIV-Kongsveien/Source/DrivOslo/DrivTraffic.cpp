@@ -240,7 +240,7 @@ struct FDrivStreetScene
         Voice->bLooping=false;
         Voice->QueueAudio(Clip.Bytes.GetData(),Clip.Bytes.Num());
         AudioPaused=false;
-        Playing=UGameplayStatics::SpawnSound2D(&P,Voice,.98f);
+        Playing=UGameplayStatics::SpawnSound2D(&P,Voice,.608f);
         AudioUntil=Time+Clip.Duration+.3;
     }
     void HideCar()
@@ -482,6 +482,19 @@ void FDrivTraffic::ToggleStop(ADrivPawn& P)
 bool FDrivTraffic::Stopped() const
 {
     return Scene && Scene->Stopping;
+}
+
+void FDrivTraffic::MapCyclists(const ADrivPawn& P,TArray<FVector,TInlineAllocator<12>>& Points) const
+{
+    if(P.GroupRide.Active())return; // In group mode the pacer meshes represent online peers.
+    auto Add=[&](const UProceduralMeshComponent* Other)
+    {
+        if(Other && Other->IsVisible())Points.Add(Other->GetComponentLocation());
+    };
+    if(P.bGroup && !P.bReturning)for(const auto& Other:P.Pacers)Add(Other.Get());
+    if(!Scene)return;
+    if(Scene->Along.Riding)Add(Scene->Along.Mesh);
+    if(Scene->Opposite.Riding)Add(Scene->Opposite.Mesh);
 }
 
 void FDrivTraffic::Tick(ADrivPawn& P,double Dt)

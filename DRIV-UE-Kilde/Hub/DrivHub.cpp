@@ -1,8 +1,13 @@
 #include "DrivHub.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "DrivBikePhysics.h"
 #include "VelodromePath.h"
 #include "Kopparen.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "Widgets/SLeafWidget.h"
@@ -49,11 +54,10 @@ using FFiles=TMap<FString,TArray<uint8>>;
 static TFuture<FFiles> Preparing;
 static FFiles Prepared;
 static void Preload(const FString& World){
-    const bool Island=World==TEXT("Solara");
     const FString Dir=(World==TEXT("DRIV-Beta") ? FPaths::ProjectContentDir() : (FPaths::ProjectContentDir()/TEXT("Rides")/World))/TEXT("DrivData");
-    Preparing=Async(EAsyncExecution::ThreadPool,[Dir,Island](){
+    Preparing=Async(EAsyncExecution::ThreadPool,[Dir](){
         FFiles Data;
-        for(const TCHAR* File : {Island?TEXT("hero.drv"):TEXT("rider.drv"),TEXT("peloton.drv")}){
+        for(const TCHAR* File : {TEXT("rider.drv"),TEXT("peloton.drv")}){
             TArray<uint8> Bytes;
             if(FFileHelper::LoadFileToArray(Bytes,*(Dir/File)))Data.Add(File,MoveTemp(Bytes));
         }
@@ -74,6 +78,8 @@ const TCHAR* Appearance(){return Dressing?*FilmKit:Lobby()?*KitString:Args();}
 bool TakeChange(){bool Value=ChangeKit; ChangeKit=false;return Value;}
 bool InRide(){return OnRoad;}
 // The station-specific test driver is separate from manual playback.
+static FString QAKey;
+FString CityKey(){ FString X=MoveTemp(QAKey); QAKey.Empty(); return X; }
 static double QATarget=0.;
 static int32 QAChoice=0, QARate=1, QAPending=0;
 static bool QAAssisted=false;
@@ -85,6 +91,8 @@ int32 PlaybackTest(int32 Rate,int32 Pending,bool Assisted,double Elapsed){
     return Request;
 }
 double TestDistance(){return QATarget;}
+static int32 RaceCount=-1;
+void ReportRace(int32 Count){RaceCount=Count;}
 void RideFrame(bool IsReady,bool Paused,double Metres,double Power){
     Ready=IsReady;IsPaused=Paused;RideMetres=Metres;RidePower=Power;
 }
@@ -162,6 +170,7 @@ static TWeakPtr<SWindow> Win;
 static FProcHandle Service;
 static FString Root,QA;
 #include "HubLanguage.inl"
+#include "HubAudio.inl"
 static void Travel(bool Riding){
     if(!GEngine || !GEngine->GameViewport)return;
     UGameViewportClient* Viewport=GEngine->GameViewport;
@@ -187,6 +196,7 @@ static bool Closed=false;
 void Close(){
     if(Closed)return;
     Closed=true;
+    AudioEnd();
     // Release the pooled completion event before the Windows task system shuts down.
     if(Preparing.IsValid()){Preparing.Wait();Preparing.Reset();}
     Prepared.Empty();
@@ -205,6 +215,7 @@ void Close(){
 }
 #include "Workshop.inl"
 #include "HubDraw.inl"
+#include "RouteGallery.inl"
 #include "HubUI.inl"
 void Attach(APlayerController* PC){
     if(!PC || !GEngine || !GEngine->GameViewport) return;
@@ -217,8 +228,9 @@ void Attach(APlayerController* PC){
         FCoreDelegates::OnEnginePreExit.AddStatic(&DrivHub::Close);
         auto Hub=SNew(SDrivLobby);
         Widget=Hub;
+        AudioInit();
         HubTicker=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak=TWeakPtr<SDrivLobby>(Hub)](float) {
-            if(auto UI=Weak.Pin()){UI->Pump();return true;}return false;
+            if(auto UI=Weak.Pin()){AudioPump();UI->Pump();return true;}return false;
         }),0.f);
     }else if(Returning){
         Returning=false;

@@ -302,6 +302,12 @@ private:
         }
     }
 public:
+    void AdjustCuff(TArray<FVector>* P,TArray<FVector>* N) const
+    {
+        if(Enabled && Persona==1) PoseTrim(P,N);
+    }
+    int32 ShadeStart=0, ShadeEnd=0;
+
     void SetPower(double Watts,TArray<FColor>* Swatches,double Dt=1.) { ChangeJacket(Watts,Swatches,Dt); }
     void Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<FVector>* N,
               TArray<FVector2D>* UV,TArray<FColor>* Swatches,TArray<int32>* Faces);

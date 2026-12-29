@@ -6,6 +6,7 @@ param(
     [hashtable]$ExpectedBikes=@{},
     [ValidateRange(1,3600)][int]$TimeoutSeconds=230,
     [switch]$NoShots,
+    [switch]$WithAudio,
     [switch]$Standalone,
     [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$VersionFolder
 )
@@ -20,8 +21,8 @@ if($defaultPlan){
         'ready',$(if($Standalone){'click guest'}else{'click login'}),'in','click watts','input 251','click manual',
         'click route:tryvann','click start','road','shot Ride','finish','wait','shot Stats',
         'act routes','click route:kongsveien','click start','act skip','road','shot Kongsveien','finish','wait',
-        'act routes','act region:Solerna Island','click route:solerna-13','click start','act skip',
-        'road','shot Solerna','finish','wait','shot SolernaStats'
+        'act routes','click route:oslo-3-kings','click start','act skip',
+        'road','shot Oslo3Kings','finish','wait','shot Oslo3KingsStats'
     )
 }
 $Plan=@($Plan -split '\r?\n' | Where-Object {$_ -and !($NoShots -and $_.StartsWith('shot '))})
@@ -34,6 +35,8 @@ $utf=[Text.UTF8Encoding]::new($false)
 [IO.File]::WriteAllLines("$qa\plan.txt",$Plan,$utf)
 $flags='/Engine/Maps/Entry -DrivHub -SaveToUserDir -preferNvidia -windowed -ResX=1440 -ResY=810 -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead'
 $flags+=' -nosound -unattended -NoCrashDialog -RenderOffscreen -DrivHubTest="'+$qa+'" -UserDir="'+$user+'"'
+
+if($WithAudio){$flags=$flags.Replace(' -nosound ',' -AudioMixer ')}
 
 function Read-DrivSnapshot {
     # Keep the service free to replace the current snapshot while we read it.
@@ -123,7 +126,7 @@ try{
     if($defaultPlan){
         $state=Read-DrivSnapshot
         if($state.error -or $state.riding -or !$state.login){throw 'Did not return to the signed-in hub.'}
-        $expected=@{'tryvann'='DRIV-Beta';'kongsveien'='DRIV-Kongsveien';'solerna-13'='Solara'}
+        $expected=@{'tryvann'='DRIV-Beta';'kongsveien'='DRIV-Kongsveien';'oslo-3-kings'='DRIV-Beta'}
         foreach($route in $expected.Keys){
             if($seen[$route] -ne $expected[$route]){throw "Did not observe $route in $($expected[$route])."}
             $title=($state.routes | Where-Object id -eq $route).title

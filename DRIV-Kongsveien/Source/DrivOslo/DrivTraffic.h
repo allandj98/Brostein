@@ -14,5 +14,6 @@ struct FDrivTraffic
     void ToggleStop(ADrivPawn& P);
     void Pose(ADrivPawn& P);
     bool Stopped() const;
+    void MapCyclists(const ADrivPawn& P,TArray<FVector,TInlineAllocator<12>>& Points) const;
     FString Message() const;
 };

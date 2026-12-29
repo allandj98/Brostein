@@ -58,7 +58,11 @@
     else Hint(22,49,28,TEXT("R"),TEXT("Start på nytt"),194);
     if(Finished) Hint(225,49,28,TEXT("P"),TEXT("Stopp"),133);
     else Hint(225,49,28,TEXT("V"),TEXT("Datafelt"),133);
+#if __has_include("DrivHub.h")
+    Hint(366,49,32,TEXT("F8"),DrivHub::MusicEnabled()?TEXT("Musikk på"):TEXT("Musikk av"),133);
+#else
     Hint(366,49,28,TEXT("H"),Bike->bHideHUD?TEXT("Vis tall"):TEXT("Skjul tall"),133);
+#endif
     if(Manual) Hint(503,49,52,TEXT("↑ ↓"),TEXT("±10 W"),Wide-520);
     else if(Bike->Session.ControlsGrade()) Hint(503,49,52,TEXT("↑ ↓"),TEXT("Gir"),Wide-520);
     else Label(Left+503,Top+52,TEXT("Kun målinger"),Ash,16.f,Wide-520);

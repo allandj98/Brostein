@@ -98,8 +98,8 @@ struct FAutumn
         {
             const double Angle=Circle*I/Sides;
             const FVector N=U*std::cos(Angle)+V*std::sin(Angle);
-            const FColor Bark=Tone(C,.96+.053*std::sin(3.*Angle));
-            Vertex(A+N*R0,N,Tone(Bark,.73));
+            const FColor Bark=Tone(C,.958+.095*std::sin(3.*Angle+A.X*.015)+.038*std::cos(A.Y*.03+9.*Angle));
+            Vertex(A+N*R0,N,Tone(Bark,.68));
             Vertex(B+N*R1,N,Bark);
         }
         for (int32 I=0; I<Sides; ++I)
@@ -108,6 +108,36 @@ struct FAutumn
             Face(J,K,K+1);
             Face(J,K+1,J+1);
         }
+    }
+
+    // Buttressed stems for the first row. The buried foot is deliberately
+    // asymmetric. Its long ribs disappear into the bank, not a flat disc.
+    void Bole(const FVector& Base,const FVector& Top,double Radius,FColor Bark,double Heading)
+    {
+        constexpr int32 Sides=8;
+        if (bOmit || Remaining()<4*Sides) return;
+        const int32 Start=Positions.Num();
+        const FVector Stem=Top-Base;
+        const double Bend=.64*std::sin(2.5*Heading);
+        const FVector Elbow=Base+Stem*.224+Direction(Heading+1.97)*(Bend*Radius);
+        for (int32 J=0;J<Sides;++J)
+        {
+            const double A=Heading+J*Circle/Sides;
+            const FVector Radial=Direction(A);
+            const double Rib=.56+.28*std::sin(3.*A+.57)+.16*std::cos(5.*A+Heading);
+            const FColor Strip=Tone(Bark,.81+.30*Rib+.062*std::cos(A*3.));
+            Vertex(Base+Radial*(Radius*(1.55+1.14*Rib))-ZAxis*20.,
+                   (Radial+ZAxis*.22).GetSafeNormal(),Tone(Strip,.48));
+            Vertex(Elbow+Radial*(Radius*(.994+.145*Rib)),Radial,Tone(Strip,.925));
+            Vertex(Top+Radial*(Radius*.828),Radial,Strip);
+        }
+        for (int32 J=0;J<Sides;++J)
+            for (int32 K=0;K<2;++K)
+            {
+                const int32 A=Start+J*3+K, B=Start+((J+1)%Sides)*3+K;
+                Face(A,B,B+1);
+                Face(A,B+1,A+1);
+            }
     }
 
 };

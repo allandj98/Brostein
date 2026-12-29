@@ -23,18 +23,25 @@ foreach($world in 'DRIV-Beta'){
     }
 }
 $norway=[IO.Directory]::CreateDirectory("$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData")
-foreach($road in 'lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn'){
+foreach($road in 'lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn','maridalen','maridalen-scene','dawn-patrol','dawn-patrol-scene','enebakk','enebakk-scene','enebakk-roadside','enebakk-stops','oslo-places','tryvann-lots','oslo-free','oslo-free-edges','oslo-free-nodes','oslo-free-scene','ring3','ring3-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
     $csv=Join-Path (Split-Path $PSScriptRoot) "DRIV-Beta\Content\DrivData\$road.csv"
     Copy-Item -LiteralPath $csv -Destination $norway.FullName -Force
 }
+Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta\Content\DrivData\oslo-horizon.bin') -Destination $norway.FullName -Force
+Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Web\Oslo.wav') -Destination "$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData\Oslo.wav" -Force
+$photos=Join-Path $assets 'Worlds\DRIV-Beta\DrivOslo\Content\Rides\RoutePhotos'
+$null=New-Item -ItemType Directory -Force -Path $photos
+Copy-Item "$PSScriptRoot\RoutePhotos\*.jpg" -Destination $photos -Force
 & "$PSScriptRoot\Expand-Kopparen.ps1" -Destination $norway.FullName
-Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Start-Sorkedalen.cmd') -Destination $Output -Force
+foreach($name in 'Sorkedalen','Maridalen','Dawn-Patrol','Enebakk-Rundt','Ring3','Oslo-3-kings','Oslo-spesial'){
+    Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) "Start-$name.cmd") -Destination $Output -Force
+}
 # Each course uses the same shaders, window and Unreal runtime. Only the
 # sampled paths, meshes and route-specific data differ between worlds.
-foreach($world in 'DRIV-Kongsveien','Solara'){
+foreach($world in 'DRIV-Kongsveien'){
     $from=Join-Path (Split-Path $PSScriptRoot) "$world\Content\DrivData"
     $to="$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\$world\DrivData"
-    $rig=if($world -eq 'Solara'){'hero.drv'}else{'rider.drv'}
+    $rig='rider.drv'
     if(!(Test-Path "$from\$rig")){throw "Missing ride data: $from"}
     & robocopy.exe $from $to /E /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP
     if($LASTEXITCODE -ge 8){throw "Data copy failed: $world"}

@@ -165,6 +165,7 @@ void ADrivHUD::DrawHUD()
         }
     }
     const auto& Group=Bike->GroupRide;
+    #include "KongsveienMap.inl"
     if (Group.Active())
     {
         const FLinearColor Lime=DrivMarine::Accent;
@@ -250,6 +251,12 @@ void ADrivHUD::DrawHUD()
             Label(Left+19,Base+15,Note,Ice,18.f);
         }
     }
+#if __has_include("DrivHub.h")
+    if(DrivHub::AudioHint()){
+        Box(W*.5f-102,42,204,46,Ink,14);
+        Label(W*.5f-98,55,DrivHub::AllMuted()?TEXT("M    All lyd av"):DrivHub::MusicEnabled()?TEXT("F8    Musikk på"):TEXT("F8    Musikk av"),Ice,17.f,196,true,true);
+    }
+#endif
     DrivWindow::Draw(GetOwningPlayerController(),*Bike,W,Box,Label);
     DrivWindow::DrawDock(*Bike,W,H,Box,Label);
     if (!Bike->bMaterialReady)

@@ -1,0 +1,45 @@
+/* Keep the road and both wheels clear of the desktop dashboard. */
+#driv3d {filter:contrast(1.045) saturate(1.06)}
+body.play #vignette {background:radial-gradient(ellipse at 50% 48%,transparent 53%,#05193438 100%)}
+#liveTools div {flex-wrap:wrap}
+#hud .glass {background:linear-gradient(125deg,#0b2347f7,#061830ee);border-color:#bcdcff38;box-shadow:0 6px 18px #00122525}
+#hud button {touch-action:manipulation}
+#hud button:enabled:hover {background:#2b5086;color:white}
+#hud #pause {background:#081c40eb}
+#hud #pause:enabled:hover {background:#2b5086}
+@media(min-width:860px) and (min-height:575px) {
+  #top #dash {width:344px;padding:15px 18px 12px}
+  #dash #status {margin-bottom:3px}
+  #dash .routeTop,#dash .summary,#dash .leg {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+  #dash .routeTop strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:4px solid #79ddff;padding-left:8px;text-transform:uppercase;font-weight:800;font-size:13px;letter-spacing:.055em}
+  #dash .routeTop span {color:#b8cfea;font-weight:600;letter-spacing:.03em}
+  #meters {display:block}
+  .watts {display:flex;align-items:center;gap:12px}
+  .watts b {font-size:56px;letter-spacing:-.055em;line-height:1.1;font-weight:750}
+  .watts span,.watts strong {display:block;white-space:nowrap}
+  .watts span,#dash .leg {font-size:12px;color:#bdd3ea;font-weight:550}
+  .watts strong {color:#82dfff;font-size:15px;letter-spacing:.05em}
+  .watts .climb {margin-left:auto;text-align:right}
+  .watts .climb strong {color:#91f0cd;font-size:20px;letter-spacing:-.03em}
+  #dash .summary {margin-top:5px;padding-top:6px;border-top:1px solid #b8cfea40}
+  #dash .big {display:flex;flex-direction:column;font-size:21px;font-weight:700}
+  #dash .big i {color:#b8cfea;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em}
+  #dash .leg {margin-top:9px;font-size:11px}
+  #dash .leg span:last-child {color:#fff}
+  #height {height:32px;margin-top:4px}
+  #liveTools {top:calc(var(--safe) + 236px);max-width:344px}
+  #controls {align-self:flex-start;width:auto;gap:9px;padding:8px 10px;border-radius:16px}
+  #controls button {padding:10px 12px;min-width:55px;border-radius:10px}
+  #controls input {font-size:18px;width:60px;padding:2px}
+  #controls small {font-size:10px;letter-spacing:.06em}
+}
+@media(min-width:1050px) and (max-height:850px) {
+  #view {padding:3px 3vw 10px;top:58px}
+  #panel.choose {padding:16px 19px}
+  .selectMeta,.selector,.rideSetup .main {margin-top:8px}
+  .rideSetup .fine {margin:5px 0;min-height:0}
+  .rideSetup .main {padding:12px}
+  .rideSetup .drivQuality {margin:7px 0}
+  .rideSetup .liveSetup {margin-top:7px;gap:6px}
+  .liveSetup label select {padding:5px}
+}

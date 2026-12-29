@@ -15,11 +15,63 @@ Velg Bluetooth eller Manuelt, angi watt, velg rute og start. Åpne
 pausemenyen med Esc for å lagre en tur. Tilpass rytteren i Garasje.
 Bruk Dagbok for å se turer og eksportere FIT.
 
+Norge viser 15 rader. Velg blant 14 ruter. Oslo Free Ride er merket
+Kommer snart og kan ikke velges. Klikk på bildene for å se dem større.
+Oslo Dawn Patrol går fra Dildonissen via Svartskog og tilbake (35,56 km).
+Ved Tryvann og Grefsenkollen veksler U mellom fjorden, Bjørvika,
+den andre toppen og vanlig kamera.
+Oslo 3 kings går via Olaf Bulls vei og Tryvann til Grefsenkollen.
+Oslo spesial starter ved Operaen og har mål på toppen av Olaf Bulls vei.
+Du kan fortsette til Ankerveien etter mål. Ring 3 er en spilltrasé.
+
+ENEBAKK RUNDT
+
+I OsloPluss kan du åpne Start-Enebakk-Rundt.cmd i den portable utgaven.
+Den bilfrie rittløypa går fra Skullerud via Rælingen, Flateby og Ytre
+Enebakk. Du stopper ved mål i Olaf Helsets vei på Skullerud.
+Løypa er 83,48 km med 833 høydemeter.
+Du sykler alene uten andre ryttere eller Ghost. I Oslo Live kan du
+velge vær og årstid. Trykk Tab for å veksle mellom kartvisningene.
+
+Ved manuell watt kan du hoppe til seks steder med 1–6. Trykk J for
+10 km igjen eller T for de siste 300 meterne. Fortsett med mellomrom
+etter et hopp. Trykk B i pause for å starte eller avslutte fototuren.
+Sykle fra start til mål uten hopp for å få registrert fullført løype.
+
+OSLO LIVE
+
+Oslo Live finnes også på Tryvann, Sørkedalen, Maridalen, Gressbanen –
+Maridalen, Oslo 3 kings, Oslo spesial og Oslo Dawn Patrol. Velg årstid
+og opphold, regn, tåke eller skiftende vær. Vind og le påvirker farten.
+Rytterne er simulert lokalt. Denne utgaven har ingen flerspiller.
+Du kan starte alle fire arrangementene når du vil.
+
+Dawn Patrol starter kl. 05.40 i spillet. Det er fri fart fra Svartskog
+til Ingierstrand. Feltet samles igjen og tar kaffepause etter én runde.
+Onsdagstempoen er enkeltstart i Maridalen uten dragsug.
+I Tryvann Grand Prix vinner førstemann opp til tårnet.
+På Søndagsturen bytter dere på å dra gjennom Sørkedalen.
+
+Tab        Minikart, oversikt eller av. Også på Kongsveien-runden.
+G / L      Slå feltet av eller på. Ta en føring i 25 sekunder.
+K          Se beste snittwatt og framdrift mot ukesmålet på 100 km.
+C / N      Bytt kamera. Slå automatiske dronebilder av eller på.
+I / O      Drikk eller juster brillene.
+Y          Se 12 sekunder med høydepunkter. Trykk Y igjen for å avbryte.
+Mellomrom  Pause eller fortsett, også etter høydepunktene.
+M / F8     M slår all lyd av eller på. F8 styrer musikken separat.
+
+Spillet husker musikkvalget i rutemenyen. Høydepunkter kan ses under
+turen og lagres ikke som video. Med Ghost kan du se din egen beste
+tur på utvalgte Oslo Live-ruter. Dagens KOM gjelder den lokale profilen.
+Rulle og manuell watt har egne rekorder. I nettleseren viser Y neste
+sted på ruten. Der lagres turene separat.
+
 Velg Sykler i garasjen. Landeveissykkelen (8 kg) ruller lettest på
 asfalt. Grussykkelen (8,7 kg) ruller lettest på grus. Temposykkelen
 (8 kg) har 20 % lavere luftmotstand ved samme fart og bekledning.
-I rutevalget kan du bytte sykkel og velge asfalt eller grus for hele
-turen. Ghettodromen har trebane. På Kopparen bytter veien automatisk
+I rutevalget kan du bytte sykkel. Der du kan velge asfalt eller grus,
+gjelder valget hele turen. Ghettodromen har trebane. Kopparen skifter
 fra asfalt til grus ved 4,67 km og tilbake på returen.
 
 I manuell wattmodus kan du spole fra 1x til 64x. Klikk på hastigheten
@@ -49,12 +101,64 @@ your own Windows account. Use separate Windows accounts on shared PCs.
 Choose Bluetooth or Manual, enter power, select a route and start.
 Press Esc to save a ride. Customize your rider in the garage.
 
+Norway lists 15 routes. Choose from 14 playable courses. Oslo Free Ride
+is marked Coming soon. Click a route picture to enlarge it.
+Oslo Dawn Patrol runs from Dildonissen via Svartskog and back (35.56 km).
+At Tryvann and Grefsenkollen, press U to cycle through views of the
+fjord, Bjørvika, the opposite summit and the rider.
+Oslo 3 kings climbs Olaf Bulls vei and Tryvann and ends on Grefsenkollen.
+Oslo spesial starts at the Opera House and ends at the top of Olaf Bulls vei.
+You can keep riding to Ankerveien. Ring 3 is a virtual connection only.
+
+ENEBAKK RUNDT
+
+Open Start-Enebakk-Rundt.cmd in the portable OsloPluss edition.
+The traffic-free race runs from Skullerud via Rælingen, Flateby and
+Ytre Enebakk. You stop at the finish on Olaf Helsets vei in Skullerud.
+The course covers 83.48 km with 833 m of climbing.
+You ride solo without other riders or a ghost. Set the weather and
+season in Oslo Live. Press Tab to cycle through the map views.
+
+With manual watts, press 1–6 to jump to six locations. Press J for
+10 km to go or T for the last 300 metres. Press Space to resume.
+When paused, press B to start or stop the photo tour. Ride from the
+start to the finish without jumping to earn a course completion.
+
+OSLO LIVE
+
+Oslo Live is also available on Tryvann, Sørkedalen, Maridalen,
+Gressbanen – Maridalen, Oslo 3 kings, Oslo spesial and Oslo Dawn Patrol.
+Choose a season and dry, rainy, foggy or changing weather. Wind and
+drafting affect speed. This edition uses simulated riders offline.
+Online multiplayer is disabled. All four events are available anytime.
+
+Dawn Patrol starts at 05:40 in the game. Ride at your own pace from
+Svartskog to Ingierstrand, regroup and stop for coffee after one lap.
+Onsdagstempoen is an individual time trial in Maridalen without drafting.
+In Tryvann Grand Prix, the first rider to the tower wins.
+On Søndagsturen, take turns leading the group through Sørkedalen.
+
+Tab        Local map, overview or off. Also works on the Kongsveien loop.
+G / L      Toggle the bunch. Take a 25-second pull.
+K          View peak average power and the weekly 100 km goal.
+C / N      Change camera. Toggle automatic drone shots.
+I / O      Take a drink or adjust your glasses.
+Y          Watch 12 seconds of highlights. Press Y again to stop.
+Space      Pause or resume, including after the replay.
+M / F8     M toggles all sound. F8 toggles music separately.
+
+The game remembers the music setting on the route screen. Highlights
+are available during your ride only. No video file is saved. On selected
+Oslo Live courses, Ghost shows your own best ride. Daily KOM results
+are local to your profile. Trainer and manual records are separate.
+In the browser game Y shows the next landmark. Rides are saved separately.
+
 Open Bikes in the garage. The road bike (8 kg) has the lowest rolling
 resistance on asphalt. The gravel bike (8.7 kg) rolls best on gravel.
 The time trial bike (8 kg) has 20% less drag at the same speed and
-with the same kit. On the route screen you can switch bikes and select
-asphalt or gravel for the entire ride, except on the wooden track
-and on Kopparen, which switches surface automatically at 4.67 km.
+with the same kit. Switch bikes on the route screen. Where available,
+the asphalt or gravel setting applies to the entire ride. Ghettodromen
+has a wooden track. Kopparen switches surface automatically at 4.67 km.
 Open your ride log to review activities or export FIT files.
 
 With manual watts, click a speed below Pause or press X to double
@@ -70,6 +174,44 @@ files on your PC. Sign out in the game first. To uninstall, close DRIV,
 remove its shortcut and remove %LOCALAPPDATA%\Programs\DRIV Unreal.
 
 KART OG KILDER    /    MAP DATA AND CREDITS
+
+Enebakk Rundt
+Race route based on the GPX track published by IK Hero.
+https://www.ikhero.no/informasjon-til-rytterneac65692e
+Ride line smoothed and sampled at two-metre intervals.
+Buildings, stops and land use © OpenStreetMap contributors, ODbL 1.0.
+BBBike Oslo and OpenStreetMap France, Akershus extract.
+https://download.openstreetmap.fr/extracts/europe/norway/
+https://www.openstreetmap.org/copyright
+Some fields and forests outside the source map are simulated.
+Terrain © Kartverket, DTM sampled at 20 m and adjusted to fit the road.
+https://wcs.geonorge.no/
+https://creativecommons.org/licenses/by/4.0/
+Derived data in Rides/Norge/DrivData/enebakk*.csv.
+
+Oslo Free Ride (coming soon)
+32 road sections and 28 junctions, adapted for riding in both directions.
+Derived data in Rides/Norge/DrivData/oslo-free*.csv. See the Oslo route
+sources below. This game map is unsuitable for real-world navigation.
+© OpenStreetMap contributors via BBBike, ODbL 1.0.
+© Kartverket, DTM 10, CC BY 4.0, resampled and adjusted to the roads.
+Statens vegvesen, NVDB, NLOD 2.0. Sections were joined and smoothed.
+https://www.openstreetmap.org/copyright
+https://creativecommons.org/licenses/by/4.0/
+https://data.norge.no/nlod/no/2.0
+
+Maridalen – lang runde / Gressbanen – Maridalen
+Start ved Teknisk museum for å sykle 17,70 km via Skar. Neste runde
+starter automatisk. Fra Gressbanen går turen via Ring 3 i 14,22 km
+og stopper ved museet. Ring 3 er kun en spilltrasé.
+Virtual roads only. Signs, tunnels and traffic are approximations.
+© OpenStreetMap contributors via BBBike (ODbL 1.0). Derived data in
+Rides/Norge/DrivData/maridalen*.csv and ring3*.csv.
+© Kartverket, DTM 10 m (CC BY 4.0), adapted for the riding surface.
+https://www.openstreetmap.org/copyright
+https://download.bbbike.org/osm/bbbike/Oslo/
+https://wcs.geonorge.no/
+https://creativecommons.org/licenses/by/4.0/
 
 Sørkedalen – Tryvann
 Bogstad camping – Skansebakken – Olaf Bulls vei – Gressbanen – Tryvann.
@@ -116,3 +258,36 @@ https://veloviewer.com/segments/632847
 DRIV uses Unreal® Engine. Unreal® is a trademark or registered trademark
 of Epic Games, Inc. in the United States of America and elsewhere.
 Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
+OSLO STREETS AND SERVICES
+Shops, schools, petrol stations and other services, and residential plots
+in lower Tryvann, adapted from OpenStreetMap contributors via BBBike.
+© OpenStreetMap contributors, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Derived data in Rides/Norge/DrivData/oslo-places.csv and tryvann-lots.csv.
+Additional points in Enebakk from OpenStreetMap via Mapcarta and
+the location links at https://apningstider.com (see enebakk-sites.csv).
+Only a selection of mapped locations is shown. Facades, sign placement,
+building sizes, colours and elevations are approximations.
+
+OSLO 3 KINGS / OSLO SPESIAL
+Roads, buildings and landmarks derived from OpenStreetMap via BBBike.
+© OpenStreetMap contributors, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Terrain and elevation adapted from Kartverket, DTM, sampled on a 10 m grid.
+© Kartverket, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+See also the Sørkedalen, Tryvann, Kongsveien and Ring 3 sources above.
+Adapted ride lines and scene tables are in Rides/Norge/DrivData.
+
+OSLO DAWN PATROL / OSLO PANORAMA
+Club route reference https://www.oslodawnpatrol.cc/
+The simulated loop has its own return connector at Dildonissen.
+Roads, buildings and land cover © OpenStreetMap contributors via BBBike,
+ODbL 1.0. https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Terrain © Kartverket, CC BY 4.0, resampled DTM and adjusted road heights.
+https://creativecommons.org/licenses/by/4.0/
+Adapted data in Rides/Norge/DrivData, dawn-patrol.csv,
+dawn-patrol-scene.csv and oslo-horizon.bin.

@@ -469,7 +469,13 @@ void ADrivPawn::Tick(float DeltaTime)
         if (Island)IslandInput(PC);
         if (Pressed(EKeys::C)) CameraMode=(CameraMode+1)%3;
         if (Pressed(EKeys::H)) bHideHUD=!bHideHUD;
+#if __has_include("DrivHub.h")
+        if(Pressed(EKeys::F8))DrivHub::AudioChange(true);
+        if(Pressed(EKeys::M))DrivHub::AudioChange(false);
+        bMuted=DrivHub::AllMuted();
+#else
         if (Pressed(EKeys::M)) bMuted=!bMuted;
+#endif
         if (Pressed(EKeys::V)) PanelMode=(PanelMode+1)%3;
         if (bPausedRide)
         {

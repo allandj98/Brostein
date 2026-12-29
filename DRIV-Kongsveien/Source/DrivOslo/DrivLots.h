@@ -8,6 +8,9 @@ struct FDrivLots
 {
     struct Entry { double Station, Offset, HalfWidth, HalfDepth; bool Garage; };
     std::vector<Entry> Sites;
+    // Surveyed roots on the terrain apron. Coordinates are in world cm.
+    struct VergeRoot { double X,Y,Z,Heading,Station; bool Meadow; };
+    std::vector<VergeRoot> Verge;
 
     void Add(double Station,double Offset,double HalfWidth,double HalfDepth,bool Garage)
     {

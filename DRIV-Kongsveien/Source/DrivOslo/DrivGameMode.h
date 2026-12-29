@@ -81,6 +81,8 @@ public:
  FDrivGroupCycle GroupCycle;
  FDrivEffort Effort;
  int32 PanelMode = 0, Lap = 1;
+ int32 StreetMapMode = 1;
+ FVector MapPoint(double D) const { return LaneAt(D); }
  bool IsPhotoTour() const { return PhotoIndex >= 0; }
  double TargetGrade() const { return Grade * Difficulty; }
  double Circuit() const {return (Path.Num()-1)*2.;}

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][string]$Work,
-      [string]$VersionFolder='TryvannTarn')
+      [string]$VersionFolder='OsloPluss')
 $ErrorActionPreference='Stop'
 # Ride from the menu as an isolated guest. Cruise controls, live devices
 # and user data stay untouched. Check both the summit and the auto-stop.

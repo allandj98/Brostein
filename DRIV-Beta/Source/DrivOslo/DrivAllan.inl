@@ -390,7 +390,7 @@
 
 
 
-        TagRange(GlassStart,192);
+        TagRange(GlassStart,192); ShadeStart=GlassStart; ShadeEnd=P[0].Num();
         const int32 HairStart=P[0].Num();
         // The crop, brushed crest and wisps share strand coordinates. Duplicate
         // the seam along u so filtering never runs through an entire lock.

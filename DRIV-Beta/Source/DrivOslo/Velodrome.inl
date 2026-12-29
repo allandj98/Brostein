@@ -105,24 +105,53 @@ struct FHall
                     return FVector::CrossProduct(Along,Sections[K].Slope).GetSafeNormal();
                 };
                 const FVector N=Normal(I),M=Normal(I+1);
-                FColor Dark=Colour,Bright=Colour;
+                FColor Dark=Colour,Bright=Colour,NextDark=Colour,NextBright=Colour;
                 if(Plank>=0)
                 {
-                    const int32 Joint=(I+Plank*13)/(15+Plank%9);
+                    const int32 Run=15+Plank%9,Offset=I+Plank*13;
+                    const int32 Joint=Offset/Run;
                     const double Wave=std::sin(Plank*3.7+Joint*8.177);
-                    const double Tone=.985+.047*Wave+.018*std::sin(I*.54+Plank);
-                    Dark=Shade(Colour,Tone*.927);
-                    Bright=Shade(Colour,Tone*1.033);
+                    const double Edge=.5*(L+R);
+                    const double Tyres=std::exp(-FMath::Square((Edge-12.)/35.))+
+                                        .53*std::exp(-FMath::Square((Edge-103.)/51.));
+                    const double Tone=(.976+.055*Wave)*(1.-.061*Tyres);
+                    // Longitudinal grain is continuous between survey rows
+                    // within each board. End grain changes only at a butt joint.
+                    auto Grain=[&](int32 K,double T){
+                        double A=.241*K+Plank*3.622+T;
+                        return .020*std::sin(A)+.011*std::sin(A*2.84+.31*Wave);
+                    };
+                    Dark=Shade(Colour,Tone*(.935+Grain(I,0.)));
+                    Bright=Shade(Colour,Tone*(1.036+Grain(I,1.1)));
+                    NextDark=Shade(Colour,Tone*(.935+Grain(I+1,0.)));
+                    NextBright=Shade(Colour,Tone*(1.036+Grain(I+1,1.1)));
+                    if(Offset%Run==0){
+                        const FVector JointLift=Up*.113;
+                        B.Quad(P+JointLift,P+(Q-P)*.026+JointLift,V+(W-V)*.026+JointLift,
+                               V+JointLift,Shade(Colour,Tone*.67));
+                    }
+                    // Follow the bank with short tapered fibres, below all
+                    // race paint. Their small parallax reads at tyre height.
+                    if(Offset%Run>=3 && Offset%Run<=8 && (Plank+Joint)%3!=1){
+                        auto Fibre=[&](const FSection& Section,int32 K,double Side){
+                            const double T=(K-3)/6.;
+                            const double Bend=.74*std::sin(3.141593*T+Wave);
+                            return Section.Track(Edge+2.12*Wave+Bend+Side*.36*std::sin(.1+2.91*T),.082);
+                        };
+                        const int32 K=Offset%Run;
+                        B.Quad(Fibre(A,K,-1.),Fibre(C,K+1,-1.),Fibre(C,K+1,1.),Fibre(A,K,1.),
+                               Shade(Colour,Tone*(Wave>.27?1.081:.83)));
+                    }
                 }
                 const int32 J=B.Vertex(P,N,Dark);
-                B.Vertex(Q,M,Dark); B.Vertex(W,M,Bright); B.Vertex(V,N,Bright);
+                B.Vertex(Q,M,NextDark); B.Vertex(W,M,NextBright); B.Vertex(V,N,Bright);
                 B.Face(J,J+1,J+2); B.Face(J,J+2,J+3);
             }
         };
         for(int32 J=0;J<74;++J)
         {
-            const double Tint=.963+.041*std::sin(J*1.72)+.037*std::sin(J*27.05);
-            Ribbon(-20.+10.*J,-10.+10.*J,0.,Paint(J%5?0xe6b57c:0xe1a96b,Tint),J);
+            const double Tint=.982+.036*std::sin(J*1.72)+.026*std::sin(J*27.05);
+            Ribbon(-20.+10.*J,-10.+10.*J,0.,Paint(J%5?0xe9c18d:0xddad77,Tint),J);
         }
         Ribbon(-112.,-20.,0.,Paint(0x309dc8));
         Ribbon(-112.,-108.,.2,White);
@@ -298,6 +327,18 @@ struct FHall
             B.Pole(A.Flat(937.,785.),C.Flat(937.,785.),5.,5.,Zinc,5);
             if(Aisle)
             {
+                // Safety nosings on the half steps and aisle marker lamps.
+                for(int32 K=0;K<11;++K){
+                    const double W=1050.+K*84.,H=702.+K*45.;
+                    Strip(W-40.,H,W-40.,H+22.5,Steel);
+                    Strip(W-40.,H+22.5,W,H+22.5,Shade(Zinc,.89));
+                    Strip(W-40.,H+22.95,W-33.,H+22.95,White);
+                    if(K%2==0){
+                        const FVector Pin=A.Flat(W-42.,H+12.)+Axis*18.;
+                        B.Box(Pin,FVector(24.,5.,12.),Ink,Axis);
+                        B.Box(Pin-Out*3.,FVector(16.,2.,5.),Paint(0xffe4aa),Axis);
+                    }
+                }
                 for(double X:{1070.,1470.,1880.})
                 {
                     const double Z=750.+.535*(X-1070.);
@@ -316,9 +357,22 @@ struct FHall
             if(J%2==0)
             {
                 const FVector Mid=(A.Flat(913.,1703.)+C.Flat(913.,1703.))*.5;
-                B.Box(Mid,FVector(202.,70.,38.),Steel,Axis);
-                for(int32 K=-2;K<=2;++K)
-                    B.Box(Mid+Axis*(K*38.)-Up*18.-Out*21.,FVector(31.,42.,22.),White,Axis);
+                B.Box(Mid,FVector(202.,57.,35.),Ink,Axis);
+                for(double Side:{-1.,1.}){
+                    const FVector Hanger=Mid+Axis*(Side*84.);
+                    B.Pole(Hanger,Hanger+Up*46.-Out*8.,4.,4.,Zinc,5);
+                }
+                const FVector Face=(-Out*.78-Up*.626).GetSafeNormal();
+                const FVector Rise=FVector::CrossProduct(Face,Axis);
+                for(int32 K=-2;K<=2;++K){
+                    const FVector Tile=Mid+Axis*(K*38.)+Face*40.;
+                    B.Pole(Tile-Face*27.,Tile,14.,17.,Steel,8);
+                    for(double V:{-1.,1.})for(double U:{-1.,1.}){
+                        const FVector Lamp=Tile+Axis*(U*7.3)+Rise*(V*7.3)+Face;
+                        const FVector Left=Axis*6.55,High=Rise*6.55;
+                        B.Quad(Lamp-Left-High,Lamp+Left-High,Lamp+Left+High,Lamp-Left+High,White);
+                    }
+                }
             }
         }
         // Bowstring trusses across the skylight. Their ends are borne by
@@ -348,6 +402,65 @@ struct FHall
         Board(46.); Board(171.);
         Flag(69.); Flag(194.);
     }
+    void Spectators()
+    {
+        // Small groups in alternating banks, with clear steps and sight
+        // lines to the boards. Keep silhouettes on the terraces so they
+        // stay seated through the bank transitions. Render this optional
+        // detail last, after the track and the mechanics' bays.
+        FRandomStream People(23517);
+        auto R=[&](){return double(People.FRand());};
+        const uint32 Coats[]={0xd94430,0xe1dcc8,0x698797,0x242e45,0xe5ac46,0x237f86,0xef5558,0x394b60};
+        const uint32 Skin[]={0xc98965,0x844e3a,0xffcca2,0xe1a986,0xf4bc9b};
+        const uint32 Hair[]={0x362826,0x493635,0x966748,0xc29663,0x26282f};
+        for(int32 J=0;J<100;++J){
+            if(J%5==2)continue;
+            const FSection A(2.5*J),C(2.5*(J+1));
+            const FVector Along=(C.Flat(1470.,0.)-A.Flat(1470.,0.)).GetSafeNormal();
+            const FVector Out=FVector::CrossProduct(Up,Along);
+            for(int32 Row=0;Row<11;++Row){
+                if(R()>(Row<6?.34:.13))continue;
+                const double X=1101.+Row*84.,Z=781.+Row*45.;
+                const FVector P=A.Flat(X,Z),Q=C.Flat(X,Z);
+                const int32 Seats=FMath::Max(1,int32((Q-P).Size()/53.));
+                const int32 Count=FMath::Min(Seats,People.RandRange(2,4));
+                const int32 First=People.RandRange(0,Seats-Count);
+                for(int32 K=First;K<First+Count;++K){
+                    if(!B.Fits(200))return;
+                    const FVector Seat=P+(Q-P)*((K+.5)/Seats)-Out*13.;
+                    const double Tall=.81+.23*R();
+                    const FVector Hips=Seat+Up*8.;
+                    const FVector Back=Hips+Up*(42.*Tall)-Out*(3.+R()*10.)+Along*(R()*8.-4.);
+                    const FVector Chin=Back+Up*(8.*Tall)-Out*3.;
+                    const FColor Jacket=Paint(Coats[People.RandRange(0,7)],.83+.24*R());
+                    const FColor Face=Paint(Skin[People.RandRange(0,4)]);
+                    const FColor Cap=R()<.24?Red:Paint(Hair[People.RandRange(0,4)]);
+                    const FColor Trousers=R()<.5?Ink:Steel;
+                    B.Pole(Hips-Up*5.,Back,15.,18.,Jacket,7,true);
+                    B.Pole(Back,Chin,6.,6.,Face,5);
+                    B.Pole(Chin,Chin+Up*17.,8.,10.,Face,7);
+                    B.Pole(Chin+Up*14.,Chin+Up*22.,10.8,7.,Cap,7,true);
+                    const bool Cheering=R()<.18;
+                    for(double S:{-1.,1.}){
+                        const FVector Joint=Hips+Along*(S*8.);
+                        const FVector Knee=Joint-Out*29.;
+                        const FVector Foot=Knee+Up*(-37.)+Out*3.;
+                        B.Pole(Joint,Knee,9.,7.,Trousers,5);
+                        B.Pole(Knee,Foot,7.,5.,Trousers,5);
+                        B.Pole(Foot,Foot-Out*12.,5.,4.,White,5,true);
+                        const FVector Arm=Back+Along*(S*15.)-Up*4.;
+                        const FVector Elbow=Arm+Along*(S*4.)-Out*10.+Up*(Cheering?16.:-21.);
+                        const FVector Hand=Cheering ? Elbow+Up*(17.+R()*9.)-Out*8. :
+                                                      Knee+Up*10.-Out*2.;
+                        B.Pole(Arm,Elbow,6.,5.2,Jacket,5);
+                        B.Pole(Elbow,Hand,5.2,4.2,Jacket,5);
+                        B.Pole(Hand,Hand+(Hand-Elbow).GetSafeNormal()*7.,4.6,3.,Face,5,true);
+                    }
+                }
+            }
+        }
+    }
+
     void Infield()
     {
         const FVector Floor(0.,0.,Datum-124.);
@@ -405,6 +518,27 @@ struct FHall
                 Tube(57.,94.,61.,83.,1.6,Ink); Tube(61.,83.,52.,79.,1.6,Ink);
                 B.Pole(Bike(0.,29.)+Across*5.,Bike(0.,29.)-Across*5.,9.,9.,Ink,12,true);
                 Box(S+26.,1340.,6.,18.,48.,10.,Steel);
+                // Three-drum warm-up rollers, with a narrow drive belt
+                // between the middle and front cylinders.
+                for(double Edge:{-1.,1.})
+                    Box(S-178.,1460.+Edge*31.,6.,159.,5.,12.,Team);
+                for(double X0:{-58.,-22.,48.}){
+                    FVector Drum=P(S-178.+X0,1460.,8.);
+                    B.Pole(Drum-Across*28.,Drum+Across*28.,6.5,6.5,Zinc,10,true);
+                    for(double End:{-1.,1.})
+                        B.Pole(Drum+Across*(End*27.),Drum+Across*(End*34.),2.,2.,Steel,6,true);
+                }
+                for(double H:{1.8,14.2})Box(S-165.,1484.,H,70.,1.8,1.4,Ink);
+                for(int32 K=0;K<4;++K)
+                    Box(S-100.,1216.5,20.+K*24.,94.,3.,2.7,Zinc);
+                // A row of bidons on the pit bench.
+                for(int32 K=0;K<3;++K){
+                    const FVector Bottle=P(S-176.+K*15.,1182.,109.);
+                    B.Pole(Bottle,Bottle+Up*18.,4.2,4.2,White,8);
+                    B.Pole(Bottle+Up*8.,Bottle+Up*14.,4.35,4.35,Team,8);
+                    B.Pole(Bottle+Up*18.,Bottle+Up*21.,4.2,2.,White,8);
+                    B.Pole(Bottle+Up*21.,Bottle+Up*24.,2.1,1.7,Ink,8,true);
+                }
             }
             // Timing camera and upright visible across the home straight.
             const FSection Gate(Side>0.?0.:125.);
@@ -412,6 +546,22 @@ struct FHall
             B.Box(Gate.Flat(-559.,295.),FVector(48.,80.,34.),Ink);
             B.Box(Gate.Flat(-518.,295.),FVector(22.,10.,23.),Teal);
             B.Box(Gate.Flat(-559.,231.),FVector(20.,43.,10.),Red);
+            const FVector Lens=Gate.Flat(-510.,295.);
+            B.Pole(Lens,Lens+Across*24.,11.,14.,Steel,12);
+            B.Pole(Lens+Across*24.,Lens+Across*26.,12.,12.,Ink,12,true);
+            B.Pole(Lens+Across*26.,Lens+Across*27.,7.,7.,Paint(0x4881a4),12,true);
+            B.Box(Gate.Flat(-572.,36.),FVector(23.,24.,50.),Red);
+            if(Side>0.){
+                // Brass last-lap bell on a bracket beside the home camera.
+                const FVector Knob=Gate.Flat(-573.,175.)-Along*66.;
+                const FColor Brass=Paint(0xca9643);
+                B.Pole(Knob,Knob+Along*66.,4.,4.,Steel,6);
+                B.Pole(Knob-Up*13.,Knob,3.,3.,Brass,8);
+                B.Pole(Knob-Up*36.,Knob-Up*12.,16.,9.,Brass,14,true);
+                B.Pole(Knob-Up*42.,Knob-Up*35.,22.,16.,Brass,14);
+                B.Pole(Knob-Up*51.,Knob-Up*32.,2.5,2.5,Ink,6);
+                B.Pole(Knob-Up*54.,Knob-Up*47.,5.,4.,Brass,8,true);
+            }
         }
     }
 };
@@ -425,8 +575,8 @@ void BuildVelodrome(UProceduralMeshComponent* Mesh)
     Hall.Deck();
     Hall.Gallery();
     Hall.Infield();
+    Hall.Spectators();
     const TArray<FVector2D> UV;
     const TArray<FProcMeshTangent> Tangents;
     Mesh->CreateMeshSection(0,Batch.Points,Batch.Indices,Batch.Normals,UV,Batch.Colors,Tangents,false);
 }
-

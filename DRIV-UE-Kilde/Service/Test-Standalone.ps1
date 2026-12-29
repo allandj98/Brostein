@@ -109,7 +109,7 @@ function Complete-DrivRide([int]$Expected=1,[int]$Bike=0,[switch]$Gravel,[string
 function Test-AssistedRide([string]$Route,[switch]$SwitchRoute){
     $before=($state.career.value -join '|')
     $profile=($state.routes | Where-Object id -eq $Route)
-    $request=if($Route -in 'kopparen','kongsveien'){"$Route|gravel"}else{$Route}
+    $request=if($Route -in 'kopparen','maridalen','ring3','dawn-patrol','enebakk','kongsveien'){"$Route|gravel"}else{$Route}
     Send-DrivAction ride $request
     Assert-DrivQA (($state.rideArgs.Split(' ') -contains '-DrivGravel') -eq ($Route -eq 'kongsveien')) 'Incorrect automatic road selection.'
     $key=[IO.File]::ReadAllText("$ipc\last-session.txt",$utf)
@@ -143,6 +143,23 @@ try{
     if(!$ReleasePackage){foreach($key in 'X','Y','Z','0'){Send-DrivAction login (($key*16)+'|1') -Rejected;Assert-LoggedOut}}
     Send-DrivAction guest
     Assert-NewProfile
+    $norway=@($state.routes | Where-Object region -eq 'Norge')
+    Assert-DrivQA ($norway.Count -eq 15 -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
+    Assert-DrivQA ($norway[5].id -eq 'oslo-3-kings' -and $norway[5].length -eq 36074 -and $norway[5].ascent -eq 940 -and
+        $norway[6].id -eq 'oslo-spesial' -and $norway[6].length -eq 56096 -and $norway[6].ascent -eq 1407) 'Wrong Oslo profiles.'
+    $race=$norway[8]
+    Assert-DrivQA ($race.id -eq 'enebakk' -and !$race.free -and $race.length -gt 80000 -and $race.length -lt 86000 -and $race.profile.Count -eq 96 -and $race.ascent -gt 550) 'Wrong Enebakk Rundt profile.'
+    Send-DrivAction preview oslo-free -Rejected
+    Send-DrivAction ride 'oslo-free|gravel' -Rejected
+    $dawn=$norway[7]
+    Assert-DrivQA ($dawn.id -eq 'dawn-patrol' -and $dawn.length -ge 32000 -and $dawn.length -lt 42000 -and
+        $dawn.profile.Count -eq 96 -and $dawn.profile[0] -eq $dawn.profile[-1] -and $dawn.ascent -gt 250) 'Wrong Dawn Patrol loop.'
+    $loop=$norway[3]
+    $link=$norway[4]
+    Assert-DrivQA ($loop.length -eq 17702 -and $loop.ascent -eq 261 -and $loop.profile.Count -eq 96 -and
+        $loop.profile[0] -eq $loop.profile[-1]) 'Wrong Maridalen profile.'
+    Assert-DrivQA ($link.length -eq 14218 -and $link.ascent -eq 213 -and $link.profile.Count -eq 96 -and
+        $link.profile[-1] -eq $loop.profile[0]) 'Wrong Ring 3 profile.'
     $tower=$state.routes | Where-Object id -eq 'tryvann'
     $valley=$state.routes | Where-Object id -eq 'sorkedalen'
     Assert-DrivQA ($tower.length -eq 6012 -and $tower.ascent -eq 392 -and $valley.length -eq 28848 -and $valley.ascent -eq 721) 'Wrong tower profiles.'
@@ -156,10 +173,28 @@ try{
         $roads=New-Item -ItemType Directory -Path "$QaRoot\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData"
         Copy-Item -LiteralPath "$QaRoot\Service\DRIV-Beta\Content\DrivData\tryvann-tarn.csv" -Destination $roads.FullName
         Copy-Item -LiteralPath "$QaRoot\Service\DRIV-Beta\Content\DrivData\kopparen.csv" -Destination $roads.FullName
-        foreach($world in 'DRIV-Kongsveien','Solara'){
+        foreach($id in 'maridalen','ring3','dawn-patrol','enebakk'){
+            Copy-Item -LiteralPath "$QaRoot\Service\DRIV-Beta\Content\DrivData\$id.csv" -Destination $roads.FullName
+            Send-DrivAction preview $id -Rejected
+            Write-DrivText "$($roads.FullName)\$id-scene.csv" 'IPC fixture'
+        }
+        foreach($id in 'sorkedalen','sorkedalen-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
+            Write-DrivText "$($roads.FullName)\$id.csv" 'IPC fixture'
+        }
+        foreach($world in 'DRIV-Kongsveien'){
             $null=New-Item -ItemType Directory -Path "$QaRoot\Worlds\DRIV-Beta\DrivOslo\Content\Rides\$world\DrivData"
         }
     }
+    foreach($id in 'maridalen','ring3','dawn-patrol','enebakk'){
+        Send-DrivAction preview "$id|gravel"
+        $rideArgs=$state.rideArgs.Split(' ')
+        Assert-DrivQA ($state.preview -and $state.world -eq 'DRIV-Beta' -and $rideArgs -contains "-DrivNorge=$id" -and
+            $rideArgs -notcontains '-DrivGravel') "Wrong preview or surface for $id."
+        Send-DrivAction entered
+        Send-DrivAction returned
+        Assert-DrivQA (!$state.riding -and !$state.diary.Count) "Preview added a guest ride for $id."
+    }
+    Write-Host 'PASS Enebakk Rundt, Dawn Patrol, Maridalen and Ring 3 profiles, scenery check, fixed asphalt and preview handoff.'
     Send-DrivAction preview kopparen
     Assert-DrivQA ($state.preview -and $state.world -eq 'DRIV-Beta' -and $state.rideArgs -match ' -DrivNorge=kopparen\b') 'Invalid Kopparen preview request.'
     Send-DrivAction entered
@@ -179,11 +214,19 @@ try{
     foreach($key in 'groups','create','cancel','join','sync','open','signup','leave'){Send-DrivAction $key -Rejected}
     Complete-DrivRide
     Test-AssistedRide kopparen -SwitchRoute
+    Test-AssistedRide enebakk
+    Test-AssistedRide dawn-patrol
+    Test-AssistedRide maridalen
+    Test-AssistedRide ring3
     Test-AssistedRide kongsveien
-    Test-AssistedRide s10
+    Assert-DrivQA ($state.routes.Count -eq 15) 'Fictional world in active catalogue.'
+    Send-DrivAction preview s10 -Rejected
+    Send-DrivAction preview solerna-11 -Rejected
+    Test-AssistedRide oslo-3-kings
+    Test-AssistedRide oslo-spesial
     Test-AssistedRide ghettodromen
     Test-AssistedRide tryvann
-    Write-Host 'PASS assisted checkout, route switch and no saved results across all three worlds.'
+    Write-Host 'PASS assisted checkout, route switch and no saved results across Norwegian courses.'
     Send-DrivAction equip '0:1'
     Assert-DrivBaseBike 1
     Send-DrivAction ride 'ghettodromen|gravel' -Rejected

@@ -7,12 +7,14 @@
 struct FDrivBodyDrive
 {
     double Phase=0., Strain=0., Press=0., Tuck=0., Look=0., Bank=0.;
+    double RidingWatts=0., Glance=0., ReachBottle=0.;
     void Step(double Dt,double Speed,double Rpm,double Watts,double Curve,double Ahead)
     {
         constexpr double Tau=6.283185307179586;
         auto Ramp=[](double X){ X=std::clamp(X,0.,1.); return X*X*(3.-2.*X); };
         const double Active=Ramp(Rpm/45.);
         const double Demand=Active*Ramp(Watts/510.);
+        RidingWatts+=(Watts*Active-RidingWatts)*(1.-std::exp(-Dt*3.));
         const double Grip=Active*Ramp(Watts/(5.1*std::max(50.,Rpm)));
         const double Lag=Demand>Strain ? .38 : .16;
         const double Decay=std::exp(-Lag*Dt);

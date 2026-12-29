@@ -54,11 +54,23 @@ void SDrivLobby::Act(FString Id){
     if(Id.IsEmpty())return;
     FString K=Id,V;int32 Colon=0;
     if(Id.FindChar(':',Colon)){K=Id.Left(Colon);V=Id.Mid(Colon+1);}
+    if(K==TEXT("photo") && Current==Page::Routes){
+        Gallery.Zoom=FMath::Clamp(FCString::Atoi(*V),0,2);return;
+    }
+    if(Gallery.Zoom && K==TEXT("back")){Gallery.Zoom=0;return;}
     if(K==TEXT("size")){if(GEngine && GEngine->GameViewport)GEngine->GameViewport->HandleToggleFullscreenCommand();return;}
     if(K==TEXT("language")){ToggleLanguage();return;}
     if(K==TEXT("skip")){SkipFilm=true;return;}
     if(K==TEXT("whole")){if(FilmTime>1.65)FilmStart=FPlatformTime::Seconds();FullFilm=true;return;}
     if(PendingRide || Watching)return;
+    if(K==TEXT("sort") && Current==Page::Routes && !Gallery.Zoom){
+        if(V!=TEXT("length") && V!=TEXT("ascent") && V!=TEXT("done"))return;
+        if(RouteSort!=V){RouteSort=V;ReverseSort=false;}
+        else if(!ReverseSort)ReverseSort=true;
+        else{RouteSort.Empty();ReverseSort=false;}
+        RevealRoute();
+        return;
+    }
     if(K==TEXT("workshop")){StartFilm(true);return;}
     if(K==TEXT("exit")){
         if(!Service.IsValid() || !FPlatformProcess::IsProcRunning(Service) ||
@@ -66,6 +78,7 @@ void SDrivLobby::Act(FString Id){
         return;
     }
     if(K==TEXT("back")){
+        if(OsloOptions && Current==Page::Routes){OsloOptions=false;return;}
         if(!Modal.IsEmpty()){Modal.Empty();Field.Empty();return;}
         if(Current==Page::Stats){Go(Page::Journal);return;}
         if(Current==Page::Welcome || Current==Page::Home){Modal=TEXT("exit");return;}
@@ -112,7 +125,7 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("routes")){Go(Page::Routes);return;}
     if(K==TEXT("journal")){Go(Page::Journal);return;}
     if(K==TEXT("account")){Go(Page::Account);return;}
-    if(K==TEXT("surface") && Current==Page::Routes && Route!=TEXT("ghettodromen") && Route!=TEXT("kopparen") && Route!=TEXT("sorkedalen")){
+    if(K==TEXT("surface") && Current==Page::Routes && CanChooseSurface(Route)){
         Gravel=V==TEXT("gravel");return;
     }
     if(K==TEXT("bikes")){
@@ -125,11 +138,31 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("community")){if(Route!=TEXT("tryvann")&&Route!=TEXT("kongsveien"))Route=TEXT("tryvann");Region=TEXT("Norge");Go(Page::Groups);return;}
     if(K==TEXT("scroll")){Scroll(FCString::Atoi(*V));return;}
     if(K==TEXT("region")){
+        if(V!=TEXT("Norge"))return;
         Region=V;Offset=0;
         for(const auto& It:Items(Data,TEXT("routes")))if(Txt(It->AsObject(),TEXT("region"))==Region){Route=Txt(It->AsObject(),TEXT("id"));break;}
         return;
     }
-    if(K==TEXT("route")){Route=V;return;}
+    if(K==TEXT("route")){
+        if(V==TEXT("oslo-free"))return;
+        Route=V;Outing=0;OsloOptions=false;return;
+    }
+    if(K==TEXT("music") || K==TEXT("sound")){AudioChange(K==TEXT("music"));return;}
+    if(K==TEXT("oslo")){OsloOptions=!OsloOptions;return;}
+    if(K==TEXT("event")){
+        if(V==TEXT("5"))return;
+        Outing=FMath::Clamp(FCString::Atoi(*V),0,4);
+        const TCHAR* Which[]={TEXT(""),TEXT("dawn-patrol"),TEXT("maridalen"),TEXT("tryvann"),TEXT("sorkedalen")};
+        if(Outing)Route=Which[Outing];
+        RevealRoute();return;
+    }
+    if(K==TEXT("place")){Origin=FMath::Clamp(FCString::Atoi(*V),0,5);return;}
+    if(K==TEXT("season")){Season=FMath::Clamp(FCString::Atoi(*V),0,3);return;}
+    if(K==TEXT("sky")){Sky=FMath::Clamp(FCString::Atoi(*V),0,3);return;}
+    if(K==TEXT("pace")){if(Route!=TEXT("enebakk"))Pace=1-Pace;return;}
+    if(K==TEXT("drone")){Drone=!Drone;return;}
+    if(K==TEXT("ghost")){if(Route!=TEXT("enebakk"))ShowGhost=!ShowGhost;return;}
+    if(K==TEXT("riders")){if(Route!=TEXT("enebakk"))Riders=!Riders;return;}
     if(K==TEXT("start")){if(CanRide(Data))Send(TEXT("ride"),CourseRequest(Route));else Go(Page::Home);return;}
     if(K==TEXT("delay")){GroupDelay=FMath::Clamp(GroupDelay+FCString::Atoi(*V),1,1440);return;}
     if(K==TEXT("capacity")){GroupCapacity=FMath::Clamp(GroupCapacity+FCString::Atoi(*V),2,100);return;}
@@ -142,7 +175,7 @@ void SDrivLobby::Act(FString Id){
         else Note(Txt(O,TEXT("detail")),true);
         return;
     }
-    if(K==TEXT("preview")){Send(K,CourseRequest(V));return;}
+    if(K==TEXT("preview")){if(V!=TEXT("oslo-free"))Send(K,CourseRequest(V));return;}
     if(K==TEXT("edit")){
         if(V!=TEXT("kg") && V!=TEXT("height") && V!=TEXT("title") && V!=TEXT("note"))return;
         Field=V;Entry=V==TEXT("title")?Filter:V==TEXT("note")?Txt(Data,TEXT("note")):Txt(Data,V==TEXT("height")?TEXT("cm"):TEXT("kg"));
@@ -170,7 +203,7 @@ void SDrivLobby::Act(FString Id){
 }
 // Offscreen regression tests enter by the same actions as the visible widgets.
 void SDrivLobby::Test(double Now){
-    if(Now-StartTime>185){Write(QA/TEXT("timeout.txt"),I(Step)); FPlatformMisc::RequestExit(false);return;}
+    if(Now-StartTime>330){Write(QA/TEXT("timeout.txt"),I(Step)); FPlatformMisc::RequestExit(false);return;}
     if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))return;
     if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));FPlatformMisc::RequestExit(false);return;}
     const FString A=QAPlan[Step];
@@ -188,9 +221,32 @@ void SDrivLobby::Test(double Now){
            QAPending!=FCString::Atoi(*Fields[2]) || int32(QAAssisted)!=FCString::Atoi(*Fields[3]))return;
         Write(QA/(TEXT("rate-")+I(Step)+TEXT(".txt")),A+TEXT(" ")+Decimal(QARideSeconds)+TEXT(" s ")+Decimal(RideMetres)+TEXT(" m ")+Decimal(RidePower)+TEXT(" W"));
     }
+    if(A.StartsWith(TEXT("audio "))){
+        if(!QAKey.IsEmpty())return;
+        const FString Actual=I(int(MusicOn))+TEXT(" ")+I(int(MasterOff));
+        if(A.Mid(6)!=Actual){Write(QA/TEXT("missing.txt"),A+TEXT(" got ")+Actual);FPlatformMisc::RequestExit(false);return;}
+        Write(QA/(TEXT("audio-")+I(Step)+TEXT(".txt")),Actual+TEXT(" ")+I(TrackCursor)+TEXT(" ")+I(TrackBytes.Num()));
+    }
+    if(A.StartsWith(TEXT("key ")) && OnRoad && Ready) QAKey=A.Mid(4);
     if(A.StartsWith(TEXT("pedal "))){
         if(!OnRoad || !Ready || IsPaused || Txt(Data,TEXT("mode"))!=TEXT("manual"))return;
         QATarget=FCString::Atod(*A.Mid(6));
+    }
+    if(A==TEXT("enebakk-stop")){
+        if(!OnRoad || !Ready || !IsPaused || Route!=TEXT("enebakk"))return;
+        Write(QA/TEXT("enebakk-stop.txt"),FString::Printf(TEXT("%.1f"),RideMetres));
+    }
+    if(A.StartsWith(TEXT("race "))){
+        if(!OnRoad || !Ready || Route!=TEXT("enebakk") || RaceCount!=FCString::Atoi(*A.Mid(5)))return;
+        Write(QA/(TEXT("pack-")+I(Step)+TEXT(".txt")),I(RaceCount));
+    }
+    if(A==TEXT("museum-stop")){
+        if(!OnRoad || !Ready || !IsPaused || Route!=TEXT("ring3"))return;
+        Write(QA/TEXT("museum-stop.txt"),FString::Printf(TEXT("%.1f"),RideMetres));
+    }
+    if(A==TEXT("oslo-stop")){
+        if(!OnRoad || !Ready || !IsPaused || (Route!=TEXT("oslo-3-kings") && Route!=TEXT("oslo-spesial")))return;
+        Write(QA/TEXT("oslo-stop.txt"),FString::Printf(TEXT("%.1f"),RideMetres));
     }
     if(A==TEXT("valley-stop")){
         if(!OnRoad || !Ready || !IsPaused || Route!=TEXT("sorkedalen"))return;
@@ -203,6 +259,12 @@ void SDrivLobby::Test(double Now){
     }
     if(A==TEXT("road")){
         Write(QA/(TEXT("ride-")+I(Step)+TEXT(".txt")),WorldMode+TEXT(" ")+Decimal(RideMetres)+TEXT(" m ")+Decimal(RidePower)+TEXT(" W"));
+    }else if(A==TEXT("route-order")){
+        if(Current!=Page::Routes || Gallery.Zoom)return;
+        // Use actual hit targets, not the sorting helper, to check rendered order.
+        FString Rows=Route;
+        for(const auto& Zone:Zones)if(Zone.Id.StartsWith(TEXT("route:")))Rows+=TEXT("\n")+Zone.Id.Mid(6);
+        Write(QA/(TEXT("order-")+I(Step)+TEXT(".txt")),Rows);
     }else if(A==TEXT("finish")){
         if(!OnRoad || !Ready)return;
         Leave();

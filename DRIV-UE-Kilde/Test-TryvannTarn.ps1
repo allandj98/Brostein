@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][string]$Work,
-      [string]$VersionFolder='TryvannTarn')
+      [string]$VersionFolder='OsloPluss')
 $ErrorActionPreference='Stop'
 $plan=@('ready','click guest','in','click watts','input 251','click manual',
         'click route:tryvann','shot Meny','click start','act skip','road')

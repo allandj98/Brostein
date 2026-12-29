@@ -60,10 +60,10 @@ try{
     Send-TestCommand login 000000 -FailExpected
     Send-TestCommand login '123456|1'
     if(!$state.login -or !$state.remember -or $state.name -ne 'Allan'){throw 'Login failed'}
-    if($state.routes.Count -ne 27){throw "Unexpected count $($state.routes.Count) routes"}
+    if($state.routes.Count -ne 15){throw "Unexpected count $($state.routes.Count) routes"}
     foreach($route in $state.routes){if(!$route.profile.Count){throw "Missing profile $($route.id)"}}
     $norway=@($state.routes|Where-Object region -eq 'Norge')
-    if($norway.Count -ne 8 -or 'sorkedalen' -notin $norway.id -or 'kopparen' -notin $norway.id -or 'Oslo' -in $state.routes.region){throw 'Invalid Norway route list'}
+    if($norway.Count -ne 15 -or 'enebakk' -notin $norway.id -or 'dawn-patrol' -notin $norway.id -or 'maridalen' -notin $norway.id -or 'ring3' -notin $norway.id -or 'sorkedalen' -notin $norway.id -or 'kopparen' -notin $norway.id -or 'Oslo' -in $state.routes.region){throw 'Invalid Norway route list'}
     $up=$norway|Where-Object id -eq 'lysebotn-opp'
     $ab=$norway|Where-Object id -eq 'lysebotn-sirdal'
     $ba=$norway|Where-Object id -eq 'sirdal-lysebotn'
@@ -71,7 +71,7 @@ try{
     if($up.length -ne 7500 -or $oval.length -ne 250 -or $oval.ascent -ne 0 -or $ab.length -ne $ba.length -or
         $ab.length -lt 47000 -or $ab.ascent -le $ba.ascent -or $ab.profile[0] -ne $ba.profile[-1] -or
         $ab.profile[-1] -ne $ba.profile[0]){throw 'Incorrect distances, elevation gain or directions'}
-    Write-Host "PASS local login, session lock, 27 routes & elevation profiles"
+    Write-Host "PASS local login, session lock, 15 routes & elevation profiles"
     Send-TestCommand manual 1801 -FailExpected
     Send-TestCommand manual 251
     Send-TestCommand gear '+1'
@@ -136,20 +136,18 @@ try{
         if(!$Probe.Count){$Probe=@($state.routes.id)}
     }
     foreach($name in $Probe){
+        if($name -eq 'oslo-free'){continue}
         if($InProcess){
             Send-TestCommand ride $name
-            $world=switch($name){ {$_ -in 'tryvann','lysebotn-opp','lysebotn-sirdal','sirdal-lysebotn','ghettodromen','kopparen','sorkedalen'}{'DRIV-Beta'} kongsveien{'DRIV-Kongsveien'} default{'Solara'}}
+            $world=switch($name){ {$_ -in 'tryvann','lysebotn-opp','lysebotn-sirdal','sirdal-lysebotn','ghettodromen','kopparen','sorkedalen','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-3-kings','oslo-spesial'}{'DRIV-Beta'} kongsveien{'DRIV-Kongsveien'} default{throw "Unknown course $name"}}
             $key=Get-Content "$qa\last-session.txt" -Raw
             if($state.world -ne $world -or $state.gamePid -ne $PID -or $state.preview -or $state.playing -or
                !$state.rideArgs.Contains($key) -or $state.rideArgs -notmatch '-DrivAutoStart' -or
                $state.rideArgs -notmatch '-DrivManualWatts=251' -or $state.rideArgs -notmatch '-DrivBikeKg='){
                 throw "Incorrect ride request $name"
             }
-            if($name -in 'lysebotn-sirdal','sirdal-lysebotn','lysebotn-opp','ghettodromen','kopparen','sorkedalen'){
+            if($name -in 'lysebotn-sirdal','sirdal-lysebotn','lysebotn-opp','ghettodromen','kopparen','sorkedalen','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-3-kings','oslo-spesial'){
                 if(!$state.rideArgs.Contains("-DrivNorge=$name ")){throw "Missing course selection $name"}
-            }
-            if($world -eq 'Solara' -and $state.rideArgs -notmatch ('-Solara='+($name -replace '^solerna-|^s','')+'\b')){
-                throw "Incorrect island or Solara index for $name"
             }
             [IO.File]::WriteAllText($key+'.ready','ready',$utf)
             Send-TestCommand entered

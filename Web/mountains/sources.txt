@@ -1,0 +1,74 @@
+KILDER FOR tools/mountains
+Hentet 29.12.2026. Kun åpne geodata, ingenting er tegnet for hånd.
+
+FILER
+roads.json        {"trollstigen","dalsnibba","homlong","grande"}: [[lat, lon, z], ...] i kjøreretning.
+trollstigen.json  Terreng, lokalt origo Åndalsnes 62.5671, 7.6873.
+dalsnibba.json    Terreng, lokalt origo Geiranger 62.1015, 7.2053. Dekker også homlong og grande.
+Terrengformat: {lat,lon,e,n,step,nx,ny,z}. z er base64 av int16 LE i hele meter, z[j*nx+i],
+i = øst (stigende), j = nord (stigende). E = e + i*step, N = n + j*step,
+N = (lat-lat0)*111320, E = (lon-lon0)*111320*cos(lat0).
+
+KOORDINATER
+Kildene er i EPSG:5973 (ETRS89/UTM33 + NN2000), regnet om til breddegrad/lengdegrad med pyproj.
+ETRS89 er brukt som WGS84. Forskjellen er under 1 meter. Høyder er meter over havet i NN2000.
+
+1. VEILINJER OG VEIHØYDER: Statens vegvesen, Nasjonal vegdatabank (NVDB)
+   Ruter:  https://nvdbapiles.atlas.vegvesen.no/vegnett/api/v4/beta/vegnett/rute
+   Dok:    https://nvdb-docs.atlas.vegvesen.no/nvdbapil/v4/Rute/
+   Lisens: NLOD 1.0, https://data.norge.no/nlod/no/1.0
+   Krediteres slik: "Inneholder data under norsk lisens for offentlige data (NLOD)
+   tilgjengeliggjort av Statens vegvesen."
+
+   trollstigen  Fv64 og E136 fra Åndalsnes stasjon, Sogge bru, Fv63 til parkeringen ved besøkssenteret.
+   dalsnibba    Fv63 fra Geiranger havn til Djupvasshytta, kobling PV99871 og Nibbevegen PV1118.
+   homlong      KV1110 (Maråkvegen), KV1111 (Homlungsvegen) og privat vei til enden på Homlong.
+   grande       Fv63 mot Ørnevegen, så privat vei ned til fjorden ved Grande.
+   dalsnibba, homlong og grande starter i samme punkt, Fv63 ved havnen.
+
+   Alle punktene fra NVDB er beholdt. Der avstanden var over 20 m, er det satt inn ekstra punkter
+   på rett linje mellom dem (trollstigen 264, dalsnibba 86, homlong 12, grande 6).
+
+   Unntak: 21 punkter på de siste ca. 270 m til Dalsnibba har ikke høyde i NVDB. De, og punktet
+   rett før (NVDB lå 3 m lavt), har høyde fra DTM1, kilde 2. Ingen høyder er ukjente (null).
+   På bruer er høyden veibanen, ikke terrenget under.
+
+2. TERRENG: Kartverket, Nasjonal høydemodell DTM1 (NHM_DTM_25833)
+   Tjeneste: https://hoydedata.no/arcgis/rest/services/NHM_DTM_25833/ImageServer
+   Omtale:   https://kartkatalog.geonorge.no/metadata/0f0a0f38-00c4-4213-a9e5-2d861dc4abb0
+   Lisens:   CC BY 4.0, https://creativecommons.org/licenses/by/4.0/deed.no
+   Vilkår:   https://www.kartverket.no/api-og-data/vilkar-for-bruk
+   Krediteres slik: "© Kartverket", med lenke til https://www.kartverket.no
+   Hentet i 10 m oppløsning og avlest hver 60. meter. Fjorden er 0, uten dybder.
+
+   Tjenesten leverte ugyldige verdier i en firkant på 1,3 x 1,3 km i fjorden vest for Åndalsnes.
+   Sjøen der er satt til 0, og 18 punkter i strandkanten (10 m-rutenettet) er hentet fra kilde 3.
+
+3. KONTROLL OG STRANDPUNKTENE OVER: Terrain Tiles (Terrarium), z=12
+   https://registry.opendata.aws/terrain-tiles/
+   https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
+   Kreditering: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+   "Norway terrain data © Kartverket"
+
+4. BARE KONTROLL, INGEN DATA HERFRA I FILENE
+   OpenStreetMap via Overpass, ODbL: https://www.openstreetmap.org/copyright
+   OSRM: https://project-osrm.org
+   Kartverket punkthøyder: https://ws.geonorge.no/hoydedata/v1/ (høydekurver, opptil 27 m feil langs
+   veiene, derfor ikke brukt)
+
+KONTROLL
+              km      start -> slutt (moh)   laveste/høyeste   punkter   størst avvik fra OSM-vei
+trollstigen   20,87   9,9 -> 696,4           2,4 / 696,4       2018      4,3 m
+dalsnibba     20,93   12,5 -> 1471,4         12,5 / 1471,4     5430      10,9 m
+homlong       2,51    12,5 -> 24,0           1,5 / 25,9        230       1,6 m
+grande        2,28    12,5 -> 1,9            1,8 / 33,3        263       1,6 m
+
+Trollstigen har 11 hårnålssvinger i linjen, og linjen går over Stigfossbrua og Soggebrua.
+Veihøydene avviker typisk under 0,5 m fra DTM1, utenom bruer og underganger.
+
+              nx x ny     e, n              høyder (moh)
+trollstigen   149 x 297   -3780, -15240     0 til 1785
+dalsnibba     184 x 246   -3840, -10560     0 til 1775
+
+Med 60 m mellom punktene ligger veien opptil 19 m over eller under terrengflaten i bratt terreng
+(9 av 10 punkter innenfor ca. 6 m). Terrenget må derfor tilpasses veilinjen i spillet.

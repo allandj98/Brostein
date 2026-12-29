@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Output,[Parameter(Mandatory)][string]$Work,
-      [string]$VersionFolder='Direkte')
+      [string]$VersionFolder='OsloPluss')
 $ErrorActionPreference='Stop'
 # A disposable guest cycles every physics step. "pedal" advances simulation
 # time at 251 W until the requested cumulative station, not a teleport.
