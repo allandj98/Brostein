@@ -2,6 +2,8 @@
 
 Kjør kommandoene fra prosjektroten i Windows PowerShell på Windows x64. Bruk en kort, skrivbar mappe utenfor kildekoden. Testene bruker egne mapper.
 
+For målinger i pakket spill, følg [ytelsesplanen for Windows](Ytelse.md).
+
 ## Kontroller kildegenerering uten Unreal
 
 Kjør `.\DRIV-UE-Kilde\Test-SourceChecks.ps1` i Windows PowerShell. Testen bruker midlertidige kopier, genererer alle tre verdener og den frittstående tjenesten med `-GenerateOnly`, og prøver deretter ett treff for lite og ett for mye. GitHub Actions kjører testen før tjenesten kompileres. Testen starter verken Unreal eller spillet.
