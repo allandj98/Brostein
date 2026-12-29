@@ -4,6 +4,7 @@ import {join,resolve} from 'node:path';
 import {Script} from 'node:vm';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {registration,installHamar,addHamarScene} from './hamar.mjs';
 const root=import.meta.dirname;
 const out=resolve(process.argv[2]||join(root,'dist'));
 assert.notEqual(out,root);
@@ -27,11 +28,11 @@ for(const [name,bytes] of Object.entries(JSON.parse(data[4]))){
  photos[name]=put(name,'jpg',Buffer.from(bytes,'base64'));
 }
 const packed=get('3d/rider.pack.js');
-const map=put('routes','js','const routes='+data[1]+';\nconst cityGraph='+data[2]+';\n'+packed);
+const map=put('routes','js','const routes='+data[1]+registration+';\nconst cityGraph='+data[2]+';\n'+packed);
 const terrain=readFileSync(join(root,'../DRIV-Beta/Content/DrivData/oslo-horizon.bin'));
 assert.equal(terrain.toString('ascii',0,4),'OSL1');
 const dem=terrain.subarray(16,16+696*546*2).toString('base64');
-const code=['course','road','places','nature','rider','traffic','summit','engine'].map(n=>get('3d/'+n+'.js')).join('\n').replace('__ELEVATION__',dem);
+const code=addHamarScene(['course','road','places','nature','rider','traffic','summit','engine'].map(n=>get('3d/'+n+'.js')).join('\n').replace('__ELEVATION__',dem));
 const css=[
  '#driv3d{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}',
  '.drivQuality{display:flex;gap:4px;background:#051225;padding:4px;border:1px solid #344762;border-radius:13px;margin:10px 0}',
@@ -45,6 +46,7 @@ function sub(a,b){
  assert.ok(html.includes(a),'Expected template marker '+a.slice(0,70));
  html=html.replace(a,()=>b);
 }
+installHamar(sub);
 sub(data[0],'const musicSrc='+JSON.stringify(music)+';\nconst photos='+JSON.stringify(photos)+';');
 sub('src="data:image/jpeg;base64,\'+photos','src="\'+photos');
 sub('</style>',css+'\n'+get('3d/ride.css')+'\n</style>');
