@@ -184,6 +184,7 @@ class Controller:
         self.owned = self.lost = self.uncertain = False
         self.grade = 0   # hundredths of a percent
         self.crr = ASPHALT_CRR
+        self.target = self.confirmed = None
         self.last_write = NEVER
 
     def indication(self, _sender, raw):
@@ -217,6 +218,7 @@ class Controller:
             self.pending = None
 
     async def release(self):
+        self.target = self.confirmed = None
         if not self.owned:
             return
         self.owned = False
@@ -245,6 +247,16 @@ class Controller:
                 return
             next_grade, next_crr = 0, ASPHALT_CRR
             print("Motstandsstyring aktiv.")
+        elif self.target is not None:
+            if self.target == self.confirmed or time.monotonic() - self.last_write < INTERVAL:
+                return
+            watts = self.target
+            await self.command(struct.pack("<Bh", 0x05, watts))
+            self.confirmed = watts
+            self.last_write = time.monotonic()
+            return
+        elif self.confirmed is not None:
+            next_grade, next_crr = 0, ASPHALT_CRR
         elif ((self.grade == game.grade and self.crr == game.crr)
               or time.monotonic() - self.last_write < INTERVAL):
             return
@@ -256,8 +268,67 @@ class Controller:
             next_grade = max(self.grade - budget, min(self.grade + budget, game.grade))
         # Indoor Bike Simulation Parameters: 0 m/s wind, variable Crr, Cw 0.32.
         await self.command(struct.pack("<BhhBB", 0x11, 0, next_grade, next_crr, 32))
+        self.confirmed = None
         self.grade, self.crr = next_grade, next_crr
         self.last_write = time.monotonic()
+
+
+class Wattlock:
+    def __init__(self, controller, limits):
+        import tkinter as tk
+        low, high, step = struct.unpack("<hhH", limits)
+        if not step or low > high:
+            raise ValueError("Ugyldig effektområde fra rulla.")
+        self.options = range(low, high + 1, step)
+        self.options = [w for w in self.options if 50 <= w <= 600]
+        if not self.options:
+            raise ValueError("Ingen støttede mål mellom 50 og 600 W.")
+        self.watts = min(self.options, key=lambda w: abs(w - 150))
+        self.controller = controller
+        self.closed = False
+        self.root = tk.Tk()
+        self.root.title("DRIV  /  Wattlock")
+        self.root.attributes("-topmost", True)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.label = tk.Label(self.root, bg="#102340", fg="white", font=("Arial", 14), pady=10)
+        self.label.grid(row=0, column=0, columnspan=4, sticky="ew")
+        for i, delta in enumerate((-25, -5, 5, 25)):
+            tk.Button(self.root, text=f"{delta:+}", width=7,
+                      command=lambda d=delta: self.adjust(d)).grid(row=1, column=i)
+        self.lock = tk.Button(self.root, text="Lås ERG", command=self.enable)
+        self.lock.grid(row=2, column=0, columnspan=2, sticky="ew")
+        tk.Button(self.root, text="Tilbake til bakker", command=self.unlock).grid(
+            row=2, column=2, columnspan=2, sticky="ew")
+
+    def adjust(self, delta):
+        choices = [w for w in self.options if (w - self.watts) * delta > 0]
+        if choices:
+            self.watts = min(choices, key=lambda w: abs(w - self.watts - delta))
+            if self.controller.target is not None:
+                self.enable()
+
+    def enable(self):
+        self.controller.target = self.watts
+
+    def unlock(self):
+        self.controller.target = None
+
+    def close(self):
+        self.closed = True
+        self.root.destroy()
+
+    def poll(self, game):
+        c = self.controller
+        active = game.active() and c.owned
+        self.lock.config(state="normal" if active else "disabled")
+        mode = "Venter på tur"
+        if active:
+            mode = "Bakker" if c.confirmed is None else f"ERG {c.confirmed} W"
+            if c.target != c.confirmed:
+                mode = "Venter på svar"
+        measured = game.values.get("watts", (0,))[0]
+        self.label.config(text=f"{mode}  ·  Mål {self.watts} W\\nMålt {measured} W")
+        self.root.update()
 
 
 async def run(args):
@@ -280,7 +351,7 @@ async def run(args):
         transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
             lambda: game, local_addr=("127.0.0.1", 0), family=socket.AF_INET
         )
-        controller = heart_task = None
+        controller = heart_task = panel = None
         try:
             await client.start_notify(BIKE, game.notify)
             print("Tilkoblet", device.name or "FTMS", "· data til 127.0.0.1:47639")
@@ -293,6 +364,10 @@ async def run(args):
                     if len(feature) < 8 or not struct.unpack_from("<I", feature, 4)[0] & (1 << 13):
                         raise RuntimeError("Rulla støtter ikke FTMS-bakkesimulering. Prøv uten --control.")
                 controller = Controller(client)
+                if getattr(args, "wattlock", False):
+                    if not service.get_characteristic(FEATURE) or not (feature[4] & 8):
+                        raise RuntimeError("Rulla annonserer ikke FTMS-effektstyring.")
+                    panel = Wattlock(controller, await client.read_gatt_char(uuid(0x2AD8)))
                 await client.start_notify(CONTROL, controller.indication)
                 if service.get_characteristic(STATUS):
                     await client.start_notify(STATUS, controller.status)
@@ -303,6 +378,10 @@ async def run(args):
                 heart_task = asyncio.create_task(stream_heart(args.heart, device.address, game))
             while client.is_connected:
                 if controller:
+                    if panel:
+                        panel.poll(game)
+                        if panel.closed:
+                            return
                     await controller.tick(game)
                 await asyncio.sleep(0.05)
             raise RuntimeError("Bluetooth-forbindelsen ble brutt. Start broen på nytt.")
@@ -322,7 +401,9 @@ def main():
     parser.add_argument("--device", metavar="NAVN", help="Hele Bluetooth-navnet. Standard er første KICKR.")
     parser.add_argument("--heart", metavar="NAVN", help="Hele Bluetooth-navnet på en egen pulssensor.")
     parser.add_argument("--control", action="store_true", help="Tillat at spillet styrer motstanden.")
+    parser.add_argument("--wattlock", action="store_true", help="Åpne ERG-panel og tillat motstandsstyring.")
     args = parser.parse_args()
+    args.control |= args.wattlock
     if sys.version_info < (3, 11):
         parser.error("Bruk Python 3.11 eller nyere.")
     try:
