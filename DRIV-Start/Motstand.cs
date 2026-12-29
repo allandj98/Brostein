@@ -1,4 +1,5 @@
 using System;
+using Forms=System.Windows.Forms;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -183,6 +184,75 @@ partial class DrivSensor {
         if(failure!=null)throw failure;
     }
 
+    static volatile PowerLock activePower;
+    internal static bool ErgShift(int delta){
+        var power=activePower;
+        return power!=null && power.Adjust(delta,true);
+    }
+
+    sealed class PowerLock {
+        internal volatile int Target,Sent;
+        internal volatile bool Ready,Closed;
+        int low,high,step,selected;
+        internal bool Configure(int min,int max,int increment){
+            if(increment<=0 || max<min)return false;
+            low=min+Math.Max(0,(50-min+increment-1)/increment)*increment;
+            if(low>Math.Min(600,max))return false;
+            high=low+(Math.Min(600,max)-low)/increment*increment;
+            step=increment*Math.Max(1,(5+increment-1)/increment);
+            selected=low+Math.Max(0,(Math.Min(150,high)-low)/increment)*increment;
+            Ready=true;
+            return true;
+        }
+        internal void Reset(){lock(this){Ready=false;Target=Sent=0;}}
+        internal void Toggle(){lock(this){if(Ready)Target=Target==0?selected:0;}}
+        internal bool Adjust(int direction,bool bar){
+            lock(this){
+                if(!Ready || (bar && Target==0))return false;
+                selected=Math.Max(low,Math.Min(high,selected+direction*step));
+                if(Target!=0)Target=selected;
+                return true;
+            }
+        }
+        internal void Open(){
+            var thread=new Thread(new ThreadStart(Panel));
+            thread.IsBackground=true;
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+        }
+        void Panel(){
+            using(var form=new Forms.Form())
+            using(var timer=new Forms.Timer()){
+                form.Text="DRIV  /  Wattlock";
+                form.TopMost=true;
+                form.ControlBox=false;
+                form.FormBorderStyle=Forms.FormBorderStyle.FixedToolWindow;
+                form.ClientSize=new System.Drawing.Size(284,72);
+                form.StartPosition=Forms.FormStartPosition.Manual;
+                form.Left=16;form.Top=150;
+                var label=new Forms.Label{Left=8,Top=7,Width=270,Height=22};
+                var down=new Forms.Button{Left=6,Top=32,Width=65,Height=32,Text="-"+step+" W"};
+                var up=new Forms.Button{Left=213,Top=32,Width=65,Height=32,Text="+"+step+" W"};
+                var toggle=new Forms.Button{Left=73,Top=32,Width=138,Height=32};
+                form.Controls.AddRange(new Forms.Control[]{label,down,toggle,up});
+                down.Click+=delegate{Adjust(-1,false);};
+                up.Click+=delegate{Adjust(1,false);};
+                toggle.Click+=delegate{Toggle();};
+                timer.Interval=100;
+                timer.Tick+=delegate{
+                    if(Closed){form.Close();return;}
+                    lock(this){
+                        form.Visible=Ready;
+                        label.Text=(Sent!=Target?"Venter på rulla":Sent==0?"Bakker":"ERG aktiv")+"   |   Mål "+selected+" W";
+                        toggle.Text=Target==0?"Lås ERG":"Tilbake til bakker";
+                    }
+                };
+                timer.Start();
+                Forms.Application.Run(form);
+            }
+        }
+    }
+
     sealed class GradeWorker {
         internal volatile bool End;
         GradeRide bound;
@@ -201,6 +271,9 @@ partial class DrivSensor {
                         ShowGrade("Kun målinger. Fant ikke FTMS for bakkesimulering.");
                         return;
                     }
+                    bool supported=motor.Power.Configure(link.MinW,link.MaxW,link.StepW);
+                    motor.Power.Reset();
+                    bool opened=false;
                     ShowGrade("Stigning støttes. DRIV ber om styring ved start.");
                     while(!End && Running){
                         var next=gradeRide;
@@ -211,6 +284,11 @@ partial class DrivSensor {
                         if(link.Port.Lost)throw new InvalidOperationException("Styring mistet. Koble til rulla på nytt.");
                         if(Desired().HasValue && !link.Enabled)await link.Enable();
                         await motor.Step();
+                        if(supported && Desired().HasValue){
+                            activePower=motor.Power;
+                            motor.Power.Ready=true;
+                            if(!opened){motor.Power.Open();opened=true;}
+                        }
                         await Task.Delay(bound!=null?ControlPollMs:65);
                     }
                 }catch(Exception e){
@@ -219,6 +297,8 @@ partial class DrivSensor {
                     if(bound!=null)bound.Disabled=true;
                     gradeUnavailable=true;
                 }
+                motor.Power.Closed=true;
+                if(activePower==motor.Power)activePower=null;
                 try{await motor.Release();}
                 catch(Exception){warning="Nullstilling ubekreftet. Sjekk rulla.";gradeUnavailable=true;}
                 if(warning!=null)ShowGrade("Kun målinger. "+warning);
