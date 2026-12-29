@@ -85,6 +85,8 @@ Bruk en egen gren per oppgave. Beskriv hvilken klient det gjelder, hva som skal 
 
 > Undersøk hvordan nettspillet varsler om tap av wattmåling. Les AGENTS.md og Web/DRIV-Nett.html. Følg hendelsen fra siste måling til pause og varsel. Oppgi tidsgrensen og hvilke tester som dekker den. Bruk bare simulerte data og la filene være uendret.
 
+Før en større oppgave kan du bruke [den korte meldingen og oppgavemalene](docs/Oppgaver.md). Se også [gjennomgangen av agentinstruksene](docs/Agentgjennomgang.md).
+
 Ved kodeendringer bruker du [PR-malen](.github/pull_request_template.md) for å beskrive resultat og gjenstående risiko.
 
 [AGENTS.md](AGENTS.md) forklarer hvordan klientene settes sammen. [DRIV checks](.github/workflows/checks.yml) kjører begge versjonene av Node.js og Python samt Chrome og en separat Windows-test av C#-tjenesten på pull requests og kan startes manuelt. Arbeidsflyten bygger eller publiserer ikke selve spillet.
