@@ -212,3 +212,67 @@ test('Unreadable storage is preserved and the paused ride can be discarded expli
   assert.equal(store.get(profileKey), 'invalid');
   assert.equal(tab.messages.filter(m => m.type === 'driv:ride').length, 0);
 });
+
+test('Every selectable route has a unique, registered diary ID', () => {
+  const { run } = game();
+  const ids = run('routes.map(r=>r.id)');
+  const registered = run('diaryRoutes.map(r=>r.id)');
+  // These values are part of the v1 storage contract, even after retirement.
+  assert.deepEqual(Array.from(registered).slice(0, 11), [
+    'tryvann', 'kongsveien', 'solerna-14', 'solerna-13', 'solerna-15', 'solerna-12',
+    'solerna-16', 'solerna-17', 'solerna-18', 'solerna-19', 'solerna-20'
+  ]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(registered).size, registered.length);
+  for (const id of ids) {
+    assert.match(id, /^[a-z0-9-]+$/);
+    assert.ok(registered.includes(id), id);
+  }
+});
+
+test('The 0.2.2 and 0.2.3 diary order survives reordering, insertion and retirement', () => {
+  const names = ['Tryvann', 'Kongsveien', 'Perlerunden', 'Monte Solerna', 'Panorama',
+    'Øya rundt', 'Nordveggen', 'Olivenveien', 'Stjernepasset', 'Hav til hav', 'Vestkysten'];
+  const history = names.map((_, i) => ({ i, sec: 300, m: 800 + i, w: 251, h: 15, date: 42 }));
+  const { run, store, html } = game();
+  const original = JSON.stringify({ kg: 75, watts: 251, history });
+  store.set(profileKey, original);
+  run(`routes.reverse();
+    routes.splice(routes.findIndex(r=>r.n==='Perlerunden'),1);
+    routes.unshift({...routes[0],id:'new-road',n:'New road'});
+    init('${profile}','nb'); handle('log')`);
+  const titles = () => [...html().matchAll(/class="rideEntry"><div><b>([^<]+)<\/b>/g)].map(m => m[1]);
+  assert.deepEqual(titles(), names);
+  assert.equal(store.get(profileKey), original, 'Opening the diary must not migrate data');
+  run("handle('lang')");
+  assert.equal(titles()[2], 'Pearl Loop');
+  run("handle('ride'); handle('gravel')");
+  assert.deepEqual(JSON.parse(store.get(profileKey)).history, history);
+});
+
+test('A new ride keeps its identity and legacy slot when the menu changes', async () => {
+  const { run, store, html } = game(390, 844);
+  run(`routes.reverse();
+    init('${profile}', 'nb'); idx=routes.findIndex(r=>r.n==='Monte Solerna');
+    player.watts=251; handle('start');
+    for(let i=0;i<300;i++)advance(1/30); handle('pause')`);
+  await run("handle('finish')");
+  const [record] = JSON.parse(store.get(profileKey)).history;
+  assert.equal(record.routeId, 'solerna-13');
+  assert.equal(record.i, 3);
+  run(`init('', 'nb'); routes.splice(routes.findIndex(r=>r.id==='solerna-13'),1);
+    init('${profile}', 'nb'); handle('log')`);
+  assert.match(html(), /<b>Monte Solerna<\/b>/);
+});
+
+test('Unknown route IDs never borrow another title or inject saved text into the diary', () => {
+  const { run, store, html } = game();
+  const record = { i: 0, routeId: '<img src=x>', sec: 120, m: 600, w: 251, h: 12, date: 42 };
+  store.set(profileKey, JSON.stringify({ kg: 75, watts: 251, history: [record] }));
+  run(`init('${profile}','nb'); handle('log')`);
+  assert.match(html(), /Ukjent rute/);
+  assert.match(html(), /251 W/);
+  assert.doesNotMatch(html(), /Tryvann|<img/);
+  run("handle('ride'); handle('bike:1')");
+  assert.deepEqual(JSON.parse(store.get(profileKey)).history, [record]);
+});
