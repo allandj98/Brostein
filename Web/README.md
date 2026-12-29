@@ -1,5 +1,9 @@
 # DRIV på nett
 
+## Treningsdata og FIT
+
+Etter en lagret tur kan innloggede spillere velge **Last ned FIT** i dagboken. Last ned før neste lagrede tur eller før du forlater spillet. Filen blir på enheten etter utlogging. Se [treningsdata og dashboard](../docs/Treningsdata.md) for innhold, begrensninger og testkommandoer.
+
 ## 3D i nettleseren
 
 Velg **3D · Høy** for skygger og lengre sikt, **3D · Normal** for lavere belastning eller **Lett** for den stiliserte visningen. Valget lagres i nettleseren. 3D krever WebGL 2. Hvis 3D ikke starter, går spillet over til Lett. Rutene og syklistens bevegelser bygger på data fra Windows-utgaven. Terreng, vegetasjon, bygninger og utsikt gjenskapes i nettleseren og kan se annerledes ut.
