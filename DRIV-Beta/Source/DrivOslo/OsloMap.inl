@@ -5,6 +5,22 @@ const auto& Crowd=Bike->Bunch;
 const FLinearColor Azure(.038f,.72f,1.f,1.f), Mint(.19f,1.f,.54f,1.f), Amber(1.f,.52f,.035f,1.f);
 const float CardY=385.f, CardX=W-332;
 const bool AtFork=Bike->bFree && End-Bike->Metres<=195.;
+// Keep the shortcut card between the window controls and navigation.
+{
+    const bool SecondRow=Bike->IsTryvann() || Bike->InOslo();
+    Box(CardX,291,304,SecondRow?82:46,Ink,14);
+    auto Shortcut=[&](float DX,float DY,const TCHAR* Key,const TCHAR* Action){
+        Box(CardX+DX,DY,36,26,FLinearColor(.025f,.14f,.24f,1.f),7);
+        Label(CardX+DX,DY+4,Key,Azure,14,36,true,true);
+        Label(CardX+DX+43,DY+4,Action,Ice,14,96);
+    };
+    Shortcut(11,301,TEXT("Tab"),TEXT("Kart"));
+    Shortcut(157,301,TEXT("C"),TEXT("Kamera"));
+    if(Bike->IsTryvann())Shortcut(11,337,TEXT("P"),TEXT("Pissestopp"));
+    else if(AtFork)Shortcut(11,337,TEXT("‹ ›"),TEXT("Velg vei"));
+    else if(Bike->InOslo())Shortcut(11,337,TEXT("K"),TEXT("Rekorder"));
+    if(Bike->InOslo())Shortcut(157,337,TEXT("I"),TEXT("Drikk"));
+}
 if(Book.Map){
     const bool Wide=Book.Map==2;
     const double Ratio=Wide?.047:.43;
@@ -48,7 +64,10 @@ if(Book.Map){
         const double Here=Bike->Metres+ForwardSign*I*Stride;
         if(!Bike->IsOsloLoop() && (Here<0. || Here>End))continue;
         const FVector2D Q=ProjectRoad(Bike->MapPoint(Here));
-        if(Have && OnMap(Q)&&OnMap(Prev))Line2D(Prev,Q,I>0?Azure:Ash,Wide?3.f:4.f);
+        if(Have && OnMap(Q) && OnMap(Prev)){
+            Line2D(Prev,Q,Ink,Wide?6.f:8.f);
+            Line2D(Prev,Q,I>0?Azure:Ash,Wide?3.f:5.f);
+        }
         Prev=Q;Have=true;
     }
     auto Dot=[&](FVector2D Q,FLinearColor Tint,float R){
@@ -61,9 +80,15 @@ if(Book.Map){
     if(Bike->GroupRide.Active()&&Bike->GroupRide.Connected())
         for(const auto& Peer:Bike->GroupRide.Peers)if(Peer.Present())Dot(ProjectRoad(Bike->MapPoint(Peer.Display)),Mint,4.f);
     if(!Bike->bEnebakk && Book.GhostAt>=0.)Dot(ProjectRoad(Bike->MapPoint(Book.GhostAt)),Ice,3.5f);
-    const FVector2D Nose=Anchor-FVector2D(0.,9.);
-    for(double S:{-1.,1.})Line2D(Nose,Anchor+FVector2D(6.*S,5.),Ice,4.6f);
-    Dot(Anchor,Azure,3.f);
+    // Ground distance in metres, using the same projection as the road.
+    const float BarWidth=float(Ratio*(Wide?1000.:100.));
+    Box(CardX+14,CardY+168,BarWidth+14,31,Ink,6);
+    Label(CardX+16,CardY+170,Wide?TEXT("1 km"):TEXT("100 m"),Ice,12,BarWidth+10,true);
+    Box(CardX+21,CardY+190,BarWidth,2,Ice,0);
+    for(float Offset:{0.f,BarWidth})Box(CardX+20+Offset,CardY+186,2,6,Ice,0);
+    const FVector2D Nose=Anchor-FVector2D(0.,12.);
+    for(double S:{-1.,1.})Line2D(Nose,Anchor+FVector2D(8.*S,6.),Ice,5.f);
+    Dot(Anchor,Azure,4.f);
     Box(CardX+16,CardY+216,8,8,Azure,4);Label(CardX+31,CardY+212,TEXT("Du"),Ice,13);
     if(Bike->bEnebakk){
         Label(CardX+83,CardY+212,TEXT("Mål på Skullerud"),Ash,13,202);
