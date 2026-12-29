@@ -6,21 +6,43 @@ import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+
+// Fresh process per measurement so RSS does not carry over between cases.
+const cases = {
+  reference: [1, 100, 50],
+  small: [1, 25, 50],
+  double: [2, 25, 50],
+  split: [4, 25, 50],
+  peak: [4, 32, 50],
+  sustained: [4, 32, 300],
+};
+const scenario = process.argv[2] ?? 'reference';
+if (scenario === '--scale') {
+  for (const name of Object.keys(cases)) {
+    const child = spawnSync(process.execPath, [process.argv[1], name], {stdio:'inherit'});
+    if (child.error) throw child.error;
+    if (child.status !== 0) process.exitCode = 1;
+  }
+  process.exit(process.exitCode ?? 0);
+}
+assert.ok(Object.hasOwn(cases, scenario), 'Expected --scale or a known scenario');
+const [rooms, size, waves] = cases[scenario];
 
 const key = () => randomBytes(32).toString('hex');
 const adminToken=key();
-const riders=Array.from({length:100},key);
+const riders=[];
 let virtual=Date.now();
-const start=virtual+30_000;
+const start=virtual+Math.max(30_000,rooms*size*250+5000);
 let liveAt;
 const clock=()=>liveAt ? start+Date.now()-liveAt : virtual;
 const service=makeServer({database:':memory:',adminToken},clock);
-const agent=new http.Agent({keepAlive:true,maxSockets:100});
+const agent=new http.Agent({keepAlive:true,maxSockets:rooms*size});
 service.listen(0,'127.0.0.1');
 await once(service,'listening');
-const request=(path,token,payload)=>new Promise((ok,fail)=>{
-  const data=Buffer.from(JSON.stringify(payload));
-  const req=http.request({host:'127.0.0.1',port:service.address().port,path:'/v1/events'+path,agent,method:'POST',
+const request=(path,token,payload,method='POST',pool=agent)=>new Promise((ok,fail)=>{
+  const data=Buffer.from(JSON.stringify(payload) ?? '');
+  const req=http.request({host:'127.0.0.1',port:service.address().port,path:'/v1/events'+path,agent:pool,method,
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Content-Length':data.length}},
   res=>{
     const chunks=[];
@@ -34,38 +56,92 @@ const request=(path,token,payload)=>new Promise((ok,fail)=>{
     });
     res.on('error',fail);
   });
+  req.setTimeout(5000,()=>req.destroy(new Error('Loopback timeout')));
   req.on('error',fail);
   req.end(data);
 });
+function checkPeers(result, rider, complete) {
+  assert.equal(result.event.id, rider.room.id);
+  if (complete) {
+    assert.equal(result.event.online,size);
+    assert.equal(result.peers.length,8);
+  }
+  const seen=new Set();
+  for (const peer of result.peers) {
+    const other=rider.room.members.get(peer.name);
+    assert.ok(other && other!==rider && !seen.has(peer.name), 'Foreign, duplicate or self peer');
+    seen.add(peer.name);
+    // Requests in one wave race. Only the last or in-flight position is valid.
+    assert.ok(peer.m===other.last || peer.m===other.next, 'Unexpected peer position');
+  }
+}
+
+async function join(rider, expected, pool=agent) {
+  const result=await request('/'+rider.room.id+'/join',rider.token,{name:rider.name},'POST',pool);
+  assert.equal(result.event.joined,expected);
+  checkPeers(result,rider,false);
+}
+
 try {
-  const {event}=await request('',adminToken,{title:'Lokal prøve',route:'tryvann',start,capacity:100});
-  for (const [n,token] of riders.entries()) {
-    virtual+=250; // simulate the sign-up window, preserve the actual per-IP limits
-    const signup=await request('/'+event.id+'/join',token,{name:'Rytter '+n});
-    assert.equal(signup.event.joined,n+1);
+  for (let i=0;i<rooms;i++) {
+    const {event}=await request('',adminToken,{title:'Lokal prøve '+i,route:'tryvann',start,capacity:size});
+    const room={id:event.id,members:new Map()};
+    for (let n=0;n<size;n++) {
+      virtual+=250;
+      const rider={room,token:key(),name:'R'+i+'-'+n,n,origin:start,last:0,next:0,speed:6+riders.length/50};
+      room.members.set(rider.name,rider);
+      riders.push(rider);
+      await join(rider,n+1);
+    }
   }
   const latencies=[];
-  let longestWave=0;
+  const rssStart=process.memoryUsage.rss();
+  let peak=rssStart, longestWave=0, reconnects=0, restarts=0, errors=0, firstError;
   liveAt=Date.now();
-  for(let wave=0;wave<50;wave++){
+  for(let wave=0;wave<waves;wave++){
     const t=Date.now();
-    await Promise.all(riders.map(async (token,n)=>{
+    // Reconnect on a fresh socket. A separate rider leaves and starts from zero.
+    if (scenario!=='reference' && wave%15===10) {
+      for (const rider of riders.filter(r=>r.n===0)) {
+        await join(rider,size,false);
+        reconnects++;
+      }
+      for (const rider of riders.filter(r=>r.n===1)) {
+        const path='/'+rider.room.id+'/join';
+        assert.equal((await request(path,rider.token,undefined,'DELETE')).ok,true);
+        rider.last=rider.next=0;
+        await join(rider,size,false);
+        rider.origin=clock();
+        restarts++;
+      }
+    }
+    for (const rider of riders) rider.next=(clock()-rider.origin)*rider.speed/1000;
+    await Promise.all(riders.map(async rider=>{
       const before=performance.now();
-      const speed=6+n/50;
-      const result=await request('/'+event.id+'/tick',token,{m:(clock()-start)*speed/1000,speed,dir:1,rpm:85,w:250});
-      latencies.push(performance.now()-before);
-      if (wave>0) {
-        assert.equal(result.event.online,100);
-        assert.equal(result.peers.length,8);
-        assert.ok(result.peers.every(r=>r.name!=='Rytter '+n));
+      try {
+        const result=await request('/'+rider.room.id+'/tick',rider.token,
+          {m:rider.next,speed:rider.speed,dir:1,rpm:85,w:250});
+        latencies.push(performance.now()-before);
+        checkPeers(result,rider,wave>0);
+      } catch (error) {
+        errors++;
+        firstError ??= error;
       }
     }));
+    for (const rider of riders) rider.last=rider.next;
+    peak=Math.max(peak,process.memoryUsage.rss());
     longestWave=Math.max(longestWave,Date.now()-t);
     await wait(Math.max(0,liveAt+(wave+1)*200-Date.now()));
   }
   latencies.sort((a,b)=>a-b);
-  console.log(JSON.stringify({transport:'HTTP loopback',riders:riders.length,ticks:latencies.length,
-    elapsedMs:Date.now()-liveAt,p95Ms:Math.round(latencies[Math.floor(latencies.length*.95)]),longestWaveMs:longestWave}));
+  const mib=bytes=>Math.round(bytes/1024/1024*10)/10;
+  const ticks=riders.length*waves;
+  const rssEnd=process.memoryUsage.rss();
+  console.log(JSON.stringify({transport:'HTTP loopback',node:process.version,scenario,rooms,
+    riders:riders.length,ticks,reconnects,restarts,errors,errorRate:errors/ticks,
+    elapsedMs:Date.now()-liveAt,p95Ms:latencies.length ? Math.round(latencies[Math.floor(latencies.length*.95)]) : null,
+    longestWaveMs:longestWave,rssMiB:{start:mib(rssStart),peak:mib(Math.max(peak,rssEnd)),end:mib(rssEnd)}}));
+  if (firstError) throw firstError;
 } finally {
   agent.destroy();
   service.close();

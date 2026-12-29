@@ -18,6 +18,27 @@ Testene kjører HTTP på lokale porter med en egen klokke og en simulert kontotj
 
 Kjør `node Online/server/load-test.mjs` for en separat prøve med 100 simulerte ryttere på samme tur. Den sender 5 000 oppdateringer over lokal HTTP på omtrent ti sekunder. Etter første runde kontrollerer den at alle 100 er på nett og at hver deltaker mottar åtte andre ryttere. Målingen omfatter server og nettklient på samme PC. Den dekker verken grafikk eller forsinkelser på Internett.
 
+### Flere samtidige rom
+
+Kjør `node Online/server/load-test.mjs --scale` fra prosjektroten. Beregn omtrent to minutter per Node-versjon. Kjør versjonene etter hverandre på samme maskin. Prøven er frivillig og ligger utenfor hurtigtestene. Den bruker bare 127.0.0.1, tilfeldig port, simulerte deltakere og en ny SQLite-database i minnet per prøve. Den leser ingen spillerfiler.
+
+Hver rad starter i en egen prosess. Bruk navnet i stedet for `--scale` for å gjenta én rad, for eksempel `node Online/server/load-test.mjs split`.
+
+| Prøve | Rom × ryttere | Sekunder | Posisjonsmeldinger |
+|---|---:|---:|---:|
+| reference | 1 × 100 | 10 | 5 000 |
+| small | 1 × 25 | 10 | 1 250 |
+| double | 2 × 25 | 10 | 2 500 |
+| split | 4 × 25 | 10 | 5 000 |
+| peak | 4 × 32 | 10 | 6 400 |
+| sustained | 4 × 32 | 60 | 38 400 |
+
+Alle rom bruker Tryvann samtidig. Testen simulerer tiden mellom påmeldinger, deretter sendes fem oppdateringer per sekund per rytter i sanntid. Maksimalt 640 oppdateringer per sekund holder seg under grensen på 700 for én IP. I alle prøver utenom referansen kobler én rytter per rom til igjen med samme identitet på en ny HTTP-forbindelse hvert tredje sekund. En annen melder seg ut og starter på nytt fra null. Øvrige ryttere forblir påmeldt.
+
+Testen sjekker rom-ID, navn og posisjon i svarene. Siden oppdateringene sendes samtidig, godtas både forrige og pågående posisjon. Etter første runde kreves åtte forskjellige andre ryttere og riktig antall tilkoblede per rom.
+
+Hver JSON-linje viser p95 for besvarte posisjonsmeldinger i millisekunder, lengste runde inkludert eventuelle tilkoblinger, og feil som antall og andel av alle posisjonsmeldinger. Feil i HTTP-svar eller innhold gir feilstatus. Feil ved påmelding eller utmelding avbryter den aktuelle prøven. RSS i MiB gjelder klient og server samlet ved start, høyeste observerte verdi og slutt. Utvalget tas etter påmelding, etter hver runde og ved slutt. Dette er ikke en måling av SQLite alene eller av maksimal kapasitet i drift.
+
 ## Drift bak HTTPS
 
 1. Bruk en egen maskin med nøyaktig klokke, et domene og en egen systembruker. Kjør én prosess mot én lokal SQLite-fil. Flere parallelle prosesser vil gi separate grupper og innloggingsøkter. Gi brukeren skrivetilgang bare til datamappen. Hold port 8787 på loopback.
