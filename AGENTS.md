@@ -15,6 +15,12 @@ For large changes, check the latest shared base, related branches and open PRs f
 - Keep the current standalone choices intact unless the task changes them. Guest rides are temporary. Profiles stay isolated. Road, gravel and time trial bikes are available from the start. The shop, chests and group rides are disabled in this build. Preserve existing saved progress.
 - The live account service runs separately. Use simulated identities, temporary folders and loopback for tests. Keep credentials, device identifiers, player files, purchased assets and Unreal binaries out of the repository. Check for newly generated `SecurityToken` entries in Unreal configuration before staging changes.
 
+## Web game handoff
+
+- Maintain browser gameplay in `Web/` and 3D rendering in `Web/3d/`. Site routes, accounts, statistics and Supabase belong in [driv-allan](https://github.com/allandj98/driv-allan).
+- Follow [Web/README.md](Web/README.md) to build and test a clean revision. Keep local prototypes out of deliveries. Record the commit and generated `GAME_VERSION`. A delivery uses the entire `Web/dist/` in a separate site PR under `public/driv/`.
+- Coordinate changes to frame messages, diary keys and ride fields with the site. Test guest and synthetic profile flows, including reopening an existing diary. A game merge does not authorize publication.
+
 ## Verification
 
 - See [developer setup](docs/Utvikling.md) for versions and installation. From the repository root, run `node scripts/check.mjs` with Node 24 and 26 and `python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py` with Python 3.11 and 3.14. Report missing environments explicitly.

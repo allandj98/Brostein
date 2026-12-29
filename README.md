@@ -149,6 +149,12 @@ Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [gr
 | Fellesturer, posisjoner og påmelding | [Node-server og API](Online/server) |
 | Lage en Windows-installasjon | [Byggeveiledning](docs/Windows.md) og [installasjonsprogram](DRIV-UE-Kilde/Installer) |
 
+## Spillkode og nettsted
+
+Her i DRIV utvikler vi Windows-spillet og [nettspillet](Web/README.md), inkludert ruter, grafikk, sensorer og turdagbok. [driv-allan](https://github.com/allandj98/driv-allan) inneholder Lovable-nettstedet, kontoer, statistikk, Supabase og integrasjonen på `/spill`.
+
+En merge her oppdaterer ikke nettstedet. Bygg og test en bestemt commit med [byggeveiledningen](Web/README.md). Lever hele `Web/dist/` i en egen PR til [driv-allan](https://github.com/allandj98/driv-allan#oppdatere-nettspillet). Oppgi kildecommit og `GAME_VERSION` fra bygget. Avtal endringer i meldinger, turdata eller lagringsnøkler på tvers av repoene før utrulling.
+
 ## Samarbeid
 
 Se [endringsloggen](CHANGELOG.md) for forskjellen mellom kildekoden og siste dokumenterte beta. Følg [sjekklisten for utgivelse](docs/Utgivelse.md) før en ny versjon deles.
