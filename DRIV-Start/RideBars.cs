@@ -39,6 +39,7 @@ static class RideBars {
     static void Notify(){if(DrivSensor.Changed!=null)DrivSensor.Changed();}
     internal static void Shift(int direction){
         if(direction!=1 && direction!=-1)return;
+        if(DrivSensor.ErgShift(direction))return;
         lock(gearLock)gear=Math.Max(1,Math.Min(24,gear+direction));
         var d=dispatcher;
         if(d!=null && !d.HasShutdownStarted)d.BeginInvoke(new Action(Notify));
