@@ -18,6 +18,7 @@ void ADrivPawn::ResetRide(double Start)
     bReturning = false;
     bFinished = false;
     if(Island) ResetIsland();
+    if (!(Start >= 0. && Start <= CourseLength())) Start = 0.;
     Metres = Start;
     Ftp.Reset(RouteId==FtpHill::Id?Start:0.);
     if(RouteId==FtpHill::Id && !bLive && !bSensorOnly && DrivManualWatts()<0) DemoWatts=FtpHill::DemoPower(Start);

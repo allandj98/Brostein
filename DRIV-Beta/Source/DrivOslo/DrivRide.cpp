@@ -17,12 +17,13 @@ void ADrivPawn::ResetRide(double Start)
 {
     Traffic.Reset(*this);
     Session.BeginLeg();
+    if (!(Start >= 0. && Start <= RouteLength())) Start = 0.;
     // A jump is a discontinuity even if we are paused. Do not reproject
     // the last view from another part of the climb onto the new location.
     const bool bJump=bReturning || Metres!=Start;
     bPausedRide = true;
     bReturning = false;
-    Metres = FMath::Clamp(Start,0.,RouteLength());
+    Metres = Start;
     LastLapTime=BestLapTime=LapStartTime=0.;
     ClimbTimer = FDrivSegment{};
     PhotoIndex = -1;
