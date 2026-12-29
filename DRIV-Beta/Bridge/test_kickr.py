@@ -213,5 +213,33 @@ class TrainerControl(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.control.owned)
 
 
+class WattlockTests(unittest.IsolatedAsyncioTestCase):
+    async def test_lock_adjust_unlock_pause(self):
+        c = k.Controller(SimpleNamespace(is_connected=True))
+        c.command = AsyncMock()
+        game = SimpleNamespace(active=lambda: True, grade=800, crr=40)
+        await c.tick(game)
+        panel = k.Wattlock.__new__(k.Wattlock)
+        panel.controller, panel.options, panel.watts = c, range(50, 601), 250
+        panel.enable()
+        for target in (250, 255):
+            c.last_write = k.NEVER
+            await c.tick(game)
+            c.command.assert_awaited_with(struct.pack("<Bh", 5, target))
+            self.assertEqual(c.confirmed, target)
+            panel.adjust(5)
+        panel.unlock()
+        await c.tick(game)
+        self.assertEqual(c.command.await_args.args[0][0], 17)
+        panel.enable()
+        c.last_write = k.NEVER
+        await c.tick(game)
+        game.active = lambda: False
+        await c.tick(game)
+        c.command.assert_awaited_with(bytes([1]))
+        self.assertIsNone(c.target)
+        self.assertIsNone(c.confirmed)
+
+
 if __name__ == "__main__":
     unittest.main()
