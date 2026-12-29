@@ -23,7 +23,7 @@ Som i [arkitekturauditen](Arkitekturaudit.md) teller vi alle lokale .cpp-, .h- o
 - **Lagring** i DrivSession.h. Kongsveien og Solara er identiske. Beta teller hver fullførte 250-metersrunde på bane i TrackLaps, men setter Finishes til én. Både sammendrag og datastrøm får rundetallet. Vanlige turer bruker Finishes. DrivRideStream.h er identisk i alle tre.
 - **Sensorer** i DrivTelemetry.cpp. Beta sender tillegget `,100` på grus. Broen velger rullemotstand for sykkelen, og ordinær melding gjenoppretter grunnunderlaget. Kongsveien og Solara sender ordinære meldinger. Solara ugyldiggjør en påbegynt, uferdig FTP-test ved signaltap.
 
-**Åpent spørsmål** ved endring av startposisjon. Beta begrenser Start til rutens lengde ved nullstilling. De andre to tilordner Start direkte. Kontroller innkommende verdier ved rutebytte før det avgjøres om dette bør samordnes. Ulike filer alene påviser ingen feil.
+**Startposisjon etter 0.2.3**. Ved nullstilling i alle tre verdener skal en start utenfor ruta gi 0 meter. På en rute på 10 km skal −1 m og 12 km gi 0 m. Kontroller at 0, 5 og 10 km beholdes. I Solara må kontrollen bruke lengden etter at øyruta er opprettet, og FTP-testen må bruke samme start som rytteren.
 
 ## Felles testplan for pakket Windows-spill
 
