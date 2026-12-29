@@ -26,7 +26,7 @@ function createDrivRenderer(T,output,fail){
  fade.addColorStop(0,'#fff');fade.addColorStop(.56,'#ffffff8c');fade.addColorStop(1,'#ffffff00');
  paint.fillStyle=fade;paint.fillRect(0,0,128,128);shadow.material.map=new T.CanvasTexture(ink);
  scene.add(shadow);
- let signature='',app,nature,places,road,traffic,summit,rider,bike=-1,playing=false,lastW=0,lastH=0,scale=1,prev=0,slow=0,fast=0,average=17,lastPos=-1;
+ let signature='',app,nature,places,road,traffic,summit,rider,bike=-1,currentKit,playing=false,lastW=0,lastH=0,scale=1,prev=0,slow=0,fast=0,average=17,lastPos=-1;
  const chunks=new Map(),step=160,focus=new T.Vector3(),target=new T.Vector3();
  function release(g){
    g.removeFromParent();
@@ -80,7 +80,7 @@ function createDrivRenderer(T,output,fail){
      road.build(g,a,b);nature.build(g,a,b);places.build(g,a,b);
    }
  }
- function draw(clock,mode){
+ function draw(clock,mode,kit){
    const ride=trip||null,r=activeLeg(),s=ride?station():0,active=state==='play',base=routes[idx];
    const id=ride?.nav?r.i:base.id+(ride?.returning?'-retur':'');
    const setup=ride||player;
@@ -89,9 +89,9 @@ function createDrivRenderer(T,output,fail){
    if(code!==signature){load(id,r,mode,setup);signature=code}
    const liveTime=ride?.sec??clock/1000,drone=ride?.drone&&active;
    const view=active?(drone?3:ride.cameraMode||0):-1,eyes=view===1,wide=view===2;
-   if(bike!==setup.bikeType||!rider){
+   if(bike!==setup.bikeType||currentKit!==kit||!rider){
      if(rider){scene.remove(rider.root);rider.dispose()}
-     bike=setup.bikeType;rider=makeDrivRider(T,{bike,kit:0xf95316,height:1.85});
+     currentKit=kit;bike=setup.bikeType;rider=makeDrivRider(T,{bike,brostein:kit==='brostein',kit:0xf95316,height:1.85});
      rider.ready.catch(fail);scene.add(rider.root)
    }
    const elapsed=clock-prev;prev=clock;
@@ -193,6 +193,9 @@ function createDrivRenderer(T,output,fail){
 const drivGraphics=(()=>{
  let mode='high',engine=null,lib=null,loading=null,failed=false;
  const glCanvas=$('driv3d');
+ const kits=['driv','brostein'];
+ let kit='driv';
+ try{if(localStorage.getItem('driv.kit.1')==='brostein')kit='brostein'}catch{}
  const choices=['high','balanced','classic'];
  try{const s=localStorage.getItem('driv.render.1');if(choices.includes(s))mode=s;
    else if(matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4)mode='balanced'
@@ -214,9 +217,16 @@ const drivGraphics=(()=>{
  }
  function controls(){
    return '<div class="drivQuality" role="group" aria-label="'+t('Grafikk','Graphics')+'">'+choices.map((q,i)=>
-    '<button data-a="graphics:'+q+'" aria-pressed="'+((failed?'classic':mode)===q)+'">'+[t('3D · Høy','3D · High'),t('3D · Normal','3D · Medium'),t('Lett','Light')][i]+'</button>').join('')+'</div>'
+    '<button data-a="graphics:'+q+'" aria-pressed="'+((failed?'classic':mode)===q)+'">'+[t('3D · Høy','3D · High'),t('3D · Normal','3D · Medium'),t('Lett','Light')][i]+'</button>').join('')+'</div>'+
+    (mode==='classic'||failed?'':'<div class="drivQuality" role="group" aria-label="'+t('Drakt','Kit')+'">'+kits.map(k=>
+     '<button data-a="graphics:'+k+'" aria-pressed="'+(kit===k)+'">'+k.toUpperCase()+'</button>').join('')+'</div>')
  }
  function choose(q){
+   if(kits.includes(q)){
+     kit=q;
+     try{localStorage.setItem('driv.kit.1',kit)}catch{}
+     render();return
+   }
    if(!choices.includes(q))return;
    mode=q;failed=false;
    try{localStorage.setItem('driv.render.1',q)}catch{}
@@ -227,7 +237,7 @@ const drivGraphics=(()=>{
  function draw(clock){
    if(!engine||mode==='classic'||failed||!player||state==='init')return false;
    try{
-     const ok=engine.draw(clock,mode);
+     const ok=engine.draw(clock,mode,kit);
      glCanvas.hidden=!ok;
      if(ok){c.clearRect(0,0,W,H);if(state==='play')liveOverlay()}
      return ok
