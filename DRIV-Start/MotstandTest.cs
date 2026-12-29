@@ -48,6 +48,27 @@ partial class DrivSensor {
     internal static async Task TestMotor() {
         const string flat="11-00-00-00-00-28-20";
         const string start="00 07 "+flat;
+        var erg=new MotorFixture{Target=900};
+        await erg.Motor.Step();erg.Expect(start);
+        var power=erg.Motor.Power;
+        power.Configure(50,600,1);
+        activePower=power;
+        int originalGear=RideBars.Gear;
+        try{
+            power.Toggle();
+            RideBars.Shift(1);
+            erg.Time=100;await erg.Motor.Step();erg.Expect("05-9B-00");
+            erg.Time=600;await erg.Motor.Step();erg.Expect("");
+            RideBars.Shift(-1);
+            await erg.Motor.Step();erg.Expect("05-96-00");
+            Check(RideBars.Gear==originalGear,"ERG preserves gear");
+            power.Toggle();
+            erg.Time=700;await erg.Motor.Step();erg.Expect(flat);
+            power.Toggle();
+            erg.Time=800;await erg.Motor.Step();erg.Expect("05-96-00");
+            erg.Target=null;await erg.Motor.Step();
+            Check(power.Target==0 && power.Sent==0,"ERG released on pause");
+        }finally{activePower=null;}
         Check(!FitnessLink.SupportsSimulation(null) &&
               !FitnessLink.SupportsSimulation(new byte[]{0,0,0,0,0,32,0}) &&
               !FitnessLink.SupportsSimulation(new byte[]{255,255,255,255,255,223,255,255}) &&
