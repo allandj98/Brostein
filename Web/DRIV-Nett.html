@@ -401,7 +401,20 @@ function setupText(r){
 // Only a signed-in ride gets an in-memory trace. Never serialize it into the diary.
 let lastFit=null;
 function newTrace(){
- return {started:Date.now(),samples:[],manual:false,sensor:false,maxW:0,maxV:0}
+ return {started:Date.now(),samples:[],pauses:[],pausedMs:0,manual:false,sensor:false,maxW:0,maxV:0}
+}
+// Only a resumed pause counts. Time spent deciding whether to save is excluded.
+function resumeTrace(trace){
+ if(trace?.pausedAt==null)return;
+ const duration=max(0,performance.now()-trace.pausedAt);
+ trace.pausedAt=null;
+ if(!duration)return;
+ trace.pausedMs+=duration;
+ const after=trace.samples.length;
+ // FIT timer events have whole-second timestamps. Round cumulative time once.
+ const offset=round(trace.pausedMs/1000);
+ if(trace.pauses.at(-1)?.after===after)trace.pauses.at(-1).offset=offset;
+ else trace.pauses.push({after,offset})
 }
 function sampleRide(r,altitude){
  const trace=r.traceFit;
@@ -427,12 +440,13 @@ function fitCrc(bytes){
  return crc
 }
 // FIT 2.0, little endian. Field numbers and scales follow DRIV-Start/Fit.cs.
-// Timestamps use the active ride clock. Pauses and portal jumps add no samples.
+// Elapsed time includes resumed pauses. Only active seconds have records.
 function encodeActivity(trace){
- const {started,samples,seconds,metres,ascent,work,maxW,maxV}=trace;
- const start=floor(started/1000)-631065600,end=start+Math.ceil(seconds-1e-8);
- if(!samples.length||!Number.isFinite(start)||start<0x10000000||end>=0xffffffff)throw Error('Invalid FIT time');
- const bytes=new Uint8Array(1024+samples.length*15),view=new DataView(bytes.buffer);
+ const {started,samples,seconds,metres,ascent,work,maxW,maxV,pauses,pausedMs}=trace;
+ const elapsedMs=round(seconds*1000)+pausedMs;
+ const start=floor(started/1000)-631065600,end=start+Math.ceil(seconds-1e-8)+round(pausedMs/1000);
+ if(elapsedMs>=0xffffffff||!samples.length||!Number.isFinite(start)||start<0x10000000||end>=0xffffffff)throw Error('Invalid FIT time');
+ const bytes=new Uint8Array(1024+samples.length*15+pauses.length*14),view=new DataView(bytes.buffer);
  let pos=14;
  const uint=(size,value)=>{
   const limit=2**(8*size)-1,n=round(value);
@@ -464,10 +478,22 @@ function encodeActivity(trace){
  const timer=define(1,21,[[253,U32],[0,E],[1,E]]);
  timer(start,0,0);
  const record=define(2,20,[[253,U32],[5,U32],[6,U16],[2,U16],[7,U16]]);
- for(const s of samples)record(start+s.second,s.m*100,s.v*1000,(s.altitude+500)*5,s.w);
+ let offset=0,index=0;
+ for(const gap of pauses){
+  while(index<gap.after)writeSample(samples[index++]);
+  if(gap.offset===offset)continue;
+  const boundary=start+(samples[index-1]?.second||0);
+  timer(boundary+offset,0,1);
+  offset=gap.offset;
+  timer(boundary+offset,0,0)
+ }
+ function writeSample(s){
+  record(start+s.second+offset,s.m*100,s.v*1000,(s.altitude+500)*5,s.w)
+ }
+ while(index<samples.length)writeSample(samples[index++]);
  timer(end,0,4);
  const common=[[253,U32],[254,U16],[0,E],[1,E],[2,U32],[7,U32],[8,U32],[9,U32]];
- const totals=[seconds*1000,seconds*1000,metres*100];
+ const totals=[elapsedMs,seconds*1000,metres*100];
  const speed=metres*1000/seconds,watts=work/seconds;
  const lap=define(3,19,[...common,[13,U16],[14,U16],[19,U16],[20,U16],[21,U16],[25,E],[39,E]]);
  lap(end,0,9,1,start,...totals,speed,maxV*1000,watts,maxW,ascent,2,58);
@@ -845,8 +871,8 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('pagehide',()=>{silence();stopSensor();if(state==='play')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();if(state==='play')pause()}});
 function resetUnavailable(){idx=0;options.event=0;trip=null;state='menu';tab='ride';picture=-1;render()}
-function resume(){if(trip.saving)return;trip.saveFailed=false;if(routes[idx]?.comingSoon){resetUnavailable();return}state='play';last=performance.now();playAudio();render()}
-function pause(){if(state!=='play')return;trip.portalOpen=false;state='pause';render()}
+function resume(){if(trip.saving)return;trip.saveFailed=false;if(routes[idx]?.comingSoon){resetUnavailable();return}resumeTrace(trip.traceFit);state='play';last=performance.now();playAudio();render()}
+function pause(){if(state!=='play')return;if(trip.traceFit)trip.traceFit.pausedAt=performance.now();trip.portalOpen=false;state='pause';render()}
 async function closeRide(save){
  const r=trip;if(!r||state==='play'||r.saving)return;
  if(save&&(rideMetres(r)<1||r.sec<1))return;
