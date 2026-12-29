@@ -18,6 +18,12 @@ Ved feil viser meldingen kildefil, søketekst, forventet og faktisk antall. Unde
 
 I Karriere.cs starter utsnittet ved den første av to Record-overlaster. Begge skal finnes før utsnittet fjernes. Kontrollene dekker bestemte tekstregler. Full kompilering og test av pakket spill er fortsatt nødvendig.
 
+### Gjenbruk av byggemappe
+
+Build-Hub.ps1 sammenligner filene i `Project\Source` med utdata fra gjeldende kjøring før kompilering. Med `-GenerateOnly` kontrolleres bare `Project\Source\DrivOslo`. Ved uventede filer stopper skriptet og viser stiene. Det kan være gamle kopier etter omdøping eller egne filer. Undersøk listen og bruk en ny, tom `-Work`-mappe. Ingen ekstra filer slettes. Config og Unreal-mellomfiler inngår ikke i kontrollen.
+
+Windows-testen ovenfor sammenligner filnavn og SHA-256 for ren og gjenbrukt generering etter omdøping og sletting i midlertidige kopier.
+
 ## Bygg og test bare tjenesten
 
 Jobben `service` i GitHub Actions kjører kommandoen nedenfor på `windows-2025` med Windows PowerShell og en egen mappe under `RUNNER_TEMP`.

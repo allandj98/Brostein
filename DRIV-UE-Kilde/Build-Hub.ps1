@@ -9,7 +9,10 @@ $Project="$Work\Project"
 $Module="$Project\Source\DrivOslo"
 $Original=Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta'
 foreach($dir in 'Project\Source\DrivOslo','Project\Config','Temp','Logs'){ $null=New-Item -Type Directory -Path "$Work\$dir" -Force }
+# Include outputs from Merge-Worlds too. Never infer ownership from an extension.
+$expectedFiles=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 function Set-ChangedSource($name,$data) {
+    $null=$expectedFiles.Add([IO.Path]::GetFullPath($name))
     if(!(Test-Path -LiteralPath $name) -or [IO.File]::ReadAllText($name) -cne $data){[IO.File]::WriteAllText($name,$data,[Text.UTF8Encoding]::new($false))}
 }
 function Patch-Source($text,$needle,$insert,[int]$expected=1){
@@ -146,8 +149,18 @@ foreach($file in $inputs){
     Set-ChangedSource "$Module\$($file.Name)" $s
 }
 & "$PSScriptRoot\Merge-Worlds.ps1" -Module $Module -Original $Original
+if(!$GenerateOnly){
+    foreach($file in (Get-ChildItem "$Original\Source" -File)){Set-ChangedSource "$Project\Source\$($file.Name)" ([IO.File]::ReadAllText($file.FullName))}
+}
+$sourceDir=if($GenerateOnly){$Module}else{"$Project\Source"}
+$unexpected=@(Get-ChildItem -LiteralPath $sourceDir -Recurse -File -Force |
+    Where-Object { !$expectedFiles.Contains($_.FullName) } |
+    Sort-Object FullName)
+if($unexpected.Count){
+    $paths=$unexpected.FullName -join [Environment]::NewLine
+    throw "Unexpected files in generated source tree. Check for stale files or use a clean -Work directory. No files deleted.`n$paths"
+}
 if($GenerateOnly){return}
-foreach($file in (Get-ChildItem "$Original\Source" -File)){Set-ChangedSource "$Project\Source\$($file.Name)" ([IO.File]::ReadAllText($file.FullName))}
 foreach($file in (Get-ChildItem "$Original\Config" -Filter *.ini)){ Set-ChangedSource "$Project\Config\$($file.Name)" ([IO.File]::ReadAllText($file.FullName)) }
 Set-ChangedSource "$Project\DrivOslo.uproject" ([IO.File]::ReadAllText("$Original\DrivOslo.uproject"))
 $env:UBA_ROOT="$Work\Temp\Uba"; $env:TEMP=$env:TMP="$Work\Temp"; $env:DOTNET_CLI_HOME="$Work\Temp";$env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
