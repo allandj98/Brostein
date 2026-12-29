@@ -8,7 +8,7 @@ Nettspillet beholder målepunkter for den aktive turen og siste lagrede tur i mi
 
 | Data i FIT | Betydning |
 | --- | --- |
-| Tid | UTC-start og aktiv spilletid. Pauser er tatt ut av tidslinjen. Siste intervall kan være kortere enn ett sekund. |
+| Tid | UTC-start, aktiv spilletid og totaltid inkludert pauser som avsluttes med Fortsett. FIT viser stopp og start med sekundoppløsning. Tiden i den siste pausemenyen før lagring teller ikke med. Siste intervall kan være kortere enn ett sekund. |
 | Effekt | Siste effekt i hvert aktivt sekund. Produktnavnet viser DRIV Manual, DRIV Trainer eller DRIV Mixed. Snittet er samlet arbeid delt på aktiv tid. |
 | Fart, distanse, høyde | Simulerte verdier fra spillet. Et portalhopp legger ikke til den hoppede distansen. |
 | Økt | Én virtuell sykkeløkt og én samlet runde, også ved flere etapper. Inkluderer samlet stigning, arbeid, snitt og maksimum for fart og effekt. |

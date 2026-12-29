@@ -216,6 +216,42 @@ test('FIT export stays in the current profile and uses active seconds only', asy
   assert.doesNotMatch(tab.html(), /Download FIT/);
 });
 
+test('FIT includes resumed pauses in elapsed time and excludes the final save screen', async () => {
+  const {run} = rideTab(new Map());
+  run(`let now=4000; performance.now=()=>now;
+    handle('resume'); for(let i=0;i<60;i++)advance(1/30); handle('pause');
+    now+=9250; handle('resume'); for(let i=0;i<30;i++)advance(1/30);
+    handle('pause'); now+=60000`);
+  await run("handle('finish')");
+  const file = Buffer.from(run('encodeActivity(lastFit)'));
+  assert.equal(run('fitCrc(encodeActivity(lastFit))'), 0);
+  // Decode standard little-endian FIT definitions, independent of field order.
+  const defs = new Map(), events = [], times = [], totals = [];
+  for (let i = file[0]; i < file.length - 2;) {
+    const header = file[i++], local = header & 15;
+    if (header & 64) {
+      const id = file.readUInt16LE(i+2), count = file[i+4];
+      i += 5;
+      const fields = [];
+      for (let j=0; j<count; j++, i+=3) fields.push([file[i],file[i+1]]);
+      defs.set(local, {id,fields});
+      continue;
+    }
+    const {id,fields} = defs.get(local), values = {};
+    for (const [key,size] of fields) {
+      if (size<=4) values[key] = file.readUIntLE(i,size);
+      i += size;
+    }
+    if (id===21) events.push([values[253],values[1]]);
+    if (id===20) times.push(values[253]);
+    if (id===19 || id===18) totals.push([values[7],values[8]]);
+  }
+  const start = events[0][0];
+  assert.deepEqual(events.map(([t,type])=>[t-start,type]), [[0,0],[10,1],[14,0],[16,1],[25,0],[26,4]]);
+  assert.deepEqual(times.map(t=>t-start), [1,2,3,4,5,6,7,8,9,10,15,16,26]);
+  assert.deepEqual(totals, [[26250,13000],[26250,13000]]);
+});
+
 test('Guests collect no FIT trace and discarding a ride produces no download', async () => {
   const guest = game();
   guest.run("handle('start');for(let j=0;j<120;j++)advance(1/30);handle('pause')");
