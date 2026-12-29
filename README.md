@@ -79,6 +79,8 @@ Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [gr
 
 ## Samarbeid
 
+Se [endringsloggen](CHANGELOG.md) for forskjellen mellom kildekoden og siste dokumenterte beta. Følg [sjekklisten for utgivelse](docs/Utgivelse.md) før en ny versjon deles.
+
 Bruk en egen gren per oppgave. Beskriv hvilken klient det gjelder, hva som skal endres, hva som skal bevares og hvordan resultatet kan kontrolleres. Her er et eksempel på en oppgave til en utvikler eller kodeagent.
 
 > Undersøk hvordan nettspillet varsler om tap av wattmåling. Les AGENTS.md og Web/DRIV-Nett.html. Følg hendelsen fra siste måling til pause og varsel. Oppgi tidsgrensen og hvilke tester som dekker den. Bruk bare simulerte data og la filene være uendret.
