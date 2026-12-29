@@ -54,6 +54,37 @@ try {
     Test-Marker Service 'DRIV-Start\Karriere.cs' '    internal bool Record(string session,' 2
     Test-Marker Service 'DRIV-Start\Turdata.cs' '    void RecoverRides()' 1
     Test-Marker Service 'DRIV-Start\Data.cs' 'internal double Kg=90;' 1
+
+    # A removed input and a renamed input must not silently survive a rebuild.
+    $module="$temp\hub\Project\Source\DrivOslo"
+    $probe="$build\Hub\Before.cpp"
+    $island="$temp\Solara\Source\DrivOslo\Probe.h"
+    [IO.File]::WriteAllText($probe,'// rename')
+    [IO.File]::WriteAllText($island,'// delete')
+    Invoke-Generation Hub
+    Rename-Item -LiteralPath $probe -NewName After.cpp
+    Remove-Item -LiteralPath $island
+    [IO.File]::WriteAllText("$module\User.cpp",'// private')
+    $message=''
+    try { Invoke-Generation Hub } catch { $message=$_.Exception.Message }
+    foreach($name in 'Before.cpp','Island\IslandProbe.h','User.cpp'){
+        if(!$message.Contains("$module\$name")){throw "Missing stale file $name in [$message]"}
+    }
+    if([IO.File]::ReadAllText("$module\User.cpp") -ne '// private'){throw 'User file changed'}
+
+    & "$build\Build-Hub.ps1" -GenerateOnly -Work "$temp\clean"
+    function Get-Tree($dir){
+        Get-ChildItem -LiteralPath $dir -File -Recurse | ForEach-Object {
+            $_.FullName.Substring($dir.Length+1) + ' ' + (Get-FileHash -LiteralPath $_.FullName).Hash
+        }
+    }
+    $clean=Get-Tree "$temp\clean\Project\Source\DrivOslo"
+    $reused=Get-Tree $module
+    $diff=@(Compare-Object $clean $reused)
+    if($diff.Count -ne 3 -or ($diff | Where-Object SideIndicator -ne '=>')){
+        throw "Unexpected differences from clean generation: $diff"
+    }
+    Write-Host 'PASS clean vs reused source tree after rename and deletion'
 } finally {
     if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Recurse -Force}
 }
