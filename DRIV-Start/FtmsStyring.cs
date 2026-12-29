@@ -76,11 +76,13 @@ partial class DrivSensor {
         internal static bool SupportsSimulation(byte[] b){
             return b!=null && b.Length>=8 && (b[5]&0x20)!=0;
         }
+        internal int MinW,MaxW,StepW;
         internal async Task<bool> Discover(){
             var chars=await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
             if(chars.Status!=GattCommunicationStatus.Success)return false;
-            GattCharacteristic feature=null;
+            GattCharacteristic feature=null,range=null;
             foreach(var c in chars.Characteristics){
+                if(c.Uuid==Sig("2ad8"))range=c;
                 if(c.Uuid==Sig("2acc"))feature=c;
                 if(c.Uuid==Sig("2ad9"))control=c;
                 if(c.Uuid==Sig("2ada"))status=c;
@@ -90,7 +92,23 @@ partial class DrivSensor {
                (control.CharacteristicProperties&need)!=need ||
                (status.CharacteristicProperties&GattCharacteristicProperties.Notify)==0)return false;
             var read=await feature.ReadValueAsync(BluetoothCacheMode.Uncached);
-            return read.Status==GattCommunicationStatus.Success && SupportsSimulation(Bytes(read.Value));
+            if(read.Status!=GattCommunicationStatus.Success)return false;
+            var flags=Bytes(read.Value);
+            if(!SupportsSimulation(flags))return false;
+            if(range!=null && (flags[4]&8)!=0){
+                try{
+                    var response=await range.ReadValueAsync(BluetoothCacheMode.Uncached);
+                    if(response.Status==GattCommunicationStatus.Success){
+                        var limits=Bytes(response.Value);
+                        if(limits.Length==6){
+                            MinW=BitConverter.ToInt16(limits,0);
+                            MaxW=BitConverter.ToInt16(limits,2);
+                            StepW=BitConverter.ToUInt16(limits,4);
+                        }
+                    }
+                }catch(Exception){StepW=0;}
+            }
+            return true;
         }
         void Reply(GattCharacteristic c,GattValueChangedEventArgs e){
             try{Port.Indication(Bytes(e.CharacteristicValue));}catch(Exception){Port.Revoke();}
@@ -134,6 +152,7 @@ partial class DrivSensor {
         readonly FitnessPort port;
         readonly Func<GradeDemand?> demand;
         readonly Func<long> now;
+        internal readonly PowerLock Power=new PowerLock();
         bool owns,started,neutralSent;
         int grade,gear,shiftTarget;
         const byte NeutralRolling=40,NeutralWind=32;
@@ -177,6 +196,24 @@ partial class DrivSensor {
             }
             var elapsed=now()-lastChange;
             if(elapsed<ShiftMs)return;
+            int watts=Power.Target;
+            if(watts>0){
+                if(watts!=Power.Sent){
+                    int result=await port.Command(5,(byte)(watts&255),(byte)(watts>>8));
+                    if(result!=1)throw new InvalidOperationException("FTMS avviste ERG. Koble til på nytt.");
+                    Power.Sent=watts;
+                    neutralSent=false;
+                    lastChange=now();
+                }
+                return;
+            }
+            if(Power.Sent!=0){
+                await Set(0,NeutralRolling,NeutralWind);
+                Power.Sent=0;
+                shiftTarget=0;
+                gear=sample.Value.Gear;
+                return;
+            }
             var current=sample.Value;
             if(gear==current.Gear && grade==shiftTarget && elapsed<TerrainMs)return;
             int wanted=current.Grade;
@@ -201,6 +238,7 @@ partial class DrivSensor {
             await Set(next,(byte)(rolling+change),shifting?wind:current.Wind);
         }
         internal async Task Release(){
+            Power.Reset();
             if(!owns)return;
             owns=false;port.Releasing=true;
             if(port.Lost || port.Uncertain)throw new InvalidOperationException("Ubekreftet nullstilling");
