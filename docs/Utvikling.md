@@ -75,6 +75,8 @@ Kjør `node --test Web/web.test.mjs` ved katalogendringer. Testene kontrollerer 
 
 ## Frittstående C++-tester
 
+Ved endringer i tur, lagring eller sensorer, [sammenlign de tre Unreal-verdenene](Unreal-verdener.md) med `node scripts/compare-worlds.mjs` fra prosjektroten.
+
 De 19 testene i 0.2.2 besto med Apple Clang 21 og C++20. I 0.2.3 er også sykkelfysikken dekket av en egen test. Kjør fra `DRIV-Beta` slik at testene finner spilldataene. Eksempel for macOS med kommandolinjeverktøyene fra Xcode installert, kjørt fra prosjektroten i en egen prosess.
 
 ~~~sh

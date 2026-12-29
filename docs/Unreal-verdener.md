@@ -1,0 +1,41 @@
+# Sammenlign de tre Unreal-verdenene
+
+Kjør fra prosjektroten med Node 24 eller 26 før og etter en endring i felles turkode.
+
+```sh
+node scripts/compare-worlds.mjs
+git diff --no-index DRIV-Beta/Source/DrivOslo/DrivSession.h Solara/Source/DrivOslo/DrivSession.h
+```
+
+Like bokstaver på samme rad betyr byte-identiske filer. A B B betyr at Kongsveien og Solara er like og Beta avviker. Bindestrek betyr at filen mangler. Bytt fil og verdenspar i diff-kommandoen ved behov. Git returnerer 1 ved forskjeller.
+
+Som i [arkitekturauditen](Arkitekturaudit.md) teller vi alle lokale .cpp-, .h- og .inl-filer direkte i hver Source/DrivOslo, inkludert DrivOslo.cpp. Bruk en ren utsjekking for å gjenskape tallene. Linjeskift teller. Endringer gjort likt i alle kopier vises ikke i bokstavene. Kontroller også Git-diffen.
+
+| Versjon | DRIV-Beta | DRIV-Kongsveien | Solara | Felles navn | Like i alle | Ulike blant felles |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.2.2 (03b6710) | 92 | 88 | 78 | 50 | 25 | 25 |
+| 0.2.3 (3e903b2) | 111 | 88 | 77 | 50 | 25 | 25 |
+
+## Særregler i 0.2.3
+
+- **Tur** i DrivRide.cpp. Beta setter stigningen til null på bane og justerer beregningen på returen fra toppen i Tryvann og dalen. Kongsveien og Solara bruker høydeforskjell delt på rutestrekning med fortegn for retur. Solara nullstiller også øytilstand ved omstart på øya og har egen FTP-logikk.
+- **Underlag** i DrivGameMode.h og DrivRide.cpp. Alle tre fikk samme DrivBikePhysics.h i 0.2.3. På Kopparen velger Beta grus etter posisjon. Ellers bruker Beta øktens grusflagg slik Kongsveien og Solara gjør. Behold forskjellen når underlaget skifter underveis.
+- **Lagring** i DrivSession.h. Kongsveien og Solara er identiske. Beta teller hver fullførte 250-metersrunde på bane i TrackLaps, men setter Finishes til én. Både sammendrag og datastrøm får rundetallet. Vanlige turer bruker Finishes. DrivRideStream.h er identisk i alle tre.
+- **Sensorer** i DrivTelemetry.cpp. Beta sender tillegget `,100` på grus. Broen velger rullemotstand for sykkelen, og ordinær melding gjenoppretter grunnunderlaget. Kongsveien og Solara sender ordinære meldinger. Solara ugyldiggjør en påbegynt, uferdig FTP-test ved signaltap.
+
+**Åpent spørsmål** ved endring av startposisjon. Beta begrenser Start til rutens lengde ved nullstilling. De andre to tilordner Start direkte. Kontroller innkommende verdier ved rutebytte før det avgjøres om dette bør samordnes. Ulike filer alene påviser ingen feil.
+
+## Felles testplan for pakket Windows-spill
+
+[Build-Hub.ps1](../DRIV-UE-Kilde/Build-Hub.ps1) tilpasser blant annet lagring ved assistert avspilling og retur til menyen. [Merge-Worlds.ps1](../DRIV-UE-Kilde/Merge-Worlds.ps1) bruker samme tilpasning på de andre verdenene, utelater DrivOslo.cpp og gir symboler egne navn. Kildesammenligningen dekker ikke resultatet av byggingen.
+
+Gjenta på en vanlig rute i hver verden med samme sykkel, testprofil og 200 W. Følg [Windows-testen](Windows.md) og bruk midlertidige data.
+
+| Prøve | Forventet i alle tre | Ekstra kontroll |
+|---|---|---|
+| Start, pause, fortsett og bytt rute | Ingen opptjening i pause eller hopp i opptjent distanse ved bytte | Test start ved begge endepunkter og retur der det støttes |
+| Sykle over 60 sekunder, avbryt og gjenopprett. Gjenta med normal avslutning | Kontroller kontrollpunkt, én lagret tur og riktig profil uten dobbel distanse | Kjør to banerunder i Beta og sjekk at begge telles |
+| Gjenta som gjest og med assistert avspilling | Ingen varig fremdrift fra disse turene | Kontroller etter omstart |
+| Stans simulerte sensordata i minst tre sekunder og koble til igjen | Pause ved signaltap, ingen automatisk start ved nytt signal | Kontroller ugyldig FTP-test i Solara og grusmarkør av og på i Beta |
+
+Dette er manuelle akseptansetester. Bekreft faktisk motstand på fysisk rulle separat.
