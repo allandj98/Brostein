@@ -1,6 +1,12 @@
 import Foundation
 import Darwin
 
+struct InstallIssue: LocalizedError {
+    let description: String
+    init(_ text: String) { description = text }
+    var errorDescription: String? { description }
+}
+
 // The published catalog names every dependency, using Windows-style IDs. The
 // same road and atlas data are also consumed by the Unreal project on macOS.
 struct CourseFiles {
@@ -113,9 +119,13 @@ final class CourseTransfer: @unchecked Sendable {
             let data: Data
             if let previous = valid(file,old) { data = previous }
             else {
+#if BROSTEIN_PACKAGED
+                data = try Data(contentsOf:install.snapshot.objects.appendingPathComponent(file.sha256))
+#else
                 guard !install.snapshot.offline else { throw InstallIssue("Denne ruten er ikke klar uten nett. Koble til og oppdater rutelisten.") }
                 let url = URL(string:"https://github.com/allandj98/DRIV/releases/download/driv-data-1/"+file.sha256)!
                 data = try fetch(url,file.size)
+#endif
                 try file.verify(data)
             }
             guard !closed else { throw InstallIssue("Turen er avsluttet.") }
@@ -150,8 +160,10 @@ final class CourseTransfer: @unchecked Sendable {
             if valid(item,url) != nil { ready.insert(item.path) }
             else if fm.fileExists(atPath:url.path) { try fm.removeItem(at:url) }
         }
+#if !BROSTEIN_PACKAGED
         let runtime = RideRuntime(project:install.project,engine:install.project)
         if let reason = runtime.unavailable(files.id,streaming:signal != nil) { throw InstallIssue(reason) }
+#endif
         try remember()
     }
 

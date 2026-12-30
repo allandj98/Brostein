@@ -1,12 +1,6 @@
 import Foundation
 import CryptoKit
 
-struct InstallIssue: LocalizedError {
-    let description: String
-    init(_ text: String) { description = text }
-    var errorDescription: String? { description }
-}
-
 struct Package: Decodable {
     let tag: String
     let size: Int
