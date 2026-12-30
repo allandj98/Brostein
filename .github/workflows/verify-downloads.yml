@@ -1,0 +1,26 @@
+name: Verify DRIV download buttons
+on:
+  push:
+    branches: [release/launcher-beta-1]
+    paths: ['.github/workflows/verify-downloads.yml', 'Downloads/verify_site.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Check out only the download test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: Downloads
+          fetch-depth: 1
+      - name: Check both live links, downloads, hashes and file types without cookies
+        run: |
+          for i in 1 2 3 4; do
+            if python3 Downloads/verify_site.py; then exit 0; fi
+            if [ "$i" -lt 4 ]; then sleep 15; fi
+          done
+          exit 1
