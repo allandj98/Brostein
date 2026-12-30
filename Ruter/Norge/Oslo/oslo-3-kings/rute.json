@@ -1,0 +1,17 @@
+{
+  "id": "oslo-3-kings",
+  "description": "Klatre Olaf Bulls vei og Tryvann. Følg Ring 3 østover og avslutt på Grefsenkollen.",
+  "course": "DRIV-Beta/Content/DrivData/oslo-3-kings.csv",
+  "sources": {
+    "Kombiner delstrekninger": "DRIV-Beta/Route/Oslo/tours.py",
+    "Valgfri retur": "DRIV-Beta/Content/DrivData/oslo-3-kings-retur.csv",
+    "Sørkedalen": "DRIV-Beta/Content/DrivData/sorkedalen.csv",
+    "Ring 3": "DRIV-Beta/Content/DrivData/ring3.csv",
+    "Grefsenkollen": "DRIV-Beta/Content/DrivData/grefsen.csv",
+    "Tårn og parkering": "DRIV-Beta/Content/DrivData/tryvann-tarn.csv",
+    "Holmenkollen": "DRIV-Beta/Source/DrivOslo/TryvannHeritage.inl",
+    "Heiser": "DRIV-Beta/Source/DrivOslo/TryvannLifts.inl",
+    "Tryvannstårnet": "DRIV-Beta/Source/DrivOslo/TryvannTop.inl"
+  },
+  "notes": "Tallene gjelder til mål. Den valgfrie returen kommer i tillegg. Bygg kombinasjonsrutene på nytt når en delstrekning endres."
+}

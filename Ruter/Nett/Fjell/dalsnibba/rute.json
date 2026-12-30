@@ -1,0 +1,10 @@
+{
+  "id": "dalsnibba",
+  "description": "Varm opp langs fjorden fra Geiranger. Fra havna går klatringen via Flydalsjuvet og Nibbevegen til Geiranger Skywalk.",
+  "course": "Web/mountains/roads.json",
+  "sources": {
+    "Veibygging": "Web/mountains/routes.mjs",
+    "Terreng": "Web/mountains/dalsnibba.json",
+    "Kilder": "Web/mountains/sources.txt"
+  }
+}
