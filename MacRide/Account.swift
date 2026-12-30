@@ -160,7 +160,7 @@ struct LoginView: View {
                                     Color(red: 0.05, green: 0.16, blue: 0.21)],
                            startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 17) {
-                Text("DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
+                Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
                     .foregroundColor(.cyan)
                 Text(sending ? "Logg inn" : "Sjekk e-posten din").font(.title.bold())
                 Text(sending ? "Bruk e-postadressen til DRIV-kontoen din. Vi sender deg en engangskode."
@@ -196,7 +196,7 @@ struct LoginView: View {
                 Divider()
                 Button("Fortsett som gjest") { account.startGuest() }
                     .buttonStyle(.bordered).controlSize(.large).disabled(account.busy)
-                Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer lagres ikke. Du trenger nett første gang.")
+                Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer lagres ikke. Innlogging krever nett.")
                     .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(32).frame(maxWidth: 460)
         }.environment(\.colorScheme, .dark)

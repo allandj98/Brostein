@@ -7,19 +7,26 @@ private let night = Color(red:0.038,green:0.082,blue:0.132)
 private struct SetupView: View {
     @ObservedObject var account: RideAccount
     @StateObject private var trainer = Trainer()
-    @State private var installation: Installation?
-    @State private var loading = false
     @State private var busy = false
     @State private var message = ""
+    @State private var showDiary = false
+    @State private var session: SensorSession?
+    private var diary: RideDiary? { RideDiary(account.profileID) }
+#if BROSTEIN_PACKAGED
+    @EnvironmentObject var game: PackagedGame
+    @State private var manual = true
+    @State private var watts = 180
+    private let loading = false
+    private var ready: Bool { !busy && (trainer.active || manual) }
+#else
+    @State private var installation: Installation?
+    @State private var loading = false
     @State private var selected = "tryvann"
     @State private var manual = false
     @State private var watts = 200
     @State private var search = ""
-    @State private var showDiary = false
-    @State private var session: SensorSession?
     @AppStorage("unreal59") private var engine = ""
     private var routes:[Route] { installation?.snapshot.manifest.routes ?? [] }
-    private var diary: RideDiary? { RideDiary(account.profileID) }
     private var route: Route? { routes.first(where: { $0.id == selected }) }
     private var filtered:[Route] {
         routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
@@ -53,13 +60,20 @@ private struct SetupView: View {
             }
         }
     }
+#endif
     private func launch() {
+#if BROSTEIN_PACKAGED
+        guard ready else { return }
+        let title = "Kongsveien"
+#else
         guard ready, let install = installation, let chosen = route else { return }
         let runner = RideRuntime(project:install.project,engine:URL(fileURLWithPath:engine))
+        let title = chosen.title
+#endif
         let ride: SensorSession?
         let power = manual ? watts : 0
         do {
-            ride = manual ? nil : try SensorSession(name:chosen.title,diary:diary)
+            ride = manual ? nil : try SensorSession(name:title,diary:diary)
             try ride?.begin(trainer) { message = $0 }
             session = ride
         } catch {
@@ -67,7 +81,13 @@ private struct SetupView: View {
             return
         }
         busy = true
-        message = "Klargjør \(chosen.title) …"
+        message = "Klargjør \(title) …"
+#if BROSTEIN_PACKAGED
+        do {
+            try game.start(watts:power,bridge:ride?.directory) { issue in finish(ride,issue) }
+            message = "Kongsveien · Avslutt spillet med ⌘Q for å komme tilbake."
+        } catch { finish(ride,"Kunne ikke starte Kongsveien. "+error.localizedDescription) }
+#else
         DispatchQueue.global(qos:.userInitiated).async {
             let issue: String?
             do {
@@ -80,23 +100,31 @@ private struct SetupView: View {
                 }
                 issue = nil
             } catch { issue = error.localizedDescription }
-            DispatchQueue.main.async {
-                var result = "Turen er avsluttet."
-                do {
-                    try ride?.end(normal:issue == nil)
-                    if let ride = ride, ride.result.seconds >= 1 {
-                        result = (ride.diary == nil ? "Gjestetur · " : "Lagret på Mac · ") + ride.result.summary
-                    }
-                } catch { result = "Kunne ikke lagre turen på Mac-en." }
-                message = issue ?? result
-                busy = false
-                session = nil
-            }
+            DispatchQueue.main.async { finish(ride,issue) }
         }
+#endif
+    }
+
+    private func finish(_ ride:SensorSession?,_ issue:String?) {
+        var result = "Turen er avsluttet."
+        do {
+            try ride?.end(normal:issue == nil)
+            if let ride = ride, ride.result.seconds >= 1 {
+                result = (ride.diary == nil ? "Gjestetur · " : "Lagret på Mac · ") + ride.result.summary
+            }
+        } catch { result = "Kunne ikke lagre turen på Mac-en." }
+        message = issue ?? result
+        busy = false
+        session = nil
     }
 
     private var list: some View {
         VStack(alignment:.leading,spacing:14) {
+#if BROSTEIN_PACKAGED
+            Text("BROSTEIN").font(.largeTitle.bold().italic())
+            Label("Kongsveien",systemImage:"bicycle").foregroundStyle(mint)
+            Spacer()
+#else
             HStack {
                 Text("DRIV").font(.system(size:34,weight:.black,design:.rounded).italic()).tracking(1)
                 Spacer()
@@ -124,6 +152,7 @@ private struct SetupView: View {
                 Text("Ruter  ·  \(String(app.snapshot.manifest.source.prefix(7)))")
                     .font(.caption.monospaced()).foregroundStyle(.secondary)
             }
+#endif
             HStack {
                 Text(account.displayName).lineLimit(1)
                 Spacer()
@@ -134,6 +163,7 @@ private struct SetupView: View {
             }
         }.padding(18).frame(width:288).background(.white.opacity(0.035))
     }
+#if !BROSTEIN_PACKAGED
     private func distance(_ route:Route) -> String {
         if route.distance_m < 1000 { return "\(route.distance_m) m" }
         return String(format:"%.1f km",Double(route.distance_m)/1000).replacingOccurrences(of:".",with:",")
@@ -155,6 +185,7 @@ private struct SetupView: View {
             }.padding(20)
         }.frame(height:188).clipShape(RoundedRectangle(cornerRadius:16))
     }
+#endif
     private var devices: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
@@ -208,9 +239,12 @@ private struct SetupView: View {
                 if busy || loading { ProgressView().controlSize(.small) }
                 Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
                 Spacer()
+#if !BROSTEIN_PACKAGED
                 if !loading && !busy && installation == nil { Button("Prøv igjen", action:prepare) }
+#endif
             }
             HStack {
+#if !BROSTEIN_PACKAGED
                 VStack(alignment:.leading,spacing:4) {
                     Button(engine.isEmpty ? "Velg Unreal Engine 5.9" : "Unreal Engine 5.9   ·   Endre",action:chooseEngine)
                         .buttonStyle(.link).disabled(busy)
@@ -218,6 +252,7 @@ private struct SetupView: View {
                             account.isGuest ? "Gjesteturer lagres ikke." : "Rulleøkter lagres lokalt på denne Mac-en.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+#endif
                 Spacer()
                 Button(action:launch) {
                     Label(busy ? "Tur aktiv" : "Start tur",systemImage:"play.fill").font(.headline)
@@ -232,6 +267,13 @@ private struct SetupView: View {
             list
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
+#if BROSTEIN_PACKAGED
+                    if let image = NSImage(contentsOf:game.photo) {
+                        Image(nsImage:image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:16))
+                    }
+                    Text("Kongsveien").font(.largeTitle.bold())
+                    Text("Oslo   ·   Innebygd rute").foregroundStyle(mint)
+#else
                     if let route = route {
                         header(route)
                         if let plan = installation?.plans[route.id] {
@@ -246,11 +288,15 @@ private struct SetupView: View {
                         Text("Gjør klar DRIV").font(.largeTitle.bold())
                         Text("Henter spillprosjekt og ruteliste. Kartet lastes først når du starter en tur.")
                     }
+#endif
                     devices
                     activity
                 }.padding(26).frame(maxWidth:.infinity,alignment:.leading)
             }
-        }.background(night).onAppear(perform:prepare)
+        }.background(night)
+#if !BROSTEIN_PACKAGED
+        .onAppear(perform:prepare)
+#endif
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             try? session?.end(normal:false)
             trainer.disconnect()
@@ -276,13 +322,22 @@ private struct SetupView: View {
 
 private struct DrivMacApp: App {
     @StateObject private var account = RideAccount()
+#if BROSTEIN_PACKAGED
+    @NSApplicationDelegateAdaptor(PackagedGame.self) var game
+    private let title = "Brostein"
+#else
+    private let title = "DRIV"
+#endif
     var body: some Scene {
-        Window("DRIV",id:"ride") {
+        Window(title,id:"ride") {
             Group {
                 if account.isLoggedIn { SetupView(account:account) }
                 else { LoginView(account:account) }
             }.frame(minWidth:910,idealWidth:1000,minHeight:700,idealHeight:760)
             .preferredColorScheme(.dark)
+#if BROSTEIN_PACKAGED
+            .environmentObject(game)
+#endif
         }.windowResizability(.contentMinSize)
     }
 }
@@ -290,10 +345,14 @@ private struct DrivMacApp: App {
 @main
 enum DRIV {
     @MainActor static func main() throws {
+#if BROSTEIN_PACKAGED
+        DrivMacApp.main()
+#else
         if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--check" {
             try Checks.run()
         } else {
             DrivMacApp.main()
         }
+#endif
     }
 }
