@@ -30,7 +30,7 @@ For large changes, check the latest shared base, related branches and open PRs f
 
 ## Verification
 
-- See [developer setup](docs/Utvikling.md) for versions and installation. From the repository root, run `node scripts/check.mjs` with Node 24 and 26 and `python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py` with Python 3.11 and 3.14. Report missing environments explicitly.
+- See [developer setup](docs/Utvikling.md) for versions and installation. From the repository root, run `node scripts/check.mjs` with Node 26 and `python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py` with Python 3.11 and 3.14. Report missing environments explicitly.
 - For C++ changes, run `bash scripts/check-cpp.sh` if present or follow the standalone C++ instructions in the developer guide. These tests use a local Unreal header substitute. They do not verify a packaged game.
 - For Windows changes follow [docs/Windows.md](docs/Windows.md). The standalone C# tests run without Unreal. Keep the external sensor bridge environment separate from Unreal Python.
 - For web ride or storage changes, run the [Chrome journey](docs/Utvikling.md#nettlesertest) with `python Web/test_ride.py -v`. Verify any requested playable URL in a browser before reporting it as available.

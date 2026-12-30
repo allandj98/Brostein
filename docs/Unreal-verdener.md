@@ -1,6 +1,6 @@
 # Sammenlign de tre Unreal-verdenene
 
-Kjør fra prosjektroten med Node 24 eller 26 før og etter en endring i felles turkode.
+Kjør fra prosjektroten med Node 26 før og etter en endring i felles turkode.
 
 ```sh
 node scripts/compare-worlds.mjs

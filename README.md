@@ -58,7 +58,7 @@ Installer Git og klon prosjektet. Velg verktøy etter hva du skal endre. Du kan 
 | C#-tjenesten alene | Windows x64, Windows PowerShell, .NET Framework 4.8 og Windows SDK med Windows.winmd |
 | Hele Windows-spillet | I tillegg Unreal Engine 5.9 og Visual C++ med komponentene i [DRIV.vsconfig](DRIV-Beta/DRIV.vsconfig) |
 
-Se [installasjon og testresultater](docs/Utvikling.md) og [Windows-bygg](docs/Windows.md). Vi tester også med Node.js 24 og Python 3.11 for å beholde kompatibiliteten.
+Se [installasjon og testresultater](docs/Utvikling.md) og [Windows-bygg](docs/Windows.md). Vi tester også med Python 3.11 for å beholde kompatibiliteten.
 
 ## Hurtigtester
 
