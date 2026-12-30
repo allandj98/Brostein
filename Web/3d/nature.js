@@ -524,6 +524,7 @@ function makeDrivNature(T,api){
   const at=(s,l=0)=>api.sample(clamp(s,0,route.m),l);
   const junction=id==='oslo-3-kings'?at(0):null;
   const palette=new T.Color();
+  const schoolBank=id==='kongsveien'&&!winter?at(2290,24):null;
   const cover=(x,z)=>!track&&!mountain&&api.cover?api.cover(x,z):-1;
   function lakeLevel(type,x,z,y){
     if(fjord)return fjord.water(x,z,y);
@@ -606,6 +607,15 @@ function makeDrivNature(T,api){
       if(kind===1)palette.lerp(lea,.44);
       if(kind===3||kind<0&&(fjord?id==='trollstigen'&&z>1200&&y<135:zone.farm))palette.lerp(amber,.32+.23*sin(grain*2.8));
       if(mountain)palette.lerp(scree,clamp((y-(highland?535:182))*.003,0,.85));
+      if(schoolBank){
+        // Keep patches fixed in world space as the terrain grid follows the rider.
+        const dx=x-schoolBank.x,dz=z-schoolBank.z;
+        const fade=clamp((3600-dx*dx-dz*dz)/2200,0,1);
+        if(fade>0){
+          const patch=sin(dx*.51+cos(dz*.34)*2)+cos(dz*.76-dx*.27)+random(x,z);
+          palette.lerp(patch>0?amber:lea,fade*min(.55,abs(patch)*.23));
+        }
+      }
       if(track)palette.copy(lawn);
       const gain=.95+.14*random(x,z);
       colour[3*k]=palette.r*gain;colour[3*k+1]=palette.g*gain;colour[3*k+2]=palette.b*gain;
@@ -931,6 +941,20 @@ function makeDrivNature(T,api){
         for(let j=0;j<(shrub&&high?3:2);j++){
           const spread=move(vec(0,0,0),dir(angle+j*(shrub?1.05:1.57)),(shrub?.82:1.18)*h);
           spray(grass,root,raise(root,h),spread,spread,tile,hue,gain,shrub?.045:.028);
+        }
+      }
+    }
+    // Low tufts soften the gravel edge without moving the shared random stream.
+    if(schoolBank && high){
+      for(let i=Math.ceil(max(from,2180)*2);i<min(to,2370)*2;i++){
+        for(const side of [-1,1]){
+          const local=stream(i*7411+side*307);
+          const s=i*.5+.45*local();
+          if(zoneAt(s).urban||local()<.3+.24*sin(s*.73+side))continue;
+          const l=side*(api.width(s)+.63+.37*local());
+          const base=raise(at(s,l),-.16),h=.25+.17*local();
+          const span=move(vec(0,0,0),dir(local()*tau),.18+.16*local());
+          spray(grass,base,raise(base,h),span,span,9,autumn?dryGrass:white,.48+.22*local(),.015);
         }
       }
     }

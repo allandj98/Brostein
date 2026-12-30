@@ -198,6 +198,15 @@ test('Three r180 builds DRIV roads, scenery, rider poses and traffic on the comp
           rider.root.position.set(point.x,point.y,point.z);
           cam.position.set(point.x,point.y+2,point.z+4);
           for(const part of [road,nature,places])part.build(group,start,end);
+          if(leg.id==='kongsveien'&&start===2240){
+            const gravel=group.children.filter(o=>o.isMesh&&o.material.roughness===.99);
+            const down=new T.Vector3(0,-1,0);
+            for(const station of [2241,2281])for(const side of [-1,1]){
+              const p=api.sample(station,side*(api.width(station)+.21));
+              const ray=new T.Raycaster(new T.Vector3(p.x,p.y+1,p.z),down,0,1.5);
+              assert.ok(ray.intersectObjects(gravel,false).length,'Kongshavn shoulder '+station+' / '+side);
+            }
+          }
           if(start===0&&!leg.loop){
             // The timing line is station zero. The tyre and chase camera
             // both sit behind that line while waiting for the rider to start.
