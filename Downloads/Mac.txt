@@ -1,0 +1,15 @@
+DRIV for Mac · testutgave
+
+Pakk ut hele ZIP-filen. Du trenger spillmappen DRIV-Mac fra OsloPluss eller et kompatibelt prosjekt med DrivOslo.uproject, macOS 13 eller nyere, Xcode med Metal, Python 3 og Unreal Engine 5.9. Launcheren er laget for både Apple Silicon og Intel.
+
+Åpne DRIV.app og velg spillmappen. Velg UE_5.9 hvis launcheren ber om det. La «Hent ruter fra GitHub» stå på. Velg en tilgjengelig rute og watt, og trykk «Start tur». Første bygg kan ta tid. Den eldre OsloPluss-utgaven støtter 14 av 19 ruter. I denne testutgaven justerer du watt manuelt.
+
+Appen har en lokal testsignatur og er ikke notarisert av Apple. Hvis macOS ikke godkjenner den, kan du bygge din egen kopi med Xcode fra den medfølgende kildekoden. Se Kilde/Mac/README.md. Bruk bare spillprosjekter og kildekode du stoler på.
+
+DRIV for Mac · test build
+
+Extract the full archive. You need the DRIV-Mac folder from OsloPluss or a compatible game project containing DrivOslo.uproject, macOS 13 or later, Xcode with Metal, Python 3 and Unreal Engine 5.9. Supports Apple Silicon and Intel.
+
+Open DRIV.app, select your game project and choose UE_5.9 if prompted. Leave GitHub route updates enabled. Pick an available route, enter watts manually and start the ride. The first build may take a while. The original OsloPluss project supports 14 of 19 routes.
+
+The app is ad hoc signed and has not been notarized by Apple. You can build a local copy from the included sources using Xcode. Run bash Mac/Bygg-DRIV.command from Kilde and open the newly built app. Only use game projects and code you trust.
