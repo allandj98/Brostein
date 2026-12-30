@@ -199,6 +199,14 @@ test('Three r180 builds DRIV roads, scenery, rider poses and traffic on the comp
           cam.position.set(point.x,point.y+2,point.z+4);
           for(const part of [road,nature,places])part.build(group,start,end);
           if(leg.id==='kongsveien'&&start===2240){
+            const deck=group.children.filter(o=>o.isMesh&&o.material.isMeshStandardMaterial);
+            for(const station of [2278,2296,2376,2379.9,2380.1,2384]){
+              const p=api.sample(station,api.lane(station));
+              const ray=new T.Raycaster(new T.Vector3(p.x,p.y+1,p.z),new T.Vector3(0,-1,0),0,1.1);
+              const hit=ray.intersectObjects(deck,false)[0];
+              assert.ok(hit&&Math.abs(hit.point.y-p.y)<.05,'Kongshavn surface at '+station);
+              assert.equal(hit.object.material.name==='Kongshavn asphalt',station<2380);
+            }
             const gravel=group.children.filter(o=>o.isMesh&&o.material.roughness===.99);
             const down=new T.Vector3(0,-1,0);
             for(const station of [2241,2281])for(const side of [-1,1]){
