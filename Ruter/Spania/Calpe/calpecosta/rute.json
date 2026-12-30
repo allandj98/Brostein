@@ -1,0 +1,12 @@
+{
+  "id": "calpecosta",
+  "description": "En kort tur fra Calpe langs Costa Blanca mot La Fustera. Veien veksler mellom bebyggelse og utsikt over Middelhavet.",
+  "course": "DRIV-Beta/Content/DrivData/calpecosta.csv",
+  "sources": {
+    "Landskap": "DRIV-Beta/Content/DrivData/calpecosta.bin",
+    "Vegetasjon": "DRIV-Beta/Content/DrivData/calpecosta-green.bin",
+    "Bygninger og terreng": "DRIV-Beta/Content/DrivData",
+    "Skilt": "DRIV-Beta/Source/DrivOslo/CalpeSigns.inl",
+    "Sykkellag": "DRIV-Beta/Source/DrivOslo/CalpeCamp.inl"
+  }
+}
