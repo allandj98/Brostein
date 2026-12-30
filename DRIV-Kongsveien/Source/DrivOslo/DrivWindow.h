@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DrivGameMode.h"
+#include "U2Trainer.h"
 #include "DrivMarine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -34,16 +35,25 @@ namespace DrivWindow
     inline bool Visible(const ADrivPawn& P)
     {
         return P.bDataReady && !P.bShowcase && !P.IsPhotoTour() &&
-            (!P.bHideHUD || P.bPausedRide);
+            (P.bPausedRide || (!P.bHideHUD && (!InRide(P) || P.Dock.bShown
+#if __has_include("DrivHub.h")
+                || P.Session.PendingRate!=0 || P.Session.PlaybackRate>1
+#endif
+            )));
+    }
+
+    inline bool AtEnd(const ADrivPawn& P)
+    {
+        return false;
     }
 
     inline bool CanRide(const ADrivPawn& P)
     {
-        return !P.GroupRide.Waiting() && !P.bDropped && (!P.bSensorOnly || P.bLive);
+        return !AtEnd(P) && !P.GroupRide.Waiting() && !P.bDropped && (!P.bSensorOnly || P.bLive);
     }
 
     // Fixed to the right edge, below both the gradient and split panels.
-    static constexpr float Top=235.f, Height=44.f, RideWidth=119.f, DisplayLeft=124.f, Width=304.f;
+    static constexpr float Top=592.f, Height=44.f, RideWidth=119.f, DisplayLeft=124.f, Width=304.f;
     inline EButton Hit(float X, float Y)
     {
         if (Y<0.f || Y>=Height || X<0.f || X>=Width) return EButton::None;
@@ -94,7 +104,11 @@ namespace DrivWindow
         Box(X,Top,RideWidth,Height,Ready && Over==EButton::Ride ? Lit : Panel);
         Box(A,Top,Width-DisplayLeft,Height,Over==EButton::Display ? Lit : Panel);
         const FLinearColor Mark=Ready ? Sky : Dim;
-        if (P.bPausedRide)
+        if(AtEnd(P)) {
+            Box(X+15,Top+13,2,18,Sky);
+            Box(X+17,Top+13,12,9,Sky);
+        }
+        else if (P.bPausedRide)
         {
             for (int32 I=0;I<6;++I) Box(X+16+2*I,Top+15+I,2,14-2*I,Mark);
         }
@@ -103,7 +117,7 @@ namespace DrivWindow
             Box(X+16,Top+15,4,14,Mark);
             Box(X+24,Top+15,4,14,Mark);
         }
-        Label(X+40,Top+13,!Ready ? TEXT("Venter") : !P.bPausedRide ? TEXT("Pause") :
+        Label(X+40,Top+13,AtEnd(P)?TEXT("I mål"):!Ready ? TEXT("Venter") : !P.bPausedRide ? TEXT("Pause") :
             P.Seconds>0. ? TEXT("Fortsett") : TEXT("Start"),Ready ? White : Dim,17.f,73.f,false,true);
         for (int32 I=0;I<4;++I)
         {

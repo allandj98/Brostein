@@ -47,23 +47,26 @@
         Label(Left+X+2,Top+Y+4,Key,Ice,15.f,KeyW-4,true,true);
         Label(Left+X+KeyW+8,Top+Y+3,Caption,Ash,16.f,Span-KeyW-10);
     };
-    if (CanStart)
+    if ((Lost || NeedsWatt) && Bike->bSensorOnly)
+        Hint(22,15,39,TEXT("F6"),TEXT("Koble til rulla"),195);
+    else if (CanStart)
         Hint(22,15,94,TEXT("Mellomrom"),Started?TEXT("Fortsett"):TEXT("Start tur"),195);
-    else if (Finished) Hint(22,15,28,TEXT("V"),TEXT("Bytt datafelt"),195);
+    else if (Finished) Label(Left+22,Top+18,TEXT("Slutt på ruta"),Green,16.f,178.f,false,true);
     else Label(Left+22,Top+18,WaitingForGroup ? TEXT("Felles start") : TEXT("Sjekk Bluetooth"),Status,16.f,178.f,false,true);
     Hint(225,15,28,TEXT("C"),TEXT("Kamera"),133);
     Hint(366,15,28,TEXT("M"),TEXT("Lyd"),130);
-    Hint(503,15,42,TEXT("Esc"),TEXT("Hovedmeny"),Wide-521);
-    if(InGroup) Hint(22,49,28,TEXT("P"),TEXT("Stopp ved veien"),194);
+    Hint(503,15,42,TEXT("Esc"),TEXT("Avslutt"),Wide-521);
+    if(Bike->bSensorOnly && !NeedsWatt && !Lost) Hint(22,49,39,TEXT("F6"),TEXT("Koble til igjen"),194);
+    else if(InGroup) Hint(22,49,28,TEXT("P"),TEXT("Stopp ved veien"),194);
     else Hint(22,49,28,TEXT("R"),TEXT("Start på nytt"),194);
-    if(Finished) Hint(225,49,28,TEXT("P"),TEXT("Stopp"),133);
-    else Hint(225,49,28,TEXT("V"),TEXT("Datafelt"),133);
+    Hint(225,49,28,TEXT("V"),TEXT("Visning"),133);
 #if __has_include("DrivHub.h")
-    Hint(366,49,32,TEXT("F8"),DrivHub::MusicEnabled()?TEXT("Musikk på"):TEXT("Musikk av"),133);
+    Hint(366,49,32,TEXT("F7"),TEXT("Ghost"),133);
 #else
     Hint(366,49,28,TEXT("H"),Bike->bHideHUD?TEXT("Vis tall"):TEXT("Skjul tall"),133);
 #endif
-    if(Manual) Hint(503,49,52,TEXT("↑ ↓"),TEXT("±10 W"),Wide-520);
+    if(U2Trainer::Get().Erg) Hint(503,49,52,TEXT("↑ ↓"),FString::Printf(TEXT("±%d W"),U2Trainer::Get().Step),Wide-520);
+    else if(Manual) Hint(503,49,52,TEXT("↑ ↓"),TEXT("±10 W"),Wide-520);
     else if(Bike->Session.ControlsGrade()) Hint(503,49,52,TEXT("↑ ↓"),TEXT("Gir"),Wide-520);
     else Label(Left+503,Top+52,TEXT("Kun målinger"),Ash,16.f,Wide-520);
     Box(Left+22,Top+84,Wide-44,1,DrivMarine::Stroke);
@@ -95,12 +98,13 @@
     else if(Bike->bKopparen) Details=Manual ? TEXT("1–6   Hopp i løypa       J   20 m før grus       T   Siste 300 m")
         : TEXT("Kopparen    ·    Fra Fosenhallen via Botngård    ·    Grus fra 4,67 km");
     else if(Bike->bLyse) Details=Manual ? TEXT("1–6   Hopp i løypa       J   Halvveis       T   Siste 300 m       B   Fototur")
-        : TEXT("S   Endre tråkk       G   Felt       V   Bytt datafelt");
+        : TEXT("S   Endre tråkk       V   Bytt datafelt");
     else if(Manual) Details=TEXT("1–6   Hopp i løypa       J   Bakke       T   Siste 300 m       B   Fototur");
-    else Details=FString::Printf(TEXT("← →   Vekt %s       S   Tråkk %s       G   Felt %s       P   Stopp ved veien"),
-        *Weight,*Pedalling,*Pack);
-    if(Bike->Journal.Coffee)Details=TEXT("Y   Se høydepunktene      ·      Fortsett eller lagre turen");
-    else if(Bike->bFree)Details=TEXT("← →   Velg vei     Tab   Kart     G   Felt     Y   Se høydepunktene");
+    else Details=FString::Printf(TEXT("← →   Vekt %s       S   Tråkk %s       P   Stopp ved veien"),
+        *Weight,*Pedalling);
+    if(Gasbu && !Finished)Details=TEXT("E    Ta ett drag til før rundkjøringa     ·     F7    Velg Ghost Rider");
+    else if(Bike->Journal.Coffee)Details=TEXT("Y   Se høydepunktene      ·      Fortsett eller lagre turen");
+    else if(Bike->bFree)Details=TEXT("← →   Velg vei     Tab   Kart     Y   Se høydepunktene");
     Label(Left+22,Top+93,Details,Ash,15.f,Wide-44,true);
 }
 

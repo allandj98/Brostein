@@ -43,6 +43,7 @@ partial class Driv {
             case "profile": EditProfile(value);return true;
             case "color": EditColor(value);return true;
             case "stats": SelectStats(value);return true;
+            case "diaryftp": SetDiaryFtp(value);return true;
             case "fit": ExportActivity(value);return true;
             case "note": SetRideNote(value);return true;
             default:return false;

@@ -1,5 +1,9 @@
 #include "DrivGameMode.h"
+#include "Engine/World.h"
+#include "U3Settings.h"
+#include "U3Scene.h"
 #include "DrivManual.h"
+#include "Gasbu.h"
 #include "VelodromePath.h"
 #include "Algo/Reverse.h"
 #include "DrivPath.h"
@@ -21,12 +25,20 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "Serialization/Archive.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
 #include "DrivSupporters.inl"
 #include "KopparenRoad.inl"
+#include "Async/Async.h"
+#include "DrivDetailStream.inl"
+#include "HamarRoad.inl"
+#include "HamarScene.inl"
+#include "SpainScene.inl"
+#include "ScenicRoutes.inl"
 
 ADrivGameMode::ADrivGameMode()
 {
@@ -78,18 +90,31 @@ void ADrivPawn::BeginPlay()
         auto Option=[](const TCHAR* Flag,int Top,int Default=0){
             int32 V=Default; FParse::Value(FCommandLine::Get(),Flag,V);return FMath::Clamp(V,0,Top);
         };
-        Bunch.Event=bEnebakk?0:Option(TEXT("CityEvent="),4);
-        Bunch.Pace=bEnebakk?0:Option(TEXT("CityPace="),1);
-        Atmos.Dawn=Bunch.Event==1;
-        Atmos.Weather=Option(TEXT("CityWeather="),3,3);
+        CityEvent=bEnebakk?0:Option(TEXT("CityEvent="),4);
+        Atmos.Dawn=CityEvent==1;
+        Atmos.Weather=Option(TEXT("CityWeather="),3);
         Atmos.Season=Option(TEXT("CitySeason="),3);
         Journal.Drone=Option(TEXT("CityDrone="),1,1)!=0;
-        Journal.ShowGhost=!bEnebakk && Option(TEXT("CityGhost="),1,1)!=0;
+        Journal.ShowGhost=false; // Replays use the explicit Ghost Rider selector.
     }
     AddLighting();
+    Visuals=MakeShared<FU3Scene>();
+    Visuals->Begin(*this);
     FDrivLots Lots;
     TArray<FTransform> Stands;
-    if (bTrack) BuildVelodrome(Land);
+    if(bHamar)
+    {
+        if(!BuildHamar()){Session.Fail(TEXT("Ugyldig Hamar-modell eller veidata."));return;}
+    }
+    else if (InSpain())
+    {
+        if (!LoadSpain() || !StreamSpain())
+        {
+            Session.Fail(TEXT("Mangler eller har ugyldige 3D-data for El Pino."));
+            return;
+        }
+    }
+    else if (bTrack) BuildVelodrome(Land);
     else if (Tour.Active)
     {
         if(!Tour.Build(GetRootComponent(),Land,Autumn,Path,DownLane,Stands)){
@@ -134,7 +159,11 @@ void ADrivPawn::BeginPlay()
     if(IsTryvann() || bValley || IsOsloNorth())
         bPanoramaReady=FDrivValley::Panorama(GetRootComponent(),bFree?Roam.Roads:Path,IsTryvann(),bValley || Tour.Active || IsTryvann(),bEnebakk);
     AltMax=FMath::Max(AltMax,Path.Last().Z*.01);
-    for (int32 J=0;!bEnebakk && J<FDrivRiders::Count;++J)
+    // Only Hamar's scripted encounter or a live session needs secondary meshes.
+    int32 RoomPort=0;
+    const int32 Slots=bHamar?FDrivRiders::Count:
+        (IsTryvann() && FParse::Value(FCommandLine::Get(),TEXT("DrivGroupPort="),RoomPort)?FDrivGroupRide::MaxPeers:0);
+    for (int32 J=0;J<Slots;++J)
     {
         UProceduralMeshComponent* Other=NewObject<UProceduralMeshComponent>(this);
         Other->SetupAttachment(GetRootComponent());
@@ -152,7 +181,7 @@ void ADrivPawn::BeginPlay()
     {
         UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"),nullptr,LOAD_NoWarn);
-        Land->SetMaterial(0, Ground && !bTrack ? Ground : Paint);
+        if(!bHamar) Land->SetMaterial(0, Ground && !bTrack ? Ground : Paint);
         Autumn->SetMaterial(0, Ground && !bKopparen ? Ground : Paint);
         UMaterialInterface* Jersey = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/DrivMaterials/M_DrivJersey.M_DrivJersey"),nullptr,LOAD_NoWarn);
@@ -193,7 +222,6 @@ void ADrivPawn::BeginPlay()
         CaptureHz=FMath::Clamp(CaptureHz,24,60);
         bQuickShots=FParse::Param(FCommandLine::Get(), TEXT("DrivContact"));
         bBench=FParse::Param(FCommandLine::Get(), TEXT("DrivBench"));
-        bFullPack=FParse::Param(FCommandLine::Get(), TEXT("DrivPeloton"));
         UE_LOG(LogTemp,Display,TEXT("DRIV: Offline preview. %d samples, %d vertices, materials %d"),Path.Num(),int32(HeroBuffers.Clip.Verts),int(bMaterialReady));
     }
     if (!bBatchPhotos && !bShowcase)
@@ -218,7 +246,7 @@ void ADrivPawn::BeginPlay()
         Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre DRIV-vinduer og start igjen."));
         return;
     }
-    if (!bBatchPhotos && !bShowcase && !bSensorCheck && !Session.bCheck && !Session.bStreetDemo && !bEnebakk &&
+    if (!bBatchPhotos && !bShowcase && !bSensorCheck && !Session.bCheck && !Session.bStreetDemo && IsTryvann() &&
         !GroupRide.Open(Path[0].Equals(Path.Last(),.01)))
     {
         Session.Fail(TEXT("Kunne ikke koble til fellesturen. Åpne turen på nytt."));
@@ -232,6 +260,7 @@ void ADrivPawn::BeginPlay()
         Journal.Init(*this,CourseId);
     }
     ResetRide(0.);
+    SetupTraining();
     if (!bBatchPhotos && !bShowcase) UE_LOG(LogTemp,Display,TEXT("DRIV: Ride ready. Sensor only %d."),int(bSensorOnly));
     if (bBatchPhotos)
     {
@@ -260,6 +289,9 @@ void ADrivPawn::EndPlay(const EEndPlayReason::Type Reason)
     Journal.Save(*this);
     GroupRide.Close();
     StopForest();
+    SpainBytes.Empty();
+    SpainTownBytes.Empty();
+    SpainGreenBytes.Empty();
     Traffic.Reset(*this);
     if (!Dock.bExiting) Session.SaveTotals(true);
     Super::EndPlay(Reason);
@@ -270,6 +302,14 @@ bool ADrivPawn::ReadData()
     const FString Dir = FPaths::ProjectContentDir() / TEXT("DrivData");
     FString Course;
     FParse::Value(FCommandLine::Get(),TEXT("DrivNorge="),Course);
+    int32 SpainStations=0;
+    if (Course==TEXT("torrox-frigiliana")) SpainStations=15354;
+    if (Course==TEXT("torrox-competa")) SpainStations=22977;
+    if (Course==TEXT("torrox-gran-vuelta")) SpainStations=34086;
+    if (SpainStations) AxarquiaId=Course;
+    bHamarLong=Course==TEXT("hamar-tangen");
+    bHamar=bHamarLong || Course==TEXT("hamar-gasbu");
+    if(bHamar) Session.bGravel=false;
     bTrack=Course==TEXT("ghettodromen");
     Session.bTrack=bTrack;
     bKopparen=Course==TEXT("kopparen");
@@ -281,7 +321,7 @@ bool ADrivPawn::ReadData()
     bRing3=Course==TEXT("ring3");
     Tour.Special=Course==TEXT("oslo-spesial");
     Tour.Active=Tour.Special || Course==TEXT("oslo-3-kings");
-    if (bTrack || bKopparen || bValley || IsOsloNorth()) Session.bGravel=false;
+    if (InSpain() || bTrack || bKopparen || bValley || IsOsloNorth()) Session.bGravel=false;
     bReverse=Course==TEXT("sirdal-lysebotn");
     bLyseOpp=Course==TEXT("lysebotn-opp");
     bLyse=bReverse || bLyseOpp || Course==TEXT("lysebotn-sirdal");
@@ -302,14 +342,14 @@ bool ADrivPawn::ReadData()
     {
         TArray<FString> Lines;
         FString Csv=Dir/TEXT("tryvann.csv");
-        if (bLyse || bKopparen || bValley || IsOsloNorth())
+        if (bHamar || InSpain() || bLyse || bKopparen || bValley || IsOsloNorth())
         {
-            const FString File=IsOsloNorth() ? Course+TEXT(".csv") : bValley ? TEXT("sorkedalen.csv") : bKopparen ? TEXT("kopparen.csv") : TEXT("lysebotn.csv");
+            const FString File=(bHamar || InSpain() || IsOsloNorth()) ? Course+TEXT(".csv") : bValley ? TEXT("sorkedalen.csv") : bKopparen ? TEXT("kopparen.csv") : TEXT("lysebotn.csv");
             Csv=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData")/File;
             if(!FPaths::FileExists(Csv)) Csv=Dir/File;
         }
         if (!FFileHelper::LoadFileToStringArray(Lines,*Csv)) return false;
-        if (Tour.Active ? Lines.Num()!=1+int(Tour.Finish()*.5) : bEnebakk ? (Lines.Num()<40000 || Lines.Num()>43000) : bDawn ? (Lines.Num()<16000 || Lines.Num()>21000) : IsOsloNorth() ? Lines.Num()!=(bMaridalen?8852:7110) : (bLyse || bValley) ? Lines.Num()<8000 || Lines.Num()>35001 :
+        if (bHamar ? Lines.Num()!=(bHamarLong?39764:16193) : InSpain() ? Lines.Num()!=SpainStations : Tour.Active ? Lines.Num()!=1+int(Tour.Finish()*.5) : bEnebakk ? (Lines.Num()<40000 || Lines.Num()>43000) : bDawn ? (Lines.Num()<16000 || Lines.Num()>21000) : IsOsloNorth() ? Lines.Num()!=(bMaridalen?8852:7110) : (bLyse || bValley) ? Lines.Num()<8000 || Lines.Num()>35001 :
             Lines.Num()!=(bKopparen ? Kopparen::Stations : 2796)) return false;
         Path.Reserve(Lines.Num());
         for (const FString& Line : Lines)
@@ -318,13 +358,13 @@ bool ADrivPawn::ReadData()
             if (Line.ParseIntoArray(Fields, TEXT(","), false) != 3) return false;
             if (!Fields[0].IsNumeric() || !Fields[1].IsNumeric() || !Fields[2].IsNumeric()) return false;
             const FVector P(FCString::Atod(*Fields[0]),FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]));
-            if (P.ContainsNaN() || FMath::Abs(P.X)>((bLyse || bValley || IsOsloNorth())?50000.:6000.) ||
-                FMath::Abs(P.Y)>((bLyse || bValley || IsOsloNorth())?50000.:bKopparen?6000.:5000.) || FMath::Abs(P.Z)>1200.) return false;
+            if (P.ContainsNaN() || FMath::Abs(P.X)>((bHamar || InSpain() || bLyse || bValley || IsOsloNorth())?50000.:6000.) ||
+                FMath::Abs(P.Y)>((bHamar || InSpain() || bLyse || bValley || IsOsloNorth())?50000.:bKopparen?6000.:5000.) || FMath::Abs(P.Z)>1200.) return false;
             if (!Path.IsEmpty())
             {
                 const FVector Delta = P - Path.Last()*.01;
                 if(Tour.Active){if(Delta.Size2D()<.65 || Delta.Size2D()>3.5 || FMath::Abs(Delta.Z)>.5)return false;}
-                else if (FMath::Abs(Delta.Size2D()-2.)>((bValley || IsOsloNorth())?.30:bLyse?.18:.08) || FMath::Abs(Delta.Z)>.5) return false;
+                else if (FMath::Abs(Delta.Size2D()-2.)>((bValley || IsOsloNorth())?.30:(bHamar || bLyse)?.18:.08) || FMath::Abs(Delta.Z)>.5) return false;
             }
             Path.Add(P*100.);
         }
@@ -333,7 +373,7 @@ bool ADrivPawn::ReadData()
     }
     return FFileHelper::LoadFileToArray(MotionBytes, *(Dir / TEXT("rider.drv"))) &&
         HeroBuffers.Build(MotionBytes.GetData(),MotionBytes.Num(),false) &&
-        (bEnebakk || (FFileHelper::LoadFileToArray(PackBytes, *(Dir / TEXT("peloton.drv"))) &&
+        ((FFileHelper::LoadFileToArray(PackBytes, *(Dir / TEXT("peloton.drv"))) &&
         PackBuffers.Build(PackBytes.GetData(),PackBytes.Num(),true)));
 }
 
@@ -387,13 +427,19 @@ const DrivPackPath::Pose& ADrivPawn::PacerAt(int32 K,double S)
 
 void ADrivPawn::Animate(bool bFirst)
 {
+    if(InSpain() && !StreamSpain())
+    {
+        if(bDataReady) Session.Fail(TEXT("Kan ikke laste neste del av El Pino."));
+        bDataReady=false;
+        return;
+    }
     const TArray<FProcMeshTangent> Tangents;
     for (int32 K=0;K<=Pacers.Num();++K)
     {
-        if (K && !bFirst && (!bGroup || (!bFullPack && K>3) || bReturning || IsPhotoTour())) continue;
+        if (K && !bFirst && !(bHamarFriend && K==FDrivRiders::Count)) continue;
         UProceduralMeshComponent* Mesh=K ? Pacers[K-1].Get() : Rider.Get();
         const double Gap=DrivSpin::Gap(K,Support);
-        const double Cycle=K ? GroupCycle.Phase[K] : Phase;
+        const double Cycle=bHamarFriend && K==FDrivRiders::Count ? Seconds*1.46 : K ? GroupCycle.Phase[K] : Phase;
         const float Steer=float(FMath::Clamp(Curvature(Metres+Gap)*1.028,-.14,.14));
         const double Upright=Effort.Stance(K);
         FDrivRiders& Buffers=K ? PackBuffers : HeroBuffers;
@@ -403,6 +449,13 @@ void ADrivPawn::Animate(bool bFirst)
         if(!K && Journal.Enabled)Gestures.Apply(*this,Buffers);
         for (int32 J=0;J<2;++J)
         {
+            if(bFirst && bHamar && K==FDrivRiders::Count && J==1){
+                for(int32 Vh=0;Vh<Buffers.Kit[K][J].Num();++Vh){
+                    const FVector2D PointH=Buffers.UVs[J][Vh];
+                    const double Stripe=FMath::Min(FMath::Abs(PointH.X-.39),FMath::Abs(PointH.Y-.5));
+                    Buffers.Kit[K][J][Vh]=Stripe<.018 ? FColor(13,42,91) : Stripe<.04 ? FColor::White : FColor(215,24,51);
+                }
+            }
             if (bFirst)
             {
                 Mesh->CreateMeshSection(J,Buffers.Positions[J],Buffers.Indices[J],Buffers.Normals[J],
@@ -463,9 +516,14 @@ double ADrivPawn::Curvature(double Dist) const
 
 void ADrivPawn::Pose()
 {
+    if(bHamar) UpdateHamar();
+    auto& Graphics=U3::Get();
+    if(Visuals)Visuals->Light(*this);
     DrivSupporters::Cheer(SignHolders,Metres-(Tour.Active?Tour.Climb():Valley.Climb),Seconds);
     if(Tour.Active)Tour.Update(Metres,bReturning,Seconds,At(Metres));
     else if (bValley || IsOsloNorth()) Valley.Update(Metres,Seconds,At(Metres),Path);
+    if(bDataReady && (!bShowcase || bQuickShots || CaptureLimit || bBench))
+        Traffic.UpdateVerge(*this,Graphics.Plants,Graphics.Cars,Graphics.Crowd,Graphics.Wet,Graphics.Night>.46f);
     if (bKopparen) DrivScenery::Fosen::Race(Autumn,Path,Seconds,Metres);
     if (IsTryvann() && (Metres!=LeafStation || Seconds!=LeafTime)) UpdateLeaves(false);
     const double Dir=bReturning ? -1. : 1.;
@@ -484,25 +542,39 @@ void ADrivPawn::Pose()
     Lean.Roll=bTrack ? FMath::Clamp(Bank,-48.,0.)+DrivBalance::SwayDegrees(Phase,Rise,LoadBlend) :
         DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Phase,Rise,LoadBlend);
     Rider->SetWorldLocationAndRotation(Base,Lean);
+    PoseRival();
     if (GroupRide.Active()) PoseGroup();
     else for (int32 I=0;I<Pacers.Num();++I)
     {
         const int32 K=I+1;
-        const double S=Metres+DrivSpin::Gap(K,Support);
         UProceduralMeshComponent* Other=Pacers[I].Get();
-        const bool Visible=(!(bValley || IsTryvann() || bKopparen) || S<=RouteLength()) && bGroup && (bFullPack || K<=3) && !bReturning && !IsPhotoTour();
-        if (Other->IsVisible()!=Visible) Other->SetVisibility(Visible);
-        if (!Visible) continue;
-        const auto& RiderPose=PacerAt(K,S);
-        FRotator Turn=RiderPose.Axis.Rotation();
-        const double Cycle=GroupCycle.Phase[K];
-        const double OtherBank=FMath::RadiansToDegrees(FMath::Atan(Speed*Speed*Curvature(S)/9.80665));
-        Turn.Roll=DrivBalance::RollDegrees(FMath::Clamp(OtherBank,-30.,30.),Cycle,Effort.Stance(K),LoadBlend);
-        Other->SetWorldLocationAndRotation(RiderPose.Base,Turn);
+        if(bHamarFriend && K==FDrivRiders::Count){
+            const double AtH=Metres+3.+(Seconds-HamarMeet)*.55;
+            const FVector DirH=(At(AtH+1.)-At(AtH-1.)).GetSafeNormal();
+            const FVector BaseH=At(AtH)+FVector::CrossProduct(FVector::UpVector,DirH)*38.;
+            Other->SetVisibility(true);
+            Other->SetWorldLocationAndRotation(BaseH,DirH.Rotation());
+            HamarTag=BaseH+FVector::UpVector*195.;
+            continue;
+        }
+        if(Other->IsVisible())Other->SetVisibility(false);
     }
-    Rider->SetHiddenInGame(CameraMode==1);
+    Rider->SetHiddenInGame(CameraMode==1 || CameraMode==5 || CameraMode==8);
     FVector Rig,Aim;
     double Field;
+    // Sample both sides of the chosen roundabout exit, even when the chase
+    // arm and the look-ahead straddle the change of centreline station.
+    // Before a repeat the wheel distance cannot exceed 1.30 x station
+    // (the Hamar lane-scale cap in MoveRide).
+    const bool GasbuRide=bHamar && !bHamarLong && !bShowcase;
+    const bool FromDescent=GasbuRide && Metres>=DrivGasbu::Repeat && Distance>1.30*Metres;
+    const auto CameraLane=[this,GasbuRide,FromDescent](double S){
+        if(GasbuRide && bHamarAgain && S>=DrivGasbu::Decision)
+            S=DrivGasbu::Repeat+(S-DrivGasbu::Decision);
+        else if(FromDescent && S<DrivGasbu::Repeat)
+            S=DrivGasbu::Decision+(S-DrivGasbu::Repeat);
+        return LaneAt(S);
+    };
     // Retain the original photo framing for direct comparisons across builds.
     if (IsPhotoTour() || bSideShot)
     {
@@ -526,15 +598,14 @@ void ADrivPawn::Pose()
     // travels on the opposite lane, where roadside posts cannot cut across it.
     else if (CameraMode==3 && !(Tour.Active && Tour.InTraffic(Metres,bReturning)) && !(bRing3 && Metres>4620. && Metres<11850.))
     {
-        const auto View=DrivSideCamera::Evaluate([this](double S){return LaneAt(S);},Metres,bReturning);
+        const auto View=DrivSideCamera::Evaluate(CameraLane,Metres,bReturning);
         Rig=View.Rig;
         Aim=View.Aim;
         Field=View.Fov;
     }
     else
     {
-        const auto View=DrivCamera::Evaluate([this](double S) { return LaneAt(S); },
-            Metres,bReturning,CameraMode,IsTryvann());
+        const auto View=DrivCamera::Evaluate(CameraLane,Metres,bReturning,CameraMode,IsTryvann());
         Rig=View.Rig;
         Aim=View.Aim;
         Field=View.Fov;
@@ -550,6 +621,44 @@ void ADrivPawn::Pose()
             Aim.Z+=High*48.+Parking*36.+ViewDeck*77.;
             Aim-=Side*(High*94.);
             Field+=High*14.+Parking*9.+ViewDeck*9.;
+        }
+        // The tours have a separate 628 m return lane around the car park.
+        // Map the camera to mountain metres, never to the total ride odometer.
+        if(CameraMode==0 && (IsTryvann() || bValley || (Tour.Active && !bReturning))){
+            const double XLocal=Metres-(Tour.Active?Tour.Climb():bValley?Valley.Climb:0.);
+            const bool TourDown=Tour.Active && XLocal>FDrivValley::Finish;
+            const bool Down=TourDown || bReturning;
+            double Hill=XLocal;
+            if(TourDown){
+                constexpr double BackJoin=FDrivValley::Finish+628.;
+                Hill=FDrivValley::Access+(BackJoin-XLocal)*(XLocal<BackJoin?FDrivValley::SummitLength/628.:1.);
+            }
+            auto Band=[&](double A,double B,double C,double D){
+                return FMath::SmoothStep(A,B,Hill)*(1.-FMath::SmoothStep(C,D,Hill));
+            };
+            const double Large=Down?Band(2740.,2825.,2990.,3050.):Band(2390.,2535.,2648.,2770.);
+            const double Chapel=Down?0.:Band(2770.,2820.,2890.,2970.);
+            const double NormalHill=Down?0.:Band(2950.,3018.,3065.,3155.);
+            const double Cafe=Down?Band(4460.,4510.,4570.,4650.):Band(4260.,4365.,4420.,4520.);
+            const double Lift=Down?Band(5660.,5750.,5890.,5984.):Band(5575.,5690.,5805.,5900.);
+            // Arc around the bike instead of turning it away from the road.
+            const double Yaw=(Down?1.:-1.)*(Large*(Down?.60:.728)+Chapel*.105+NormalHill*.19-Cafe*(Down?.29:.55))+Lift*.244;
+            const double Interest=FMath::Min(1.,Large+Chapel+NormalHill+Cafe+Lift);
+            if(Interest>0.){
+                const FVector Axis=(Base-Rig).GetSafeNormal2D();
+                const FVector Right=FVector::CrossProduct(FVector::UpVector,Axis);
+                const double Arm=(Base-Rig).Size2D();
+                const FVector Gaze=Axis*std::cos(Yaw)+Right*std::sin(Yaw);
+                const FVector Screen=FVector::CrossProduct(FVector::UpVector,Gaze);
+                const double Lead=(Aim-Base).Size2D();
+                Rig+=(Axis-Gaze)*Arm;
+                const double Pan=(Down?1.:-1.)*(Large*1.16+Chapel*.17+NormalHill*.21-Cafe*.71)+Lift*.33;
+                const FVector Target=Base+Gaze*Lead+Screen*(Pan*100.);
+                Aim.X=FMath::Lerp(Aim.X,Target.X,Interest);Aim.Y=FMath::Lerp(Aim.Y,Target.Y,Interest);
+                Rig.Z+=Large*67.+Chapel*35.+NormalHill*22.+Cafe*41.+Lift*19.;
+                Aim.Z+=Large*(Down?149.:107.)+Chapel*52.+NormalHill*47.+Cafe*53.+Lift*33.;
+                Field+=Large*(IsTryvann() && !Down?12.:19.)+Chapel*4.+NormalHill*6.+Cafe*11.+Lift*6.;
+            }
         }
         if (bValley && CameraMode==0 && Metres<Valley.Camp)
         {
@@ -600,6 +709,36 @@ void ADrivPawn::Pose()
                 Rig+=(Side*236.+FVector::UpVector*153.)*Glance;
                 Aim+=(-Side*185.+FVector::UpVector*62.)*Glance;
                 Field+=14.*Glance;
+            }
+        }
+        if(CameraMode==0 && (bHamar || InSpain())){
+            // Ease into the arena and seafront views. Stay inside the lane
+            // through tight corners, with the rider in the lower third.
+            const FVector Across=FVector::CrossProduct(FVector::UpVector,Tangent).GetSafeNormal();
+            const double Straight=1.-FMath::SmoothStep(.008,.055,FMath::Abs(Bend));
+            auto ViewBand=[&](double From,double To,double Ramp){
+                return FMath::SmoothStep(From-Ramp,From,Metres)*(1.-FMath::SmoothStep(To,To+Ramp,Metres));
+            };
+            if(bHamar){
+                const double Arena=1.-FMath::SmoothStep(30.,71.,FMath::Min(Metres,RouteLength()-Metres));
+                const double Banner=ViewBand((bHamarLong?61944.:DrivGasbu::Gate)-88.,bHamarLong?61944.:DrivGasbu::Gate,46.);
+                Rig.Z+=Arena*48.+Banner*51.;
+                Aim+=FVector::UpVector*(Arena*44.+Banner*52.)-Across*(Arena*156.);
+                Field+=Arena*17.+Banner*6.;
+            }else{
+                const bool West=AxarquiaId==TEXT("torrox-competa");
+                double Coast=West?-ViewBand(1460.,11440.,230.):ViewBand(1470.,6450.,220.);
+                if(AxarquiaId==TEXT("torrox-gran-vuelta"))Coast+=ViewBand(57120.,65700.,250.);
+                const double Pan=Coast*Straight;
+                Rig+=FVector::UpVector*(29.+FMath::Abs(Pan)*59.)-Across*(Pan*63.);
+                Aim+=Across*(Pan*97.)+FVector::UpVector*(22.+FMath::Abs(Pan)*15.);
+                Field+=4.+FMath::Abs(Pan)*9.;
+                // Look into El Pino from the road. Blend across the timing
+                // line so an uninterrupted second lap has no camera cut.
+                const double Gate=1.-FMath::SmoothStep(2.,23.,FMath::Min(Metres,RouteLength()-Metres));
+                Rig+=Gate*(Across*92.+FVector::UpVector*88.-Tangent*135.);
+                Aim+=Gate*(FVector::UpVector*54.-Across*164.);
+                Field+=Gate*11.;
             }
         }
         if(bKopparen && CameraMode==0 && Metres<235.)
@@ -675,7 +814,13 @@ void ADrivPawn::Pose()
             Field=VistaMode==1?57.:VistaMode==2?12.:(Outlook==2?8.5:12.);
         }
     }
+    if(bHamar){
+        const double NearDoor=FMath::Min(Metres,RouteLength()-Metres);
+        const double Indoor=1.-FMath::SmoothStep(63.,125.,NearDoor);
+        Cam->PostProcessSettings.AutoExposureBias=float(.18-.8*Indoor);
+    }
+    if(Visuals)Visuals->Camera(*this,Base,Tangent,Rig,Aim,Field);
     Cam->SetWorldLocationAndRotation(Rig, (Aim-Rig).Rotation());
     Cam->SetFieldOfView(float(Field));
-    if(IsTryvann() && !Bunch.Event) Traffic.Pose(*this);
+    if(IsTryvann() && !CityEvent) Traffic.Pose(*this);
 }

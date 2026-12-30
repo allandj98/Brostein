@@ -39,7 +39,97 @@ static UProceduralMeshComponent* MotorMesh(USceneComponent* Root,UMaterialInterf
             Cap(.212*Radius,.082,Alloy);Cap(.142*Radius,.084,Black);Cap(.081*Radius,.086,Alloy);
         }
     };
-    if(Kind==3 || Kind==4){
+    if(Kind==7){
+        // Narrow commuter motorcycle. The rider and both wheels share
+        // the lane transform, including its lean at the corner apex.
+        for(double D:{-.73,.73}){
+            const V Centre=V(D,0.,.315);
+            B.Pole(Centre-Y*.079,Centre+Y*.079,.315,.315,Rubber,20);
+            for(double Side:{-1.,1.}){
+                const V Hub=Centre+Y*(Side*.080);
+                for(int J=0;J<20;++J){
+                    const double A=Side*J*UE_TWO_PI/20.,Q=Side*(J+1)*UE_TWO_PI/20.;
+                    const V R=Z*std::cos(A)+X*std::sin(A),E=Z*std::cos(Q)+X*std::sin(Q);
+                    B.Quad(Hub+R*.223,Hub+R*.315,Hub+E*.315,Hub+E*.223,Rubber);
+                    B.Quad(Hub+R*.201,Hub+R*.223,Hub+E*.223,Hub+E*.201,Alloy);
+                    B.Tri(Hub,Hub+R*.114,Hub+E*.114,Alloy);
+                    if(J%4==0)B.Pole(Hub,Hub+R*.216,.017,.012,Alloy,4);
+                }
+                B.Pole(Hub+Y*(Side*.025),V(D>0.?.47:-.08,.105*Side,D>0.?1.13:.47),.031,.034,Alloy);
+            }
+        }
+        Block(-.19,0.,.503,.96,.35,.32,Black);
+        Block(-.22,0.,.765,.91,.37,.16,Black);
+        Block(.31,0.,.896,.47,.42,.31,Paint);
+        Block(-.62,0.,.729,.36,.33,.09,Paint);
+        Block(-.816,0.,.747,.05,.22,.07,Brake);
+        Block(.612,0.,1.021,.18,.294,.194,Beam);
+        B.Pole(V(.46,-.39,1.094),V(.46,.39,1.094),.021,.021,Black);
+        const V Hip(-.154,0.,.91),Shoulder(.03,0.,1.343),Head(.111,0.,1.551);
+        B.Pole(Hip,Shoulder,.159,.211,Col(0x293442),9);
+        B.Pole(Shoulder,Head,.106,.085,Black);
+        B.Pole(Head-Z*.14,Head+Z*.085,.136,.153,Paper,11);
+        B.Pole(Head+Z*.085,Head+Z*.171,.153,.044,Paper,11);
+        B.Pole(Head-Z*.046,Head+Z*.051,.159,.158,Glass,11);
+        for(double Side:{-1.,1.}){
+            const V Arm=Shoulder+Y*(.172*Side),Elbow=V(.192,.31*Side,1.12);
+            const V Knee(.19,.205*Side,.603),Ankle(-.072,.221*Side,.301);
+            B.Pole(Arm,Elbow,.086,.065,Black);
+            B.Pole(Elbow,V(.46,Side*.317,1.094),.064,.056,Black);
+            B.Pole(Hip+Y*(Side*.103),Knee,.116,.086,Col(0x323e57));
+            B.Pole(Knee,Ankle,.083,.057,Col(0x263246));
+            Block(-.044,Side*.224,.28,.241,.124,.112,Black);
+            Block(.515,Side*.397,1.23,.063,.122,.089,Black);
+            B.Pole(V(.443,Side*.311,1.095),V(.515,Side*.397,1.23),.011,.009,Alloy,4);
+        }
+    }else if(Kind==5 || Kind==6){
+        // Short electric shuttle and panel van. The same compact wheelbase
+        // keeps the envelope inside the mapped right-hand driving lane.
+        const bool Bus=Kind==6;
+        const double Rear=Bus?-3.01:-2.48,Front=Bus?2.87:2.48;
+        const double Top=Bus?2.84:2.28,Half=Bus?1.079:.991;
+        const double Mid=(Front+Rear)*.5,Length=Front-Rear;
+        Block(Mid,0.,.41,Length,Half*1.85,.379,Black);
+        Block(Mid,0.,.848,Length,Half*2.,.741,Paint);
+        Block(Mid-.376,0.,(1.11+Top)*.5,Length-.76,Half*1.976,Top-1.11,Paint);
+        Block(Mid-.217,0.,Top,Length-.6,Half*1.91,.134,Paper);
+        if(Bus)Block(-.41,0.,Top+.162,2.19,1.51,.208,Col(0xc0c8cb));
+        for(double Side:{-1.,1.}){
+            const V SideAxis=Y*Side;
+            const V Low=V(Front,Side*Half,1.139),High=V(Front-.71,Side*Half*.95,Top-.052);
+            const V Sill=V(Front-1.54,Side*Half,1.139);
+            B.Quad(Sill,Low,High,Sill+Z*(Top-1.191),Glass);
+            B.Pole(Low,High,.049,.048,Paint,6);
+            B.Pole(Sill,Sill+Z*(Top-1.191),.044,.044,Paint,6);
+            B.Pole(Low-SideAxis*.244,Low+SideAxis*.14,.027,.031,Black,5);
+            Block(Front-.22,Side*(Half+.103),1.35,.15,.13,.28,Black);
+            Block(Front+.024,Side*Half*.758,.76,.069,.34,.184,Beam);
+            Block(Rear-.025,Side*Half*.866,1.09,.058,.191,.68,Brake);
+            Block(Rear-.054,Side*Half*.866,.962,.051,.19,.118,Amber);
+            Block(Rear-.034,Side*Half*.423,Top-.652,.061,.718,.711,Glass);
+            Block(Front-1.33,Side*(Half+.008),.947,.165,.043,.047,Black);
+            Block(Mid,Side*(Half+.009),.63,Length*.98,.034,.067,Bus?Col(0xb4dd89):Alloy);
+            if(Bus){
+                for(int J=0;J<4;++J){
+                    const double D=Rear+.597+1.021*J;
+                    Block(D,Side*Half,1.928,.983,.055,1.179,Glass);
+                    Block(D,Side*(Half+.03),2.236,.982,.023,.039,Alloy);
+                }
+            }else{
+                Block(Rear+1.65,Side*Half,1.736,2.81,.013,.802,Col(0xe2e4e1));
+                Block(Rear+1.65,Side*(Half+.01),1.311,2.91,.019,.034,Alloy);
+            }
+        }
+        const V Glow=V(Front+.012,0.,1.151),High=V(Front-.705,0.,Top-.052);
+        B.Quad(Glow-Y*Half,Glow+Y*Half,High+Y*(Half*.95),High-Y*(Half*.95),Glass);
+        B.Pole(Glow,High,.021,.018,Black,5);
+        Block(Front+.021,0.,.772,.072,.998,.298,Black);
+        Block(Front+.07,0.,.633,.03,.483,.116,Paper);
+        Block(Rear-.047,0.,.71,.038,.503,.119,Paper);
+        Block(Rear-.028,0.,Top-.159,.039,.748,.083,Brake);
+        if(Bus)Block(Front-.55,0.,Top-.121,.168,1.56,.249,Black);
+        for(double D:{-1.59,1.66})Axle(D,Half-.069,.381);
+    }else if(Kind==3 || Kind==4){
         SportBody(B,Kind-2);
         Axle(1.40,.916,.336);Axle(-1.39,.916,.336);
     }else if(Kind==2){
@@ -255,7 +345,8 @@ static void MoveFleet(FDrivValley& World,const TArray<V>& Path,double S,double T
         const double Advance=Time*(West?-18.45:19.2);
         const double Station=S-480.+FMath::Fmod(960.*2000000.+Unit.Shift+Advance-S+480.,960.);
         const double Gap=(Station-S)*D;
-        const bool Visible=Station>World.Foot+138. && Station<World.Top-(World.Through?138.:21.) &&
+        const bool Visible=(Unit.Style%4)<World.RenderCars &&
+                           Station>World.Foot+138. && Station<World.Top-(World.Through?138.:21.) &&
                            FMath::Abs(Gap)<376.;
         if(Body->IsVisible()!=Visible)Body->SetVisibility(Visible);
         if(Trailer && Trailer->IsVisible()!=Visible)Trailer->SetVisibility(Visible);

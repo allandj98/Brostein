@@ -112,6 +112,7 @@ struct FDrivRiders
         // Pin Allan's sleeve trim after steering has moved his elbows and wrists.
         const bool FitSleeves=Style.Enabled && Style.Persona==1;
         if(FitSleeves) Cockpit.Steer(Steer,Positions[0],Normals[0]);
+        Style.SetStroke(Cycle,Drive ? Drive->Press : 0.,Stand);
         Style.ApplyKnit(Positions,Normals);
         if(!FitSleeves) Cockpit.Steer(Steer,Positions[0],Normals[0]);
     }

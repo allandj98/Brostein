@@ -8,6 +8,8 @@ static double TopRise(double X)
     return 2.*FMath::SmoothStep(0.,93.,X)+10.3*FMath::SmoothStep(235.,372.,X);
 }
 
+#include "TryvannLifts.inl"
+
 static void ParkedCar(Batch& B,V Base,double Heading,int Id)
 {
     const V X=Dir(Heading),Y=V::CrossProduct(Z,X);
@@ -119,6 +121,7 @@ static void Crest(Batch& B,Batch& Paint,Batch* Foliage,const V& Origin,const TAr
         }
     };
     Road(East,false);Road(West,true);
+    SummerLifts(Paint,B,Origin);
 
     // Driving aisle, marked bays, lights and compact station wagons.
     B.Panel(P(171.,-103.,-.076),X*72.,Y*33.,Tar);
@@ -175,6 +178,10 @@ static void Crest(Batch& B,Batch& Paint,Batch* Foliage,const V& Origin,const TAr
         const double A=31.+Rng.FRand()*376.;
         const double E=J%3==0?-164.-Rng.FRand()*16.:J%3==1?-56.-Rng.FRand()*8.:6.+Rng.FRand()*12.;
         if(E<0. && E>-100. && (A<85. || A>229.))continue;
+        // Leave the chairlift exits and the service tracks clear. Keep the
+        // trees behind the cable rather than between the road and the chairs.
+        if(E>0. && A>72. && A<379. && E<12.)continue;
+        if(E< -160. && A>92. && A<310. && E> -174.)continue;
         OsloTree(Paint,Foliage,{1,P(A,E,-.94),Rng.FRand()*6.,10.+9.*Rng.FRand(),1.9+Rng.FRand()*1.85,double(J*15+23),TEXT("")});
     }
     // Dense low firs and a timber rail trace the outer edge of the lot.
@@ -186,7 +193,7 @@ static void Crest(Batch& B,Batch& Paint,Batch* Foliage,const V& Origin,const TAr
             V D=P(A+4.7,-150.,-.25);
             for(double H:{.58,.98})Paint.Pole(C+Z*H,D+Z*H,.078,.078,Col(0x967854),7);
         }
-        OsloTree(Paint,Foliage,{1,P(A+Rng.FRand()*2.,-158.-Rng.FRand()*4.,-.88),Rng.FRand()*6.,
+        OsloTree(Paint,Foliage,{1,P(A+Rng.FRand()*2.,-168.-Rng.FRand()*4.,-.88),Rng.FRand()*6.,
             4.+8.*Rng.FRand(),1.2+1.34*Rng.FRand(),double(I*41+71),TEXT("")});
     }
     for(int J=0;J<24;J++){
@@ -259,6 +266,7 @@ bool FDrivValley::ExtendToTower(USceneComponent* Land,TArray<FVector>& Path,TArr
         for(int I=0;I<530;I++){
             const double X=Scatter.FRand()*422.;
             const double Y=I%3?28.+Scatter.FRand()*130.:-162.-Scatter.FRand()*25.;
+            if(Y<0. && X>88. && X<312. && Y> -178.)continue;
             const V P=Origin+V(X,Y,TopRise(X)-1.4-26.*FMath::SmoothStep(165.,286.,std::abs(Y)));
             const V Width=Dir(I*2.395)*(3.+Scatter.FRand()*3.);
             const V Peak=Z*(11.+Scatter.FRand()*13.);

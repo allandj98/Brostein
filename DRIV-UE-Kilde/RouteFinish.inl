@@ -1,54 +1,106 @@
-    // Shared by the three world builds. Show one check mark per completed route.
-    inline void Draw(const DrivMarine::FPainter& P,const FDrivSession& Session,float W,float Top,double CaptureTime=-1.)
+    // Shared by both packaged worlds. The finish display never changes the
+    // simulation. Snapshot results at the line, even if the road continues.
+    inline void Draw(const DrivMarine::FPainter& P,const ADrivPawn& Ride,float W,float Top,double CaptureTime=-1.)
     {
-        static FString SessionId;
-        static int32 Seen=0;
-        static double Start=-100.;
+        const auto& S=Ride.Session;
+        const auto& G=S.Ghost;
         const double Now=FPlatformTime::Seconds();
-        float Age=Duration;
-        if(Session.IsOpen())
+        struct FResult
         {
-            if(SessionId!=Session.File || Session.Finishes<Seen)
-            {
-                SessionId=Session.File;
-                Seen=0;
-                Start=-100.;
-            }
-            if(Session.Finishes>Seen)
-            {
-                Seen=Session.Finishes;
-                Start=Now;
-            }
-            if(Seen>0) Age=float(Now-Start);
+            FString File;
+            int32 Routes=0, Number=0;
+            double Since=-100., Time=0., Metres=0., Watts=0., Gap=0.;
+            bool Climb=false, HasGap=false, FromEffort=false;
+        };
+        static FResult Badge;
+        if(Badge.File!=S.File || S.Finishes<Badge.Routes)
+        {
+            Badge=FResult{};
+            Badge.File=S.File;
+            // Restored totals may already contain previous laps.
+            if(S.Resumed)Badge.Routes=S.Finishes;
         }
+        const bool Route=S.Finishes>Badge.Routes;
+        const bool NewEffort=G.ShowResult() && (G.ResultNumber!=Badge.Number || !Badge.FromEffort);
+        if(NewEffort || Route)
+        {
+            Badge.Routes=S.Finishes;
+            Badge.FromEffort=NewEffort;
+            Badge.Climb=NewEffort && G.IsClimb;
+            Badge.Number=NewEffort?G.ResultNumber:Badge.Routes;
+            Badge.Time=NewEffort?G.ResultTime:S.MovingTime;
+            Badge.Metres=NewEffort?G.ResultMetres:S.MetresEarned;
+            Badge.Watts=NewEffort?G.ResultWatts:S.Kilocalories*(4184.*.24)/FMath::Max(.001,S.MovingTime);
+            Badge.Gap=G.ResultGap;
+            Badge.HasGap=NewEffort && G.HasGap;
+            Badge.Since=Now;
+        }
+        float Age=float(Now-Badge.Since);
+        bool Visible=Badge.FromEffort ? G.ShowResult() : (Badge.Routes>0 && Age<11.f);
 #if !UE_BUILD_SHIPPING
-        else if(FParse::Param(DrivHub::Args(),TEXT("DrivCelebrationPreview")))
+        if(!S.IsOpen() && FParse::Param(DrivHub::Args(),TEXT("DrivCelebrationPreview")))
         {
             static const double Origin=Now;
-            double Time=CaptureTime>=0.?CaptureTime:Now-Origin;
-            FParse::Value(DrivHub::Args(),TEXT("DrivCelebrationTime="),Time);
-            if(FMath::IsFinite(Time)) Age=float(FMath::Fmod(FMath::Max(0.,Time),double(Duration)));
+            double T=CaptureTime>=0.?CaptureTime:Now-Origin;
+            FParse::Value(DrivHub::Args(),TEXT("DrivCelebrationTime="),T);
+            if(FMath::IsFinite(T)){Visible=true;Age=float(FMath::Fmod(FMath::Max(0.,T),double(Duration)));}
         }
 #endif
-        if(Age<0.f || Age>=Duration) return;
-        FArt Art(P);
-        Fireworks(Art,W,Age);
-        const float Alpha=Rise(0.f,.23f,Age)*(1.f-Rise(5.16f,Duration,Age));
-        const float Width=365.f,Height=102.f;
-        const float X=(W-Width)*.5f,Y=Top-16.f*(1.f-Alpha);
+        if(!Visible || Age<0.f)return;
+        if(Age<Duration)
+        {
+            FArt Art(P);
+            Fireworks(Art,W,Age);
+        }
+        const bool English=DrivHub::English();
+        const float Alpha=Rise(0.f,.24f,Age)*(1.f-Rise(10.5f,11.f,Age));
+        const float Width=554.f,Height=193.f;
+        const float X=(W-Width)*.5f,Y=Top-13.f*(1.f-Alpha);
         const Colour Accent=Tint(0x81efd8,Alpha);
+        const Colour White=Fade(DrivMarine::White,Alpha), Pale=Fade(DrivMarine::Secondary,Alpha);
+        const Colour Stroke=Fade(DrivMarine::Stroke,Alpha);
         P.Rect(X,Y+5.f,Width,Height,Tint(0x040d20,.22f*Alpha),21.f);
         P.Rect(X,Y,Width,Height,Fade(Accent,.78f),21.f);
-        P.Rect(X+1.f,Y+1.f,Width-2.f,Height-2.f,Tint(0x081c40,.98f*Alpha),20.f);
-        P.Rect(X+97.f,Y+19.f,1.f,Height-38.f,Tint(0x38547f,Alpha),0.f);
-        const V Icon(X+49.f,Y+Height*.5f+4.f);
-        P.Rect(Icon.X-23.f,Icon.Y-27.f,46,46,Accent,23);
-        const V A=Icon+V(-12,-5),B=Icon+V(-3,4),C=Icon+V(13,-12);
-        const Colour Mark=Tint(0x081c40,Alpha);
-        Art.Quad(A+V(0,-3),A+V(-3,0),B+V(0,3),B+V(3,0),Mark,Mark);
-        Art.Quad(B+V(0,3),B+V(-3,0),C+V(-3,0),C+V(0,3),Mark,Mark);
-        Art.Flush();
-        P.Caption(X+119.f,Y+23.f,TEXT("RUTE FULLFØRT"),Accent,14.f,Width-137.f,false,true);
-        P.Caption(X+119.f,Y+48.f,TEXT("Godt syklet!"),Fade(DrivMarine::White,Alpha),26.f,Width-137.f,false,true);
+        P.Rect(X+1.f,Y+1.f,Width-2.f,Height-2.f,Tint(0x081c40,.985f*Alpha),20.f);
+        P.Rect(X+23,Y+20,2,29,Accent);
+        for(int32 I=0;I<5;++I)for(int32 J=0;J<3;++J)if((I+J)%2==0)
+            P.Rect(X+25+I*6,Y+20+J*6,6,6,Accent,0);
+        FString Title;
+        if(Badge.Climb)
+            Title=FString(English?TEXT("GÅSBU   /   EFFORT "):TEXT("GÅSBU   /   DRAG "))+FString::FromInt(Badge.Number);
+        else if(S.bTrack)Title=English?TEXT("LAP COMPLETE"):TEXT("RUNDE FULLFØRT");
+        else Title=English?TEXT("ROUTE COMPLETE"):TEXT("RUTE FULLFØRT");
+        P.Caption(X+71,Y+20,Title,Accent,23,298,false,true);
+        P.Caption(X+378,Y+25,S.bTrainer?(English?TEXT("TRAINER"):TEXT("RULLE")):
+            English?TEXT("MANUAL TEST"):TEXT("MANUELL TEST"),Pale,13,152,true,true);
+        P.Rect(X+23,Y+60,508,1,Stroke);
+        const auto Result=[&](float A,float Size,const TCHAR* Header,const FString& Value){
+            P.Caption(X+A,Y+75,Header,Pale,13,Size,true,true);
+            P.Caption(X+A,Y+95,Value,White,26,Size,true,true);
+        };
+        const int32 N=FMath::Max(0,FMath::RoundToInt32(Badge.Time*10.));
+        const FString Time=N>=36000?FString::Printf(TEXT("%d:%02d:%02d"),N/36000,N/600%60,N/10%60):
+            FString::Printf(TEXT("%02d:%02d,%d"),N/600,N/10%60,N%10);
+        const auto Number=[&](const FString& Text){return English?Text:Text.Replace(TEXT("."),TEXT(","));};
+        Result(13,134,English?TEXT("TIME"):TEXT("TID"),Time);
+        Result(150,123,English?TEXT("DISTANCE"):TEXT("DISTANSE"),Number(FString::Printf(TEXT("%.2f km"),Badge.Metres*.001)));
+        Result(276,118,English?TEXT("AVG. POWER"):TEXT("SNITTEFFEKT"),FString::Printf(TEXT("%.0f W"),Badge.Watts));
+        Result(397,144,English?TEXT("AVG. SPEED"):TEXT("SNITTFART"),Number(FString::Printf(TEXT("%.1f"),Badge.Metres*3.6/FMath::Max(.001,Badge.Time)))+(English?TEXT(" km/h"):TEXT(" km/t")));
+        for(int32 I:{148,274,395})P.Rect(X+I,Y+77,1,42,Stroke);
+        P.Rect(X+23,Y+136,508,1,Stroke);
+        FString Notice;
+        Colour Tone=Accent;
+        if(Badge.HasGap)
+        {
+            Notice=FMath::Abs(Badge.Gap)<.05?(English?TEXT("Level with Ghost"):TEXT("Likt med Ghost")):
+                Number(FString::Printf(TEXT("%.1f s"),FMath::Abs(Badge.Gap)))+(Badge.Gap>0.?
+                    (English?TEXT(" ahead of Ghost"):TEXT(" foran Ghost")):(English?TEXT(" behind Ghost"):TEXT(" bak Ghost")));
+            if(Badge.Gap<-.05)Tone=Fade(DrivMarine::Pulse,Alpha);
+        }
+        else if(Badge.Climb)Notice=English?TEXT("E   Choose another climb"):TEXT("E   Ta ett drag til");
+        else if(Ride.bPausedRide)Notice=English?TEXT("Save or review the ride below"):TEXT("Se resultatene og lagre økta under");
+        else Notice=English?TEXT("Keep riding or pause to save"):TEXT("Sykle videre eller ta pause for å lagre");
+        P.Caption(X+24,Y+155,Notice,Tone,17,380,false,true);
+        if(Badge.FromEffort)P.Caption(X+408,Y+156,English?TEXT("V   Dismiss"):TEXT("V   Lukk"),Pale,15,120,true,true);
     }
 }

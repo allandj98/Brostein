@@ -21,7 +21,9 @@ static void OsloPave(Batch& B,V Location,V Forward,V Right,double Station,double
     const Tint Colour=Red ? Tint(Channel(131.,197.,142.),Channel(48.,93.,119.),Channel(40.,74.,93.)) :
                             Tint(Channel(47.,103.,147.),Channel(53.,103.,132.),Channel(65.,104.,106.));
     const V N=V::CrossProduct(Forward,Right-Z*(A<3.35?.056*D/(3.35*3.35):0.)).GetSafeNormal();
-    B.Vertex(Location,N,Colour,FVector2D(Station/5.12-TileBase,D/5.12));
+    // Both sides of a chunk seam get the same displacement before UV wrapping.
+    const double LongWave=.127*std::sin(Station*.167+D*.33)+.052*std::cos(Station*.037);
+    B.Vertex(Location,N,Colour,FVector2D(Station/5.12-TileBase+LongWave,D/5.12+.14*std::cos(.1201*Station-.17*D)));
     B.Param.Emplace(1.,-.017-.040*Patch+.142*Wear-.069*Edge);
     B.T.Emplace(Forward,false);
 }

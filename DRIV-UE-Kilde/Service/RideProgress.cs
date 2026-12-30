@@ -25,6 +25,9 @@ sealed partial class Karriere {
             LiveFinishes previous;
             if(s.Live.TryGetValue(id,out previous)&&previous.Route!=route)return false;
             s.Live.Remove(id);
+            // Preserve the receipt to prevent replay. A test can be reviewed in
+            // its own diary but must never change career totals or route ranks.
+            if(!trainer)return true;
             if(laps>0)s.Finished.Add(route);
             s.Metres+=(decimal)metres;s.Climb+=(decimal)climb;s.Kcal+=(decimal)kcal;
             if(seconds>0){
@@ -43,7 +46,7 @@ partial class Driv {
         var locked=Enumerable.Range(2,Ryttervalg.Names.Length-2)
             .Where(i=>Ryttervalg.Valid(i)&&!Ryttervalg.Unlocked(career,i)).ToArray();
         if(!career.RecordRide(uuid,course.Id,trainer,meters,climb,kcal,split,laps))return;
-        lastRideGain="+"+(career.XP-oldXP)+" XP";
+        lastRideGain=trainer?"+"+(career.XP-oldXP)+" XP":"Manuell test";
         var unlocked=locked.Where(i=>Ryttervalg.Unlocked(career,i)).Select(i=>Ryttervalg.Names[i]).ToArray();
         if(unlocked.Length>0)lastRideGain+="   ·   Låst opp   "+string.Join(", ",unlocked);
         if(notify)Notify((level==career.Level?course.Title:"Nivå "+career.Level)+"   ·   "+lastRideGain);

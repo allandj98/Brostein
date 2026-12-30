@@ -235,6 +235,44 @@ void CutTrim(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* Swatc
         }
     }
 
+    // Half-yoke seams curve around the saddle with the hip rings. Folded
+    // seams and the heat-bonded rear tabs are sewn to the bib panel and
+    // remain in place after the upper layer changes at high effort.
+    for(double Mirror:{-1.,1.})
+    {
+        auto BibPin=[&](double U,double Row,double HeightCm,uint32 Ink){
+            const double Turn=Mirror<0. ? U : 32.-U;
+            const int32 Face=93378+6*(32*int32(Row)+int32(Turn));
+            const double A=Turn-std::floor(Turn),B=Row-std::floor(Row);
+            auto Id=[&](int32 K){return int32(Clip.Index(Face+K));};
+            if(A+B<=1.)Tailoring.push_back({Id(0),Id(1),Id(2),float(A),float(B),float(HeightCm),2.f,0});
+            else Tailoring.push_back({Id(4),Id(2),Id(1),float(1.-A),float(1.-B),float(HeightCm),2.f,0});
+            Append(Ink);
+            UV[0][UV[0].Num()-1]=FVector2D(Turn/32.,Row/16.);
+        };
+        Panel(19,4,[&](double T,int32 Q){
+            constexpr uint32 Dye[]={0x111021,0x262938,0x54586c,0x343948,0x141629};
+            BibPin(9.7+.87*std::sin(2.82*T)+.065*Q,.24+14.83*T,.056+(Q==2?.038:0.),Dye[Q]);
+        },Mirror<0.);
+        Panel(21,3,[&](double T,int32 Q){
+            constexpr uint32 Dye[]={0x111221,0x35354b,0x4d5166,0x151826};
+            BibPin(10.24+5.73*T,12.5-2.*std::sin(T*2.74)+.119*Q,.067,Dye[Q]);
+        },Mirror>0.);
+        Panel(8,3,[&](double T,int32 Q){
+            constexpr uint32 Dye[]={0x6b2027,0xdf362a,0xf34125,0x641723};
+            BibPin(10.66+2.76*T,13.26-1.04*T+.22*Q,.097,Dye[Q]);
+        },Mirror>0.);
+        // A recessed divider on each side of the central stowage pocket.
+        Panel(14,3,[&](double T,int32 Q){
+            constexpr uint32 Dye[]={0x700f20,0x491723,0xea5537,0x941121};
+            Pin(Mirror*(.209+.012*T+.008*Q),.078+.127*T,.103,Dye[Q]);
+        },Mirror<0.);
+        Panel(13,3,[&](double T,int32 Q){
+            constexpr uint32 Dye[]={0x8f1f22,0xf4be70,0xffeac7,0xbe5629};
+            Pin(Mirror*(.295+.184*T),.119+.025*T+.008*Q,.129,Dye[Q]);
+        },Mirror>0.);
+    }
+
     // Fitted leather sleeves. Use exact barycentric positions on the animated
     // arm, with their own UVs, so a seam is still attached while steering.
     for(int32 SideIndex=0;SideIndex<2;++SideIndex){

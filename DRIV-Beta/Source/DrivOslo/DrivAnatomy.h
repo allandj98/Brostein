@@ -160,15 +160,27 @@ public:
         // at threshold and load alternate shoulders in an all-out effort.
         const double Reach=RiderIndex?0.:Drive.ReachBottle;
         const double LookBack=RiderIndex?0.:Drive.Glance;
-        const double Work=RiderIndex?0.:Ease((Drive.RidingWatts-170.)/215.);
-        const double Sprint=RiderIndex?0.:Ease((Drive.RidingWatts-490.)/360.);
-        const double Pitch=.146*Tuck+.038*Tension+.060*Squat+.031*Brace
-            +.048*Work*(1.-Stand)+.17*Reach;
-        const double Roll=Stroke*(.020+.038*Stand+.020*Sprint);
-        const double Twist=Stroke*(.020+.021*Stand)+.16*Drive.Look-.115*LookBack;
+        // Relative load supplements absolute power. A rider on the hoods of a TT
+        // bike folds deeper, the gravel rider stays a little higher. The whole
+        // shift is resolved before arm IK so wrist and glove anchors stay fixed.
+        const double Work=RiderIndex?0.:.58*Ease((Drive.RelativeLoad()-1.85)/2.65)
+            +.42*Ease((Drive.RidingWatts-170.)/215.);
+        const double Sprint=RiderIndex?0.:.49*Ease((Drive.RelativeLoad()-5.8)/4.3)
+            +.51*Ease((Drive.RidingWatts-510.)/390.);
+        const double Aero=RiderIndex?0.:Drive.Aero;
+        const double Seated=1.-Stand;
+        const double Descent=Drive.Descent*Seated;
+        const double InBend=Ease((std::abs(Drive.Bank)-.06)/.31);
+        const double Pitch=std::clamp(.146*Tuck+.038*Tension+.060*Squat+.031*Brace
+            +(.053*Work+.088*Aero-.033*Drive.Gravel-.022*Drive.Climb)*Seated
+            +.128*Sprint+.109*Descent+.17*Reach,-.012,.337);
+        const double Roll=Stroke*(.020+.041*Stand+.027*Sprint)-Drive.Bank*.067*InBend;
+        const double Twist=Stroke*(.020+.022*Stand+.014*Sprint)+.16*Drive.Look-.115*LookBack;
         const FRotation Spine=FRotation::Spine(Roll,Pitch,Twist);
         const FVector Origin=Waist.Mid(P[1]),Neck=Collar.Mid(P[1]);
-        const FVector Shift(.84*Squat+.52*Brace,-(.61+.55*Sprint)*Stroke,Lift-4.1*Reach);
+        const FVector Shift(.84*Squat+.52*Brace+.95*Drive.Climb-.74*Descent,
+            -(.61+.67*Sprint)*Stroke+Drive.Bank*2.1*InBend,
+            Lift-4.1*Reach-.42*Descent-.33*Sprint*std::cos(Tau*Cycle*2.-.41));
         const FVector Base=Origin+Spine.Rotate(Neck-Origin)+Shift;
         // The eyes follow the exit of a corner. The helmet counters the
         // bicycle bank and the pitch of the trunk to stabilise the horizon.

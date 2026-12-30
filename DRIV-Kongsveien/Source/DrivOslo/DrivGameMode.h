@@ -40,6 +40,7 @@ public:
  virtual void BeginPlay() override;
 private:
  UPROPERTY() TObjectPtr<UTexture2D> Numerals;
+ TSharedPtr<class FStreetAtlas> StreetAtlas;
 };
 
 UCLASS()
@@ -62,11 +63,19 @@ public:
  int32 StreetFrame=0;
  double StreetElapsed=0.;
  FDrivSession Session;
+ void SetupTraining();
+ void MakePacer();
+ void TrainingFrame();
+ void PoseRival();
+ bool ResumeRide();
+ bool WriteSnapshot();
+ UPROPERTY() TObjectPtr<UProceduralMeshComponent> RivalMesh;
+ TArray<FColor> RivalKit[2];
+
  FDrivGroupRide GroupRide;
  FDrivDock Dock;
  FDrivSegment ClimbTimer;
  int32 Style=0;
- bool bGroup=false, bFullPack=false;
  bool bSensorCheck=false, bSensorOnly=false;
  int32 SensorPhase=0;
  double SensorCheckStart=0.;
@@ -90,10 +99,11 @@ public:
 private:
  UPROPERTY() TObjectPtr<USoundWaveProcedural> ForestWave;
  UPROPERTY() TObjectPtr<UAudioComponent> ForestAudio;
+ TSharedPtr<struct FU3Mix> U3Mix;
  TArray<uint8> ForestPCM;
  int32 ForestCursor=0;
  bool bForestStarted=false, bForestPaused=false;
- void StartForest();
+ void StartForest(); void U3TrainingCue(bool End);
  void UpdateForest();
  void StopForest();
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> Land;

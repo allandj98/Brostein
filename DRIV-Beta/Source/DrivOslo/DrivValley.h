@@ -126,6 +126,10 @@ struct FDrivValley
         double Left,Right;
     };
     TArray<TArray<FSpan>> Roads;
+    // Compact read-only profile for roadside dressing after the main geometry is uploaded.
+    struct FVergeProfile { float Width=0.f; int32 Flags=0; };
+    TArray<FVergeProfile> VergeProfile;
+    int32 RenderCars=4;
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Fans;
     TArray<TWeakObjectPtr<USceneComponent>> Summit, Dinosaurs;
     TWeakObjectPtr<USceneComponent> ValleyRoot;

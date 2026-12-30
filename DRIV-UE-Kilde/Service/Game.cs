@@ -21,10 +21,26 @@ partial class Driv {
         return Path.GetFullPath(Path.Combine(Home,"..","Worlds","DRIV-Beta"));
     }
     static bool InstalledInHub(Course c){
+        var active=Environment.GetEnvironmentVariable("DRIV_ACTIVE_ROUTES");
+        if(!String.IsNullOrEmpty(active) && !active.Split(',').Contains(c.Id))return false;
         string root=Path.Combine(HubFolder(),"DrivOslo");
         if((c.Id=="tryvann"||c.Id=="sorkedalen") &&
             (c.Length!=(c.Id=="tryvann"?6012:28848) ||
              !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\tryvann-tarn.csv"))))return false;
+        if(Course.IsScenicRoad(c.Id)){
+            var scenes=Path.Combine(root,@"Content\Rides\Norge\DrivData");
+            if(!File.Exists(Path.Combine(scenes,c.Id+".bin")) &&
+                !(c.Id.StartsWith("hamar-",StringComparison.Ordinal) && File.Exists(Path.Combine(scenes,c.Id+".base"))))return false;
+            if(c.Id.StartsWith("torrox-",StringComparison.Ordinal)){
+                foreach(string model in new[]{"torrox-relief",c.Id+"-places",c.Id+"-green"})
+                    if(!File.Exists(Path.Combine(scenes,model+".bin")) && !File.Exists(Path.Combine(scenes,model+".base")))return false;
+            }
+            if(c.Id=="hamar-gasbu" && !File.Exists(Path.Combine(scenes,"gasbu-arena.bin")))return false;
+            if(c.Id.StartsWith("hamar-",StringComparison.Ordinal)){
+                foreach(string model in new[]{"arena","flora","extra0","extra1","extra2","extra3","extra4","extra5"})
+                    if(!File.Exists(Path.Combine(scenes,"hamar-"+model+".bin")))return false;
+            }
+        }
         if(c.Id=="oslo-free"){
             foreach(string suffix in new[]{"-nodes","-edges","-scene"})
                 if(!File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData","oslo-free"+suffix+".csv")))return false;
@@ -45,7 +61,13 @@ partial class Driv {
     object RouteDto(Course c){
         var curve=c.Curve();
         int count=Math.Min(96,curve.Length);
+        int mapCount=Math.Min(240,curve.Length);
+        var routeMap=Enumerable.Range(0,mapCount).Select(i=>{
+            int j=(int)Math.Round(i*(curve.Length-1d)/Math.Max(1,mapCount-1));
+            return new[]{(int)Math.Round(c.East[j]),(int)Math.Round(c.North[j])};
+        }).ToArray();
         return new{
+            routeMap=routeMap,
             id=c.Id,title=c.Title,region=c.Region,type=c.Type,description=c.Description,km=c.Km,
             length=c.Length,ascent=c.Ascent,done=c.Done,free=c.IsFree,network=c.Id=="oslo-free"?c.Length:c.IsFree?c.Atlas.networkMetres:0,
             installed=InstalledInHub(c),comingSoon=c.Id=="oslo-free",
@@ -64,7 +86,7 @@ partial class Driv {
         if(route==null)throw new InvalidDataException("Ukjent rute.");
         if(route.Id=="oslo-free")throw new InvalidOperationException("Oslo Free Ride kommer snart.");
         // Keep each fixed or mixed surface independent of the previous gravel selection.
-        if(route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
+        if(Course.IsScenicRoad(route.Id)||route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
         if(gravel&&route.IsTrack)throw new InvalidDataException("Velodromen har fast dekke.");
         if(!tour)CheckMode();
         if(probe&&sensor)throw new InvalidOperationException("Testen krever manuell modus.");
@@ -79,7 +101,7 @@ partial class Driv {
                 try{using(var check=new UdpClient(new IPEndPoint(IPAddress.Loopback,47639))){}}
                 catch(SocketException){throw new IOException("Rulla er opptatt. Lukk andre DRIV-turer før ny start.");}
             }
-            session=selected.NewSession(dir);lastRideGain="";
+            session=resumeLaunch==null?selected.NewSession(dir):resumeLaunch.Base;lastRideGain="";
             var start=selected.Launch(rider,session,sensor,tour,manualWatts,HubFolder());
             if(ev!=null){
                 bridge=new Feltbro(net,ev,konto.Name);
@@ -93,9 +115,11 @@ partial class Driv {
             }
             if(testing)File.WriteAllText(Path.Combine(ipc,"last-session.txt"),session,dutf);
             DrivSensor.BeginForward(start,sensor&&!tour,rider.Kg,rider.Bike,gravel);
+            trainerAddress=sensor&&!tour?DrivSensor.SelectedAddress:0;
+            trainerKey=DrivSensor.ForwardKey;cyclingGravel=gravel;retry=false;
             if(integrated){
                 // BeginForward may have added this ride's trainer control ID.
-                rideArgs=start.Arguments+(tour?"":" -DrivAutoStart");
+                rideArgs=start.Arguments+(tour?"":resumeLaunch!=null?" -DrivResume":" -DrivAutoStart");
                 return;
             }
             start.EnvironmentVariables.Remove("DRIV_ADMIN_TOKEN");
@@ -118,19 +142,20 @@ partial class Driv {
         }catch{
             if(game==null){
                 EndForwarding();
-                if(gravel&&session!=null&&!File.Exists(session+".ride"))File.Delete(session+".gravel");
+                if(resumeLaunch==null&&gravel&&session!=null&&!File.Exists(session+".ride"))File.Delete(session+".gravel");
             }
             throw;
         }
     }
     void EndForwarding(){
+        retry=false;trainerAddress=0;trainerKey=null;DrivSensor.CancelRetry();
         if(bridge!=null){bridge.Dispose();bridge=null;}
         DrivSensor.EndForward();RideBars.ResetGear();Veistemme.Stop();
         if(session!=null)try{File.Delete(session+".speak");}catch(IOException){}
     }
     void TickRide(){
         if(InProcess||!game.HasExited){
-            if(!preview&&!probeRun)Veistemme.Tick(session);
+            if(!preview&&!probeRun){RetryTrainer();Veistemme.Tick(session); }
             if(!InProcess&&!playing&&(preview||Course.ReadText(session+".ready")=="ready")){
                 playing=true;
                 Publish(false);
@@ -152,6 +177,11 @@ partial class Driv {
             bool ready=Course.ReadText(session+".ready")=="ready";
             bool complete=code==0&&error==""&&(preview||ready);
             if(!complete)Error(error.Length>0?error:"Spillet stoppet før turen var ferdig. Feilkode "+code+".");
+            if(!preview && !File.Exists(session+".ride") && File.Exists(session+".resume") && !File.Exists(session+".assisted")){
+                // Parent loss, including a killed Unreal process. Keep the
+                // checkpoint intact for the next launch of this profile.
+                return;
+            }
             if(!preview&&error.Length==0&&(!probeRun||(testing&&File.Exists(session+".ride")))){
                 string request=session+".switch";
                 lastSwitch=complete&&Course.ReadText(request)=="routes";
@@ -162,7 +192,7 @@ partial class Driv {
                     finished=lastRideGain="";
                     ResetExtras();
                     try{
-                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".assisted"})
+                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".resume",".reconnect",".assisted"})
                             File.Delete(session+suffix);
                     }catch(IOException){}catch(UnauthorizedAccessException){}
                     if(complete)Notify("Hurtigspoling brukt. Turen gir ingen XP eller rekorder og lagres ikke.");
@@ -173,6 +203,7 @@ partial class Driv {
                 ImportRide(selected,session,sensor);
                 string key=Path.GetFileName(session);
                 if(File.Exists(Path.Combine(DiaryHome,key+".tour"))){
+                    File.Delete(session+".resume");File.Delete(session+".reconnect");
                     if(!lastSwitch){finished=key;ExtraAction("stats",finished);}
                 }else if(complete)Notify("Ingen tur lagret. Du hadde ikke begynt å sykle.");
             }

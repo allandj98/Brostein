@@ -8,12 +8,28 @@ struct FDrivBodyDrive
 {
     double Phase=0., Strain=0., Press=0., Tuck=0., Look=0., Bank=0.;
     double RidingWatts=0., Glance=0., ReachBottle=0.;
+    // Visual controls only. The measured values passed to Step remain intact.
+    double Kg=90., Slope=0., Climb=0., Descent=0., Aero=0., Gravel=0.;
+    int Model=0;
+    void FitRide(double RiderKg,double Grade,int Bike)
+    {
+        Kg=std::clamp(RiderKg,35.,200.);
+        Slope=std::clamp(Grade,-35.,35.);
+        Model=Bike;
+    }
+    double RelativeLoad() const { return RidingWatts/Kg; }
     void Step(double Dt,double Speed,double Rpm,double Watts,double Curve,double Ahead)
     {
         constexpr double Tau=6.283185307179586;
         auto Ramp=[](double X){ X=std::clamp(X,0.,1.); return X*X*(3.-2.*X); };
         const double Active=Ramp(Rpm/45.);
-        const double Demand=Active*Ramp(Watts/510.);
+        const double Wkg=Watts/Kg;
+        const double Demand=Active*(.62*Ramp(Wkg/5.8)+.38*Ramp(Watts/510.));
+        const double Shape=1.-std::exp(-Dt*2.8);
+        Climb+=(Ramp((Slope-2.)/7.)*Active-Climb)*Shape;
+        Descent+=(Ramp((-Slope-1.)/6.)*Ramp((Speed-7.)/8.)*(1.-Active*.74)-Descent)*Shape;
+        Aero+=((Model==2 ? Ramp((Speed-2.)/7.) : 0.)-Aero)*Shape;
+        Gravel+=((Model==1 ? Ramp(Speed/6.) : 0.)-Gravel)*Shape;
         RidingWatts+=(Watts*Active-RidingWatts)*(1.-std::exp(-Dt*3.));
         const double Grip=Active*Ramp(Watts/(5.1*std::max(50.,Rpm)));
         const double Lag=Demand>Strain ? .38 : .16;

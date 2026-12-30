@@ -56,6 +56,7 @@ static void AudioPump(){
         if(!TrackVoice.IsValid()){TrackBytes.Empty();return;}
         Start=true;
     }
+    TrackVoice->SetVolumeMultiplier(.082f*U3::Get().Volume[0]*U3::Get().Volume[8]);
     auto* Wave=Cast<USoundWaveProcedural>(TrackVoice->Sound);
     if(!Wave)return;
     int32 Queued=Wave->GetAvailableAudioByteCount();

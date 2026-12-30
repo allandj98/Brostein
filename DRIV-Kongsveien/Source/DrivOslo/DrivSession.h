@@ -7,6 +7,7 @@
 #include "Misc/Paths.h"
 #include "DrivRideStream.h"
 #include "DrivDock.h"
+#include "DrivGhost.h"
 #include "DrivBikePhysics.h"
 
 // Course stations, not wheel distance. Inside and outside lanes have different
@@ -56,6 +57,10 @@ struct FDrivSession
 {
     FDrivRouteProgress Progress;
     FDrivRideStream Stream;
+    FDrivGhost Ghost;
+    bool Resumed=false, WasMoving=false, RecoveryFailed=false;
+    double PausedAt=-1., NextSnapshot=5., ReconnectAt=-100.;
+    FString ReconnectText;
     FString File;
     // Scoped to the current launch. Losing control never changes how we
     // receive watts, award credit, or save the sensor ride.
@@ -75,6 +80,7 @@ struct FDrivSession
     void Init(double& RiderKg)
     {
         const TCHAR* Cmd=FCommandLine::Get();
+        Resumed=FParse::Param(Cmd,TEXT("DrivResume"));
         bTrainer=FParse::Param(Cmd,TEXT("DrivSensorOnly"));
         bStreetDemo=FParse::Param(Cmd,TEXT("DrivStreetDemo"));
         Stream.bEnabled=!(bStreetDemo || FParse::Param(Cmd,TEXT("DrivPreview")) ||
@@ -133,7 +139,7 @@ struct FDrivSession
     void Frame(bool bPaused)
     {
         if (!IsOpen() || bReady || ++Frames<4) return;
-        if (!Write(TEXT(".ready"),TEXT("ready\n")))
+        if (!Resumed && !Write(TEXT(".ready"),TEXT("ready\n")))
         {
             Fail(TEXT("Could not write DRIV session marker."));
             return;
@@ -153,12 +159,14 @@ struct FDrivSession
     bool bGravel=false;
     double MetresEarned=0., Ascent=0., Kilocalories=0.;
     double Best=0., MovingTime=0., NextSave=60., LegTime=0.;
-    int32 Finishes=0;
+    int32 Finishes=0, TrackLaps=0;
+    bool bTrack=false;
     bool bTrainer=false, bReturnValid=false, bStreetDemo=false;
 
     void BeginLeg()
     {
         Progress.Reset();
+        Ghost.Reset(Stream);
         LegTime=0.;
         bReturnValid=false;
     }
@@ -168,7 +176,7 @@ struct FDrivSession
         if (bFinal) Stream.Row();
         Stream.Flush(File);
         const FString Text=FString::Printf(TEXT("DRIV1|%d|%.6f|%.6f|%.6f|%.6f|%.6f|%d\n"),
-            Finishes,MetresEarned,Ascent,Kilocalories,Best,MovingTime,int32(bTrainer));
+            bTrack?TrackLaps:Finishes,MetresEarned,Ascent,Kilocalories,Best,MovingTime,int32(bTrainer));
         const FString Dest=File+(bFinal?TEXT(".ride"):TEXT(".checkpoint"));
         const FString Temp=Dest+TEXT(".tmp");
         if (!FFileHelper::SaveStringToFile(Text,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
@@ -177,6 +185,7 @@ struct FDrivSession
             UE_LOG(LogTemp,Warning,TEXT("DRIV: Unable to save ride totals."));
             return false;
         }
+        if(bFinal && !Ghost.Commit())UE_LOG(LogTemp,Warning,TEXT("DRIV: Ghost file could not be saved."));
         return true;
     }
     void Advance(double From,double To,double Finish,double Dt,double Scale,double Rise,
@@ -198,14 +207,16 @@ struct FDrivSession
         MetresEarned+=FMath::Abs(To-From)*Scale;
         Ascent+=FMath::Max(0.,Rise);
         Kilocalories+=Watts*Dt/(4184.*.24);
-        Stream.Step(File,MovingTime,MetresEarned,Ascent,Kilocalories,Watts,Finishes,bFinish);
+        Ghost.Step(Stream,File,From,To,Dt,Watts,bTrack?TrackLaps:Finishes,bBack,bFinish,MovingTime,MetresEarned,Ascent,Kilocalories);
         if (bFinish && bWholeCourse) Segment=LegTime;
         bool bNewTime=!bBack && Segment>0. && (Best<=0. || Segment<Best);
         if (bNewTime) Best=Segment;
         if (bFinish)
         {
-            if (!bCompleted) bCompleted=Write(TEXT(".done"),TEXT("done\n"));
-            if (bCompleted) Finishes=FMath::Min(100,Finishes+1);
+            if (!bCompleted) bCompleted=Write(TEXT(".done"),TEXT("done\n")) || (Resumed && IFileManager::Get().FileExists(*(File+TEXT(".done"))));
+            // Every 250 m gets a split, but open only one chest per track ride.
+            if (bCompleted && bTrack) { ++TrackLaps; Finishes=1; }
+            else if (bCompleted) Finishes=FMath::Min(100,Finishes+1);
             bReturnValid=true;
             UE_LOG(LogTemp,Display,TEXT("DRIV: Finish %d, %.2f m, %.2f kcal, split %.3f s."),
                 Finishes,MetresEarned,Kilocalories,Best);
@@ -219,7 +230,7 @@ struct FDrivSession
     void NextLap(double Carry=0.,double Scale=1.,double ExtraRise=0.)
     {
         if (!bReturnValid) return;
-        BeginLeg();
+        Progress.Reset(); LegTime=0.; bReturnValid=false;
         Progress.Start(0.);
         Progress.Last=Carry;
         MetresEarned+=Carry*Scale;

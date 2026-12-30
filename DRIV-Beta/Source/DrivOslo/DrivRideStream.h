@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "U2Metrics.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 
@@ -12,7 +13,11 @@ struct FDrivRideStream
     double Rpm=-1., Bpm=-1., Kph=0., Altitude=0., Grade=0., RiderKg=0.;
     double Elapsed=0., LastRow=0., Next=1., Metres=0., Up=0., Kcal=0.;
     double Duration=0., Joules=0., CadSum=0., CadTime=0., HrSum=0., HrTime=0., SpeedSum=0., GradeSum=0.;
-    int32 Lap=0, Queued=0;
+    int32 Lap=0, Queued=0, Interval=0, Block=0;
+    double PauseSeconds=0., EndAt=-1.;
+    // Optional workout extension after the existing 16 fields.
+    int32 U2Target=-1,U2Kind=-1;
+    double U2Progress=0.;
     FString Pending;
 
     void Observe(bool Live,double Cad,double Pulse,double Speed,double Height,double Slope,double Kg)
@@ -52,10 +57,16 @@ struct FDrivRideStream
         // Active seconds, cumulative m, ascent m, kcal, mean W, rpm, bpm,
         // km/h, altitude m, slope %, zero-based finish count, rider kg.
         // Unavailable sensors have no weight; genuine zeroes count.
-        FString Line=FString::Printf(TEXT("%.6f|%.6f|%.6f|%.6f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%d|%.3f\n"),
+        FString Line=FString::Printf(TEXT("%.6f|%.6f|%.6f|%.6f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%d|%.3f|%d|%d|%.3f|%d|%d|%d|%.4f|%d"),
             Elapsed,Metres,Up,Kcal,Joules/Duration,CadTime>0.?CadSum/CadTime:-1.,
-            HrTime>0.?HrSum/HrTime:-1.,SpeedSum/Duration,Altitude,GradeSum/Duration,Lap,RiderKg);
+            HrTime>0.?HrSum/HrTime:-1.,SpeedSum/Duration,Altitude,GradeSum/Duration,Lap,RiderKg,Interval,Block,PauseSeconds,int32(EndAt>0. && FMath::Abs(Elapsed-EndAt)<.00000051),
+            U2Kind,U2Target,U2Progress,U2::Ftp());
         Line.ReplaceCharInline(TEXT(','),TEXT('.'));
+        if(LastRow<=0.){
+            for(int32 Limit:U2::Settings().Power)Line.Appendf(TEXT("|%d"),Limit);
+            for(int32 Limit:U2::Settings().Heart)Line.Appendf(TEXT("|%d"),Limit);
+        }
+        Line+=TEXT("\n");
         Pending+=Line;
         ++Queued;
         LastRow=Elapsed;

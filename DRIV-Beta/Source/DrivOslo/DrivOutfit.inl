@@ -98,6 +98,53 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
         });
     }
 
+    // Textile on top of the handlebar makes one continuous overlapping
+    // wrap. Colour the existing 22 ring sections so they still steer with
+    // the grips and the computer in FDrivCockpit.
+    for(int32 Start:{40752,42900})
+    {
+        Grid(Start,12,22,[&](int32 I,int32 R,int32 Q){
+            const double Turn=R*.57+Q/12.;
+            const double Lap=Turn-std::floor(Turn);
+            const FColor Tape=Mix(FColor(23,27,34),Frame.Dark,.38);
+            C[I]=R==1 ? Frame.Trim : R==2 ? Frame.Main :
+                Mix(Tape,FColor(108,116,127),.31*std::exp(-Square((Lap-.54)/.13)));
+            C[I].A=96;
+        });
+    }
+    Zone(45804,46476,[&](int32 I,FVector V){
+        const double Fade=Sat((V.Z-85.98)*2.);
+        C[I]=Mix(FColor(19,26,35),FColor(85,159,173),Fade*Sat(1.18-.08*std::abs(V.X-55.)));
+        C[I].A=192;
+    });
+    // Two opposing bottle bands, a drop shadow under the cap and a
+    // contrasting pull valve. Use the actual bottle bases, not world Z.
+    for(int32 Side=0;Side<2;++Side)
+    {
+        Zone(Side?47808:46524,Side?49044:47760,[&](int32 I,FVector){
+            const FVector D=Side ? FVector(-.28,0.,.96):Axis;
+            const FVector Origin=Side ? FVector(-8.55,0.,43.6) :
+                BB+Axis*22.1+FVector::CrossProduct(Axis,FVector::RightVector)*7.26;
+            const double A=FVector::DotProduct(P[0][I]-Origin,D);
+            const double L=A+.37*P[0][I].Y;
+            const FColor Frost=Mix(Frame.Trim,FColor(226,240,239),.74);
+            C[I]=A>19. ? Frame.Trim : A>16.75 ? Frame.Dark :
+                 L>10.3 ? Frost : L>9.4 ? Frame.Dark : L>6. ? Frame.Main : Frost;
+            C[I].A=160;
+        });
+    }
+    for(int32 Base:{0,16674})
+    {
+        for(int32 R:{7,8,9,13,14,15})for(int32 Q=0;Q<88;++Q)
+        {
+            const int32 I=Id(Base+6*(R*88+Q));
+            const int32 Grain=(3*Q+R)%11;
+            const double Layer=R==7 || R==15 ? .19 : .035;
+            C[I]=Mix(FColor(24,28,35),Frame.Main,Layer+.044*std::sin(Grain*.81));
+            C[I].A=160;
+        }
+    }
+
     // Keep the helmet liner, crown and reflectors together while changing
     // the rear taper. Vents retain their recessed original surface values.
     constexpr double Tail[]={-.4,.3,2.8,1.4,1.1,-.2,3.6,.7,1.9,2.3};
@@ -223,6 +270,7 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
         DressPersona(Clip,UV,Swatches,Faces,P,N);
         BindPortrait(Clip,P,N,UV,Swatches,Faces);
     }else if(Helmet>=10) BindTeamHelmet(Clip,P,N,UV,Swatches,Faces);
+    BindContour(Clip,Swatches[0]);
 }
 
 inline void FDrivOutfit::Fit(TArray<FVector>* P) const
@@ -255,6 +303,7 @@ inline void FDrivOutfit::ApplyKnit(TArray<FVector>* P,TArray<FVector>* N) const
         N[1][D.I]=Blend(N[1]).GetSafeNormal();
     }
     if(Persona) Sculpt(P,N);
+    else PoseContour(P[0],N[0]);
     if(!Persona || Persona>5) for(const auto& S:Seams)
         P[1][S.I]=P[1][S.I]+N[1][S.I]*S.HeightCm;
     if(Persona) PosePortrait(P,N);

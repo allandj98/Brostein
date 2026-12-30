@@ -72,7 +72,7 @@ static void DrivStands(const FArenaSpace& A)
     auto Top=[&](double T,double Side)
     {
         const double U=T*T*(2.-T);
-        return A.P(-133.+104.*T,Side*(9.-5.*T),.6+12.4*U);
+        return A.P(-133.+104.*T,Side*(9.-5.*T),.6+18.9*U);
     };
     for (int32 J=0;J<24;++J)
     {

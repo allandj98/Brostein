@@ -1,11 +1,22 @@
 // Exercise every physics step at the chosen manual wattage, including
 // hairpins and the turnaround. The test target counts both legs.
-if ((bKopparen || bValley || IsOsloNorth() || IsTryvann()) && !bSensorOnly && !bLive && !bPausedRide && bDataReady && Session.bReady &&
+if ((bKopparen || bValley || IsOsloNorth() || IsTryvann() || bEnebakk || bHamar || InSpain()) && !bSensorOnly && !bLive && !bPausedRide && bDataReady && Session.bReady &&
     DrivManualWatts()>0 && DrivHub::TestDistance()>0.)
 {
     const double Target=bFree?DrivHub::TestDistance():FMath::Min(2.*RouteLength()-5.,DrivHub::TestDistance());
-    for(int32 I=0; I<1200 && !bPausedRide && Lap==1 && (bFree?Distance:bReturning?2.*RouteLength()-Metres:Metres)<Target; ++I)
-        MoveRide(1./60.);
+    for(int32 I=0; I<3600 && !bPausedRide && Lap==1 && (bFree?Distance:bReturning?2.*RouteLength()-Metres:Metres)<Target; ++I){
+        const double PreviousQA=Metres;
+        const bool TimedQA=U2::Coach().Active() && U2::Coach().Step().Unit==0;
+        MoveRide(U2::Coach().Slice(1./60.));
+        if(TimedQA && U2::Coach().DoneAll()){DrivHub::ClearPedal();break;}
+        if(bHamar && Metres<PreviousQA){DrivHub::ClearPedal();break;}
+    }
+    if(bHamar && Session.Ghost.Active){
+        const auto& RivalQA=Session.Ghost;
+        const FString StatusQA=FString::Printf(TEXT("%d|%d|%d|%d|%.3f|%.3f|%.3f|%.3f|%.3f"),RivalQA.Mode,RivalQA.EffortId,RivalQA.FirstId,RivalQA.PreviousId,
+            Metres,RivalQA.Time,RivalQA.AheadSeconds,RivalQA.AheadMetres,RivalQA.First.Time());
+        DrivHub::RecordTest(StatusQA,RivalQA.EffortId);
+    }
 }
 // Lobby runs the rider rig in the real scene, without opening a ride or a BLE socket.
 if (DrivHub::Lobby())
@@ -36,7 +47,6 @@ if (DrivHub::Lobby())
         if(APlayerController* PC=Cast<APlayerController>(GetController()))
             if(PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
     }
-    bGroup=false;
     Power=251.; Rpm=83.;
     const double Step=FMath::Clamp(double(DeltaTime),0.,.075);
     Speed=4.6;
