@@ -456,7 +456,9 @@ function makeDrivPlaces(T,api){
         // Local +Z is the trailing end. Keep lamps off the internal couplings.
         if(section===-k){
           box(ink,0,1.05,k*7.295,2.75,.43,.08);
-          for(const side of [-1,1])box(k>0?0xff3030:0xffefa3,side*1.03,1.06,7.35*k,.32,.15,.08);
+          const lights=builder(car);
+          for(const side of [-1,1])lights.box(0xffffff,side*1.03,1.06,7.35*k,.32,.15,.08);
+          car.lamps=lights.finish().material.color;
           box(steel,0,2.22,7.37*k,.055,1.1,.04);
         }
         box(0x7cc6da,k*1.47,.81,0,.045,.10,14.31);
@@ -470,6 +472,89 @@ function makeDrivPlaces(T,api){
     }
     B.finish();return car
   }
+  // One shuttle per route, independent of the 160 m scenery chunks.
+  function tramLine({start,end,offset}){
+    const path=[],step=2;
+    let length=0;
+    for(let s=start;s<=end;s+=step){
+      const p=new T.Vector3();
+      for(const d of [-4,-2,0,2,4]){
+        const q=sample(s+d,offset);
+        p.x+=q.x;p.z+=q.z;p.y+=sample(s+d).y;
+      }
+      p.multiplyScalar(.2);p.y+=.55;
+      if(path.length)length+=path.at(-1).p.distanceTo(p);
+      path.push({p,length,s});
+    }
+    for(let i=0;i<path.length;i++){
+      const a=path[Math.max(i-1,0)].p,b=path[Math.min(i+1,path.length-1)].p;
+      path[i].yaw=Math.atan2(a.x-b.x,a.z-b.z);
+    }
+    function build(B,from,to){
+      // Adjacent chunks share the exact same cross section at their seam.
+      B.frame({x:0,y:0,z:0,yaw:0});
+      const point=({p,yaw},x,y)=>[p.x+x*Math.cos(yaw),p.y+y,p.z-x*Math.sin(yaw)];
+      for(let i=Math.max(0,Math.ceil((from-start)/step));i<path.length-1&&path[i].s<to;i++){
+        const a=path[i],b=path[i+1];
+        const strip=(c,x,y,u,v)=>B.face(c,point(a,x,y),point(a,u,v),point(b,u,v),point(b,x,y));
+        strip(0x827d73,-1.88,-.18,1.88,-.18);
+        for(const side of [-1,1]){
+          strip(0x68665f,side*1.88,-.18,side*2.14,-2.1);
+          const x=side*.733;
+          strip(steel,x-.065,0,x+.065,0);
+          strip(iron,x+.065,-.18,x+.065,0);
+        }
+        if(full)B.rod(0x514437,point(a,-1.24,-.13),point(a,1.24,-.13),.09);
+        B.rod(iron,point(a,0,5.28),point(b,0,5.28),.029);
+        if(i%12===0){
+          B.rod(steel,point(a,-2.18,-1.3),point(a,-2.18,5.64),.09);
+          B.rod(iron,point(a,-2.18,5.36),point(a,.22,5.36),.06);
+        }
+      }
+    }
+    function locate(metres){
+      let lo=0,hi=path.length-1;
+      while(hi-lo>1){
+        const mid=(lo+hi)>>1;
+        if(path[mid].length<metres)lo=mid;else hi=mid;
+      }
+      const a=path[lo],b=path[hi],t=(metres-a.length)/(b.length-a.length);
+      return {p:a.p.clone().lerp(b.p,t),s:a.s+t*step};
+    }
+    const train=new T.Group();
+    train.name='Ekebergbanen';
+    for(const k of [-1,0,1]){
+      const car=carriage(true,k);
+      car.scale.z=.68;
+      train.add(car);
+    }
+    api.scene.add(train);
+    // Metres along the rails, not along the inside or outside lane of a bend.
+    const speed=10,ramp=8,stop=5,margin=18;
+    const run=(length-2*margin)/speed+ramp,leg=run+stop;
+    function update(seconds,s){
+      const time=(seconds+42)%(2*leg),back=time>=leg,t=Math.min(time%leg,run);
+      const ease=x=>speed*x*x/(2*ramp);
+      const d=t<ramp?ease(t):t>run-ramp?length-2*margin-ease(run-t):speed*(t-ramp/2);
+      const center=back?length-margin-d:margin+d;
+      const ahead=locate(center).s-s;
+      train.visible=ahead>-125&&ahead<(full?430:290);
+      if(!train.visible)return;
+      for(const [i,car] of train.children.entries()){
+        if(car.lamps)car.lamps.set((i===0)!==back?0xff3030:0xffefa3);
+        const x=center+(i-1)*10.14;
+        const a=locate(x-3.5).p,b=locate(x+3.5).p;
+        car.position.lerpVectors(a,b,.5);
+        car.rotation.set(Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),Math.atan2(a.x-b.x,a.z-b.z),0,'YXZ');
+      }
+    }
+    function dispose(){
+      train.removeFromParent();
+      train.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+    }
+    return {build,update,dispose};
+  }
+  const shuttle=api.tram?tramLine(api.tram):null;
   // A separate track profile keeps the bogies on the rails even where
   // the adjacent terrain dips toward the roadway.
   function rail(B,group,s,side,title,tram=false,bridge=false){
@@ -545,9 +630,7 @@ function makeDrivPlaces(T,api){
         car.position.set((A.x+C.x)*.5,(A.y+C.y)*.5,(A.z+C.z)*.5);
         car.rotation.order='YXZ';car.rotation.y=Math.atan2(A.x-C.x,A.z-C.z);
         car.rotation.x=Math.atan2(C.y-A.y,Math.hypot(C.x-A.x,C.z-A.z));
-        // All three sections wrap together. Hide the jump without moving the train.
-        const fade=tram&&id==='kongsveien'?clamp((phase*.5-Math.abs(elapsed))/.8,0,1):
-          clamp((halfLen-Math.abs(center)-5)/21,0,1);
+        const fade=clamp((halfLen-Math.abs(center)-5)/21,0,1);
         car.visible=fade>.01;
         const material=car.children[0].material;
         if(material.transparent!==(fade<1)){material.transparent=fade<1;material.needsUpdate=true}
@@ -1421,7 +1504,8 @@ function makeDrivPlaces(T,api){
         plate(km+' KM',0,2.36,.069,1.74,.76,'#ffcb21','#103353')
       }
     }
-    if(id==='kongsveien'||id==='dawn-patrol'||id==='oslo-spesial'){
+    if(shuttle)shuttle.build(B,from,to);
+    else if(id==='dawn-patrol'||id==='oslo-spesial'){
       for(const at of [1960,2730]){
         const s=at-(id==='dawn-patrol'?1540:0);
         if(within(s))rail(B,group,s,-6.13,'Ekebergbanen',true)
@@ -1459,10 +1543,11 @@ function makeDrivPlaces(T,api){
     B.finish()
   }
   function update(time,s){
+    shuttle?.update(time,s);
     for(const item of moving){
       if(!item.group.parent){moving.delete(item);continue}
       item.run(time)
     }
   }
-  return {build,update,dispose(){moving.clear();colours.clear();sheet?.dispose()}}
+  return {build,update,dispose(){shuttle?.dispose();moving.clear();colours.clear();sheet?.dispose()}}
 }

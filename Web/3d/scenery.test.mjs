@@ -86,7 +86,7 @@ function discard(group){
   });
 }
 
-test('Kongsveien keeps the school lamps clear of the road and hides both tram resets',
+test('Kongsveien keeps the school lamps clear of the road and runs one continuous tram',
   {skip:!canvas},()=>{
     const game=simulation(),i=game.routes.findIndex(r=>r.id==='kongsveien');
     const scene=new T.Scene(),cam=new T.PerspectiveCamera();
@@ -105,25 +105,37 @@ test('Kongsveien keeps the school lamps clear of the road and hides both tram re
       assert.ok(hit&&hit.distance>api.width(s)+1,'clear lamp at '+s);
     }
     discard(school);
-    for(const at of [1960,2730]){
-      const group=new T.Group();
-      scene.add(group);
-      places.build(group,at-1,at+1);
-      const cars=group.children.filter(o=>o.userData.dynamic);
-      assert.equal(cars.length,3);
-      const reset=40-at*.01;
-      places.update(reset-1,at);
-      const before=cars[1].position.clone();
-      places.update(reset-.4,at);
-      assert.ok(before.distanceTo(cars[1].position)>1);
-      for(const car of cars)assert.ok(Math.abs(car.children[0].material.opacity-.5)<.001);
-      places.update(reset,at);
-      assert.ok(cars.every(car=>!car.visible));
-      places.update(reset+1,at);
-      assert.ok(cars.every(car=>car.visible&&car.children[0].material.opacity===1));
-      discard(group);
+    const train=scene.getObjectByName('Ekebergbanen');
+    assert.equal(train.children.length,3);
+    const [rear,middle,front]=train.children;
+    const road=[];
+    for(let s=1816;s<=2874;s+=2)road.push(api.sample(s,0));
+    let previous,station=2240,stopped=0;
+    const stops=new Set(),crossings=new Set();
+    for(let tick=0;tick<=1000;tick++){
+      places.update(tick/4,station);
+      assert.ok(train.visible);
+      const p=middle.position;
+      let nearest=Infinity;
+      for(const [i,q] of road.entries()){
+        const distance=Math.hypot(p.x-q.x,p.z-q.z);
+        if(distance<nearest){nearest=distance;station=1816+i*2}
+      }
+      assert.ok(nearest>api.width(station)+2,'tram clearance at '+station);
+      assert.notEqual(front.lamps.getHex(),rear.lamps.getHex());
+      if(station>=2240&&station<=2260)crossings.add(front.lamps.getHex());
+      if(previous){
+        const delta=p.distanceTo(previous);
+        assert.ok(delta<2.55,'continuous travel at '+station);
+        stopped=delta<.0001?stopped+1:0;
+        if(stopped>=16)stops.add(station<1850?'start':station>2840?'end':'unexpected');
+      }
+      previous=p.clone();
     }
+    assert.deepEqual(stops,new Set(['start','end']));
+    assert.equal(crossings.size,2);
     places.dispose();
+    assert.equal(train.parent,null);
   });
 
 test('Three clickable destination arches with nameplates stand beyond the right shoulder',
