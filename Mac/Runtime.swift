@@ -167,6 +167,8 @@ struct RideRuntime {
         var args = [uproject, level, "-game", "-DrivManualWatts=\(watts)", "-DrivPersona=0",
                     "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0", "-windowed",
                     "-ResX=1440", "-ResY=810", "-NoSplash"]
+        // Keep Metal PSO eviction batches small to avoid stalls every minute.
+        if id == "kongsveien" { args.append("-ExecCmds=r.PSO.EvictionTime 5") }
         if id != "tryvann" && id != "kongsveien" { args.append("-DrivNorge=" + id) }
         if let bridge = bridge {
             args.removeAll { $0.hasPrefix("-DrivManualWatts=") }
