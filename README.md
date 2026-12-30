@@ -1,6 +1,10 @@
 # DRIV
 
-DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruker Unreal Engine 5.9. Du kan sykle med manuelt valgt watt eller en Bluetooth-rulle. Dette prosjektet tar utgangspunkt i Windows-beta **0.2.3**.
+DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruker Unreal Engine 5.9. Du kan sykle med manuelt valgt watt eller en Bluetooth-rulle.
+
+**[Oppdatering 4 for Windows](docs/Oppdatering4.md)** har en egen launcher, 19 ruter, lokale profiler, treningsdagbok og nedlasting for bruk uten nett. Se [rutedata](docs/Rutedata4.md) og [byggeveiledningen](docs/Windows.md) før første bygg. Kildekoden inneholder ingen installasjonsfil, private signeringsnøkler eller aktiv skytjeneste.
+
+**[Ruter](Ruter/)** samler kjørelinjer, spillbilder, høydeprofiler og kilder. Du kan også [bygge Windows-rutepakkene fra Git](Ruter/BIDRA.md) uten å installere Unreal.
 
 ## Kom i gang
 

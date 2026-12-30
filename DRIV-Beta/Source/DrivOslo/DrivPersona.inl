@@ -349,6 +349,8 @@ void DressPersona(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* 
                         +.122*Brachial-.26*Tendon-.286*Crook+.198*Radius+.151*Extensor-.285*Split
                         -.33*Pit-.27*Bell((R-28.)/1.2);
                     FColor Flesh=Mix(HexColour(0x863a34),HexColour(0xffb99a),Tint);
+                    const double Vein=Bell((R-24.)/3.)*Bell((Outer-.65-.22*std::cos(.97*R))/.16)*BlendAt(Fwd+.15);
+                    Flesh=Mix(Flesh,HexColour(0x8b8585),.124*Vein);
                     Flesh=Mix(Flesh,HexColour(0xc35641),.29*Point+.09*Shaft);
                     auto Node=[&](int32 Row,int32 U){return ID(Arm+6*(18*Row+(U+18)%18));};
                     ArmTone.push_back({I,Node(R,Q-1),Node(R,Q+1),Node(std::max(0,R-1),Q),
@@ -471,7 +473,7 @@ void DressPersona(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* 
                 +.94*SixPack-.18*Inscription-.25*Midline-.25*FlankCut-.28*Belly
                 +.91*Oblique-.21*HipCut+.155*Serratus
                 +1.51*Trap-.16*TrapCut-.65*Spine+1.28*Blade-.075*BladeCut-.25*CapEdge-.31*Rake
-                +2.13*Dorsi-.18*DorsiCut+.91*Erectors-.23*LowerBack)
+                +1.86*Dorsi-.14*DorsiCut+1.06*Erectors-.17*LowerBack+.22*Rhomboid)
                 *BlendAt(V*9.)*BlendAt((1.-V)*10.)-.73*Bell((V-.988)/.028);
             const FLeather JacketPiece=Leather(Back,V);
             Swatches[1][I]=JacketPiece.Dye;
@@ -632,6 +634,7 @@ void Sculpt(TArray<FVector>* P,TArray<FVector>* N) const{
         for(int32 R=0;R<=8;++R)for(int32 Q=0;Q<18;++Q)DeltoidNormal(0,ArmIndex(R,Q));
         for(int32 R=42;R<=77;++R)for(int32 Q=10+64*S;Q<=54+64*S;++Q)DeltoidNormal(1,SkinGrid[R*129+Q]);
     }
+    PoseContour(P[0],N[0]);
     if(Persona==1) PoseTrim(P,N);
 }
 

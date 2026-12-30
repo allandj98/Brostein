@@ -5,14 +5,14 @@ static const TCHAR* Device(const FString& Type){
     return Type==TEXT("trainer")?TEXT("Rulle"):Type==TEXT("heart")?TEXT("Pulsbelte"):TEXT("Styre");
 }
 void SDrivLobby::Scroll(int Steps){
-    if(PendingRide || Watching)return;
+    if(PendingRide || Watching || !Modal.IsEmpty())return;
+    if(Current==Page::Training){ScrollWorkouts(Steps);return;}
     auto Shift=[Steps](int& Index,int Count,int Limit){ Index=FMath::Clamp(Index+Steps,0,FMath::Max(0,Count-Limit)); };
     if(Current==Page::Routes){
-        int Count=0;for(const auto& It:Items(Data,TEXT("routes")))if(Txt(It->AsObject(),TEXT("region"))==Region)++Count;
-        Shift(Offset,Count,RoutesPerPage());
+        Shift(Offset,RouteList().Num(),RoutesPerPage());
     }else if(Current==Page::Sensor)Shift(Offset,Items(Data,TEXT("devices")).Num(),5);
     else if(Current==Page::Groups)Shift(Offset,Items(Data,TEXT("groups")).Num(),5);
-    else if(Current==Page::Journal)Shift(JournalOffset,Items(Data,TEXT("diary")).Num(),7);
+    else if(Current==Page::Journal)Shift(JournalOffset,Items(Data,DiarySource==1?TEXT("diaryTrainer"):DiarySource==2?TEXT("diaryManual"):TEXT("diary")).Num(),7);
     else if(Current==Page::Career)Shift(Offset,Items(Data,TEXT("records")).Num(),7);
     else if(Current==Page::Garage){
         int Count=0,Limit=7;TArray<FString> Cat;
@@ -25,7 +25,22 @@ void SDrivLobby::Scroll(int Steps){
     }
 }
 void SDrivLobby::Input(TCHAR Ch){
+    if(UCOpen){ControlInput(Ch);return;}
     if(PendingRide || Watching)return;
+    if(Current==Page::Welcome && (Authorizing || !Modal.IsEmpty()))return;
+    if(HasLocal() && !UseCode){
+        if(Ch!=8 && (Ch<32 || Ch==127))return;
+        if(Field==TEXT("password")){
+            if(ResetText)ClearPassword();
+            if(Ch==8){if(SecretLength)LocalPassword[--SecretLength]=0;}
+            else if(SecretLength<UE_ARRAY_COUNT(LocalPassword))LocalPassword[SecretLength++]=Ch;
+        }else if(Field==TEXT("username")){
+            if(ResetText)LocalUser.Empty();
+            if(Ch==8){if(!LocalUser.IsEmpty())LocalUser.LeftChopInline(1);}
+            else if(LocalUser.Len()<64)LocalUser.AppendChar(Ch);
+        }
+        ResetText=false;return;
+    }
     FString* Value=Field==TEXT("pin")?&Pin:Field==TEXT("watts")?&Watt:Field.Len()?&Entry:nullptr;
     if(!Value)return;
     if(Ch==8){if(ResetText)Value->Empty();else if(Value->Len()) Value->LeftChopInline(1);ResetText=false;return;}
@@ -36,24 +51,31 @@ void SDrivLobby::Input(TCHAR Ch){
         }
         return;
     }
-    bool Free=Field==TEXT("title") || Field==TEXT("note");
+    bool Free=Field==TEXT("title") || Field==TEXT("note") || Field==TEXT("wp-name") || Field==TEXT("wp-description");
     if(!Free && !FChar::IsDigit(Ch) && !(Field==TEXT("kg")&&(Ch==','||Ch=='.')))return;
     if(ResetText){Value->Empty();ResetText=false;}
     int Limit=Field==TEXT("pin")?6:Free?(Field==TEXT("note")?240:42):Field==TEXT("kg")?5:4;
+    if(Field.StartsWith(TEXT("wp-")))Limit=Field==TEXT("wp-description")?220:Field==TEXT("wp-name")?64:6;
     if(Value->Len()<Limit && Ch!='|' && Ch!='\n' && Ch!='\r')Value->AppendChar(Ch);
 }
 void SDrivLobby::Enter(){
+    if(Current==Page::Training && Modal.IsEmpty()){Act(WEdit?TEXT("wp:save"):TEXT("wp:use"));return;}
+    if(Modal==TEXT("rival")){Act(TEXT("rivaldone"));return;}
     if(!Modal.IsEmpty() && Modal!=TEXT("edit"))return;
+    if(HasLocal() && !UseCode){
+        Act(Field==TEXT("username")?TEXT("password"):TEXT("localLogin"));return;
+    }
     if(!Field.IsEmpty() && Field!=TEXT("pin") && Field!=TEXT("watts")){Act(TEXT("accept"));return;}
     if(Current==Page::Welcome)Act(TEXT("login"));
     else if(Current==Page::Home)Act(Mode?TEXT("manual"):TEXT("bluetooth"));
     else if(Current==Page::Routes)Act(TEXT("start"));
-    else if(Current==Page::Sensor && Yes(Data,TEXT("live")))Go(Page::Routes);
+    else if(Current==Page::Sensor && Yes(Data,TEXT("live"))){if(AwaitDevice)Act(TEXT("readysetup"));else Go(Page::Routes);}
 }
 void SDrivLobby::Act(FString Id){
     if(Id.IsEmpty())return;
     FString K=Id,V;int32 Colon=0;
     if(Id.FindChar(':',Colon)){K=Id.Left(Colon);V=Id.Mid(Colon+1);}
+    if(ControlAction(K,V))return;
     if(K==TEXT("photo") && Current==Page::Routes){
         Gallery.Zoom=FMath::Clamp(FCString::Atoi(*V),0,2);return;
     }
@@ -63,6 +85,44 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("skip")){SkipFilm=true;return;}
     if(K==TEXT("whole")){if(FilmTime>1.65)FilmStart=FPlatformTime::Seconds();FullFilm=true;return;}
     if(PendingRide || Watching)return;
+    if(!PendingSetup.IsEmpty() && !AwaitDevice)return;
+    if(K==TEXT("diaryfilter")){DiarySource=FCString::Atoi(*V);JournalOffset=0;return;}
+    if(ActU2Profile(K,V))return;
+    if(ActWorkout(K,V))return;
+    if(K==TEXT("diaryftp")){Send(TEXT("diaryftp"),V);return;}
+    if(K==TEXT("readysetup") && AwaitDevice && Yes(Data,TEXT("live"))){AwaitDevice=false;return;}
+    if(K==TEXT("resume")){Recall(true);return;}
+    if(K==TEXT("saveInterrupted")){Modal.Empty();Send(K);return;}
+    if((K==TEXT("quickstart") || K==TEXT("start") || K==TEXT("preview")) && !Txt(Data,TEXT("resumeRoute")).IsEmpty()){
+        Modal=TEXT("interrupted");return;
+    }
+    if(K==TEXT("quickstart")){Recall(false);return;}
+    if(K==TEXT("map")){Modal=K;return;}
+    if(K==TEXT("rival")){Modal=K;Field.Empty();return;}
+    if(K==TEXT("rivalmode") && Modal==TEXT("rival")){Rival=FMath::Clamp(FCString::Atoi(*V),0,5);return;}
+    if(K==TEXT("rivaldone")){Modal.Empty();return;}
+    if(K==TEXT("rivalwatts") || K==TEXT("planwatts")){
+        Modal=TEXT("edit");Field=K;
+        Entry=I(K==TEXT("rivalwatts")?RivalW:PlanningWatts());ResetText=true;return;
+    }
+    if(K==TEXT("favorite")){
+        const FString Key=V.IsEmpty()?Route:V;
+        if(Key==TEXT("oslo-free") || !Find(Items(Data,TEXT("routes")),Key))return;
+        if(!Favorites.Remove(Key))Favorites.Add(Key);
+        WriteRoutePrefs();
+        if(Collection==TEXT("favorites")){
+            const auto List=RouteList();
+            if(!Favorites.Contains(Route) && List.Num())SelectCourse(Txt(List[0],TEXT("id")));
+            RevealRoute();
+        }
+        return;
+    }
+    if(K==TEXT("filter") && (V==TEXT("favorites") || V==TEXT("recent"))){
+        Collection=V;RouteSort.Empty();ReverseSort=false;OsloOptions=false;
+        const auto List=RouteList();
+        if(List.Num())SelectCourse(Txt(List[0],TEXT("id")));
+        Go(Page::Routes);return;
+    }
     if(K==TEXT("sort") && Current==Page::Routes && !Gallery.Zoom){
         if(V!=TEXT("length") && V!=TEXT("ascent") && V!=TEXT("done"))return;
         if(RouteSort!=V){RouteSort=V;ReverseSort=false;}
@@ -78,8 +138,9 @@ void SDrivLobby::Act(FString Id){
         return;
     }
     if(K==TEXT("back")){
+        if(Modal==TEXT("edit") && Field==TEXT("rivalwatts")){Modal=TEXT("rival");Field.Empty();return;}
+        if(!Modal.IsEmpty()){Modal.Empty();if(Current!=Page::Welcome)Field.Empty();return;}
         if(OsloOptions && Current==Page::Routes){OsloOptions=false;return;}
-        if(!Modal.IsEmpty()){Modal.Empty();Field.Empty();return;}
         if(Current==Page::Stats){Go(Page::Journal);return;}
         if(Current==Page::Welcome || Current==Page::Home){Modal=TEXT("exit");return;}
         Go(Page::Home);return;
@@ -87,6 +148,44 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("quit")){Modal=TEXT("exit");return;}
     if(K==TEXT("website")){
         FPlatformProcess::LaunchURL(TEXT("https://driv-allan.lovable.app/konto"),nullptr,nullptr);return;
+    }
+    if(HasLocal() && !Authorizing && Modal.IsEmpty()){
+        if(K==TEXT("switchLogin")){
+            ClearPassword();Pin.Empty();ResetText=false;UseCode=!UseCode;
+            Field=UseCode?TEXT("pin"):(LocalUser.IsEmpty()?TEXT("username"):TEXT("password"));
+            ToastUntil=0.;return;
+        }
+        if(!UseCode){
+            if(K==TEXT("username")||K==TEXT("password")){
+                Field=K;ResetText=K==TEXT("username");return;
+            }
+            if(K==TEXT("paste")){
+                FString Text;
+                FPlatformApplicationMisc::ClipboardPaste(Text);
+                if(!Text.IsEmpty() && Text.Len()<=(Field==TEXT("password")?128:64) &&
+                   !Text.Contains(TEXT("\n")) && !Text.Contains(TEXT("\r"))){
+                    ResetText=true;
+                    for(TCHAR Ch:Text)Input(Ch);
+                }
+                if(!Text.IsEmpty())ClearInput(Text.GetCharArray().GetData(),Text.Len()*sizeof(TCHAR));
+                return;
+            }
+            if(K==TEXT("localLogin") && Yes(Data,TEXT("ready"))){
+                LocalUser.TrimStartAndEndInline();
+                if(LocalUser.IsEmpty() || !SecretLength){
+                    Field=LocalUser.IsEmpty()?TEXT("username"):TEXT("password");
+                    Note(English()?TEXT("Enter your username and password."):TEXT("Skriv inn brukernavn og passord."),true);
+                    return;
+                }
+                FString Protected=ProtectLogin(LocalUser,LocalPassword,SecretLength,Keep);
+                ClearPassword();Field=TEXT("password");ResetText=false;
+                if(Protected.IsEmpty()){
+                    Note(English()?TEXT("Windows could not protect your login."):TEXT("Windows kunne ikke beskytte innloggingen."),true);
+                    return;
+                }
+                Authorizing=true;ToastUntil=0.;Send(K,MoveTemp(Protected));return;
+            }
+        }
     }
     if(K==TEXT("paste") && !Authorizing){
         FString Clipboard;
@@ -101,7 +200,7 @@ void SDrivLobby::Act(FString Id){
         Note(English()?TEXT("Copy your 16-character code from My account."):TEXT("Kopier koden på 16 tegn fra Min konto."),true);return;
     }
     if(K==TEXT("guest")){
-        if(!Authorizing && Yes(Data,TEXT("ready")) && Send(K)){Authorizing=true;Pin.Empty();Keep=false;}
+        if(!Authorizing && Yes(Data,TEXT("ready")) && Send(K)){Authorizing=true;ClearPassword();Pin.Empty();Keep=false;}
         return;
     }
     if(K==TEXT("login")){
@@ -117,7 +216,7 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("home")){Go(Page::Home);return;}
     if(K==TEXT("watts")){Mode=1;Field=K;ResetText=true;return;}
     if(K==TEXT("change")){Watt=I(FMath::Clamp(FCString::Atoi(*Watt)+FCString::Atoi(*V),0,1800));Field=TEXT("watts");ResetText=true;return;}
-    if(K==TEXT("manual")){Send(K,Watt);return;}
+    if(K==TEXT("manual")){PlanW=-1;Send(K,Watt);return;}
     if(K==TEXT("bluetooth")){
         if(Send(Txt(Data,TEXT("mode"))==TEXT("bluetooth")?TEXT("scan"):TEXT("bluetooth"))){Mode=0;Go(Page::Sensor);}
         return;
@@ -138,14 +237,24 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("community")){if(Route!=TEXT("tryvann")&&Route!=TEXT("kongsveien"))Route=TEXT("tryvann");Region=TEXT("Norge");Go(Page::Groups);return;}
     if(K==TEXT("scroll")){Scroll(FCString::Atoi(*V));return;}
     if(K==TEXT("region")){
-        if(V!=TEXT("Norge"))return;
-        Region=V;Offset=0;
-        for(const auto& It:Items(Data,TEXT("routes")))if(Txt(It->AsObject(),TEXT("region"))==Region){Route=Txt(It->AsObject(),TEXT("id"));break;}
+        if(Current!=Page::Routes || Gallery.Zoom || (V==Region && Collection.IsEmpty()) || (V!=TEXT("Norge") && V!=TEXT("Spania")))return;
+        Collection.Empty();
+        if(V==Region){RevealRoute();return;}
+        const FString OldRegion=Region;
+        Region=V;
+        FString NextRoute;
+        for(const Obj& Item:RouteList()){
+            const FString IdOnTab=Txt(Item,TEXT("id"));
+            if(IdOnTab==TEXT("oslo-free"))continue;
+            if(NextRoute.IsEmpty() || IdOnTab==OtherRegionRoute)NextRoute=IdOnTab;
+        }
+        if(NextRoute.IsEmpty()){Region=OldRegion;return;}
+        OtherRegionRoute=Route;SelectCourse(NextRoute);
+        RevealRoute();
         return;
     }
     if(K==TEXT("route")){
-        if(V==TEXT("oslo-free"))return;
-        Route=V;Outing=0;OsloOptions=false;return;
+        SelectCourse(V);return;
     }
     if(K==TEXT("music") || K==TEXT("sound")){AudioChange(K==TEXT("music"));return;}
     if(K==TEXT("oslo")){OsloOptions=!OsloOptions;return;}
@@ -153,16 +262,17 @@ void SDrivLobby::Act(FString Id){
         if(V==TEXT("5"))return;
         Outing=FMath::Clamp(FCString::Atoi(*V),0,4);
         const TCHAR* Which[]={TEXT(""),TEXT("dawn-patrol"),TEXT("maridalen"),TEXT("tryvann"),TEXT("sorkedalen")};
-        if(Outing)Route=Which[Outing];
+        if(Outing){if(Route!=Which[Outing])Rival=-1;Route=Which[Outing];Collection.Empty();Region=TEXT("Norge");}
         RevealRoute();return;
     }
     if(K==TEXT("place")){Origin=FMath::Clamp(FCString::Atoi(*V),0,5);return;}
     if(K==TEXT("season")){Season=FMath::Clamp(FCString::Atoi(*V),0,3);return;}
     if(K==TEXT("sky")){Sky=FMath::Clamp(FCString::Atoi(*V),0,3);return;}
-    if(K==TEXT("pace")){if(Route!=TEXT("enebakk"))Pace=1-Pace;return;}
     if(K==TEXT("drone")){Drone=!Drone;return;}
-    if(K==TEXT("ghost")){if(Route!=TEXT("enebakk"))ShowGhost=!ShowGhost;return;}
-    if(K==TEXT("riders")){if(Route!=TEXT("enebakk"))Riders=!Riders;return;}
+    if(K==TEXT("ghost")){Modal=TEXT("rival");return;}
+    if((K==TEXT("start") || K==TEXT("preview")) && !Yes(Find(Items(Data,TEXT("routes")),Route),TEXT("installed"))){
+        Note(TEXT("Velg ruten i DRIV Launcher for å hente spillfilene."),true);return;
+    }
     if(K==TEXT("start")){if(CanRide(Data))Send(TEXT("ride"),CourseRequest(Route));else Go(Page::Home);return;}
     if(K==TEXT("delay")){GroupDelay=FMath::Clamp(GroupDelay+FCString::Atoi(*V),1,1440);return;}
     if(K==TEXT("capacity")){GroupCapacity=FMath::Clamp(GroupCapacity+FCString::Atoi(*V),2,100);return;}
@@ -184,6 +294,13 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("rpe")){Rpe=FCString::Atoi(*V);return;}
     if(K==TEXT("statpage")){StatsPage=FCString::Atoi(*V);return;}
     if(K==TEXT("accept")){
+        if(Field==TEXT("rivalwatts") || Field==TEXT("planwatts")){
+            const int Value=FCString::Atoi(*Entry);
+            if(Value<1 || Value>1800){Note(English()?TEXT("Enter 1 to 1800 watts."):TEXT("Velg mellom 1 og 1800 watt."),true);return;}
+            if(Field==TEXT("rivalwatts")){RivalW=Value;Rival=5;Modal=TEXT("rival");}
+            else{PlanW=Value;Modal.Empty();}
+            Field.Empty();ToastUntil=0.;return;
+        }
         if(Field==TEXT("title")) Filter=Entry;
         else if(Field==TEXT("note")){if(!Send(Field,I(Rpe)+TEXT("|")+Entry))return;}
         else if(!Field.IsEmpty() && !Send(Field,Entry))return;
@@ -207,6 +324,14 @@ void SDrivLobby::Test(double Now){
     if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))return;
     if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));FPlatformMisc::RequestExit(false);return;}
     const FString A=QAPlan[Step];
+    if(A.StartsWith(TEXT("coach "))){
+        if(!OnRoad || !Ready)return;
+        const auto& Run=U2::Coach();
+        auto& Tr=U2Trainer::Get();
+        const int32 Need=FCString::Atoi(*A.Mid(6));
+        if(Need>=0 && Run.Index<Need)return;
+        Write(QA/(TEXT("coach-")+I(Step)+TEXT(".txt")),FString::Printf(TEXT("%s|%d|%d|%.4f|%.6f|%d|%d|%d|%.3f|%d|%d|%d"),*Run.Plan.Id,Run.Plan.Steps.Num(),Run.Index,Run.Percent(),Run.Age,int32(Tr.Erg),Tr.Target,Run.Goal,RidePower,int32(IsPaused),Run.Intensity,Run.Extension));
+    }
     if(A==TEXT("ready")&&!Yes(Data,TEXT("ready")))return;
     if(A==TEXT("in")&&!Yes(Data,TEXT("login")))return;
     if(A==TEXT("wait")&&(PendingRide||OnRoad||Returning||WaitingForImport||Watching))return;
@@ -227,6 +352,8 @@ void SDrivLobby::Test(double Now){
         if(A.Mid(6)!=Actual){Write(QA/TEXT("missing.txt"),A+TEXT(" got ")+Actual);FPlatformMisc::RequestExit(false);return;}
         Write(QA/(TEXT("audio-")+I(Step)+TEXT(".txt")),Actual+TEXT(" ")+I(TrackCursor)+TEXT(" ")+I(TrackBytes.Num()));
     }
+    if(A==TEXT("paused") && (!OnRoad || !Ready || !IsPaused || !Yes(Data,TEXT("playing"))))return;
+    if(A==TEXT("hold"))return;
     if(A.StartsWith(TEXT("key ")) && OnRoad && Ready) QAKey=A.Mid(4);
     if(A.StartsWith(TEXT("pedal "))){
         if(!OnRoad || !Ready || IsPaused || Txt(Data,TEXT("mode"))!=TEXT("manual"))return;
@@ -259,6 +386,21 @@ void SDrivLobby::Test(double Now){
     }
     if(A==TEXT("road")){
         Write(QA/(TEXT("ride-")+I(Step)+TEXT(".txt")),WorldMode+TEXT(" ")+Decimal(RideMetres)+TEXT(" m ")+Decimal(RidePower)+TEXT(" W"));
+    }else if(A==TEXT("route-plan")){
+        if(Current!=Page::Routes || Gallery.Zoom || !Modal.IsEmpty())return;
+        const Obj Course=Find(Items(Data,TEXT("routes")),Route);
+        Write(QA/(TEXT("menu-")+I(Step)+TEXT(".txt")),
+            Route+TEXT("|")+I(PlanningWatts())+TEXT("|")+Estimate(Course)+TEXT("|")+I(GhostMode())+TEXT("|")+I(RivalW)+
+            TEXT("|")+I(Items(Course,TEXT("routeMap")).Num())+TEXT("|")+I(Items(Course,TEXT("profile")).Num()));
+    }else if(A==TEXT("ride-plan")){
+        if(!OnRoad || !Ready || !RideRemembered)return;
+        int32 Ghost=-1,Watts=-1,Bike=-1;
+        FString Id;
+        FParse::Value(Args(),TEXT("-DrivRoute="),Id);
+        FParse::Value(Args(),TEXT("-DrivGhost="),Ghost);
+        FParse::Value(Args(),TEXT("-DrivGhostWatts="),Watts);
+        FParse::Value(Args(),TEXT("-KitBike="),Bike);
+        Write(QA/(TEXT("plan-")+I(Step)+TEXT(".txt")),Id+TEXT("|")+I(int(RidePower))+TEXT("|")+I(Ghost)+TEXT("|")+I(Watts)+TEXT("|")+I(Bike));
     }else if(A==TEXT("route-order")){
         if(Current!=Page::Routes || Gallery.Zoom)return;
         // Use actual hit targets, not the sorting helper, to check rendered order.
@@ -282,6 +424,7 @@ void SDrivLobby::Test(double Now){
     }else if(A.StartsWith(TEXT("act ")))Act(A.Mid(4));
     else if(A.StartsWith(TEXT("input ")))for(auto Ch:A.Mid(6))Input(Ch);
     else if(A==TEXT("probe")){if(Send(TEXT("probe"),Route))PendingRide=true;}
-    Write(QA/TEXT("last.txt"),I(Step)+TEXT(" ")+A+TEXT(" ")+Toast);
+    const FString StepLabel=A.StartsWith(TEXT("input "))?FString(TEXT("input")):A;
+    Write(QA/TEXT("last.txt"),I(Step)+TEXT(" ")+StepLabel+TEXT(" ")+Toast);
     ++Step;NextTest=Now+(A.StartsWith(TEXT("click "))||A.StartsWith(TEXT("act "))?1.:.24);
 }

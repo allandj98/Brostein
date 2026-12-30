@@ -1,0 +1,89 @@
+name: DRIV launcher downloads
+on:
+  push:
+    branches: [release/launcher-beta-1]
+    paths:
+      - 'Downloads/Windows/**'
+      - 'Downloads/Mac.txt'
+      - 'Downloads/pack-mac.sh'
+      - 'Downloads/release.txt'
+      - '.github/workflows/launcher-downloads.yml'
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build, extract, check arm64 and x86_64, sync routes and verify source fallback
+        run: bash Downloads/pack-mac.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: launcher-mac
+          path: ${{ runner.temp }}/out/DRIV-Launcher-Mac.zip
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and test the portable launcher and shared channel
+        shell: powershell
+        run: |
+          $out = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\out"
+          .\Downloads\Windows\Build.ps1 -OutDir $out.FullName
+          $exe = Join-Path $out.FullName 'DRIV-Launcher-Windows.exe'
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($test.ExitCode -ne 0) {throw 'Launcher self-test failed'}
+          Get-FileHash $exe
+          .\DRIV-UE-Kilde\Launcher\Test-Live.ps1 -Work $out.FullName -Online
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: launcher-windows
+          path: ${{ runner.temp }}/out/DRIV-Launcher-Windows.exe
+          if-no-files-found: error
+          retention-days: 3
+  release:
+    needs: [mac, windows]
+    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/release/launcher-beta-1' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: allandj98/DRIV
+      TAG: launcher-beta-1
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: launcher-*
+          merge-multiple: true
+          path: packages
+      - name: Release both files together at fixed URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd packages
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/release/launcher-beta-1" --jq .object.sha)" = "$GITHUB_SHA"
+          wc -c DRIV-Launcher-Windows.exe DRIV-Launcher-Mac.zip
+          sha256sum DRIV-Launcher-Windows.exe DRIV-Launcher-Mac.zip | tee SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title 'DRIV Launcher · Beta 1' \
+            --notes 'Windows x64 krever et eksisterende DRIV 0.4.x-spill. Mac for Intel og Apple Silicon krever eget DRIV-Mac-prosjekt, Unreal Engine 5.9 og Xcode. Testutgaver uten operativsystemets utgiversignatur. Spillfilene følger ikke med.' \
+            DRIV-Launcher-Windows.exe DRIV-Launcher-Mac.zip SHA256SUMS.txt
+      - name: Check downloads without GitHub sign-in
+        run: |
+          set -euo pipefail
+          mkdir verify && cd verify
+          for f in DRIV-Launcher-Mac.zip DRIV-Launcher-Windows.exe; do
+            curl --proto '=https' --proto-redir '=https' -fLsS --retry 5 --retry-all-errors --max-time 45 "https://github.com/$GH_REPO/releases/download/$TAG/$f" -o "$f"
+          done
+          sha256sum --check ../packages/SHA256SUMS.txt

@@ -10,7 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-// All installer state is inside Programs\DRIV Unreal, independent of rider data.
+// Install into a private App directory. Profiles are never in the payload.
 internal static class Setup
 {
     const string Marker = ".driv-version";
@@ -72,7 +72,48 @@ internal static class Setup
                 Check(required.Count == 0 && written==Build.Bytes, "Installasjonen mangler filer.");
             }
         }
+        using (var input = assembly.GetManifestResourceStream("Remove.exe"))
+        using (var output = new FileStream(Combine(stage, "Avinstaller.exe"), FileMode.CreateNew))
+            input.CopyTo(output);
+        if (Release.Anchor.Length != 0)
+        {
+            string catalog = Combine(stage, @"DRIV-Spill\U4\catalog.json");
+            Check(Trust.Verify(File.ReadAllBytes(catalog), File.ReadAllText(catalog+".sig"), Release.Anchor),
+                  "Rutebiblioteket har ugyldig signatur.");
+        }
         File.WriteAllText(Combine(stage, Marker), Version.ToString());
+    }
+    static IEnumerable<string> VersionFiles(string dir)
+    {
+        string store = Combine(dir, "DRIV-Spill");
+        if (!Directory.Exists(store) || Release.Anchor.Length == 0) yield break;
+        Regular(store);
+        foreach (var slot in Directory.EnumerateDirectories(store,"U4-*"))
+        {
+            string name=Path.GetFileName(slot);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name,@"^U4-[a-f0-9]{32}$")) continue;
+            Regular(slot);
+            string release=Combine(slot,".release");
+            if (!File.Exists(release) || !File.Exists(release+".sig")) continue;
+            Regular(release);
+            Regular(release+".sig");
+            Manifest signed;
+            try { signed=Manifest.Read(File.ReadAllBytes(release),File.ReadAllText(release+".sig")); }
+            catch { continue; }
+            foreach(var item in signed.files) yield return Combine("DRIV-Spill",name,item.path.Replace('/','\\'));
+            yield return Combine("DRIV-Spill",name,".release");
+            yield return Combine("DRIV-Spill",name,".release.sig");
+        }
+        yield return @"DRIV-Spill\active-u4.json";
+        yield return @"DRIV-Spill\active-u4.json.bak";
+        string cache = Combine(store,".parts");
+        if(Directory.Exists(cache))
+        {
+            Regular(cache);
+            foreach(var file in Directory.EnumerateFiles(cache,"*.part"))
+                if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file),@"^[a-f0-9]{64}\.part$"))
+                    yield return Combine("DRIV-Spill",".parts",Path.GetFileName(file));
+        }
     }
     static void CleanKnownFiles(string dir)
     {
@@ -82,7 +123,7 @@ internal static class Setup
         {
             Regular(dir);
             var folders = new HashSet<string>();
-            foreach (var relative in Build.Files.Concat(new[] {Marker}))
+            foreach (var relative in VersionFiles(dir).Concat(Build.Files).Concat(new[] {"Avinstaller.exe",Marker}))
             {
                 string folder = dir;
                 var parts = relative.Split('\\');
@@ -129,7 +170,18 @@ internal static class Setup
             if (!Directory.Exists(current)) Rename(previous, current);
         }
         if (Directory.Exists(current))
+        {
             Check(Installed(current) <= Version, "Du har allerede en nyere versjon av DRIV.");
+            string active=Combine(current,@"DRIV-Spill\active-u4.json");
+            if(File.Exists(active))
+            {
+                Regular(active);
+                var pointer=new System.Web.Script.Serialization.JavaScriptSerializer()
+                    .Deserialize<Dictionary<string,object>>(File.ReadAllText(active));
+                Check(new Version((string)pointer["installed"]) <= Version,
+                    "Du har allerede en nyere versjon av DRIV. Bruk Reparasjon i startprogrammet.");
+            }
+        }
         Directory.CreateDirectory(stage);
         string retired = null;
         try
@@ -171,7 +223,97 @@ internal static class Setup
         link.Description = "Start DRIV";
         link.Save();
     }
-#if QA
+    const string RegistryPath=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DRIVUnreal";
+    static void Register(string root)
+    {
+        using(var key=Registry.CurrentUser.CreateSubKey(RegistryPath))
+        {
+            key.SetValue("DisplayName","DRIV");
+            key.SetValue("DisplayVersion",Version.ToString());
+            key.SetValue("Publisher","DRIV");
+            key.SetValue("InstallLocation",root);
+            key.SetValue("DisplayIcon",Combine(root,"App","DRIV-Unreal.exe"));
+            key.SetValue("UninstallString","\""+Combine(root,"App","Avinstaller.exe")+"\"");
+            key.SetValue("EstimatedSize",(int)(Build.Bytes/1024),RegistryValueKind.DWord);
+        }
+    }
+    static void RequireStopped(string root)
+    {
+        foreach(string name in new[]{"DrivOslo-Win64-Shipping","Launcher","Service","DRIV-Unreal"})
+            foreach(var p in Process.GetProcessesByName(name))
+                using(p)
+                {
+                    try
+                    {
+                        Check(!p.MainModule.FileName.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase),
+                              "Avslutt DRIV før du fortsetter. En tur kan være satt på pause.");
+                    }
+                    catch(InvalidOperationException) { }
+                    catch(System.ComponentModel.Win32Exception) {
+                        if(name=="DrivOslo-Win64-Shipping" && !p.HasExited)
+                            throw new IOException("Avslutt spillet før du fortsetter.");
+                    }
+                }
+    }
+#if REMOVE
+    [STAThread] static int Main(string[] args)
+    {
+        bool silent=args.Contains("--silent");
+        try
+        {
+            if(args.Length==0 || (args.Length==1 && silent))
+            {
+                string app=GetDirectoryName(Application.ExecutablePath);
+                Check(Installed(app)==Version && Path.GetFileName(app)=="App","Ukjent installasjon.");
+                if(!silent && MessageBox.Show("Vil du fjerne DRIV fra "+app+"?\n\nProfil, treningsdagbok og rutelager beholdes.",
+                    "DRIV  ·  Avinstaller",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return 0;
+                string temp=Combine(Path.GetTempPath(),"DRIV-remove-"+Guid.NewGuid().ToString("N")+".exe");
+                File.Copy(Application.ExecutablePath,temp);
+                Process.Start(new ProcessStartInfo(temp,"--remove \""+app+"\""+(silent?" --silent":"")) {
+                    WorkingDirectory=GetDirectoryName(temp),UseShellExecute=false,CreateNoWindow=true});
+                return 0;
+            }
+            Check(args.Length>=2 && args[0]=="--remove","Ugyldig argument.");
+            string current=Path.GetFullPath(args[1]);
+            Check(Path.GetFileName(current)=="App" && Installed(current)==Version &&
+                  Trust.Hash(Combine(current,"Avinstaller.exe"))==Trust.Hash(Application.ExecutablePath),
+                  "Kan bare fjerne den installerte versjonen.");
+            string root=GetDirectoryName(current);
+            Regular(root);
+            using(var gate=new Mutex(false,Trust.GateName(Combine(root,"App"))))
+            {
+                bool locked;
+                try{locked=gate.WaitOne(0);}catch(AbandonedMutexException){locked=true;}
+                Check(locked,"Avslutt DRIV før avinstallering.");
+                try
+                {
+                    RequireStopped(root);
+                    string previous=Combine(root,"Previous");
+                    if(Directory.Exists(previous) && Installed(previous)<=Version) CleanKnownFiles(previous);
+                    CleanKnownFiles(current);
+                    Check(!File.Exists(Combine(current,"DRIV-Unreal.exe")),"Kunne ikke fjerne DRIV.");
+                    if(!silent)
+                    {
+                        string link=Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"DRIV Unreal.lnk");
+                        if(File.Exists(link))
+                        {
+                            Regular(link);
+                            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+                            if(String.Equals((string)shell.CreateShortcut(link).TargetPath,Combine(current,"DRIV-Unreal.exe"),
+                                             StringComparison.OrdinalIgnoreCase)) File.Delete(link);
+                        }
+                        string registered=(string)Registry.GetValue(@"HKEY_CURRENT_USER\"+RegistryPath,"InstallLocation","");
+                        if(String.Equals(root,registered,StringComparison.OrdinalIgnoreCase)) Registry.CurrentUser.DeleteSubKey(RegistryPath,false);
+                    }
+                    if(!Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
+                }
+                finally{gate.ReleaseMutex();}
+            }
+            return 0;
+        }
+        catch(Exception ex) { if(!silent) MessageBox.Show(ex.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Warning); return 1; }
+    }
+#elif QA
     // Local builds run only in the isolated test directory assigned at build
     // time. They never install into Windows, start DRIV or register shortcuts.
     [STAThread] static int Main()
@@ -210,35 +352,92 @@ internal static class Setup
         catch (Exception ex) { File.WriteAllText(Combine(Build.QaDir,"result.txt"),ex.ToString()); return 1; }
     }
 #else
-    [STAThread] static int Main()
+    static string Choose(string original)
     {
+        using(var dialog=new Form { Text="DRIV   /   Installasjon",ClientSize=new System.Drawing.Size(560,258),
+            BackColor=System.Drawing.Color.FromArgb(7,23,40),ForeColor=System.Drawing.Color.White,
+            Font=new System.Drawing.Font("Segoe UI",10),StartPosition=FormStartPosition.CenterScreen,
+            FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
+            Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) })
+        {
+            var title=new Label {Left=25,Top=21,Width=500,Height=32,Text="DRIV    /    "+Version.ToString(3),
+                Font=new System.Drawing.Font("Segoe UI",15,System.Drawing.FontStyle.Bold),ForeColor=System.Drawing.Color.FromArgb(93,209,255)};
+            var intro=new Label {Left=26,Top=65,Width=506,Height=49,
+                Text="Velg hvor du vil installere DRIV. Du velger rute i startprogrammet.\nEksisterende profiler og treningsdagbok beholdes."};
+            var path=new TextBox {Left=28,Top=117,Width=399,Text=original};
+            var browse=new Button {Left=438,Top=114,Width=94,Height=31,FlatStyle=FlatStyle.Flat,Text="Bla …"};
+            var space=new Label {Left=26,Top=153,Width=506,Height=31};
+            var ok=new Button {Left=351,Top=192,Width=181,Height=41,Text="Installer",
+                BackColor=System.Drawing.Color.FromArgb(93,209,255),ForeColor=dialog.BackColor,
+                FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.OK};
+            var cancel=new Button {Left=223,Top=192,Width=114,Height=41,Text="Avbryt",FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
+            EventHandler changed=delegate {
+                ok.Enabled=false;
+                try
+                {
+                    if(!Path.IsPathRooted(path.Text)) throw new IOException();
+                    string root=Path.GetFullPath(path.Text);
+                    var drive=new DriveInfo(Path.GetPathRoot(root));
+                    long free=drive.AvailableFreeSpace;
+                    ok.Text=Directory.Exists(Combine(root,"App"))?"Oppdater / reparer":"Installer";
+                    space.Text=String.Format("{0:N0} MB kreves    ·    {1:N1} GB ledig",Build.Bytes/1e6,free/1e9);
+                    ok.Enabled=free>Build.Bytes+67108864;
+                }
+                catch { space.Text="Velg en mappe på en lokal disk."; }
+            };
+            path.TextChanged+=changed;
+            browse.Click+=delegate {
+                using(var picker=new FolderBrowserDialog {Description="Installer DRIV i denne mappen",SelectedPath=path.Text})
+                    if(picker.ShowDialog()==DialogResult.OK) path.Text=picker.SelectedPath;
+            };
+            dialog.Controls.AddRange(new Control[]{title,intro,path,browse,space,ok,cancel});
+            dialog.AcceptButton=ok;
+            dialog.CancelButton=cancel;
+            changed(null,EventArgs.Empty);
+            return dialog.ShowDialog()==DialogResult.OK ? path.Text : null;
+        }
+    }
+    [STAThread] static int Main(string[] args)
+    {
+        bool silent=args.Contains("--silent");
         Application.EnableVisualStyles();
         try
         {
             string root = Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DRIV Unreal");
-            bool en=!new[]{"nb","nn","no"}.Contains(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-            string action = Directory.Exists(Combine(root, "App")) ? (en?"Update":"Oppdater") : (en?"Install":"Installer");
-            if (MessageBox.Show(en ? action + " DRIV " + Version + " for this Windows user?\n\nDRIV will add a Start menu shortcut and open automatically. Rides run locally and all routes are included.\n\nExisting profiles and ride history will be preserved." : action + " DRIV " + Version + " for din Windows-bruker?\n\n" +
-                "DRIV legges i Start-menyen og åpnes automatisk. Spillet kjører lokalt. " +
-                "Alle rutene følger med.\n\nProfil og treningsdagbok beholdes.",
-                "DRIV  ·  " + action, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return 0;
+            if(silent) {
+                int i=Array.IndexOf(args,"--dir");
+                Check(i>=0 && i+1<args.Length,"Oppgi installasjonsmappe.");
+                root=args[i+1];
+            } else {
+                string previous=Registry.GetValue(@"HKEY_CURRENT_USER\"+RegistryPath,"InstallLocation","") as string;
+                root=Choose(String.IsNullOrEmpty(previous)?root:previous);
+                if(root==null) return 0;
+            }
+            Check(Path.IsPathRooted(root),"Velg en absolutt filsti.");
+            root=Path.GetFullPath(root).TrimEnd('\\');
+            Check(root.Length>3 && root.Length+Build.Files.Max(x=>x.Length)+42<260,
+                  "Velg en kortere installasjonssti utenfor diskroten.");
+            Check(Environment.Is64BitOperatingSystem && Environment.OSVersion.Version.Major>=10,
+                  "DRIV krever 64-biters Windows 10 eller nyere.");
             Check(Convert.ToInt32(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full","Release",0)) >= 528040,
                 "Du trenger .NET Framework 4.8 eller nyere. Oppdater Windows og prøv igjen.");
             var free = new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
             Check(free > Build.Bytes + 64 * 1024 * 1024, "For lite diskplass. Frigjør minst " +
-                ((Build.Bytes >> 20)+65) + " MB på disken der Windows-profilen din ligger.");
+                ((Build.Bytes >> 20)+65) + " MB på den valgte disken.");
             string exe;
-            using (var single = new Mutex(false, @"Local\DrivUnrealInstaller"))
+            using (var single = new Mutex(false, Trust.GateName(Combine(root,"App"))))
             {
                 bool own;
                 try { own = single.WaitOne(0); } catch (AbandonedMutexException) { own = true; }
                 Check(own, "Lukk DRIV før du fortsetter installasjonen.");
                 try
                 {
+                    RequireStopped(root);
+                    if(silent){Install(root);return 0;}
                     using(var bar=new ProgressBar { Left=22, Top=50, Width=360, Height=12 })
-                    using(var cancel=new Button { Text=en?"Cancel":"Avbryt", Left=290, Width=92, Top=80, Height=30 })
-                    using(var label=new Label { Text=en?"Checking game files…":"Kontrollerer spillfilene …", Left=20, Top=20, Width=365, AutoSize=false })
-                    using(var dialog=new Form { Text="DRIV  ·  " + action, ClientSize=new System.Drawing.Size(405,126),
+                    using(var cancel=new Button { Text="Avbryt", Left=290, Width=92, Top=80, Height=30 })
+                    using(var label=new Label { Text="Kontrollerer spillfilene …", Left=20, Top=20, Width=365, AutoSize=false })
+                    using(var dialog=new Form { Text="DRIV   /   Installasjon", ClientSize=new System.Drawing.Size(405,126),
                         StartPosition=FormStartPosition.CenterScreen, FormBorderStyle=FormBorderStyle.FixedDialog,
                         ControlBox=false, AutoScaleMode=AutoScaleMode.Font, Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) })
                     {
@@ -250,13 +449,14 @@ internal static class Setup
                         exe=Install(root,delegate(int n){
                             if(n!=last){
                                 last=n;bar.Value=n;
-                                if(n>0)label.Text=en?(n==100?"Finishing installation…":"Installing DRIV   "+n+"%"):(n==100?"Fullfører installasjonen …":"Pakker ut DRIV   "+n+" %");
+                                if(n>0)label.Text=(n==100?"Fullfører installasjonen …":"Pakker ut DRIV   "+n+" %");
                                 if(n==100)cancel.Enabled=false;
                             }
                             Application.DoEvents();
                             if(stop)throw new OperationCanceledException();
                         });
                     }
+                    Register(root);
                     try { Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.Programs), exe); }
                     catch (Exception ex) { MessageBox.Show("DRIV er installert. Kunne ikke lage snarvei.\n"+ex.Message+"\n\nStart fra "+exe,"DRIV"); }
                 }
@@ -266,7 +466,7 @@ internal static class Setup
             return 0;
         }
         catch (OperationCanceledException) { return 0; }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "DRIV", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
+        catch (Exception ex) { if(!silent) MessageBox.Show(ex.Message, "DRIV", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
     }
 #endif
 }

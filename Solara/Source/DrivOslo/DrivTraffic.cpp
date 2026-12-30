@@ -14,83 +14,6 @@
 
 namespace DrivStreet
 {
-using FMesh=UProceduralMeshComponent;
-struct FGuest { const TCHAR* Name; double Watts,Kg,CdA; int32 Colour; };
-// Fictional opponents, displayed watts are sustained game presets.
-static const FGuest Guests[]={
-    {TEXT("Liv Berg"),115.,73.,.39,3},
-    {TEXT("Noah Vik"),175.,82.,.36,4},
-    {TEXT("Maja Dahl"),230.,65.,.33,7},
-    {TEXT("Leon Sol"),305.,77.,.32,8},
-    {TEXT("Aksel Ro"),365.,71.,.30,5},
-    {TEXT("Luka Vrh"),430.,66.,.285,2}};
-static const TCHAR* Lines[]={
-    TEXT("Eyy jonge!"),TEXT("God tur!"),TEXT("Fantastisk vær vi har!"),TEXT("Stå på kompis!"),
-    TEXT("Get the [BEEP] out of the road!")};
-
-struct FCyclist
-{
-    FMesh* Mesh=nullptr;
-    bool Ready=false, Riding=false, Waves=false, Said=false;
-    int32 Id=0, Greeting=0;
-    double Station=0., Speed=0., Travel=0., Crank=0., Wait=0., Age=0., LastFrame=-1.;
-    double WaveTime=-1., Offset=0.;
-    FDrivBodyDrive Body;
-};
-
-// Repose the original 18-ring left arm using two rigid bone rotations,
-// with the forearm and glove following the elbow through a casual wave.
-// No offsets from a preceding frame survive the next sample.
-struct FWave
-{
-    int32 Rings[19][9]{};
-    TArray<int32> Glove;
-    bool Bind(const FDrivMotion& Clip)
-    {
-        if (Clip.Verts!=6164 || Clip.Indices!=31092 || Clip.Shirt!=5954 || Clip.Split!=30000) return false;
-        uint32 Signature=2166136261u;
-        for(uint32 K=0;K<Clip.Indices;++K) Signature=(Signature^Clip.Index(K))*16777619u;
-        if(Signature!=0x832eced5u) return false;
-        const int32 Start=26196;
-        for(int32 R=0;R<=18;++R)
-        for(int32 J=0;J<9;++J)
-            Rings[R][J]=Clip.Index(Start+6*(9*FMath::Min(R,17)+J)+(R==18?2:0));
-        for(int32 I=Start+972;I<Start+1272;++I)Glove.AddUnique(int32(Clip.Index(I)));
-        return true;
-    }
-    void Apply(FDrivRiders& Riders,double T) const
-    {
-        if(T<0. || T>=1.88) return;
-        const double Weight=FMath::SmoothStep(0.,.43,T)*(1.-FMath::SmoothStep(1.33,1.88,T));
-        auto& P=Riders.Positions[0];
-        auto& N=Riders.Normals[0];
-        const auto Centre=[&](int32 R)
-        {
-            FVector Sum=FVector::ZeroVector;
-            for(int32 I:Rings[R])Sum+=P[I];
-            return Sum/9.;
-        };
-        const FVector A=Centre(2),E=Centre(11),W=Centre(18);
-        const FQuat Upper=FQuat::Slerp(FQuat::Identity,
-            FQuat::FindBetweenNormals((E-A).GetSafeNormal(),FVector(.18,-.91,-.47).GetSafeNormal()),Weight);
-        const FVector NewElbow=A+Upper.RotateVector(E-A);
-        const FVector Direction=FVector(.56,-.24+.34*std::sin(11.7*T),.88).GetSafeNormal();
-        const FQuat Lower=FQuat::Slerp(FQuat::Identity,
-            FQuat::FindBetweenNormals((W-E).GetSafeNormal(),Direction),Weight);
-        const auto Place=[&](int32 I,double Blend,double Follow)
-        {
-            const FVector Q=A+Upper.RotateVector(P[I]-A);
-            const FVector R=NewElbow+Lower.RotateVector(P[I]-E);
-            const FVector M=Upper.RotateVector(N[I]), L=Lower.RotateVector(N[I]);
-            P[I]=FMath::Lerp(P[I],FMath::Lerp(Q,R,Blend),Follow);
-            N[I]=FMath::Lerp(N[I],FMath::Lerp(M,L,Blend),Follow).GetSafeNormal();
-        };
-        for(int32 R=0;R<=18;++R)
-            for(int32 I:Rings[R]) Place(I,FMath::SmoothStep(9.,13.,double(R)),FMath::SmoothStep(0.,3.,double(R)));
-        for(int32 I:Glove) Place(I,1.,1.);
-    }
-};
-
 struct FVoice
 {
     TArray<uint8> Bytes;
@@ -144,10 +67,6 @@ struct FRoad
         const FVector Across=FVector::CrossProduct(FVector::UpVector,Axis(S,D)).GetSafeNormal();
         return At(S)+Across*(Lane*100.)-FVector::UpVector*(2.8*FMath::Square(Lane/3.35));
     }
-    double Bend(double S,double D) const
-    {
-        return FVector::CrossProduct(Axis(S-3.*D,D),Axis(S+3.*D,D)).Z/6.;
-    }
 };
 }
 
@@ -156,13 +75,11 @@ struct FDrivStreetScene
     FRandomStream Dice;
     double Time=0., LastPosition=0., Direction=1., CarWait=0., CarGap=0., CarTravel=0., StopTime=0.;
     double LineUntil=-1., AudioUntil=-1.;
-    bool Demo=false, Stopping=false, Pass=false, CarSpoke=false, Valid=false, Displayed=false;
-    int32 Previous=-1;
-    FString Line, Nearby;
+    bool Demo=false, Stopping=false, Pass=false, CarSpoke=false, Displayed=false;
+    FString Line;
     TArray<UProceduralMeshComponent*> Parts;
     UProceduralMeshComponent *Car=nullptr,*Arm=nullptr,*Rims[4]{},*Bike=nullptr,*Standing=nullptr,*Jet=nullptr;
-    DrivStreet::FCyclist Along, Opposite;
-    DrivStreet::FVoice Speech[5];
+    DrivStreet::FVoice DriverSpeech;
     TWeakObjectPtr<UAudioComponent> Playing;
     bool AudioPaused=false;
     FString CaptionFile;
@@ -176,9 +93,6 @@ struct FDrivStreetScene
         if(FFileHelper::SaveStringToFile(DataLine,*CaptionFile,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
             bReading=Id>=0;
     }
-    TArray<uint8> Data;
-    FDrivRiders Pack;
-    DrivStreet::FWave Wave;
     UProceduralMeshComponent* Part(ADrivPawn& P,UMaterialInterface* Material)
     {
         auto* M=NewObject<UProceduralMeshComponent>(&P);
@@ -194,7 +108,7 @@ struct FDrivStreetScene
         Parts.Add(M);
         return M;
     }
-    void Init(ADrivPawn& P,UMaterialInterface* Material)
+    void Init(ADrivPawn& P)
     {
         Demo=FParse::Param(FCommandLine::Get(),TEXT("DrivStreetDemo")) && !P.bSensorOnly;
         if(P.Session.IsOpen() && !P.Session.bCheck && !Demo)
@@ -203,17 +117,8 @@ struct FDrivStreetScene
         LastPosition=P.Metres;
         Direction=P.bReturning?-1.:1.;
         CarWait=Demo?6.:Dice.FRandRange(36.f,121.f);
-        Along.Wait=Demo?30.:1.;
-        Opposite.Wait=Demo?.01:Dice.FRandRange(7.f,28.f);
-        const FString Path=FPaths::ProjectContentDir()/TEXT("DrivData/peloton.drv");
-        Valid=FFileHelper::LoadFileToArray(Data,*Path) && Pack.Build(Data.GetData(),Data.Num(),true) && Wave.Bind(Pack.Clip);
-        if(!Valid) UE_LOG(LogTemp,Warning,TEXT("DRIV: Missing or unsupported peloton.drv, solo encounters disabled."));
-        Along.Mesh=Part(P,Material);
-        Opposite.Mesh=Part(P,Material);
-        for(int32 I=0;I<5;++I)
-            Speech[I].Read(I==4?FString(TEXT("driver.wav")):FString::Printf(TEXT("g%d.wav"),I));
-        if(Demo) UE_LOG(LogTemp,Display,TEXT("DRIV STREET loaded=%d speech=%d%d%d%d%d"),int(Valid),
-            int(Speech[0].Hz>0),int(Speech[1].Hz>0),int(Speech[2].Hz>0),int(Speech[3].Hz>0),int(Speech[4].Hz>0));
+        DriverSpeech.Read(TEXT("driver.wav"));
+        if(Demo) UE_LOG(LogTemp,Display,TEXT("DRIV STREET driver speech=%d"),int(DriverSpeech.Hz>0));
     }
     void Audio(bool Pause,bool Mute)
     {
@@ -224,14 +129,15 @@ struct FDrivStreetScene
             else if(AudioPaused!=Pause) { A->SetPaused(Pause); AudioPaused=Pause; }
         }
     }
-    void Speak(ADrivPawn& P,int32 Id,const TCHAR* Name)
+    void DriverCall(ADrivPawn& P)
     {
-        Line=FString::Printf(TEXT("%s   ·   %s"),Name,DrivStreet::Lines[Id]);
-        const auto& Clip=Speech[Id];
+        // Driver caption 4 is shared with the Windows speech fallback.
+        Line=TEXT("Ferrari   Â·   Get the [BEEP] out of the road!");
+        const auto& Clip=DriverSpeech;
         LineUntil=Time+FMath::Max(3.,Clip.Duration+.4);
         if(Demo)UE_LOG(LogTemp,Display,TEXT("DRIV STREET %.2f %s"),Time,*Line);
         if(P.bMuted) return;
-        if(!Clip.Bytes.Num()) { Caption(Id); return; }
+        if(!Clip.Bytes.Num()) { Caption(4); return; }
         Audio(false,true);
         USoundWaveProcedural* Voice=NewObject<USoundWaveProcedural>(&P);
         Voice->SetSampleRate(Clip.Hz);
@@ -250,85 +156,6 @@ struct FDrivStreetScene
         Car->SetVisibility(false); Arm->SetVisibility(false);
         for(auto* M:Rims)M->SetVisibility(false);
     }
-    void Encounter(ADrivPawn& P,const DrivStreet::FRoad& Road,DrivStreet::FCyclist& B,
-                   bool Coming,double Dt)
-    {
-        if(!Valid)return;
-        const double D=Direction*(Coming?-1.:1.);
-        const double End=(Road.Path.Num()-1)*2.;
-        if(!B.Riding)
-        {
-            B.Wait-=Dt;
-            if(B.Wait>0. || Pass || Stopping)return;
-            int32 Choice=Dice.RandRange(0,5);
-            if(Choice==Previous) Choice=(Choice+1)%6;
-            const bool Behind=!Coming && DrivStreet::Guests[Choice].Watts>P.Power && P.Metres>65.;
-            const double Dist=Coming?(Demo?38.:Dice.FRandRange(116.f,186.f)):
-                (Behind?-Dice.FRandRange(32.f,52.f):Dice.FRandRange(65.f,105.f));
-            B.Station=P.Metres+Dist*Direction;
-            if(B.Station<1. || B.Station>=End-1.) { B.Wait=1.; return; }
-            Previous=B.Id=Choice;
-            B.Riding=true;
-            B.Waves=Coming && (Demo || Dice.FRand()<.30f);
-            B.Greeting=Dice.RandRange(0,3);
-            B.Said=false;
-            B.Age=B.Travel=B.Crank=0.;
-            B.WaveTime=B.LastFrame=-1.;
-            B.Body=FDrivBodyDrive{};
-            B.Speed=Demo&&Coming?9.:7.;
-            B.Offset=Behind?.40:2.44;
-        }
-        const DrivStreet::FGuest& G=DrivStreet::Guests[B.Id];
-        B.Age+=Dt;
-        const double Slope=(Road.At(B.Station+4.*D).Z-Road.At(B.Station-4.*D).Z)*.00125;
-        constexpr auto RoadBike=FDrivBikePhysics::For(0);
-        const double Total=G.Kg+RoadBike.Kg;
-        const double Curve=Road.Bend(B.Station,D);
-        const double Limit=FMath::Min(23.,std::sqrt(3.8/FMath::Max(.001,FMath::Abs(Curve))));
-        const double Load=Total*9.807*(RoadBike.Rolling(P.Session.bGravel)+Slope)/std::sqrt(1.+Slope*Slope)+.605*G.CdA*B.Speed*B.Speed;
-        const double Accel=(.972*G.Watts/FMath::Max(.35,B.Speed)-Load)/(Total+1.6);
-        B.Speed=FMath::Clamp(B.Speed+Dt*FMath::Clamp(FMath::Min(Accel,2.5*(Limit-B.Speed)),-5.,2.7),.3,23.);
-        const double RPM=B.Speed>16.?0.:FMath::Clamp(56.+.070*G.Watts+1.4*B.Speed,60.,105.);
-        B.Body.Step(Dt,B.Speed,RPM,G.Watts,Curve,Road.Bend(B.Station+7.*D,D));
-        B.Crank=std::fmod(B.Crank+Dt*RPM/60.,1.);
-        B.Travel+=Dt*B.Speed;
-        B.Station+=D*Dt*B.Speed;
-        const double Gap=(B.Station-P.Metres)*Direction;
-        if(B.Station<.5 || B.Station>=End-.5 || Gap<(Coming?-25.:-65.) || Gap>205. || B.Age>205.)
-        {
-            B.Riding=false;
-            B.Mesh->SetVisibility(false);
-            B.Wait=Coming?Dice.FRandRange(15.f,48.f):Dice.FRandRange(12.f,35.f);
-            return;
-        }
-        const double Impact=Gap/FMath::Max(1.,B.Speed+P.Speed);
-        if(B.Waves && B.WaveTime<0. && Impact<=1.32) B.WaveTime=Time;
-        if(B.Waves && !B.Said && Impact<.78)
-        {
-            B.Said=true;
-            Speak(P,B.Greeting,G.Name);
-        }
-        if(!Coming && FMath::Abs(Gap)<38.)
-            Nearby=FString::Printf(TEXT("%s    ·    %.0f W    ·    %.1f W/kg"),G.Name,G.Watts,G.Watts/G.Kg);
-        const double Lane=Coming?1.85:B.Offset;
-        const FVector At=Road.Point(B.Station,D,Lane);
-        FRotator Rot=Road.Axis(B.Station,D).Rotation();
-        Rot.Roll=FMath::Clamp(FMath::RadiansToDegrees(std::atan(Curve*B.Speed*B.Speed/9.80665)),-29.,29.);
-        B.Mesh->SetWorldLocationAndRotation(At,Rot);
-        if(Time-B.LastFrame< (FMath::Abs(Gap)>70.?.1:FMath::Abs(Gap)>32.?.04:0.))return;
-        B.LastFrame=Time;
-        Pack.Sample(B.Crank,B.Travel,0.f,float(FMath::Clamp(Curve,-.15,.15)),&B.Body,G.Colour);
-        if(B.WaveTime>=0.) Wave.Apply(Pack,Time-B.WaveTime);
-        for(int32 I=0;I<2;++I)
-        {
-            if(!B.Ready) B.Mesh->CreateMeshSection(I,Pack.Positions[I],Pack.Indices[I],Pack.Normals[I],
-                Pack.UVs[I],Pack.Kit[G.Colour][I],{},false);
-            else B.Mesh->UpdateMeshSection(I,Pack.Positions[I],Pack.Normals[I],Pack.UVs[I],Pack.Kit[G.Colour][I],{});
-        }
-        B.Ready=true;
-        B.Mesh->SetVisibility(true);
-    }
-
     void Drive(ADrivPawn& P,const DrivStreet::FRoad& Road,UMaterialInterface* Material,double Dt)
     {
         const double End=(Road.Path.Num()-1)*2.;
@@ -336,8 +163,7 @@ struct FDrivStreetScene
         if(!Pass)
         {
             CarWait-=Dt;
-            if(CarWait>0. || Stopping || Ahead<108. || (!Demo && (P.Metres<22. || End-P.Metres<22. ||
-                Opposite.Riding || (Along.Riding && Along.Offset<1.) || P.Speed<2.)))return;
+            if(CarWait>0. || Stopping || Ahead<108. || (!Demo && (P.Metres<22. || End-P.Metres<22. || P.Speed<2.)))return;
             if(!Car)
             {
                 Car=Part(P,Material);
@@ -362,7 +188,7 @@ struct FDrivStreetScene
         }
         if(!CarSpoke && CarGap>-.6)
         {
-            Speak(P,4,TEXT("Ferrari"));
+            DriverCall(P);
             CarSpoke=true;
         }
         const double S=P.Metres+Direction*CarGap;
@@ -424,6 +250,12 @@ struct FDrivStreetScene
                 Bike=Part(P,Material);
                 Standing=Part(P,Material);
                 Jet=Part(P,Material);
+                // The archived world has no shared peer mesh. Load the parked-bike fallback only at a stop.
+                TArray<uint8> Data;
+                FDrivRiders Pack;
+                const FString Path=FPaths::ProjectContentDir()/TEXT("DrivData/peloton.drv");
+                if(!FFileHelper::LoadFileToArray(Data,*Path) || !Pack.Build(Data.GetData(),Data.Num(),true) ||
+                    Pack.Indices[0].Num()<14160) Pack.Clip={};
                 DrivStreetArt::Rest(Standing,Jet,Bike,Rider,Pack,Model);
             }
             if(!Displayed)bHiddenShadow=Rider->bCastHiddenShadow;
@@ -465,7 +297,7 @@ void FDrivTraffic::ToggleStop(ADrivPawn& P)
     if(!Scene)
     {
         Scene=MakeShared<FDrivStreetScene>();
-        Scene->Init(P,P.Rider->GetMaterial(0));
+        Scene->Init(P);
     }
     if(Scene->Stopping) Scene->EndStop(P.Rider.Get());
     else
@@ -494,17 +326,13 @@ void FDrivTraffic::Tick(ADrivPawn& P,double Dt)
     if(!Scene)
     {
         Scene=MakeShared<FDrivStreetScene>();
-        Scene->Init(P,P.Rider->GetMaterial(0));
+        Scene->Init(P);
     }
     FDrivStreetScene& S=*Scene;
     Dt=FMath::Clamp(Dt,0.,.25);
     if(S.Direction!=(P.bReturning?-1.:1.) || FMath::Abs(S.LastPosition-P.Metres)>65.)
     {
         S.HideCar();
-        S.Along.Mesh->SetVisibility(false);
-        S.Opposite.Mesh->SetVisibility(false);
-        S.Along.Riding=S.Opposite.Riding=false;
-        S.Along.Wait=6.; S.Opposite.Wait=12.;
         S.CarWait=S.Dice.FRandRange(40.f,120.f);
         S.Direction=P.bReturning?-1.:1.;
     }
@@ -515,11 +343,8 @@ void FDrivTraffic::Tick(ADrivPawn& P,double Dt)
                    (Before<25. && S.Time>=25. && S.Stopping)))ToggleStop(P);
     if(S.Stopping) S.StopTime+=Dt;
     S.Audio(false,P.bMuted);
-    S.Nearby.Reset();
     const DrivStreet::FRoad Road{P.Path};
     S.Drive(P,Road,P.Rider->GetMaterial(0),Dt);
-    S.Encounter(P,Road,S.Along,false,Dt);
-    S.Encounter(P,Road,S.Opposite,true,Dt);
 }
 
 void FDrivTraffic::Pose(ADrivPawn& P)
@@ -538,7 +363,7 @@ void FDrivTraffic::Pose(ADrivPawn& P)
 FString FDrivTraffic::Message() const
 {
     if(!Scene)return FString();
-    if(Scene->Stopping)return TEXT("Pissestopp    ·    P for å sykle videre");
+    if(Scene->Stopping)return TEXT("Pissestopp    Â·    P for Ã¥ sykle videre");
     if(Scene->LineUntil>Scene->Time)return Scene->Line;
-    return Scene->Nearby;
+    return FString();
 }

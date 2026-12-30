@@ -1,0 +1,46 @@
+name: DRIV Mac launcher
+on:
+  pull_request:
+    paths:
+      - 'Mac/**'
+      - 'Ruter/**'
+      - 'DRIV-UE-Kilde/RoutePhotos/**'
+      - '.github/workflows/mac-launcher.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Check the shared catalog against game data
+        run: python3 Ruter/bygg.py --check
+      - name: Rebuild route objects on macOS without Unreal
+        if: matrix.runner == 'macos-15-intel'
+        run: |
+          python3 Ruter/pakk.py "$RUNNER_TEMP/route-test" --sequence 1
+          python3 Ruter/bygg.py --check --feed "$RUNNER_TEMP/route-test"
+      - name: Test launch arguments and build the universal app
+        run: bash Mac/Bygg-DRIV.command "$RUNNER_TEMP/launcher"
+      - name: Save the developer build for testing
+        uses: actions/upload-artifact@v7
+        with:
+          name: DRIV-Mac-launcher-${{ matrix.runner }}
+          path: ${{ runner.temp }}/launcher/DRIV-Mac.*/DRIV-Mac-test.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

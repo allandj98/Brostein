@@ -70,7 +70,7 @@ void FOsloJournal::Init(ADrivPawn& P,const FString& Id){
     Directory=FPaths::GetPath(P.Session.File)/TEXT("Oslo")/(P.bSensorOnly?TEXT("Rulle"):TEXT("Manuell"));
     IFileManager::Get().MakeDirectory(*Directory,true);
     // Keep the original Enebakk record key when removing its group event.
-    Key=Directory/(Course+(P.Session.bGravel?TEXT("-grus"):TEXT("-vei"))+FString::FromInt(P.bEnebakk?5:P.Bunch.Event));
+    Key=Directory/(Course+(P.Session.bGravel?TEXT("-grus"):TEXT("-vei"))+FString::FromInt(P.bEnebakk?5:P.CityEvent));
     TArray<double> Tables=OsloTimes::Read(Directory/TEXT("watt.dat"),5);
     if(Tables.Num()==5)for(int J=0;J<5;J++)Records[J]=Tables[J];
     Tables=OsloTimes::Read(Key+TEXT(".segment"),3*Climbs.Num());
@@ -155,7 +155,7 @@ void FOsloJournal::Step(ADrivPawn& P,double S,double End,double Dt,bool Cross){
             BestTrace=Trace;BestTime=Trace.Last();Dirty=true;
         }
         if(Cross){Trace.Reset();Trace.Add(0.);StartClock=P.Seconds;}
-        if(!P.Bunch.Event || !P.bDawn){Message=TEXT("I mål    ·    Y   Se høydepunktene");Until=P.Seconds+12.;}
+        if(!P.CityEvent || !P.bDawn){Message=TEXT("I mål    ·    Y   Se høydepunktene");Until=P.Seconds+12.;}
     }
 }
 void FOsloJournal::Save(ADrivPawn& P){

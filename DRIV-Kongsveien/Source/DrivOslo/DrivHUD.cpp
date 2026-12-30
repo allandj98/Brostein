@@ -1,4 +1,5 @@
 #include "DrivGameMode.h"
+#include "U2Coach.h"
 #include "DrivManual.h"
 #include "DrivWindow.h"
 #include "DrivCelebration.h"
@@ -10,6 +11,13 @@
 #include "GameFramework/PlayerController.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if __has_include("StreetAtlas.h")
+#include "StreetAtlas.h"
+#include "RidePanels.h"
+#else
+#include "../../../DRIV-Beta/Source/DrivOslo/StreetAtlas.h"
+#include "../../../DRIV-Beta/Source/DrivOslo/RidePanels.h"
+#endif
 
 void ADrivHUD::BeginPlay()
 {
@@ -68,7 +76,30 @@ void ADrivHUD::DrawHUD()
     if (Bike->IsPhotoTour()) return;
     const double ClipTime=Bike->bShowcase && Bike->CaptureLimit>0 ?
         double(FMath::Max(Bike->CaptureN-1,0))/FMath::Max(1,Bike->CaptureHz) : -1.;
+
+#if __has_include("DrivHub.h")
+    const bool English=DrivHub::English();
+    const bool ShowingResult=Bike->Session.Ghost.ShowResult();
+    const bool AudioPopup=DrivHub::AudioHint();
+    DrivCelebration::Draw(Paint,*Bike,W,U2::Coach().Active()?193.f:150.f,ClipTime);
+#else
+    constexpr bool English=false,ShowingResult=false,AudioPopup=false;
     DrivCelebration::Draw(Paint,Bike->Session,W,26.f,ClipTime);
+#endif
+    const bool Simple=Bike->PanelMode==2 && !Bike->bPausedRide && !Bike->bShowcase;
+    const RidePanels::FStyle Palette{Ink,Rose,Gold,Ice,Ash,Green,DrivMarine::Stroke,
+        DrivMarine::Tint(0xc2a6ff),DrivMarine::Tint(0xffbb5e),English};
+#if __has_include("DrivHub.h")
+    // Safety notices remain visible in all layouts, even with the HUD hidden.
+    if(Bike->Session.RecoveryFailed){
+        Box(W*.5f-169,351,338,36,Ink,12);
+        Label(W*.5f-163,360,English?TEXT("Autosave failed"):TEXT("Autolagring mislyktes"),Rose,17,326,true,true);
+    }
+    if(!Bike->Session.ReconnectText.IsEmpty()){
+        Box(W*.5f-238,392,476,36,Ink,12);
+        Label(W*.5f-230,401,Bike->Session.ReconnectText,Bike->bLive?Green:Gold,17,460,true,true);
+    }
+#endif
     if (Bike->bHideHUD && !Bike->bPausedRide) { DrivWindow::DrawDock(*Bike,W,H,Box,Label); return; }
     const auto Whole=[](double N) { return FString::FromInt(int32(FMath::RoundToInt(N))); };
     const auto Decimal=[](double N) { return FString::Printf(TEXT("%.1f"),N).Replace(TEXT("."),TEXT(",")); };
@@ -78,25 +109,18 @@ void ADrivHUD::DrawHUD()
     const double Remain=Bike->Circuit()-Bike->Metres;
     const float Split=float(Bike->Metres/Bike->Circuit());
     const FLinearColor ModeColour=Bike->bLive?Green:Gold;
-    Box(28,26,292,181,Ink);
-    Box(46,44,6,12,Gold,3.f);
-    Label(59,41,TEXT("DRIV  ·  OSLO"),Ice,15.f);
-    if (Bike->bSensorOnly && Bike->bLive && !Bike->bDropped)
-        Label(201,41,Bike->Session.TrainerLabel(),Bike->Session.ControlsGrade()?Green:Gold,13.f,108.f,true,true);
-    else Label(226,41,Bike->bDropped?TEXT("BRUDD"):(Bike->bLive?TEXT("LIVE"):(Bike->bSensorOnly?TEXT("SØKER"):(DrivManualWatts()>=0 ? TEXT("MANUELL") : TEXT("DEMO")))),ModeColour);
-    Digits(44,67,Whole(Bike->Power),Ice,Bike->Power>=1000 ? 61.f : 76.f);
-    Label(202,77,TEXT("WATT"),Gold,18.f);
-    Label(202,104,Whole(Bike->Rpm)+TEXT("  RPM"),Ash,16.f);
-    if (Bike->bLive && Bike->Session.ControlsGrade() && Bike->Session.TrainerGear>0)
-        Label(202,124,FString::Printf(TEXT("G  %d"),Bike->Session.TrainerGear),Gold,15.f);
-    Box(47,145,253,1,DrivMarine::Stroke);
-    Digits(47,156,Pulse(Bike->Bpm),Rose,29.f);
-    Digits(127,156,Decimal(Bike->Speed*3.6),Ice,29.f);
-    Digits(227,156,Whole(Bike->Work/(4184.*.24)),Ice,29.f);
-    Label(49,186,TEXT("PULS"),Ash,12.f);
-    Label(129,186,TEXT("KM/T"),Ash,12.f);
-    Label(229,186,TEXT("KCAL"),Ash,12.f);
+    const TCHAR* SensorMode=Bike->bDropped?TEXT("BRUDD"):Bike->bSensorOnly && Bike->bLive?
+        (U2Trainer::Get().Erg && Bike->Session.ControlsGrade()?TEXT("ERG"):Bike->Session.TrainerLabel()):Bike->bLive?TEXT("LIVE"):Bike->bSensorOnly?TEXT("SØKER"):
+        DrivManualWatts()>=0?TEXT("TESTMODUS"):TEXT("DEMO");
+    RidePanels::Metrics(Paint,*Bike,Digits,Palette,W,Simple,TEXT("DRIV  ·  OSLO"),SensorMode,!Bike->bDropped && (!Bike->bSensorOnly || Bike->bLive));
+    #include "U2RidePanel.inl"
+#if __has_include("DrivHub.h")
+    if(!Bike->bShowcase && !ShowingResult && !AudioPopup)
+        RidePanels::Rival(Paint,Bike->Session.Ghost,Palette,W,Simple?150.f:U2::Coach().Active()?191.f:74.f);
+#endif
 
+    if(!Simple)
+    {
     const float X=W-332;
     Box(X,26,304,147,Ink);
     Label(X+18,41,Bike->Metres<Oslo::Circle?TEXT("BJØRVIKA"):Bike->Metres<Oslo::Top?TEXT("KONGSVEIEN"):Bike->Metres<Oslo::Home?TEXT("EKEBERG"):TEXT("OPERAEN"),Ice,16.f);
@@ -144,6 +168,11 @@ void ADrivHUD::DrawHUD()
         Label(46,Y+31,Decimal(Bike->Metres*.001)+TEXT(" km"),Ice,25.f);
         Label(180,Y+31,Whole(Bike->ElevationAt(Bike->Metres))+TEXT(" m"),Gold,25.f);
     }
+    else if (Bike->PanelMode==0 && Bike->Session.IsOpen() && !Bike->bPausedRide){
+        const auto& Stats2=U2::Coach().Live;
+        const float XStats2=28.f,YStats2=Stats2.View==1?H-89.f:H-137.f;
+        #include "U2Stats.inl"
+    }
     else if (Bike->PanelMode!=2)
     {
         const float Y=H-120.f;
@@ -164,19 +193,31 @@ void ADrivHUD::DrawHUD()
             Digits(301,Y+41,FString::Printf(TEXT("%02d:%02d:%02d"),Time/3600,(Time/60)%60,Time%60),Ice,23);
         }
     }
+    if(!Bike->bShowcase && !Bike->bPausedRide)
+    {
+        const double Span=Bike->Circuit();
+        const auto HeightAt=[&](double D){return Bike->ElevationAt(FMath::Fmod(Bike->Metres+D,Span));};
+        RidePanels::Terrain(Paint,RideAhead::Sample(Span,HeightAt),Palette,H-(Bike->PanelMode==0 && U2::Coach().Live.View>1?248.f:225.f),
+            [&](float U,float Y,float A,float B,FLinearColor Colour,float Thickness){
+                DrawLine(U*Scale,Y*Scale,A*Scale,B*Scale,Colour,Thickness*Scale);
+            });
+    }
+    }
     const auto& Group=Bike->GroupRide;
-    #include "KongsveienMap.inl"
-    if (Group.Active())
+    if(!Simple && !Bike->bPausedRide){
+        #include "KongsveienMap.inl"
+    }
+    if (!Simple && Group.Active())
     {
         const FLinearColor Lime=DrivMarine::Accent;
         int32 Rows=0;
         for (const auto& Peer:Group.Peers) if (Peer.Present()) ++Rows;
-        Box(28,214,292,43+29*Rows,Ink);
-        Box(36,225,3,21+29*Rows,Group.Connected()?Lime:Rose,1.5f);
-        Label(48,227,TEXT("FELLESTUR"),Ice,15.f);
-        Label(165,228,Group.Connected()? FString::Printf(TEXT("%d PÅ NETT"),Group.Online):
+        Box(28,260,292,43+29*Rows+(Group.Draft>.005?24:0),Ink);
+        Box(36,271,3,21+29*Rows,Group.Connected()?Lime:Rose,1.5f);
+        Label(48,273,TEXT("FELLESTUR"),Ice,15.f);
+        Label(165,274,Group.Connected()? FString::Printf(TEXT("%d PÅ NETT"),Group.Online):
             (Group.bStarted?TEXT("FRAKOBLET"):TEXT("KOBLER TIL")),Group.Connected()?Lime:Rose,13.f);
-        float Y=255;
+        float Y=301;
         for (const auto& Peer:Group.Peers)
         {
             if (!Peer.Present()) continue;
@@ -187,6 +228,7 @@ void ADrivHUD::DrawHUD()
             Label(251,Y,Whole(Peer.Watts)+TEXT(" W"),Ash,14.f);
             Y+=29;
         }
+        if(Group.Draft>.005) Label(48,Y,FString::Printf(TEXT("Dragsug   −%.0f %% luftmotstand"),Group.Draft*100.),Lime,14.f,258.f);
         if (Group.Waiting() && Group.SecondsLeft>0)
         {
             const int32 N=Group.SecondsLeft;
@@ -198,9 +240,8 @@ void ADrivHUD::DrawHUD()
     if (Bike->bPausedRide && DrivWindow::InRide(*Bike))
     {
         const bool InGroup=Group.Active(), WaitingForGroup=Group.Waiting(), LinkPending=WaitingForGroup && !Group.Connected();
-        const bool Finished=false, OnTest=false;
+        const bool Finished=DrivWindow::AtEnd(*Bike), OnTest=false;
         const FString Pedalling=Bike->Style==0 ? TEXT("auto") : (Bike->Style==1 ? TEXT("sittende") : TEXT("stående"));
-        const FString Pack=Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("av");
         #include "DrivPausePanel.inl"
         Label(30,H-23,TEXT("Kartdata © OpenStreetMap-bidragsytere  /  ODbL  ·  BRouter"),Ash,12.f);
     }
@@ -229,9 +270,8 @@ void ADrivHUD::DrawHUD()
         Label(Left+22,Top+81,Bike->bSensorOnly||Bike->bLive||Bike->bDropped ?
             TEXT("R    Start på nytt         V    Bytt datafelt         H    Skjul målinger"):
             TEXT("1–6    Svinger       J    Bakken       T    Siste 300 m       R    Til start       B    Fototur"),Gold,15.f);
-        Label(Left+22,Top+108,FString::Printf(TEXT("S   Tråkk   %s      G   Felt   %s      P   Pissestopp"),
-            Bike->Style==0 ? TEXT("Auto") : (Bike->Style==1 ? TEXT("Sittende") : TEXT("Stående")),
-            Bike->bGroup ? (Bike->bFullPack ? TEXT("11") : TEXT("4")) : TEXT("Av")),Ice,15.f);
+        Label(Left+22,Top+108,FString::Printf(TEXT("S   Tråkk   %s      P   Pissestopp"),
+            Bike->Style==0 ? TEXT("Auto") : (Bike->Style==1 ? TEXT("Sittende") : TEXT("Stående"))),Ice,15.f);
         }
         if (Bike->Session.IsOpen())
         {
@@ -252,7 +292,7 @@ void ADrivHUD::DrawHUD()
         }
     }
 #if __has_include("DrivHub.h")
-    if(DrivHub::AudioHint()){
+    if(AudioPopup && !Simple){
         Box(W*.5f-102,42,204,46,Ink,14);
         Label(W*.5f-98,55,DrivHub::AllMuted()?TEXT("M    All lyd av"):DrivHub::MusicEnabled()?TEXT("F8    Musikk på"):TEXT("F8    Musikk av"),Ice,17.f,196,true,true);
     }

@@ -1,4 +1,5 @@
 #include "DrivGameMode.h"
+#include "U2Trainer.h"
 
 #include "Containers/StringConv.h"
 #include "HAL/PlatformTime.h"
@@ -84,8 +85,18 @@ namespace DrivTelemetry
     static void SendState(FSocket& Socket, int32 BridgePort, const FDrivSession& Session, double Percent, bool bStop)
     {
         FString Value = TEXT("STOP");
-        if (!bStop && FMath::IsFinite(Percent))
+        const auto& T=U2Trainer::Get();
+        if(!bStop && !Session.ControlId.IsEmpty() && T.Erg){
+            if(T.Target>=1 && T.Target<=1800){
+                Value=FString::Printf(TEXT("E%d,%d"),T.Target,int32(T.Smooth));
+            }
+        }
+        else if (!bStop && FMath::IsFinite(Percent))
         {
+            if(!Session.ControlId.IsEmpty()){
+                Percent*=double(FMath::Clamp(T.Difficulty,0,100))*.01;
+                if(Percent<0.)Percent*=double(FMath::Clamp(T.Downhill,0,100))*.01;
+            }
             // Format tenths explicitly to avoid a locale-dependent decimal comma.
             const int32 Tenths = FMath::RoundToInt32(FMath::Clamp(Percent, -2.0, 16.0) * 10.0);
             const int32 Magnitude = FMath::Abs(Tenths);
@@ -109,10 +120,12 @@ void ADrivPawn::ReadDevice(int32 Shift)
     static int32 ActiveBridgePort = 0;
     if (BridgePawn.Get() != this)
     {
+        U2Trainer::Get().ResetLink();
         BridgePawn = this;
         ActiveBridgePort = 0;
     }
     const double Now = FPlatformTime::Seconds();
+    if(Now-U2Trainer::Get().At>1.)U2Trainer::Get().ResetLink();
     if (Now-Session.GearReceivedAt>=DrivTelemetry::SampleTimeout) Session.TrainerGear=0;
     if (bLive && Now - LastPacket >= DrivTelemetry::SampleTimeout)
     {
@@ -120,6 +133,7 @@ void ADrivPawn::ReadDevice(int32 Shift)
         // demo power during a live ride after a Bluetooth interruption.
         DrivTelemetry::SendState(*Socket, ActiveBridgePort, Session, 0.0, true);
         ActiveBridgePort = 0;
+        U2Trainer::Get().ResetLink();
         Session.TrainerGear=0;
         bPausedRide = true;
         bDropped = true;
@@ -149,6 +163,11 @@ void ADrivPawn::ReadDevice(int32 Shift)
         {
             continue;
         }
+        if(ActiveBridgePort && Count==58 && U2Trainer::Get().Packet(Packet,Count,Session.ControlId,Now)){
+            if(Session.bControlOff && (U2Trainer::Get().Available || U2Trainer::Get().SimAvailable))
+                Session.bControlOff=false;
+            continue;
+        }
         if (ActiveBridgePort && Count==41 && Session.ControlsGrade())
         {
             const int32 Status=DrivTelemetry::Status(Packet, Count, Session.ControlId);
@@ -176,7 +195,7 @@ void ADrivPawn::ReadDevice(int32 Shift)
         if (!ActiveBridgePort)
         {
             if (IsPhotoTour()) UpdatePhotos(0.f,true);
-            if (!bDropped && !bLive && bDataReady) ResetRide(0.);
+            if (!bDropped && !bLive && bDataReady && Session.MovingTime<=0.) ResetRide(0.);
             ActiveBridgePort = From->GetPort();
             bPausedRide = true; // Always require a deliberate start when switching to hardware.
             LastSent = Now - DrivTelemetry::HeartbeatInterval;
@@ -192,7 +211,7 @@ void ADrivPawn::ReadDevice(int32 Shift)
 
     // An explicit, single shift must not affect the grade heartbeat timer.
     // Recheck state after draining the socket in case an OFF was pending.
-    if (Shift!=0 && ActiveBridgePort && bSensorOnly && Session.bReady && Session.ControlsGrade() &&
+    if (Shift!=0 && !U2Trainer::Get().Erg && ActiveBridgePort && bSensorOnly && Session.bReady && Session.ControlsGrade() &&
         bLive && !bDropped && bDataReady && !IsPhotoTour())
     {
         DrivTelemetry::Send(*Socket,ActiveBridgePort,Session,Shift>0?TEXT("UP"):TEXT("DN"));

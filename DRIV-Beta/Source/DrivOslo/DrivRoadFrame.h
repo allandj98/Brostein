@@ -171,7 +171,8 @@ struct FDrivRoadFrame
     static bool Clearing(double D,double Side)
     {
         if (D>=4735. && D<=4765.) return true;
-        if (Side<0.) return D>=2520. && D<=3130.;
+        if (Side<0.) return D>=2315. && D<=3130.;
+        if(D>=4340. && D<=4530.)return true;
         return (D>=2060. && D<=2435.) || (D>=2990. && D<=3280.) ||
                (D>=5000. && D<=5260.);
     }

@@ -1,0 +1,11 @@
+{
+  "id": "ring3",
+  "description": "Fra Gressbanen via Smestad, Ullevaal og Nydalen til Teknisk museum.",
+  "course": "DRIV-Beta/Content/DrivData/ring3.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/Maridalen/roads.py",
+    "Tunneler og vei": "DRIV-Beta/Source/DrivOslo/RingRoad.inl",
+    "Trafikk": "DRIV-Beta/Source/DrivOslo/RingTraffic.inl",
+    "Omgivelser": "DRIV-Beta/Content/DrivData/ring3-scene.csv"
+  }
+}

@@ -19,7 +19,7 @@
 #include "DrivTraffic.h"
 #include "OsloRoam.h"
 #include "OsloWeather.h"
-#include "OsloBunch.h"
+#include "LiveDraft5A.h"
 #include "OsloJournal.h"
 #include "OsloGestures.h"
 #include "DrivGameMode.generated.h"
@@ -48,6 +48,7 @@ public:
  virtual void BeginPlay() override;
 private:
  UPROPERTY() TObjectPtr<UTexture2D> Numerals;
+ TSharedPtr<class FStreetAtlas> StreetAtlas;
 };
 
 UCLASS()
@@ -61,14 +62,16 @@ public:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
  friend struct FOsloRoam;
- friend struct FOsloBunch;
- friend struct FOsloBunchState;
  friend struct FOsloWeather;
  friend struct FOsloJournal;
  friend struct FOsloGestures;
+ void U3TrainingCue(bool End);
+ friend struct FU3Scene;
+ TSharedPtr<struct FU3Scene> Visuals;
+ TSharedPtr<struct FU3Mix> U3Mix;
  FOsloRoam Roam;
  FOsloWeather Atmos;
- FOsloBunch Bunch;
+ int32 CityEvent=0; // Route/lighting choice only. No synthetic field.
  FOsloJournal Journal;
  FOsloGestures Gestures;
  bool bFree=false;
@@ -77,7 +80,15 @@ public:
  FDrivValley Valley;
  FOsloTour Tour;
  bool bMaridalen=false, bRing3=false, bDawn=false, bEnebakk=false;
- bool IsOsloLoop() const {return bMaridalen || bDawn;}
+ // Only exposed when the launcher has requested live progress.
+ int32 StreamGroup=0,StreamCount=0,StreamReady=0;
+ bool bStreamLite=false;
+ bool BuildHamar();
+ void UpdateHamar();
+ FDrivValley::Marker ScenicTarget() const;
+ const double* SpainViews() const;
+ bool InSpain() const {return !AxarquiaId.IsEmpty();}
+ bool IsOsloLoop() const {return InSpain() || bMaridalen || bDawn;}
  bool bPanoramaReady=false;
  int32 VistaMode=0;
  // The short climb uses Gressbanen as its height datum. Other Oslo routes use sea level.
@@ -88,10 +99,13 @@ public:
     if((bFree || Tour.Active || bValley || IsTryvann()) && Point.X>2360. && FMath::Abs(Point.Y)<770.)return 1;
     return 0;
  }
- bool IsOsloNorth() const {return bFree || bEnebakk || IsOsloLoop() || bRing3 || Tour.Active;}
+ bool IsOsloNorth() const {return bFree || bEnebakk || bMaridalen || bDawn || bRing3 || Tour.Active;}
+ bool bHamar=false,bHamarLong=false,bHamarAgain=false,bHamarFriend=false;
+ double HamarMeet=-100., HamarNext=86.;
+ FVector HamarTag=FVector::ZeroVector;
  bool bValley=false, bKopparen=false, bTrack=false, bLyse=false, bReverse=false, bLyseOpp=false;
  double LastLapTime=0., LapStartTime=0., BestLapTime=0., AltMin=0., AltMax=0.;
- bool IsTryvann() const { return !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
+ bool IsTryvann() const { return !bHamar && !InSpain() && !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
  bool OnGravel() const { return bKopparen ? Kopparen::IsGravel(Metres) : Session.bGravel; }
  double RouteLength() const { return (Path.Num()-1)*2.; }
  double Metres = 0, Seconds = 0, Climbing = 0, Power = 300, Speed = 0, Grade = 0;
@@ -103,12 +117,20 @@ public:
  FDrivTraffic Traffic;
  int32 StreetFrame=0;
  double StreetElapsed=0.;
+ const TCHAR* SpainMapId() const {return *AxarquiaId;}
  FDrivSession Session;
+ void SetupTraining();
+ void MakePacer();
+ void TrainingFrame();
+ void PoseRival();
+ bool ResumeRide();
+ bool WriteSnapshot();
+ UPROPERTY() TObjectPtr<UProceduralMeshComponent> RivalMesh;
+ TArray<FColor> RivalKit[2];
  FDrivGroupRide GroupRide;
  FDrivDock Dock;
  FDrivSegment ClimbTimer;
  int32 Style=0;
- bool bGroup=false, bFullPack=false;
  bool bSensorCheck=false, bSensorOnly=false;
  int32 SensorPhase=0;
  double SensorCheckStart=0.;
@@ -135,6 +157,19 @@ private:
  void StartForest();
  void UpdateForest();
  void StopForest();
+ TSharedPtr<struct FDrivDetailStream> SceneryStream;
+ FString AxarquiaId;
+ TArray<uint8> SpainBytes, SpainTownBytes, SpainGreenBytes;
+ TArray<int32> SpainLoaded;
+ UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SpainTiles;
+ int32 SpainCenter=INDEX_NONE;
+ bool LoadSpain();
+ bool BuildSpainTile(int32 TileIndex, UProceduralMeshComponent* Destination);
+ bool StreamSpain();
+ TArray<uint8> HamarRoad,HamarFlora;
+ TArray<int32> HamarOffsets,HamarModels,HamarSlots;
+ UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> HamarActors;
+ UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> HamarTiles;
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> Land;
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> Autumn;
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> Leaves;

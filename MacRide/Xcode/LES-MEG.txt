@@ -1,0 +1,14 @@
+DRIV for Mac · Beta 2 · Kildekode
+
+For deg som allerede har Xcode og vil kjøre DRIV fra kildekoden på egen Mac.
+Denne pakken inneholder ingen ferdig app eller installasjonsskript.
+
+1. Åpne DRIV.xcodeproj i Xcode. Bruk bare originalprosjektet fra allandj98/DRIV på GitHub.
+2. Velg DRIV og «My Mac» i verktøylinjen. Velg Product → Run eller trykk ⌘R.
+3. La Xcode bygge og starte launcheren. Du trenger ingen betalt utviklerkonto for å bygge den lokalt.
+4. Logg inn med e-postkode eller fortsett som gjest. DRIV henter prosjekt, ruter og kart fra GitHub.
+5. Du trenger Unreal Engine 5.9 og Xcode med Metal Toolchain for å sykle. Velg rute, koble til rulla og se at watt reagerer før du starter.
+
+Neste gang kan du åpne samme prosjekt og trykke ⌘R igjen. Du kan også lukke appen, velge Product → Show Build Folder in Finder og kopiere den lokalt bygde DRIV.app fra Debug til Programmer. Ta vare på en eventuell tidligere versjon.
+
+Kjør kun én DRIV-launcher om gangen. Bruk den lokalt bygde appen på samme Mac. For distribusjon til andre maskiner kreves egne kontroller og Apple-signering.

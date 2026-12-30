@@ -15,6 +15,7 @@ partial class Driv {
         RideBars.Disconnect();
     }
     void ScanDevices(string channel,bool restart){
+        RideBars.UnrealInput=true;
         if(!sensor)throw new InvalidOperationException("Velg Bluetooth for å koble til.");
         bool all=channel==""||channel=="all";
         if((all||channel=="trainer")&&!DrivSensor.Paired){
@@ -85,6 +86,12 @@ partial class Driv {
         d["trainer"]=DrivSensor.Paired?DrivSensor.Name:"";
         d["heart"]=Puls.Paired?Puls.Name:"";
         d["bars"]=RideBars.Paired?RideBars.Name:"";
+        int keys=0,taps=0,revision=0;
+        if(!Riding)RideBars.Snapshot(out keys,out taps,out revision);
+        d["barKeys"]=keys;d["barTaps"]=taps;d["barRevision"]=revision;
+        d["barBattery"]=RideBars.Battery;
+        d["canErg"]=DrivSensor.Paired&&DrivSensor.CanPower&&DrivSensor.GradePercent!=0;
+        d["canSim"]=DrivSensor.Paired&&DrivSensor.CanSim&&DrivSensor.GradePercent!=0;
         d["trainerError"]=DrivSensor.Problem;
         d["heartError"]=Puls.Problem;
         d["barsError"]=RideBars.Problem;

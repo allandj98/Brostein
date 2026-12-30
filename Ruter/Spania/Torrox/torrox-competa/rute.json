@@ -1,0 +1,13 @@
+{
+  "id": "torrox-competa",
+  "description": "Følg kysten vestover fra El Pino til Algarrobo. Klatre via Sayalonga til Cómpeta og kjør ned igjen mot Torrox.",
+  "course": "DRIV-Beta/Content/DrivData/torrox-competa.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/HamarSpania/courses.py",
+    "Felles terreng": "DRIV-Beta/Route/HamarSpania/torrox-relief.bin.gz",
+    "Landskap": "DRIV-Beta/Route/HamarSpania/torrox-competa.bin.gz",
+    "Vegetasjon": "DRIV-Beta/Route/HamarSpania/torrox-competa-green.bin.gz",
+    "Bygninger": "DRIV-Beta/Route/HamarSpania/torrox-competa-places.bin.gz",
+    "El Pino og Torrox Park": "DRIV-Beta/Route/HamarSpania/torrox_park.py"
+  }
+}

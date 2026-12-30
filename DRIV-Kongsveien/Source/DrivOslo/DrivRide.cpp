@@ -1,4 +1,5 @@
 #include "DrivGameMode.h"
+#include "U2Coach.h"
 #include "DrivManual.h"
 #include "DrivWindow.h"
 #include "Camera/PlayerCameraManager.h"
@@ -91,8 +92,19 @@ void ADrivPawn::RecordPower(double Dt)
 
 void ADrivPawn::MoveRide(double Dt)
 {
+    auto& Workout2=U2::Coach();
+    const bool Training2=!bShowcase && Session.IsOpen() && Session.bReady && !Session.bCheck && !Session.bStreetDemo;
+    if(Training2){
+        Workout2.Target();
+        if(!bSensorOnly && !bDropped && !bLive && U2Trainer::Get().Erg)Power=DemoWatts=U2Trainer::Get().Target;
+        if(Workout2.Active() && !Workout2.Begun){
+            Workout2.Begun=true;U3TrainingCue(false);
+        }
+    }
+
     const double Slope = Grade*.01, M = Mass+Session.Bike.Kg;
-    const double Resistance = Session.Bike.Resistance(M,Slope,Speed,Session.bGravel);
+    const double Relief=.605*.34*(1.-Session.Bike.AeroPct*.01)*Speed*Speed*GroupRide.Draft;
+    const double Resistance = Session.Bike.Resistance(M,Slope,Speed,Session.bGravel)-Relief;
     // A fixed minimum speed in P/v can pin the bike on a steep slope.
     // At walking pace solve for the end speed implicitly instead:
     // vNext * (vNext - vFree) = dt * wheelPower / effectiveMass.
@@ -130,8 +142,21 @@ void ADrivPawn::MoveRide(double Dt)
     if (!bReturning && !bShowcase) ClimbTimer.Advance(Old, Metres, Dt, Power);
     Seconds += Dt;
     Session.Stream.Observe(bLive,Rpm,Bpm,Speed,At(Metres).Z*.01,Grade,Mass);
+    bool NextStep2=false;
+    if(Training2){
+        NextStep2=Workout2.Tick(Dt,FMath::Abs(Metres-Old)*LaneScale,Old,Metres>=End?0.:Metres,bReturning,Metres>=End,
+            Power,Session.Stream.Bpm,Session.Stream.Rpm);
+        Workout2.Stamp(Session.Stream);
+    }
     Session.Advance(Old,Metres,End,Dt,LaneScale,(At(Metres).Z-At(Old).Z)*.01,
         Power,bReturning,ClimbTimer.bFinished?ClimbTimer.Elapsed:0.);
+    if(NextStep2){
+        const bool Signal2=Workout2.Step().Kind==1;
+        Workout2.Advance(Session.Stream,Metres,false);
+        Session.Ghost.SaveNow=true;
+        U3TrainingCue(Signal2 || !Workout2.Active());
+        LastSent=-100.;
+    }
     if (!bShowcase) RecordPower(Dt);
     if (!bLive && !bShowcase) Rpm = FDrivCadence::DemoCadence(Speed,Power,Grade);
     // Style 0 responds to the simulated or measured effort. Ease into a
@@ -142,9 +167,10 @@ void ADrivPawn::MoveRide(double Dt)
         (Rise>.5 && (Power>=480. || (Grade>=8. && Power>=295.)));
     Effort.Step(Dt,Active,Style,WantsStand);
     Rise=Effort.Stance(0);
-    Phase=Drive.AdvanceBy(Dt,Rpm,Speed,Phase);
+    Phase=Drive.AdvanceBy(Dt,Rpm,Speed,Phase,Curvature(Metres+Dir*FMath::Clamp(.82*Speed,3.,11.)));
     GroupCycle.Step(Dt,Rpm,Speed);
     LoadBlend=FDrivEffort::Load(LoadBlend,Dt,Drive.Rpm,Power);
+    Effort.Body.FitRide(Mass,Grade,HeroBuffers.Style.Bike);
     Effort.Body.Step(Dt,Speed,Drive.Rpm,Power,Curvature(Metres),
         Curvature(Metres+Dir*FMath::Clamp(.82*Speed,3.,11.)));
     if (Active) Support+=Dt;
@@ -328,7 +354,6 @@ void ADrivPawn::Tick(float DeltaTime)
                 CameraMode=0;
                 bSideShot=false;
                 Style=CameraMode==3 ? 2 : 0;
-                bGroup=(Showcase.Index==1 || Showcase.Index==3 || Showcase.Index==6);
                 if (FParse::Param(FCommandLine::Get(),TEXT("DrivTrailer")))
                     bHideHUD=Showcase.Index!=0 && Showcase.Index!=4;
                 UpdateGrade();
@@ -424,10 +449,12 @@ void ADrivPawn::Tick(float DeltaTime)
     }
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
-        const auto Pressed = [PC](const FKey& Key) { return PC->WasInputKeyJustPressed(Key); };
+        const FString TestKey=DrivHub::CityKey();
+        const auto Pressed=[PC,&TestKey](const FKey& Key){return PC->WasInputKeyJustPressed(Key) || (!TestKey.IsEmpty() && Key.ToString()==TestKey);};
+        #include "U2Input.inl"
         using EDock=FDrivDock::EAction;
         if (Dock.bExiting) return;
-        const bool Escape=Pressed(EKeys::Escape);
+        const bool Escape=Pressed(EKeys::Escape) || Back2;
         EDock Action=DrivWindow::PollDock(PC,*this,Escape);
 #if WITH_EDITOR
         // Isolated regression: no trainer, no regular app launch or live control.
@@ -447,9 +474,27 @@ void ADrivPawn::Tick(float DeltaTime)
             #include "DrivDockCheck.inl"
         }
 #endif
+        if(Confirm2 && Dock.Asking()){Action=Dock.Pending;Dock.Pending=EDock::None;}
         const bool SwitchRoute=Action==EDock::Switch;
-        if (SwitchRoute || Action==EDock::Finish ||
-            (Session.IsOpen() && bPausedRide && Escape && Action!=EDock::Cancel))
+        if(Escape && Action!=EDock::Cancel && Session.IsOpen()){
+            bPausedRide=true;
+            LastSent=-100.;
+            if(Socket)ReadDevice();
+            Dock.Pending=EDock::Finish;
+            Dock.bShown=true;
+            Dock.AskedAt=FPlatformTime::Seconds();
+        }
+        if(Pressed(EKeys::F6) && bPausedRide && bSensorOnly && Session.bReady && !Dock.Asking()){
+            Session.ReconnectAt=FPlatformTime::Seconds();
+            Session.ReconnectText=TEXT("Søker etter rulla …");
+            Session.Write(TEXT(".reconnect"),TEXT("retry"));
+        }
+        if((Pressed(EKeys::F7) || Repeat2) && !Dock.Asking()){
+            Session.Ghost.Mode=(Session.Ghost.Mode+1)%6;
+            MakePacer();
+            Session.Ghost.Compare(FMath::Max(0.,Metres-Session.Ghost.Start));
+        }
+        if (SwitchRoute || Action==EDock::Finish)
         {
             // Stop the trainer before any disk I/O, even during a running climb.
             bPausedRide=true;
@@ -478,7 +523,7 @@ void ADrivPawn::Tick(float DeltaTime)
             UpdateForest();
             return;
         }
-        const bool Toggle=DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar);
+        const bool Toggle=Pause2 || DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar);
         // Require a positive server start, a loaded world and fresh power.
         // A rider who pauses or loses the trainer must still resume explicitly.
         const bool AutoStart=GroupRide.Waiting() && GroupRide.SecondsLeft==0 &&
@@ -499,18 +544,16 @@ void ADrivPawn::Tick(float DeltaTime)
             if (DrivManualWatts()<0) ReadDevice();
         }
         if (Pressed(EKeys::F12)) FScreenshotRequest::RequestScreenshot(false);
-        if (Pressed(EKeys::P) && !bPausedRide)
+        if ((Pressed(EKeys::P) || Stop2) && !bPausedRide)
         {
             Traffic.ToggleStop(*this);
             LastSent=-100.;
         }
-        if (Pressed(EKeys::C))
+        if (Pressed(EKeys::C) || Cam2)
         {
             CameraMode=(CameraMode+1)%4;
             if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
         }
-        if (!GroupRide.Active() && Pressed(EKeys::G)) { bGroup=!bGroup; if (bGroup) Animate(false); }
-        if (!GroupRide.Active() && Pressed(EKeys::F)) { bFullPack=!bFullPack; bGroup=true; Animate(false); }
         if (Pressed(EKeys::S)) Style=(Style+1)%3;
         if (Pressed(EKeys::H)) bHideHUD=!bHideHUD;
 #if __has_include("DrivHub.h")
@@ -520,7 +563,11 @@ void ADrivPawn::Tick(float DeltaTime)
 #else
         if (Pressed(EKeys::M)) bMuted=!bMuted;
 #endif
-        if (Pressed(EKeys::V)) PanelMode=(PanelMode+1)%3;
+        if (Pressed(EKeys::V)){
+            if(Session.Ghost.ShowResult())Session.Ghost.ResultUntil=0.;
+            else PanelMode=(PanelMode+1)%3;
+        }
+
         if (Pressed(EKeys::Tab)) StreetMapMode=(StreetMapMode+1)%3;
         if (bPausedRide)
         {
@@ -531,16 +578,23 @@ void ADrivPawn::Tick(float DeltaTime)
         }
         // Use edge-triggered game input, not key repeats. The bridge owns
         // the gear, which may also be changed using handlebar buttons.
-        if (bSensorOnly && bLive && !bDropped && Session.ControlsGrade())
+        const bool Harder2=Plus2 || Pressed(EKeys::Up);
+        const bool Easier2=Minus2 || Pressed(EKeys::Down);
+        if (Control2.Erg && !Dock.Asking()){
+            const int32 Sign2=int32(Harder2 || Action==EDock::Harder)-int32(Easier2 || Action==EDock::Easier);
+            if(Sign2 && !bDropped){Ride2.Shift(Sign2*Control2.Step);LastSent=-100.;Session.Ghost.SaveNow=true;}
+        }
+        if (!Control2.Erg && bSensorOnly && bLive && !bDropped && Session.ControlsGrade())
         {
-            const bool bHarder=Pressed(EKeys::Up) || (Action==EDock::Harder && DrivWindow::CanShift(*this) && Session.TrainerGear<24);
-            const bool bEasier=Pressed(EKeys::Down) || (Action==EDock::Easier && DrivWindow::CanShift(*this) && Session.TrainerGear>1);
+            const bool bHarder=Harder2 || (Action==EDock::Harder && DrivWindow::CanShift(*this) && Session.TrainerGear<24);
+            const bool bEasier=Easier2 || (Action==EDock::Easier && DrivWindow::CanShift(*this) && Session.TrainerGear>1);
             if (bHarder!=bEasier) ReadDevice(bHarder?1:-1);
         }
         if (!bLive && !bDropped && !bSensorOnly)
         {
-            if (Pressed(EKeys::Up) || Action==EDock::Harder) DemoWatts=FMath::Min(1800.,DemoWatts+10.);
-            if (Pressed(EKeys::Down) || Action==EDock::Easier) DemoWatts=FMath::Max(0.,DemoWatts-10.);
+            if(Control2.Erg)DemoWatts=Control2.Target;
+            else if (Harder2 || Action==EDock::Harder) DemoWatts=FMath::Min(1800.,DemoWatts+10.);
+            if (!Control2.Erg && (Easier2 || Action==EDock::Easier)) DemoWatts=FMath::Max(0.,DemoWatts-10.);
             if (!GroupRide.Active() && Pressed(EKeys::T)) ResetRide((Path.Num()-1)*2.-300.);
             if (!GroupRide.Active() && Pressed(EKeys::J)) ResetRide(FDrivSegment::StartGate-45.);
             if (!GroupRide.Active() && Pressed(EKeys::One)) ResetRide(24.);
@@ -554,12 +608,13 @@ void ADrivPawn::Tick(float DeltaTime)
     }
     UpdateForest();
     Traffic.Tick(*this,DeltaTime);
+    TrainingFrame();
     if (!bPausedRide && !Traffic.Stopped())
     {
         double Left = FMath::Clamp(double(DeltaTime),0.,2.);
         while (Left>1.e-8)
         {
-            const double Dt = FMath::Min(Left,1./60.);
+            const double Dt = U2::Coach().Slice(FMath::Min(Left,1./60.));
             MoveRide(Dt);
             Left -= Dt;
         }

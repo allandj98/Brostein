@@ -187,6 +187,120 @@ function rideTab(store, locks) {
   return tab;
 }
 
+test('FIT export stays in the current profile and uses active seconds only', async () => {
+  const store = new Map(), tab = rideTab(store);
+  const { run } = tab;
+  run("handle('resume');player.watts=123;for(let j=0;j<45;j++)advance(1/30);handle('pause')");
+  await run("handle('finish')");
+  assert.match(tab.html(), /Last ned FIT/);
+  assert.equal(run('lastFit.samples.length'), 12);
+  assert.equal(run('lastFit.samples[9].w'), 251);
+  assert.equal(run('lastFit.samples[11].w'), 123);
+  assert.equal(run('lastFit.maxW'), 251);
+  assert.equal(run('lastFit.samples.at(-1).m'), run('lastFit.metres'));
+  assert.doesNotMatch(store.get(profileKey), /traceFit|samples|started/);
+  const message = tab.messages.find(m => m.type === 'driv:ride');
+  assert.deepEqual(Object.keys(message).sort(), ['id','metres','seconds','type']);
+  const file = Buffer.from(run('encodeActivity(lastFit)'));
+  assert.equal(file.toString('ascii',8,12), '.FIT');
+  assert.equal(file.readUInt32LE(4), file.length - 16);
+  assert.ok(file.includes('DRIV Manual'));
+  assert.ok(!file.includes(profile));
+  assert.equal(run('fitCrc(encodeActivity(lastFit))'), 0);
+  assert.equal(run('fitCrc(encodeActivity(lastFit).subarray(0,14))'), 0);
+  await run('persist()');
+  assert.ok(run('fitEntry()'));
+  run("init('','nb')");
+  assert.equal(run('lastFit'), null);
+  run("init('" + profile + "','en');handle('log')");
+  assert.doesNotMatch(tab.html(), /Download FIT/);
+});
+
+test('FIT includes resumed pauses in elapsed time and excludes the final save screen', async () => {
+  const {run} = rideTab(new Map());
+  run(`let now=4000; performance.now=()=>now;
+    handle('resume'); for(let i=0;i<60;i++)advance(1/30); handle('pause');
+    now+=9250; handle('resume'); for(let i=0;i<30;i++)advance(1/30);
+    handle('pause'); now+=60000`);
+  await run("handle('finish')");
+  const file = Buffer.from(run('encodeActivity(lastFit)'));
+  assert.equal(run('fitCrc(encodeActivity(lastFit))'), 0);
+  const {events, start, times, totals} = decodeFit(file);
+  assert.deepEqual(events.map(([t,type])=>[t-start,type]), [[0,0],[10,1],[14,0],[16,1],[25,0],[26,4]]);
+  assert.deepEqual(times.map(t=>t-start), [1,2,3,4,5,6,7,8,9,10,15,16,26]);
+  assert.deepEqual(totals, [[26250,13000],[26250,13000]]);
+});
+
+function decodeFit(file) {
+  // Decode standard little-endian FIT definitions, independent of field order.
+  const defs = new Map(), events = [], times = [], watts = [], totals = [];
+  for (let i = file[0]; i < file.length - 2;) {
+    const header = file[i++], local = header & 15;
+    if (header & 64) {
+      const id = file.readUInt16LE(i+2), count = file[i+4];
+      i += 5;
+      const fields = [];
+      for (let j=0; j<count; j++, i+=3) fields.push([file[i],file[i+1]]);
+      defs.set(local, {id,fields});
+      continue;
+    }
+    const {id,fields} = defs.get(local), values = {};
+    for (const [key,size] of fields) {
+      if (size<=4) values[key] = file.readUIntLE(i,size);
+      i += size;
+    }
+    if (id===21) events.push([values[253],values[1]]);
+    if (id===20) { times.push(values[253]); watts.push(values[7]); }
+    if (id===19 || id===18) totals.push([values[7],values[8]]);
+  }
+  const start = events[0][0];
+  return {events, start, times, watts, totals};
+}
+
+test('Strava FIT compresses pauses and averages active work without changing the standard file', async () => {
+  const tab = rideTab(new Map()), {run} = tab;
+  run(`performance.now=()=>5000; handle('resume');
+    player.watts=100; for(let i=0;i<15;i++) advance(1/30);
+    player.watts=300; for(let i=0;i<15;i++) advance(1/30);
+    handle('pause')`);
+  await run("handle('finish')");
+  assert.match(tab.html(), /Last ned FIT for Strava/);
+  const standard = Buffer.from(run('encodeActivity(lastFit)'));
+  const file = Buffer.from(run('encodeActivity(stravaTrace(lastFit))'));
+  assert.equal(run('fitCrc(encodeActivity(stravaTrace(lastFit)))'), 0);
+  const {events,start,times,watts,totals} = decodeFit(file);
+  assert.deepEqual(events, [[start,0],[start+11,4]]);
+  assert.deepEqual(times.map(t=>t-start), Array.from({length:12},(_,i)=>i));
+  assert.deepEqual(watts, [0,...Array(10).fill(251),200]);
+  assert.deepEqual(totals, [[11000,11000],[11000,11000]]);
+  assert.deepEqual(Buffer.from(run('encodeActivity(lastFit)')), standard);
+  assert.deepEqual(decodeFit(standard).totals, [[16000,11000],[16000,11000]]);
+});
+
+test('Strava FIT rounds the last timestamp and preserves the final distance', () => {
+  const {run} = game();
+  for (const [duration,count,last] of [[30.49,30,296],[30.5,31,302],[30.51,31,304]]) {
+    const trace = run(`stravaTrace({seconds:${duration},startAltitude:3,
+      track:[{time:30,j:6000,m:190,v:8,altitude:4},
+             {time:${duration},j:6000+400*(${duration}-30),m:195,v:9,altitude:5}]})`);
+    assert.equal(trace.samples.length, count+1);
+    assert.equal(trace.samples.at(-1).m,195);
+    assert.equal(trace.samples.at(-1).w,last);
+    assert.equal(trace.endSecond,count);
+  }
+});
+
+test('Guests collect no FIT trace and discarding a ride produces no download', async () => {
+  const guest = game();
+  guest.run("handle('start');for(let j=0;j<120;j++)advance(1/30);handle('pause')");
+  assert.equal(guest.run('trip.traceFit'), null);
+  await guest.run("handle('finish')");
+  assert.doesNotMatch(guest.html(), /data-a="fit/);
+  const tab = rideTab(new Map());
+  await tab.run("handle('drop')");
+  assert.equal(tab.run('lastFit'), null);
+});
+
 test('Stale tabs preserve the other ride when changing settings, starting and finishing', async () => {
   const store = new Map(), a = rideTab(store), b = rideTab(store);
   await a.run("handle('finish')");
@@ -210,6 +324,7 @@ test('Failed save keeps a completed ride until retry and only then notifies the 
   assert.equal(tab.run('player.history.length'), 0);
   assert.equal(store.get(profileKey), original);
   assert.match(tab.html(), /Prøv igjen/);
+  assert.equal(tab.run('lastFit'), null);
   assert.equal(tab.messages.filter(m => m.type === 'driv:ride').length, 0);
   tab.run("handle('lang')");
   assert.match(tab.html(), /Try again/);
@@ -431,6 +546,8 @@ test('Queued and finish-line hops keep one workout and exclude skipped kilometre
   assert.ok(run("state==='play' && routes[idx].id==='oslo-3-kings' && station()===31608"));
   assert.equal(run('rideMetres(trip)'),6012+9728-4672);
   await run("trip.m=36073.99;trip.v=7;advance(.03);handle('finish')");
+  assert.equal(run('lastFit.samples.at(-1).m'), 6012+(9728-4672)+(36074-31608));
+  assert.equal(run('lastFit.metres'), run('lastFit.samples.at(-1).m'));
   run("init('','nb');init('"+user+"','en')");
   assert.equal(run('player.history.length'),1);
   const record=run('player.history[0]');

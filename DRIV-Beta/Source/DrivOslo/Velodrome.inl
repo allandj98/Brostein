@@ -114,12 +114,14 @@ struct FHall
                     const double Edge=.5*(L+R);
                     const double Tyres=std::exp(-FMath::Square((Edge-12.)/35.))+
                                         .53*std::exp(-FMath::Square((Edge-103.)/51.));
-                    const double Tone=(.976+.055*Wave)*(1.-.061*Tyres);
+                    const double Varnish=.024*std::sin(Plank*2.13+.43*Joint)+.019*std::cos(3.76*Joint);
+                    const double Tone=(.972+.076*Wave+Varnish)*(1.-.087*Tyres);
                     // Longitudinal grain is continuous between survey rows
                     // within each board. End grain changes only at a butt joint.
                     auto Grain=[&](int32 K,double T){
                         double A=.241*K+Plank*3.622+T;
-                        return .020*std::sin(A)+.011*std::sin(A*2.84+.31*Wave);
+                        return .029*std::sin(A)+.016*std::sin(A*2.84+.31*Wave)
+                            +.014*std::cos(A*.79+3.1*T);
                     };
                     Dark=Shade(Colour,Tone*(.935+Grain(I,0.)));
                     Bright=Shade(Colour,Tone*(1.036+Grain(I,1.1)));

@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "routes": [
+    {
+      "id": "ghettodromen",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Ghettodromen",
+      "distance_m": 250,
+      "ascent_m": 0,
+      "description": "Tren på trebanen på Valle Hovin. Fire runder gir én kilometer.",
+      "folder": "Norge/Oslo/ghettodromen",
+      "course": "DRIV-Beta/Source/DrivOslo/VelodromePath.h",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/ghettodromen-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/ghettodromen-2.jpg"
+      ]
+    },
+    {
+      "id": "tryvann",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Tryvann",
+      "distance_m": 6012,
+      "ascent_m": 392,
+      "description": "Fra Gressbanen forbi Holmenkollbakken til Tryvannstårnet.",
+      "folder": "Norge/Oslo/tryvann",
+      "course": "DRIV-Beta/Content/DrivData/tryvann.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/tryvann-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/tryvann-2.jpg"
+      ]
+    },
+    {
+      "id": "kongsveien",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Kongsveien",
+      "distance_m": 8964,
+      "ascent_m": 152,
+      "description": "Fra Operaen langs trikkeskinnene opp Kongsveien, over Ekeberg og ned mot Bjørvika.",
+      "folder": "Norge/Oslo/kongsveien",
+      "course": "DRIV-Kongsveien/Content/DrivData/kongsveien.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/kongsveien-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/kongsveien-2.jpg"
+      ]
+    },
+    {
+      "id": "ring3",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Gressbanen – Maridalen",
+      "distance_m": 14218,
+      "ascent_m": 213,
+      "description": "Fra Gressbanen via Smestad, Ullevaal og Nydalen til Teknisk museum.",
+      "folder": "Norge/Oslo/ring3",
+      "course": "DRIV-Beta/Content/DrivData/ring3.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/ring3-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/ring3-2.jpg"
+      ]
+    },
+    {
+      "id": "maridalen",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Maridalen",
+      "distance_m": 17702,
+      "ascent_m": 261,
+      "description": "Start ved Teknisk museum, følg Maridalsvannet til Skar og sykle tilbake via Kirkeby.",
+      "folder": "Norge/Oslo/maridalen",
+      "course": "DRIV-Beta/Content/DrivData/maridalen.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/maridalen-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/maridalen-2.jpg"
+      ]
+    },
+    {
+      "id": "sorkedalen",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Sørkedalen – Tryvann",
+      "distance_m": 28848,
+      "ascent_m": 721,
+      "description": "Fra Bogstad camping inn til Skansebakken og tilbake. Deretter venter Olaf Bulls vei og klatringen til Tryvannstårnet.",
+      "folder": "Norge/Oslo/sorkedalen",
+      "course": "DRIV-Beta/Content/DrivData/sorkedalen.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/sorkedalen-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/sorkedalen-2.jpg"
+      ]
+    },
+    {
+      "id": "dawn-patrol",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Oslo Dawn Patrol",
+      "distance_m": 35558,
+      "ascent_m": 561,
+      "description": "Fra foten av Kongsveien via Kolbotn til Svartskog. Følg fjorden forbi Ingierstrand og ta Solveien tilbake.",
+      "folder": "Norge/Oslo/dawn-patrol",
+      "course": "DRIV-Beta/Content/DrivData/dawn-patrol.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/dawn-patrol-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/dawn-patrol-2.jpg"
+      ]
+    },
+    {
+      "id": "oslo-3-kings",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Oslo 3 kings",
+      "distance_m": 36074,
+      "ascent_m": 940,
+      "description": "Klatre Olaf Bulls vei og Tryvann. Følg Ring 3 østover og avslutt på Grefsenkollen.",
+      "folder": "Norge/Oslo/oslo-3-kings",
+      "course": "DRIV-Beta/Content/DrivData/oslo-3-kings.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/oslo-3-kings-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/oslo-3-kings-2.jpg"
+      ]
+    },
+    {
+      "id": "oslo-spesial",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Oslo spesial",
+      "distance_m": 56096,
+      "ascent_m": 1407,
+      "description": "Fra Operaen via Kongsveien og Ekeberg til Grefsenkollen. Kjør vestover til Tryvann og avslutt på toppen av Olaf Bulls vei.",
+      "folder": "Norge/Oslo/oslo-spesial",
+      "course": "DRIV-Beta/Content/DrivData/oslo-spesial.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/oslo-spesial-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/oslo-spesial-2.jpg"
+      ]
+    },
+    {
+      "id": "enebakk",
+      "country": "Norge",
+      "region": "Oslo",
+      "platform": "windows",
+      "title": "Enebakk Rundt",
+      "distance_m": 83484,
+      "ascent_m": 833,
+      "description": "Bilfri rittløype fra Skullerud via Rælingen og Ytre Enebakk. Spar krefter til Skullerudknekkeren.",
+      "folder": "Norge/Oslo/enebakk",
+      "course": "DRIV-Beta/Content/DrivData/enebakk.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/enebakk-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/enebakk-2.jpg"
+      ]
+    },
+    {
+      "id": "kopparen",
+      "country": "Norge",
+      "region": "Fosen",
+      "platform": "windows",
+      "title": "Kopparen",
+      "distance_m": 9728,
+      "ascent_m": 518,
+      "description": "Fra skøyteløpet i Fosenhallen via Botngård og opp mot masta på Kopparen. De siste kilometerne går på grus.",
+      "folder": "Norge/Fosen/kopparen",
+      "course": "DRIV-Beta/Content/DrivData/kopparen.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/kopparen-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/kopparen-2.jpg"
+      ]
+    },
+    {
+      "id": "hamar-gasbu",
+      "country": "Norge",
+      "region": "Hamar",
+      "platform": "windows",
+      "title": "Gåsbubakken",
+      "distance_m": 32384,
+      "ascent_m": 509,
+      "description": "Start og mål inne i Vikingskipet. Draget går fra Korslund opp til Gåsbu. På vei ned kan du velge «Ta ett drag til».",
+      "folder": "Norge/Hamar/hamar-gasbu",
+      "course": "DRIV-Beta/Content/DrivData/hamar-gasbu.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/hamar-gasbu-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/hamar-gasbu-2.jpg"
+      ]
+    },
+    {
+      "id": "hamar-tangen",
+      "country": "Norge",
+      "region": "Hamar",
+      "platform": "windows",
+      "title": "Tangenrunden",
+      "distance_m": 79526,
+      "ascent_m": 705,
+      "description": "Fra Vikingskipet gjennom Stange og Tangen. Sykle via Romedal og Gåsbu før du avslutter inne i hallen.",
+      "folder": "Norge/Hamar/hamar-tangen",
+      "course": "DRIV-Beta/Content/DrivData/hamar-tangen.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/hamar-tangen-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/hamar-tangen-2.jpg"
+      ]
+    },
+    {
+      "id": "lysebotn-opp",
+      "country": "Norge",
+      "region": "Sirdal",
+      "platform": "windows",
+      "title": "Lysebotn Opp",
+      "distance_m": 7500,
+      "ascent_m": 642,
+      "description": "Fra Lysefjorden gjennom tunnelen og opp hårnålssvingene til Øygardstøl.",
+      "folder": "Norge/Sirdal/lysebotn-opp",
+      "course": "DRIV-Beta/Content/DrivData/lysebotn.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/lysebotn-opp-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/lysebotn-opp-2.jpg"
+      ]
+    },
+    {
+      "id": "lysebotn-sirdal",
+      "country": "Norge",
+      "region": "Sirdal",
+      "platform": "windows",
+      "title": "Lysebotn – Sirdal",
+      "distance_m": 47136,
+      "ascent_m": 1345,
+      "description": "Fra Lysebotn opp til Øygardstøl og over høyfjellet til Sirdal.",
+      "folder": "Norge/Sirdal/lysebotn-sirdal",
+      "course": "DRIV-Beta/Content/DrivData/lysebotn.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/lysebotn-sirdal-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/lysebotn-sirdal-2.jpg"
+      ]
+    },
+    {
+      "id": "sirdal-lysebotn",
+      "country": "Norge",
+      "region": "Sirdal",
+      "platform": "windows",
+      "title": "Sirdal – Lysebotn",
+      "distance_m": 47136,
+      "ascent_m": 790,
+      "description": "Kryss fjellet fra Sirdal og avslutt med hårnålssvingene ned til Lysefjorden.",
+      "folder": "Norge/Sirdal/sirdal-lysebotn",
+      "course": "DRIV-Beta/Content/DrivData/lysebotn.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/sirdal-lysebotn-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/sirdal-lysebotn-2.jpg"
+      ]
+    },
+    {
+      "id": "torrox-frigiliana",
+      "country": "Spania",
+      "region": "Torrox",
+      "platform": "windows",
+      "title": "Nerja og Frigiliana",
+      "distance_m": 30706,
+      "ascent_m": 700,
+      "description": "Fra Camping El Pino langs kysten til Nerja. Klatre til Frigiliana og trill ned mot Torrox.",
+      "folder": "Spania/Torrox/torrox-frigiliana",
+      "course": "DRIV-Beta/Content/DrivData/torrox-frigiliana.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/torrox-frigiliana-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/torrox-frigiliana-2.jpg"
+      ]
+    },
+    {
+      "id": "torrox-competa",
+      "country": "Spania",
+      "region": "Torrox",
+      "platform": "windows",
+      "title": "Algarrobo og Cómpeta",
+      "distance_m": 45952,
+      "ascent_m": 834,
+      "description": "Følg kysten vestover fra El Pino til Algarrobo. Klatre via Sayalonga til Cómpeta og kjør ned igjen mot Torrox.",
+      "folder": "Spania/Torrox/torrox-competa",
+      "course": "DRIV-Beta/Content/DrivData/torrox-competa.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/torrox-competa-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/torrox-competa-2.jpg"
+      ]
+    },
+    {
+      "id": "torrox-gran-vuelta",
+      "country": "Spania",
+      "region": "Torrox",
+      "platform": "windows",
+      "title": "Gran Vuelta",
+      "distance_m": 68170,
+      "ascent_m": 1332,
+      "description": "Fra El Pino via Nerja og Frigiliana til Alto del Portichuelo og Cómpeta. Ta veien ned gjennom Sayalonga og følg kysten hjem.",
+      "folder": "Spania/Torrox/torrox-gran-vuelta",
+      "course": "DRIV-Beta/Content/DrivData/torrox-gran-vuelta.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/torrox-gran-vuelta-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/torrox-gran-vuelta-2.jpg"
+      ]
+    },
+    {
+      "id": "trollstigen",
+      "country": "Norge",
+      "region": "Fjell",
+      "platform": "web",
+      "title": "Trollstigen",
+      "distance_m": 16170,
+      "ascent_m": 763,
+      "warmup_m": 8098,
+      "description": "Varm opp over Sogge bru og gjennom Isterdalen. Klatre forbi Stigfossen til besøkssenteret.",
+      "folder": "Nett/Fjell/trollstigen",
+      "course": "Web/mountains/roads.json",
+      "photos": [
+        "Web/mountains/trollstigen-1.jpg",
+        "Web/mountains/trollstigen-2.jpg"
+      ]
+    },
+    {
+      "id": "dalsnibba",
+      "country": "Norge",
+      "region": "Fjell",
+      "platform": "web",
+      "title": "Dalsnibba",
+      "distance_m": 29448,
+      "ascent_m": 1596,
+      "warmup_m": 8670,
+      "description": "Varm opp langs fjorden fra Geiranger. Fra havna går klatringen via Flydalsjuvet og Nibbevegen til Geiranger Skywalk.",
+      "folder": "Nett/Fjell/dalsnibba",
+      "course": "Web/mountains/roads.json",
+      "photos": [
+        "Web/mountains/dalsnibba-1.jpg",
+        "Web/mountains/dalsnibba-2.jpg"
+      ]
+    }
+  ]
+}

@@ -85,7 +85,20 @@ class RideJourney(unittest.TestCase):
         expect(entry).to_have_count(1)
         expect(entry.locator("b")).to_have_text(name)
         expect(entry).to_contain_text("251 W")
-        saved = entry.inner_text()
+        with page.expect_download() as download:
+            entry.get_by_role("button", name="Last ned FIT", exact=True).click()
+        activity = download.value
+        self.assertTrue(activity.suggested_filename.endswith(".fit"))
+        data = activity.path().read_bytes()
+        self.assertEqual(data[8:12], b".FIT")
+        self.assertEqual(len(data), 16 + int.from_bytes(data[4:8], "little"))
+        with page.expect_download() as strava:
+            entry.get_by_role("button", name="Last ned FIT for Strava").click()
+        self.assertTrue(strava.value.suggested_filename.startswith("DRIV-Strava-"))
+        compact = strava.value.path().read_bytes()
+        self.assertEqual(compact[8:12], b".FIT")
+        self.assertNotEqual(compact, data)
+        saved = entry.locator("b, span.fine, strong").all_inner_texts()
 
         # A new document must recover the entry without the previous JS heap.
         page.close()
@@ -95,7 +108,8 @@ class RideJourney(unittest.TestCase):
         diary.get_by_role("button", name="Dagbok").click()
         entries = diary.locator(".rideEntry")
         expect(entries).to_have_count(1)
-        self.assertEqual(entries.inner_text(), saved)
+        self.assertEqual(entries.locator("b, span.fine, strong").all_inner_texts(), saved)
+        expect(diary.locator('[data-a^="fit"]')).to_have_count(0)
 
 
 if __name__ == "__main__":

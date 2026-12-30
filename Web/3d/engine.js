@@ -10,6 +10,8 @@ function createDrivRenderer(T,output,fail){
  const hemi=new T.HemisphereLight(0xdcecff,0xe7c89c,1.55);
  const key=new T.DirectionalLight(0xffebcc,2.22);
  const lightDir=new T.Vector3(.47,.62,-.77).normalize();
+ const sunRight=new T.Vector3(),sunUp=new T.Vector3();
+ const summerSun=new T.Color(0xffdfb3);
  const fill=new T.DirectionalLight(0xd6eaff,.40);
  fill.position.set(-12,16,15);
  scene.add(hemi,key,key.target,fill);
@@ -26,7 +28,7 @@ function createDrivRenderer(T,output,fail){
  fade.addColorStop(0,'#fff');fade.addColorStop(.56,'#ffffff8c');fade.addColorStop(1,'#ffffff00');
  paint.fillStyle=fade;paint.fillRect(0,0,128,128);shadow.material.map=new T.CanvasTexture(ink);
  scene.add(shadow);
- let signature='',app,nature,places,road,traffic,summit,rider,bike=-1,playing=false,lastW=0,lastH=0,scale=1,prev=0,slow=0,fast=0,average=17,lastPos=-1;
+ let signature='',app,nature,places,road,traffic,summit,rider,bike=-1,currentKit,playing=false,lastW=0,lastH=0,scale=1,prev=0,slow=0,fast=0,average=17,lastPos=-1;
  const chunks=new Map(),step=160,focus=new T.Vector3(),target=new T.Vector3();
  function release(g){
    g.removeFromParent();
@@ -58,6 +60,8 @@ function createDrivRenderer(T,output,fail){
      id==='sorkedalen'?[-57,28]:[-52,22];
    const az=bearing*PI/180,el=alt*PI/180*(options.season===2&&!route.track?.69:1);
    lightDir.set(-sin(az)*cos(el),sin(el),cos(az)*cos(el));
+   sunRight.crossVectors(key.up,lightDir).normalize();
+   sunUp.crossVectors(lightDir,sunRight);
    scale=1;slow=fast=0;average=17;
    app=driv3Course(T,scene,camera,id,route,quality,lightDir,setup);
    nature=makeDrivNature(T,app);
@@ -80,7 +84,7 @@ function createDrivRenderer(T,output,fail){
      road.build(g,a,b);nature.build(g,a,b);places.build(g,a,b);
    }
  }
- function draw(clock,mode){
+ function draw(clock,mode,kit){
    const ride=trip||null,r=activeLeg(),s=ride?station():0,active=state==='play',base=routes[idx];
    const id=ride?.nav?r.i:base.id+(ride?.returning?'-retur':'');
    const setup=ride||player;
@@ -89,9 +93,9 @@ function createDrivRenderer(T,output,fail){
    if(code!==signature){load(id,r,mode,setup);signature=code}
    const liveTime=ride?.sec??clock/1000,drone=ride?.drone&&active;
    const view=active?(drone?3:ride.cameraMode||0):-1,eyes=view===1,wide=view===2;
-   if(bike!==setup.bikeType||!rider){
+   if(bike!==setup.bikeType||currentKit!==kit||!rider){
      if(rider){scene.remove(rider.root);rider.dispose()}
-     bike=setup.bikeType;rider=makeDrivRider(T,{bike,kit:0xf95316,height:1.85});
+     currentKit=kit;bike=setup.bikeType;rider=makeDrivRider(T,{bike,brostein:kit==='brostein',kit:0xf95316,height:1.85});
      rider.ready.catch(fail);scene.add(rider.root)
    }
    const elapsed=clock-prev;prev=clock;
@@ -128,6 +132,10 @@ function createDrivRenderer(T,output,fail){
    }
    playing=active;
    const weather=options.weather===3?[0,1,2,0][floor(liveTime/105)%4]:options.weather;
+   const ease=(a,b)=>{const u=clamp((s-a)/(b-a),0,1);return u*u*(3-2*u)};
+   // Fade by distance, never by screen brightness under passing tree cover.
+   const school=id==='kongsveien'&&options.season===0&&options.weather===0
+     ?ease(2140,2220)*(1-ease(2350,2430)):0;
    const night=id==='dawn-patrol',dark=app.ring(s)&&ringTunnel(app.ring(s).s);
    key.intensity=dark?.26:weather===1?.84:weather===2?1.55:night?3.45:r.track?2.25:3.8;
    key.color.set(night?0xffbc7e:weather===1?0xd7e8ff:0xffeacc);
@@ -135,6 +143,16 @@ function createDrivRenderer(T,output,fail){
    fill.intensity=dark?.10:night?.22:.40;
    scene.fog.near=weather===2?12:r.alpine?155:95;
    scene.fog.far=weather===2?139:r.alpine?(mode==='high'?1450:970):mode==='high'?490:350;
+   shadow.material.opacity=.4+.22*school;
+   key.shadow.radius=1.4+.55*school;
+   if(school){
+     key.color.lerp(summerSun,school);
+     key.intensity+=.65*school;
+     hemi.intensity+=.12*school;
+     fill.intensity-=.10*school;
+     scene.fog.near-=47*school;
+     scene.fog.far-=(mode==='high'?115:35)*school;
+   }
    const lane=app.lane(s),p=app.sample(s,lane),front=app.sample(s+3,lane),rear=app.sample(s-3,lane);
    const yaw=p.yaw,grade=Math.atan(p.grade),lean=clamp(-Math.sin(front.yaw-rear.yaw)*(ride?.v||0)*.08,-.43,.43);
    const bank=r.track?max(0,-lane+2.5)*(.10+.35*Math.pow(sin(s*PI/125),2)):0;
@@ -145,7 +163,6 @@ function createDrivRenderer(T,output,fail){
    rider.root.visible=shadow.visible=!eyes;
    // Match DrivCamera.h. The wide framing eases in near Holmenkollen
    // and the final viewpoint. Portrait screens need a larger vertical FOV.
-   const ease=(a,b)=>{const u=clamp((s-a)/(b-a),0,1);return u*u*(3-2*u)};
    const open=id==='tryvann'&&view===0?max(ease(5180,5350)*(1-ease(5620,5840)),.7*ease(2420,2590)*(1-ease(2960,3150))):0;
    const hfov=eyes?83:wide?73:drone?84:64+11*open;
    const fov=!active?(small?62:48):2*Math.atan(Math.tan(hfov*PI/360)/clamp(W/H,1.14,1.78))*180/PI;
@@ -176,6 +193,14 @@ function createDrivRenderer(T,output,fail){
    else target.lerp(focus,1-Math.exp(-max(0,elapsed)*.024));
    camera.userData.view=view;camera.lookAt(focus.copy(camera.position).add(target));lastPos=s;
    key.target.position.set(ahead.x,ahead.y,ahead.z);
+   if(school&&renderer.shadowMap.enabled){
+     // Anchor the shadow map to whole texels in the light's view plane.
+     const texel=(key.shadow.camera.right-key.shadow.camera.left)/key.shadow.mapSize.width;
+     for(const axis of [sunRight,sunUp]){
+       const d=key.target.position.dot(axis);
+       key.target.position.addScaledVector(axis,(round(d/texel)*texel-d)*school);
+     }
+   }
    key.position.copy(key.target.position).addScaledVector(lightDir,75);
    refresh(s);
    nature.update(liveTime,s);road.update();places.update(liveTime,s);
@@ -193,6 +218,9 @@ function createDrivRenderer(T,output,fail){
 const drivGraphics=(()=>{
  let mode='high',engine=null,lib=null,loading=null,failed=false;
  const glCanvas=$('driv3d');
+ const kits=['driv','brostein'];
+ let kit='driv';
+ try{if(localStorage.getItem('driv.kit.1')==='brostein')kit='brostein'}catch{}
  const choices=['high','balanced','classic'];
  try{const s=localStorage.getItem('driv.render.1');if(choices.includes(s))mode=s;
    else if(matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4)mode='balanced'
@@ -214,9 +242,16 @@ const drivGraphics=(()=>{
  }
  function controls(){
    return '<div class="drivQuality" role="group" aria-label="'+t('Grafikk','Graphics')+'">'+choices.map((q,i)=>
-    '<button data-a="graphics:'+q+'" aria-pressed="'+((failed?'classic':mode)===q)+'">'+[t('3D · Høy','3D · High'),t('3D · Normal','3D · Medium'),t('Lett','Light')][i]+'</button>').join('')+'</div>'
+    '<button data-a="graphics:'+q+'" aria-pressed="'+((failed?'classic':mode)===q)+'">'+[t('3D · Høy','3D · High'),t('3D · Normal','3D · Medium'),t('Lett','Light')][i]+'</button>').join('')+'</div>'+
+    (mode==='classic'||failed?'':'<div class="drivQuality" role="group" aria-label="'+t('Drakt','Kit')+'">'+kits.map(k=>
+     '<button data-a="graphics:'+k+'" aria-pressed="'+(kit===k)+'">'+k.toUpperCase()+'</button>').join('')+'</div>')
  }
  function choose(q){
+   if(kits.includes(q)){
+     kit=q;
+     try{localStorage.setItem('driv.kit.1',kit)}catch{}
+     render();return
+   }
    if(!choices.includes(q))return;
    mode=q;failed=false;
    try{localStorage.setItem('driv.render.1',q)}catch{}
@@ -227,7 +262,7 @@ const drivGraphics=(()=>{
  function draw(clock){
    if(!engine||mode==='classic'||failed||!player||state==='init')return false;
    try{
-     const ok=engine.draw(clock,mode);
+     const ok=engine.draw(clock,mode,kit);
      glCanvas.hidden=!ok;
      if(ok){c.clearRect(0,0,W,H);if(state==='play')liveOverlay()}
      return ok
