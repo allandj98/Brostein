@@ -1,6 +1,21 @@
-# DRIV
+# Brostein · DRIV
 
-DRIV er et sykkelspill for Windows med en egen nettversjon. Windows-spillet bruker Unreal Engine 5.9. Du kan sykle med manuelt valgt watt eller en Bluetooth-rulle.
+Brostein er et norsk sykkelspill utviklet av Allan. DRIV er navnet på spillrepoet og brukes fortsatt i prosjekter, filnavn og tjenester. Her ligger Unreal Engine 5.9-klientene, ruter, sensorbroer og nettspillet. Vi prioriterer Unreal for videre spillgrafikk.
+
+**Skal du sykle?** [Åpne nettstedet](https://driv-allan.lovable.app/) for nedlastinger og krav. Du kan også [spille i nettleseren](https://driv-allan.lovable.app/spill). Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
+
+## Hvilken Mac-versjon har du?
+
+| Leveranse | Hva starter du? | Hva trenger du? |
+|---|---|---|
+| [Beta 3](https://github.com/allandj98/DRIV/releases/tag/mac-stream-beta-3) | En launcher som klargjør prosjekt og ruter | Unreal Engine 5.9, Xcode og Metal-verktøy på spillerens Mac |
+| [Brostein.app, pilot for Kongsveien](https://github.com/allandj98/DRIV/pull/98) | Et ferdigpakket spill fra Finder på Apple Silicon | Lokal testpakke for macOS 14 eller nyere. Ingen lokal kompilering ved start |
+
+Piloten ble testet som gjest med 180 W i Bjørvika. Spillet startet fra en utpakket ZIP og kunne avsluttes og startes på nytt. Testmaskinen hadde utviklerverktøy installert. Den lokale pakken er ikke godkjent for distribusjon. Behold kravene for Beta 3 på nedlastingssiden til [ren Mac er testet](https://github.com/allandj98/DRIV/issues/94).
+
+[MacRide](MacRide/) inneholder Swift-koden. Kontroller hvilken gren veiledningen gjelder for. [Beta 3](https://github.com/allandj98/DRIV/pull/87) er utgangspunktet for piloten. Se [bygge- og Finder-test](.agents/skills/brostein-mac/SKILL.md) og [sammenligning av Unreal-grafikk og ytelse](.agents/skills/brostein-unreal-check/SKILL.md).
+
+## Windows og ruter
 
 **[Oppdatering 4 for Windows](docs/Oppdatering4.md)** har en egen launcher, 19 ruter, lokale profiler, treningsdagbok og nedlasting for bruk uten nett. Se [rutedata](docs/Rutedata4.md) og [byggeveiledningen](docs/Windows.md) før første bygg. Kildekoden inneholder ingen installasjonsfil, private signeringsnøkler eller aktiv skytjeneste.
 
@@ -155,7 +170,7 @@ Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [gr
 
 ## Spillkode og nettsted
 
-Her i DRIV utvikler vi Windows-spillet og [nettspillet](Web/README.md), inkludert ruter, grafikk, sensorer og turdagbok. [driv-allan](https://github.com/allandj98/driv-allan) inneholder Lovable-nettstedet, kontoer, statistikk, Supabase og integrasjonen på `/spill`.
+Her i DRIV utvikler vi Mac- og Windows-klientene og [nettspillet](Web/README.md), inkludert ruter, grafikk, sensorer og turdagbok. [driv-allan](https://github.com/allandj98/driv-allan) inneholder Lovable-nettstedet, kontoer, statistikk, Supabase og integrasjonen på `/spill`.
 
 En merge her oppdaterer ikke nettstedet. Bygg og test en bestemt commit med [byggeveiledningen](Web/README.md). Lever hele `Web/dist/` i en egen PR til [driv-allan](https://github.com/allandj98/driv-allan#oppdatere-nettspillet). Oppgi kildecommit og `GAME_VERSION` fra bygget. Avtal endringer i meldinger, turdata eller lagringsnøkler på tvers av repoene før utrulling.
 

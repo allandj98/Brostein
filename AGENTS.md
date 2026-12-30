@@ -6,9 +6,16 @@ Check `git status -sb` before editing. Preserve existing work and confirm the in
 
 For large changes, check the latest shared base, related branches and open PRs for overlap. Identify which client and entry point are available. If work may exist only on another machine, state the gap and coordinate before duplicating it. See the [task examples](docs/Oppgaver.md).
 
+## Brostein delivery
+
+- Brostein is the player-facing name. Keep DRIV identifiers, paths, storage keys and protocols stable. Prioritize Unreal for graphics unless the request targets the browser. Website, accounts and admin belong in driv-allan.
+- For stacked PRs inspect each base, head and diff. Verify the merged tree before retargeting the next PR. A queued job has no result. Separate runner capacity failures from failed tests and report local substitutes explicitly.
+- Check the actual release asset before changing system requirements. Follow [Mac packaging](.agents/skills/brostein-mac/SKILL.md) for Finder tests and [Unreal comparisons](.agents/skills/brostein-unreal-check/SKILL.md) for graphics. Keep pilots separate from public downloads.
+- For domain changes inspect ClaimUrl, HubInput.inl, Downloads/verify_site.py and ProfileScope in DrivCloud.cs. ProfileScope protects existing local identities. Preserve the original scope or test an explicit migration with synthetic profiles. Verify old clients can still link accounts.
+
 ## Source layout
 
-- The Windows 0.2.3 client ships in standalone mode. The shipping UI is in `DRIV-UE-Kilde/Hub`. The older C# project in `DRIV-Start` supplies selected classes to the service.
+- Check the target Windows release against docs/Oppdatering4.md. The shipping UI is in `DRIV-UE-Kilde/Hub`. The older C# project in `DRIV-Start` supplies selected classes to the service.
 - `DRIV-UE-Kilde/Build-Hub.ps1` and `Merge-Worlds.ps1` assemble the three Unreal modules from `DRIV-Beta`, `DRIV-Kongsveien` and `Solara`. The other worlds contain copies of some base classes. [Compare the three worlds](docs/Unreal-verdener.md) and check the merger when changing shared ride behaviour.
 - `DRIV-UE-Kilde/Service/Build.ps1` extracts C# sections by exact source strings. Inspect the build script before renaming or reformatting these sections. Change source inputs and run the standalone tests. Generated staging files are disposable.
 - `Web/DRIV-Nett.html` has separate browser logic and storage. A Windows change does not propagate to the web game.
