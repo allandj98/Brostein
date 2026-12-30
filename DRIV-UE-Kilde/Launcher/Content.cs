@@ -66,6 +66,12 @@ public sealed partial class Store {
     public readonly string home,slot,view,signal;
     public Choices prefs;
     public Catalog current;
+    // Set only after the signed catalog has been loaded and the shared channel selected.
+    Func<Part,string,bool> fetchLive;
+    public bool DefaultStream(string id){
+        var card=current.Find(id);
+        return card!=null && card.step>0 && !prefs.pinned.Contains(id);
+    }
     readonly Dictionary<int,Catalog> catalogs=new Dictionary<int,Catalog>();
     readonly string key;
     readonly object logLock=new object();
@@ -184,6 +190,7 @@ public sealed partial class Store {
         CheckFree(Free(),p.size-offset);
         string seed=Path.Combine(slot,"Seed",p.sha256);
         var src=File.Exists(seed)?seed:Feed==""?Mirror(p.sha256):null;
+        if(src!=null && !File.Exists(src) && fetchLive!=null && fetchLive(p,target))return;
         HttpWebResponse response=null;
         try{
             if(src==null){
@@ -339,7 +346,7 @@ public sealed partial class Store {
                 if(game.WaitForExit(1100))break;
             }
         }
-        if(stream && Available(c,id,true))prefs.versions[id]=c.sequence;
+        if(stream && Available(c,id,true)){prefs.versions[id]=c.sequence;Save();}
         Trace("exit\t"+game.ExitCode+"\t"+peak+"\t"+(downloaded-pre)+"\t"+first);
     }
     IEnumerable<string> Referenced(IEnumerable<string> routes){

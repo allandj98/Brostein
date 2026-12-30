@@ -181,19 +181,3 @@ internal static class Portable {
         catch(Exception e){MessageBox.Show(e.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Warning);return 1;}
     }
 }
-
-public sealed partial class Store {
-    // The original installer ships one seed. Fetch public route data lazily, preserving local-only content.
-    bool FetchPublicRoute(Part part,string target) {
-        if(Feed!="" || signedBase==null || !Regex.IsMatch(part.path,@"\.(csv|bin|dmap|base|dhd)\z"))return false;
-        if(!signedBase.packages.Any(p=>p.path==part.path && p.sha256==part.sha256 && p.size==part.size))return false;
-        CheckFree(Free(),part.size);
-        var data=SharedFeed.Asset(part.sha256,checked((int)part.size));
-        if(data.LongLength!=part.size || SharedFeed.Hash(data)!=part.sha256)
-            throw new InvalidDataException("Rutefilen stemmer ikke med den signerte katalogen.");
-        Check();
-        Atomic(target,data);
-        Interlocked.Add(ref downloaded,part.size);
-        return true;
-    }
-}
