@@ -123,6 +123,13 @@ test('Kongsveien keeps the school lamps clear of the road and runs one continuou
       }
       assert.ok(nearest>api.width(station)+2,'tram clearance at '+station);
       assert.notEqual(front.lamps.getHex(),rear.lamps.getHex());
+      const destination=front.lamps.getHex()===0xffefa3?'13  Ljabru':'13  Øraker';
+      for(const cab of [front,rear]){
+        const visible=cab.signs.filter(sign=>sign.visible);
+        assert.equal(visible.length,1);
+        assert.equal(visible[0].name,destination);
+        assert.ok(visible[0].position.z*(cab===front?-1:1)>7);
+      }
       if(station>=2240&&station<=2260)crossings.add(front.lamps.getHex());
       if(previous){
         const delta=p.distanceTo(previous);
