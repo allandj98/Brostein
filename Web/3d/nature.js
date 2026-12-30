@@ -781,6 +781,9 @@ function makeDrivNature(T,api){
     if(high)groves.set(group,roots);
     const rng=stream(Math.round(from)*751+1747);
     const grid=(p)=>floor(p.x/4)*262144+floor(p.z/4);
+    // Keep the bend below Kongshavn school open, with deciduous groups
+    // near the road and taller evergreens behind them.
+    const school=s=>id==='kongsveien' && s>=2180 && s<=2370;
     function plant(s,l,type,source){
       const gap=abs(l),sign=l<0?-1:1,b=api.width(s);
       if(gap<b+2.3||gap>farRadius)return;
@@ -793,11 +796,19 @@ function makeDrivNature(T,api){
       if(!Number.isFinite(q.y)||highland&&q.y>655||id==='kopparen'&&q.y>270)return;
       if(Number.isFinite(lakeLevel(cover(q.x,q.z),q.x,q.z,q.y)))return;
       if(crowns.has(grid(q))||blocked(s,l,near?2.1:2.65))return;
+      if(school(s)){
+        if(s>2264 && s<2320 && l>0 && gap<12+(s-2264)*.67)return;
+        if(gap<30 && sin(.105*s+.17*l)>.45)return;
+        if(gap<36 && (l<0 || gap<19))type=2;
+      }
       crowns.add(grid(q));
       const fir=type===1||type===3&&rng()<(area.urban?.18:.68);
       let h=(fir?10.2+9.5*rng():7.4+7.4*rng())*(area.urban?.80:1.);
       if(highland||id==='kopparen')h*=clamp(1.2-q.y/(highland?715:330),.27,1);
-      const radius=min(gap-b-.5,h*(fir?.16+.055*rng():.238+.077*rng()));
+      if(school(s) && gap<36)h*=.82+.16*sin(s*.16+l*.22);
+      // Vary silhouettes without advancing the shared scenery random stream.
+      const width=school(s)?1.32+.27*sin(s*.63+l*.32):1;
+      const radius=min(gap-b-.5,width*h*(fir?.16+.055*rng():.238+.077*rng()));
       const root=raise(q,near?-.055:-.55);
       tree(wood,brush,root,h,radius,fir,near,rng);
       if(high)roots.push([q.x,q.z,radius*1.8]);
@@ -862,7 +873,7 @@ function makeDrivNature(T,api){
             const q=at(u,l);
             if(fjord&&(onBridge(u)||Number.isFinite(fjord.water(q.x,q.z,q.y))))continue;
             if(q.y>(highland?540:id==='kopparen'?175:Infinity))continue;
-            const h=height*(.78+.32*grove()),base=raise(q,-.09),a=tau*grove();
+            const h=height*(.78+.32*grove())*(school(u)?.68+.25*sin(u*.83):1),base=raise(q,-.09),a=tau*grove();
             roots.push([q.x,q.z,1.23*h]);
             for(let j=0;j<3;j++){
               const r=move(vec(0,0,0),dir(a+j*1.047),.91*h);
@@ -904,15 +915,39 @@ function makeDrivNature(T,api){
         }
         if(fjord&&q.y>947)continue;
         if(rocky&&rng()<.71||winter&&!shrub)continue;
-        const angle=tau*rng(),h=shrub?.42+.95*rng():.16+.35*rng();
+        const angle=tau*rng(),height=shrub?.42+.95*rng():.16+.35*rng();
+        const h=school(s)?height*(.66+.24*sin(s*.38+side*2)+.12*cos(s*.93)):height;
         const root=raise(q,shrub?-.085:-.067);
         if(shrub&&high)roots.push([q.x,q.z,h*1.17]);
         const tile=shrub?7:(!area.urban&&rng()<.105?12+floor(rng()*4):8+floor(rng()*3));
         const hue=shrub?broad:autumn?dryGrass:white;
-        const gain=.78+rng()*.51;
+        const gain=(.78+rng()*.51)*(school(s)?.66+.15*sin(s*1.7):1);
+        // Offset lower leaves and grasses so clumps taper into the verge.
+        if(school(s) && !winter){
+          const foot=move(root,dir(angle),h*.52);
+          const span=move(vec(0,0,0),dir(angle+.57),h*1.34);
+          spray(grass,foot,raise(foot,h*.72),span,span,shrub?6:9,hue,gain*.84,.025);
+        }
         for(let j=0;j<(shrub&&high?3:2);j++){
           const spread=move(vec(0,0,0),dir(angle+j*(shrub?1.05:1.57)),(shrub?.82:1.18)*h);
           spray(grass,root,raise(root,h),spread,spread,tile,hue,gain,shrub?.045:.028);
+        }
+      }
+    }
+    // Low, irregular groups on the open hillside below the school.
+    // Seed each plant independently so terrain chunk boundaries do not move it.
+    if(id==='kongsveien' && !winter && from<2330 && to>2250){
+      for(const [center,offset,size] of [[2269,13,2.1],[2286,19,2.8],[2303,12,1.5],[2313,32,3.4]]){
+        for(let i=0;i<17;i++){
+          const local=stream(center*751+i*1747);
+          const t=local()*2-1,s=center+t*8,l=offset+local()*5;
+          if(s<from||s>=to||l<api.width(s)+3||blocked(s,l,1.4))continue;
+          const base=raise(at(s,l),-.14),h=size*(1-.6*abs(t))*(.6+.65*local());
+          const angle=tau*local();
+          for(let j=0;j<3;j++){
+            const span=move(vec(0,0,0),dir(angle+j*1.047),h*(.65+.44*local()));
+            spray(grass,base,raise(base,h),span,span,i%3?7:6,broad,.39+.29*local(),.045);
+          }
         }
       }
     }

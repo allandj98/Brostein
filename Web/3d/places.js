@@ -747,24 +747,64 @@ function makeDrivPlaces(T,api){
     }
     plate('GREFSENKOLLEN',0,4.2,8.15,11.9,1.18,'#422e27')
   }
+  // Reuse the static building batch. Two tones suggest sky and foliage
+  // in the glazing without a reflection pass.
+  function schoolDetails({box,panel}){
+    const trim=0xffedcd, stone=0x998b7c, roof=0x424b54;
+    function bay(x,y,z){
+      const sky=[0x88aabd,0x7396ae,0xa1b8bf][Math.round(Math.abs(x)+y)%3];
+      panel(0x453d38,x,y,z,1.82,2.29);
+      panel(0x436477,x,y,z+.025,1.55,2.05);
+      panel(sky,x,y+.55,z+.05,1.55,.94);
+      panel(trim,x,y,z+.08,.11,2.1);
+      panel(trim,x,y+.34,z+.09,1.61,.12);
+      box(trim,x,y-1.15,z+.05,2.04,.16,.42);
+    }
+    box(stone,0,.64,12.29,36.8,1.52,.55);
+    box(trim,0,1.46,12.35,36.9,.18,.54);
+    box(roof,0,12.96,0,36.6,.42,24.8);
+    for(let i=-4;i<=4;i++){
+      for(let j=0;j<3;j++)bay(i*2.75,3.53+j*3.21,12.17);
+      if(i%2)box(trim,i*2.75+1.375,6.26,12.09,.26,9.48,.27);
+    }
+    for(const y of [5.12,8.32,11.33])box(trim,0,y,12.14,24,.15,.34);
+    for(const side of [-1,1]){
+      const x=side*15.19;
+      for(const edge of [-1,1]){
+        box(trim,x+edge*3.11,9.28,12.49,.39,15.79,.27);
+        for(let f=0;f<4;f++)bay(x+edge*1.28,4.14+f*3.52,12.51);
+      }
+      box(roof,x,17.15,9,7.2,.26,7.2);
+      box(trim,x,16.79,9,7.14,.34,7.14);
+      box(roof,x,19.09,9,6.84,.21,6.84);
+      for(const y of [2.26,5.9,9.42,12.94]){
+        box(trim,x,y,9,7.04,.16,7.08);
+      }
+      for(let f=0;f<4;f++){
+        box(iron,x+side*3.43,4.14+f*3.52,9,.11,2.21,1.68);
+        box(trim,x+side*3.48,3.01+f*3.52,9,.25,.15,2.06);
+      }
+    }
+  }
   function kongshavn(B,s,l){
     const p=sample(s,l),a=-Math.sign(l)*half;
     p.y=Math.max(sample(s,0).y+1,p.y);
     if(!clear(p,p.yaw+a,39,25))return;
     const {box,frame,panel,plate}=B;
+    const detailed=id==="kongsveien";
     frame(p,a);
     box(0x867e75,0,-6,0,37,14,25);
     box(0xd8c8ad,0,6.7,0,36,11.7,24);
     box(white,0,12.53,0,36.4,.52,24.64);
     for(let i=0;i<9;i++)for(let j=0;j<3;j++){
       panel(0xf2e2c7,-11+i*2.75,3.53+j*3.21,12.1,1.89,2.39);
-      panel(glass,-11+i*2.75,3.53+j*3.21,12.13,1.52,2.03)
+      if(!detailed)panel(glass,-11+i*2.75,3.53+j*3.21,12.13,1.52,2.03)
     }
     for(let k of [-1,1]){
       box(0xdfd2bb,k*15.19,9,9,6.8,18,6.8);
       box(white,k*15.19,17.6,9,7.5,.71,7.5);
       box(0x58534d,k*15.19,18.5,9,6.4,1.08,6.4);
-      for(let f=0;f<4;f++)for(const x of [-1,1])panel(glass,k*15.19+x*1.28,4.14+f*3.52,12.45,1.55,2.28);
+      if(!detailed)for(let f=0;f<4;f++)for(const x of [-1,1])panel(glass,k*15.19+x*1.28,4.14+f*3.52,12.45,1.55,2.28);
       box(white,15.19*k,22,9,.11,7.2,.11);
       box(scarlet,15.19*k+1.95,24,9,3.9,2.31,.07);
       box(white,15.19*k+1.95,24,9.05,3.9,.54,.09);
@@ -772,6 +812,7 @@ function makeDrivPlaces(T,api){
       box(navy,15.19*k+1.95,24,9.13,3.9,.29,.06);
       box(navy,15.19*k+1.31,24,9.13,.31,2.31,.06)
     }
+    if(detailed)schoolDetails(B);
     plate('KONGSHAVN',0,11.85,12.25,12.16,1.18,'#413f38')
   }
   const pine=0x574336,weathered=0x9a512f,slate=0x383e42,cream=0xf2ebd9;
