@@ -79,6 +79,11 @@ enum Checks {
         try tool("Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor", """
         [[ "$*" == *-DrivSensorOnly* && "$*" != *-DrivManualWatts=* ]] || exit 1
         [[ "$*" == *"-DrivMacBridge=$DRIV_MAC_BRIDGE"* ]] || exit 2
+        if [[ "$2" == *KongDrivGameMode ]]; then
+            [[ "$*" == *"-ExecCmds=r.PSO.EvictionTime 5"* ]] || exit 3
+        else
+            [[ "$*" != *"r.PSO.EvictionTime"* ]] || exit 4
+        fi
         test -f "$DRIV_MAC_BRIDGE/input.csv"
         if [[ "$*" == *"-DrivNorge=hamar-"* || "$*" == *"-DrivNorge=torrox-"* ]]; then
             test -n "$DRIV_STREAM_SIGNAL"
