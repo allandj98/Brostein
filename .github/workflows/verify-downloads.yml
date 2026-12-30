@@ -1,7 +1,7 @@
 name: Verify DRIV download buttons
 on:
   push:
-    branches: [release/launcher-beta-1]
+    branches: [release/mac-ride-1]
     paths: ['.github/workflows/verify-downloads.yml', 'Downloads/verify_site.py']
   workflow_dispatch:
 permissions:
