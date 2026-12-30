@@ -26,16 +26,16 @@ struct FRouteGallery {
             FSlateDrawElement::MakeBox(D.List,++D.Layer,D.Rect(X,Y,W,W*.5f),&Photo[K],ESlateDrawEffect::None,Col::White);
     }
     void Pair(FInk& D)const{
-        for(int K=0;K<2;++K){
-            float X=680.f+345.f*K;
-            bool Over=Texture[K].IsValid() && D.Hit(X,275,334,167,TEXT("photo:")+I(K+1));
-            D.Box(X-2,273,338,171,Over?Blue:Panel,3);
-            Draw(D,K,X,275,334);
-            if(Over){
-                D.Box(X+289,398,34,33,Op(Ink,.88f),9);
-                D.Seg(X+298,414,X+314,414,Paper,2);D.Seg(X+306,406,X+306,422,Paper,2);
-            }
+        const bool Over=Texture[0].IsValid() && D.Hit(680,249,386,193,TEXT("photo:1"));
+        D.Box(678,247,390,197,Over?Blue:Panel,4);
+        Draw(D,0,680,249,386);
+        if(Texture[1].IsValid()){
+            const bool Second=D.Hit(953,379,102,51,TEXT("photo:2"));
+            D.Box(951,377,106,55,Second?Blue:Paper,3);
+            Draw(D,1,953,379,102);
         }
+        D.Box(692,397,62,32,Op(Ink,.82f),9);
+        D.RawLabel(723,413,TEXT("1 / 2"),15,Paper,1,54,1);
     }
     void Enlarge(FInk& D,const FString& Name)const{
         D.Zones.Reset();
@@ -53,6 +53,22 @@ struct FRouteGallery {
 
 struct FRouteText {const TCHAR* Id;const TCHAR* First;const TCHAR* Second;const TCHAR* EnFirst;const TCHAR* EnSecond;};
 static const FRouteText RideGuide[]={
+    {TEXT("hamar-gasbu"),TEXT("Start inne i Vikingskipet, sykle opp til Gåsbu og tilbake til hallen."),
+     TEXT("Velg «Ta ett drag til» eller trykk E før rundkjøringa på vei ned."),
+     TEXT("Start inside Vikingskipet, climb to Gåsbu and ride back to the arena."),
+     TEXT("Select “One more climb” or press E before the roundabout on the way down.")},
+    {TEXT("hamar-tangen"),TEXT("Fra Vikingskipet gjennom Stange til Tangen."),
+     TEXT("Sving innom Romedal og klatre til Gåsbu før mål inne i hallen."),
+     TEXT("Start in Vikingskipet and ride through Stange to Tangen."),TEXT("Pass through Romedal and climb to Gåsbu before finishing in the arena.")},
+    {TEXT("torrox-frigiliana"),TEXT("Følg kysten fra Camping El Pino til Nerja."),
+     TEXT("Klatre til Frigiliana og trill ned mot Torrox på vei tilbake."),
+     TEXT("Follow the coast from Camping El Pino to Nerja."),TEXT("Climb to Frigiliana and descend towards Torrox on your way back.")},
+    {TEXT("torrox-competa"),TEXT("Start på Camping El Pino og følg kysten vestover til Algarrobo."),
+     TEXT("Klatre gjennom Sayalonga til Cómpeta før utforkjøringen mot Torrox."),
+     TEXT("Ride west along the coast from Camping El Pino to Algarrobo."),TEXT("Climb through Sayalonga to Cómpeta and descend towards Torrox.")},
+    {TEXT("torrox-gran-vuelta"),TEXT("Fra El Pino via Nerja og Frigiliana til Alto del Portichuelo og Cómpeta."),
+     TEXT("Kjør ned via Sayalonga til Algarrobo og følg kysten hjem."),
+     TEXT("Ride via Nerja and Frigiliana to Alto del Portichuelo and Cómpeta."),TEXT("Descend through Sayalonga to Algarrobo and follow the coast home.")},
     {TEXT("tryvann"),TEXT("Fra Gressbanen forbi Holmenkollbakken til Tryvannstårnet."),
      TEXT("Ta tiden på klatringen og trill ned via parkeringsplassen."),TEXT("Climb past the Holmenkollen ski jump to Tryvann Tower."),TEXT("Time your climb and roll back down through the car park.")},
     {TEXT("kongsveien"),TEXT("Start ved Operaen og følg trikkeskinnene opp Kongsveien."),

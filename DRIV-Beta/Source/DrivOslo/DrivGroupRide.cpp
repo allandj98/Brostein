@@ -1,6 +1,7 @@
 #include "DrivGroupRide.h"
 #include "DrivGameMode.h"
 #include "DrivBalance.h"
+#include "LiveDraft5A.h"
 #include "DrivManual.h"
 #include "Common/UdpSocketBuilder.h"
 #include "Containers/StringConv.h"
@@ -22,6 +23,12 @@ bool FDrivGroupRide::Open(bool Loop)
     if (Port<1024 || Port>65535 || (DrivManualWatts()<0 && !FParse::Param(Cmd,TEXT("DrivSensorOnly"))))
         return false;
     bLoop=Loop;
+    bPrivate5A=FParse::Param(Cmd,TEXT("DrivPrivate5A"));
+    int32 BikeId=0;
+    FParse::Value(Cmd,TEXT("KitBike="),BikeId);
+    bCanDraft=bPrivate5A && BikeId!=2 && !FParse::Param(Cmd,TEXT("DrivNoDraft"));
+    bStarted=false;
+    Clear();
     Bridge=FUdpSocketBuilder(TEXT("DrivGroup")).AsNonBlocking()
         .BoundToAddress(FIPv4Address::InternalLoopback).BoundToPort(0);
     return Active();
@@ -29,6 +36,7 @@ bool FDrivGroupRide::Open(bool Loop)
 
 void FDrivGroupRide::Close()
 {
+    Clear();
     if (!Bridge) return;
     Bridge->Close();
     if (ISocketSubsystem* Net=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)) Net->DestroySocket(Bridge);
@@ -38,6 +46,7 @@ void FDrivGroupRide::Close()
 void FDrivGroupRide::Clear()
 {
     for (FPeer& P:Peers) P=FPeer{};
+    Draft=0.;
     SecondsLeft=-1;
     Online=0;
     Gate=-1.;
@@ -74,6 +83,8 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
         !Digits(Fields[2],6)) return;
     if (Fields[1]==TEXT("-1")) { Clear(); return; }
     if (!Digits(Fields[1],12)) return;
+    const int32 Total=FCString::Atoi(*Fields[2]);
+    if(bPrivate5A && (Total<Lines.Num() || Total>100))return;
     const double Delay=FCString::Atod(*Fields[1])*.001;
     // Never release the gate from elapsed local time, only from a fresh
     // explicit zero. Once underway, losing the network never pauses the ride.
@@ -130,6 +141,7 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
             const bool Moving=!P.bPausedRide && !P.Traffic.Stopped();
             FString Out=FString::Printf(TEXT("D1|%.3f|%.3f|%d|%.1f|%.1f"),P.Metres,
                 Moving?P.Speed:0.,P.bReturning?-1:1,Moving?P.Rpm:0.,Moving?P.Power:0.);
+            if(bPrivate5A)Out=TEXT("D2|tryvann|")+Out.Mid(3);
             Out.ReplaceCharInline(TEXT(','),TEXT('.'));
             FTCHARToUTF8 Bytes(*Out);
             TSharedRef<FInternetAddr> To=Net->CreateInternetAddr();
@@ -151,7 +163,7 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
             Receive(FString(Input.Length(),Input.Get()),Now,End);
         }
     }
-    if (Now-LastRx>2. && Gate>=0.) Clear();
+    if (Now-LastRx>(bPrivate5A?1.3:2.) && Gate>=0.) Clear();
     if (!Connected() && Gate<0.) return;
     SecondsLeft=Gate==LastRx ? 0 : FMath::Max(1,FMath::CeilToInt32(Gate-Now));
     const double Step=FMath::Clamp(Dt,0.,.10);
@@ -170,6 +182,16 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
         Other.Travel+=FMath::Abs(Gap(Other.Display-Old,End));
         Other.Phase=Other.Crank.AdvanceBy(Step,Age<.65?Other.Rpm:0.,Other.Speed,Other.Phase);
     }
+    LiveDraft5A::Peer Nearby[MaxPeers];
+    int32 N=0;
+    for(int32 I=0;I<MaxPeers;++I){
+        const auto& R=Peers[I];
+        if(!R.Present())continue;
+        Nearby[N++]={R.Gap,R.Speed,LiveDraft5A::Lateral(I,R.Gap),R.Sign==(P.bReturning?-1:1)};
+    }
+    Draft=LiveDraft5A::Step(Draft,Step,P.Speed,
+        bCanDraft && bStarted && Connected() && !P.bPausedRide && !P.bDropped && !P.Traffic.Stopped(),
+        Now-LastRx,Nearby,N);
 }
 
 void ADrivPawn::PoseGroup()
@@ -189,7 +211,7 @@ void ADrivPawn::PoseGroup()
         if (Mesh->IsVisible()!=Visible) Mesh->SetVisibility(Visible);
         if (!Visible) continue;
         const double Dir=Peer.Sign;
-        const double Offset=(I%2==0?-.93:.93);
+        const double Offset=LiveDraft5A::Lateral(I,Peer.Gap);
         double S=Peer.Display;
         for (int32 Pass=0;Pass<I/2;++Pass)
         {

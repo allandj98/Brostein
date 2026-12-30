@@ -1,0 +1,13 @@
+{
+  "id": "tryvann",
+  "description": "Fra Gressbanen forbi Holmenkollbakken til Tryvannstårnet.",
+  "course": "DRIV-Beta/Content/DrivData/tryvann.csv",
+  "sources": {
+    "Trasé": "DRIV-Beta/Route/build_route.py",
+    "Tårn og parkering": "DRIV-Beta/Content/DrivData/tryvann-tarn.csv",
+    "Holmenkollen": "DRIV-Beta/Source/DrivOslo/TryvannHeritage.inl",
+    "Heiser": "DRIV-Beta/Source/DrivOslo/TryvannLifts.inl",
+    "Tryvannstårnet": "DRIV-Beta/Source/DrivOslo/TryvannTop.inl"
+  },
+  "notes": "De siste 422 meterne ligger i tryvann-tarn.csv. Sjekk også Sørkedalen og de to kombinasjonsrutene ved endringer på toppen."
+}

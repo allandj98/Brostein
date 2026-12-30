@@ -43,6 +43,8 @@ partial class Driv {
         string src=id+(checkpoint?".checkpoint":".ride");
         // Only profile recovery passes a null mode. Never replace a final receipt.
         bool recoverCheckpoint=!mode.HasValue&&!checkpoint&&!File.Exists(src);
+        // Keep resumable intervals available to the rider until explicitly archived.
+        if(recoverCheckpoint && File.Exists(id+".resume"))return false;
         if(recoverCheckpoint)src=id+".checkpoint";
         if(!File.Exists(src)||new FileInfo(src).Length>512||File.Exists(id+".error")||
            Course.ReadText(id+".ready")!="ready")return false;

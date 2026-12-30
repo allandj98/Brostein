@@ -119,6 +119,7 @@ private:
     int32 ShirtCount=0;
 
     #include "DrivPersona.inl"
+    #include "DrivLegs.inl"
     #include "DrivPersonaHead.inl"
     #include "DrivTeamHelmet.inl"
 
@@ -302,6 +303,10 @@ private:
         }
     }
 public:
+    void SetStroke(double Cycle,double Torque,double Standing)
+    {
+        if(Enabled)LoadStroke(Cycle,Torque,Standing);
+    }
     void AdjustCuff(TArray<FVector>* P,TArray<FVector>* N) const
     {
         if(Enabled && Persona==1) PoseTrim(P,N);

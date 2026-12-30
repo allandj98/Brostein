@@ -1,0 +1,11 @@
+{
+  "id": "lysebotn-sirdal",
+  "description": "Fra Lysebotn opp til Øygardstøl og over høyfjellet til Sirdal.",
+  "course": "DRIV-Beta/Content/DrivData/lysebotn.csv",
+  "sources": {
+    "Vei": "DRIV-Beta/Source/DrivOslo/LyseRoad.inl",
+    "Terreng": "DRIV-Beta/Source/DrivOslo/LyseTerrain.inl",
+    "Omgivelser": "DRIV-Beta/Source/DrivOslo/LyseScenery.inl"
+  },
+  "notes": "Hele den felles traséen fra første til siste punkt. Kontroller alle tre varianter ved endringer."
+}

@@ -26,6 +26,7 @@ partial class DrivSensor {
             Port.Indication(new byte[]{0x80,b[0],result});
             return Task.FromResult(true);
         }
+        internal void Clear(){writes.Clear();}
         internal void Expect(string expected) {
             string actual = string.Join(" ",writes);
             Check(expected == actual,"motor: expected ["+expected+"], got ["+actual+"]");
@@ -45,30 +46,69 @@ partial class DrivSensor {
         port.Indication(new byte[]{0x80,0x11,1});
         await MotorRefused(()=>port.Command(0),"late result reopened port");
     }
+    static async Task TestPower(){
+        var grid=PowerGrid.Decode(new byte[]{20,0,220,5,5,0});
+        Check(grid!=null && grid.Limit(1)==20 && grid.Limit(257)==255 && grid.Limit(1800)==1500,"FTMS watt range");
+        Check(PowerGrid.Decode(null)==null && PowerGrid.Decode(new byte[]{20,0,5,0,1,0})==null &&
+            PowerGrid.Decode(new byte[]{0,0,200,0,0,0})==null &&
+            PowerGrid.Decode(new byte[]{100,0,200,0,1,0})==null,"reject malformed and unsafe ranges");
+        Check(!FitnessLink.SupportsPower(null) && !FitnessLink.SupportsPower(new byte[]{0,0,0,0,8}) &&
+            !FitnessLink.SupportsPower(new byte[]{0,0,0,0,4,32,0,0}) &&
+            FitnessLink.SupportsPower(new byte[]{0,0,0,0,8,0,0,0}),"power target feature");
+        var target=new GradeRide("offline",100);
+        var origin=new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,47639);
+        var f=new MotorFixture();
+        var motor=new GradeMotor(f.Port,()=>target.Demand(f.Time),()=>f.Time);
+        Func<string,bool> send=x=>target.Input(System.Text.Encoding.ASCII.GetBytes("DRIV,offline,"+x),origin,f.Time);
+        foreach(string reject in new[]{"E,0","E-1,0","E0,1","E500,2","E1801,1","E999,1x","E050,0","E3e2,1"})
+            Check(!send(reject),"reject "+reject);
+        target.Power(0,8.5,84,200);Check(send("E420,0"),"ERG heartbeat");
+        await motor.Step();f.Expect(""); // never write against an unverified trainer
+        motor.Grid=grid;
+        await motor.Step();f.Expect("00 07 05-46-00");
+        f.Time=200;await motor.Step();f.Expect("05-5A-00"); // 90 W
+        for(int i=0;i<20;i++){
+            f.Time+=200;target.Power(f.Time,8.5,84,300);send("E420,0");await motor.Step();
+            Check(motor.Applied<=420,"overshoot");
+        }
+        Check(motor.Applied==420,"ERG target");
+        f.Clear();
+        f.Time+=200;send("E200,1");await motor.Step();f.Expect("05-8B-01"); // 395 W (25 W maximum after a stable hold)
+        f.Time+=10;target.Power(f.Time,8.5,36,340);await motor.Step();f.Expect("05-2D-00");
+        Check(motor.Relief,"cadence relief");
+        f.Time+=250;target.Power(f.Time,8.5,46,150);await motor.Step();f.Expect("");
+        f.Time+=250;target.Power(f.Time,8.5,57,150);await motor.Step();f.Expect("05-46-00");
+        Check(!motor.Relief,"cadence recovery");
+        send("6.0");await motor.Step();f.Expect("11-00-00-00-00-28-20");
+        Check(motor.Applied==0,"back to SIM");
+        send("E150,0");await motor.Step();f.Expect("05-46-00");
+        send("STOP");await motor.Step();f.Expect("11-00-00-00-00-28-20 08-01 01");
+        Check(motor.Applied==0,"no active target on pause");
+        send("E800,0");await motor.Step();f.Expect("00 07 05-46-00");
+        f.Time+=1500;await motor.Step();f.Expect("11-00-00-00-00-28-20 08-01 01");
+        f.Time+=1600;send("E300,0");await motor.Step();f.Expect(""); // no watts
+        target.Power(f.Time,8.5,-1,0);motor.CanSim=false;
+        await motor.Step();f.Expect("00 07 05-2D-00");
+        send("4.0");await motor.Step();f.Expect("05-14-00 08-01 01");
+        target.Power(f.Time,8.5,-2,200);send("E300,0");
+        f.Result=b=>(byte)(b[0]==5?3:1);
+        await MotorRefused(motor.Step,"rejected watt target");
+        Check(motor.Applied==0,"rejected target not confirmed");
+        int held,edges,serial;
+        RideBars.ClearKeys();RideBars.PublishKeys(4096);RideBars.PublishKeys(4096);
+        RideBars.Snapshot(out held,out edges,out serial);
+        Check(held==4096 && edges==4096,"right paddle press");
+        RideBars.Snapshot(out held,out edges,out serial);
+        Check(held==4096 && edges==0,"held vs rising edge");
+        RideBars.PublishKeys(0);RideBars.PublishKeys(16);RideBars.PublishKeys(0);
+        RideBars.Snapshot(out held,out edges,out serial);
+        Check(held==0 && edges==16,"short tap");
+        Console.WriteLine("U2 PASS / ERG, range, SIM, soft start, cadence guard, pause, dropout, buttons.");
+    }
     internal static async Task TestMotor() {
+        await TestPower();
         const string flat="11-00-00-00-00-28-20";
         const string start="00 07 "+flat;
-        var erg=new MotorFixture{Target=900};
-        await erg.Motor.Step();erg.Expect(start);
-        var power=erg.Motor.Power;
-        power.Configure(50,600,1);
-        activePower=power;
-        int originalGear=RideBars.Gear;
-        try{
-            power.Toggle();
-            RideBars.Shift(1);
-            erg.Time=100;await erg.Motor.Step();erg.Expect("05-9B-00");
-            erg.Time=600;await erg.Motor.Step();erg.Expect("");
-            RideBars.Shift(-1);
-            await erg.Motor.Step();erg.Expect("05-96-00");
-            Check(RideBars.Gear==originalGear,"ERG preserves gear");
-            power.Toggle();
-            erg.Time=700;await erg.Motor.Step();erg.Expect(flat);
-            power.Toggle();
-            erg.Time=800;await erg.Motor.Step();erg.Expect("05-96-00");
-            erg.Target=null;await erg.Motor.Step();
-            Check(power.Target==0 && power.Sent==0,"ERG released on pause");
-        }finally{activePower=null;}
         Check(!FitnessLink.SupportsSimulation(null) &&
               !FitnessLink.SupportsSimulation(new byte[]{0,0,0,0,0,32,0}) &&
               !FitnessLink.SupportsSimulation(new byte[]{255,255,255,255,255,223,255,255}) &&

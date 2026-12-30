@@ -18,6 +18,32 @@ static class RideBars {
     static readonly Guid Service=new Guid("0000fc82-0000-1000-8000-00805f9b34fb");
     static readonly object gearLock=new object();
     static int gear=12;
+    // The Unreal lobby routes *all* SF2 actions to the game. The legacy UI
+    // keeps using its original gear-only input and calibration mode.
+    internal static volatile bool UnrealInput;
+    static int held,edges,serial;
+    static long seenAt;
+    static readonly System.Diagnostics.Stopwatch ticks=System.Diagnostics.Stopwatch.StartNew();
+    internal static volatile int Battery=-1;
+    internal static void PublishKeys(int bits){
+        lock(gearLock){
+            seenAt=ticks.ElapsedMilliseconds;
+            if(bits==held)return;
+            edges|=bits&~held;held=bits;serial=(serial+1)&0x7fffffff;
+        }
+        var d=dispatcher;
+        if(!DrivSensor.Forward && d!=null && !d.HasShutdownStarted)d.BeginInvoke(new Action(Notify));
+    }
+    internal static void Snapshot(out int buttons,out int taps,out int id){
+        lock(gearLock){
+            buttons=ticks.ElapsedMilliseconds-seenAt<1250?held:0;
+            taps=edges;id=serial;edges=0;
+        }
+    }
+    internal static void ClearKeys(){
+        lock(gearLock){held=edges=0;serial=(serial+1)&0x7fffffff;}
+        Battery=-1;
+    }
     static CancellationTokenSource current;
     static TaskCompletionSource<int> choice;
     static volatile Keypad pad;
@@ -39,7 +65,6 @@ static class RideBars {
     static void Notify(){if(DrivSensor.Changed!=null)DrivSensor.Changed();}
     internal static void Shift(int direction){
         if(direction!=1 && direction!=-1)return;
-        if(DrivSensor.ErgShift(direction))return;
         lock(gearLock)gear=Math.Max(1,Math.Min(24,gear+direction));
         var d=dispatcher;
         if(d!=null && !d.HasShutdownStarted)d.BeginInvoke(new Action(Notify));
@@ -50,7 +75,7 @@ static class RideBars {
         Name=Devices[index];Devices=new string[0];choice.TrySetResult(index);Notify();
     }
     internal static void Disconnect(){
-        var c=current;current=null;pad=null;
+        var c=current;current=null;pad=null;ClearKeys();
         var waiting=choice;choice=null;
         Devices=new string[0];Name="";Problem="";Status="";
         if(c!=null)c.Cancel();
@@ -120,6 +145,7 @@ static class RideBars {
         const uint LeftSide=0x0100|0x0200|0x0400;
         const uint RightSide=0x1000|0x2000|0x4000;
         uint previous;
+        internal int Pressed {get{lock(this)return (int)previous;}}
         uint down=LeftSide,up=RightSide,first;
         internal volatile bool Seen,DownSeen,UpSeen,Custom;
         internal volatile int Learning;
@@ -189,7 +215,9 @@ static class RideBars {
                 if(pad!=this)return;
                 int delta;
                 if(!Read(b,out delta))return;
-                if(delta!=0 && pad==this)Shift(delta);
+                if(pad!=this)return;
+                if(UnrealInput){if(Learning==0)PublishKeys(Pressed);}
+                else if(delta!=0)Shift(delta);
             }catch(ObjectDisposedException){}catch(System.Runtime.InteropServices.COMException){}
         }
     }
@@ -200,6 +228,19 @@ static class RideBars {
             GattClientCharacteristicConfigurationDescriptorValue.Indicate;
         if(await c.WriteClientCharacteristicConfigurationDescriptorAsync(mode).AsTask(token)!=GattCommunicationStatus.Success)
             throw new InvalidOperationException("Styret godtar ikke tilkoblingen. Bruk piltastene.");
+    }
+    static async Task ReadBattery(GattDeviceService battery,Keypad feed,CancellationToken token){
+        try{
+            var chars=await battery.GetCharacteristicsAsync(BluetoothCacheMode.Cached).AsTask(token);
+            var level=chars.Characteristics.FirstOrDefault(x=>x.Uuid==new Guid("00002a19-0000-1000-8000-00805f9b34fb"));
+            if(level==null)return;
+            var raw=await level.ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(token);
+            var b=Bytes(raw.Value);
+            if(raw.Status==GattCommunicationStatus.Success && b.Length==1 && b[0]<=100 && pad==feed && Battery!=b[0]){
+                Battery=b[0];Notify();
+            }
+        }catch(OperationCanceledException){throw;}
+        catch(Exception){/* Optional Battery Service. Do not disconnect working buttons. */}
     }
     static async Task Connect(Bars bars,CancellationTokenSource session){
         var token=session.Token;
@@ -229,8 +270,10 @@ static class RideBars {
                     }
                     token.ThrowIfCancellationRequested();
                     session.CancelAfter(Timeout.Infinite);
-                    pad=feed;Status=feed.Guidance(bars.Type==7,false);Notify();
+                    ClearKeys();pad=feed;Status=feed.Guidance(bars.Type==7,false);Notify();
+                    var battery=result.Services.FirstOrDefault(x=>x.Uuid==new Guid("0000180f-0000-1000-8000-00805f9b34fb"));
                     for(int n=0;;n++){
+                        if(battery!=null && n%480==0)await ReadBattery(battery,feed,token);
                         await Task.Delay(250,token);
                         if(device.ConnectionStatus!=BluetoothConnectionStatus.Connected)
                             throw new InvalidOperationException("Mistet styret. Fortsett med piltastene.");
@@ -238,7 +281,7 @@ static class RideBars {
                         if(Status!=info){Status=info;Notify();}
                     }
                 }finally{
-                    if(pad==feed)pad=null;
+                    if(pad==feed){pad=null;ClearKeys();}
                     input.ValueChanged-=feed.Data;
                 }
             }finally{foreach(var s in result.Services)s.Dispose();}

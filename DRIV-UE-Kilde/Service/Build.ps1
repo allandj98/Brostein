@@ -56,7 +56,7 @@ foreach($name in 'Konto','Nett','DagbokLager','DagbokTall','Fit','FtmsStyring','
     Copy-Item -LiteralPath "$legacy\$name.cs" -Destination $src
 }
 Copy-Item -LiteralPath "$root\DRIV-Beta\Bridge\DrivSensor.cs" -Destination $src
-foreach($name in 'Backend','Sensors','Game','Groups','RideProgress'){
+foreach($name in 'Backend','Sensors','Recovery','Game','Groups','RideProgress'){
     if($Standalone -and $name -in 'Game','Groups'){continue}
     Copy-Item -LiteralPath "$PSScriptRoot\$name.cs" -Destination $src
 }
@@ -169,7 +169,7 @@ foreach($name in 'DRIV-Beta','DRIV-Kongsveien'){
     $path="$app\$name\Content\DrivData"
     $null=New-Item -ItemType Directory -Path $path -Force
     if($name -eq 'DRIV-Beta'){
-        foreach($road in 'lysebotn','kopparen','sorkedalen','tryvann-tarn','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-free-edges','oslo-3-kings','oslo-spesial'){
+        foreach($road in 'hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','lysebotn','kopparen','sorkedalen','tryvann-tarn','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-free-edges','oslo-3-kings','oslo-spesial'){
             $csv="$root\$name\Content\DrivData\$road.csv"
             if(Test-Path -LiteralPath $csv){Copy-Item -LiteralPath $csv -Destination $path}
         }
@@ -180,7 +180,7 @@ foreach($name in 'DRIV-Beta','DRIV-Kongsveien'){
 $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $gac="$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL"
 $meta=Get-ChildItem -Path "$([Environment]::GetFolderPath('ProgramFilesX86'))\Windows Kits\10\UnionMetadata\10.*\Windows.winmd" -File | Sort-Object FullName | Select-Object -Last 1
-$options=@('/nologo','/optimize+','/target:winexe','/main:Driv','/platform:x64','/define:DRIV_GUI','/codepage:65001',"/out:$app\Service.exe",'/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll',"/r:$framework\WPF\WindowsBase.dll","/r:$($meta.FullName)")
+$options=@('/nologo','/optimize+','/target:winexe','/main:Driv','/platform:x64','/define:DRIV_GUI','/codepage:65001',"/out:$app\Service.exe",'/r:System.Net.Http.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll',"/r:$framework\WPF\WindowsBase.dll","/r:$($meta.FullName)")
 foreach($lib in 'System.Runtime','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime','System.Speech'){
     $dll=Get-ChildItem -Path "$gac\$lib\v4.0_4.0.0.0_*\$lib.dll" -File | Select-Object -First 1
     if(!$dll){throw "Missing $lib"}

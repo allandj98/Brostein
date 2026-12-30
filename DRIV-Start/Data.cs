@@ -8,6 +8,26 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
+// Every reconnect belongs to this launch, including its control identity.
+// Never bind to another nearby trainer with a similar name or suffix.
+partial class DrivSensor {
+    static ulong pickedAddress, retryAddress;
+    static ulong[] visibleAddresses=new ulong[0];
+    internal static ulong SelectedAddress {get{return pickedAddress;}}
+    internal static string ForwardKey {get{var g=gradeRide;return g==null?"":g.Key;}}
+    internal static void RetryRide(ulong address,string key,double kg,RideBike bike,bool gravel){
+        if(address==0 || Busy)return;
+        retryAddress=address;
+        Scan();
+        if(!Busy){retryAddress=0;return;}
+        if(!string.IsNullOrEmpty(key)){
+            gradeRide=new GradeRide(key,GradePercent,kg,bike,gravel){Disabled=GradePercent==0};
+        }
+        Forward=true;
+    }
+    internal static void CancelRetry(){retryAddress=0;}
+}
+
 // Reuse the FTMS measurement decoder. No data is sent to the game port
 // before the user starts a trainer session. UI state lives on the dispatcher.
 partial class DrivSensor {
@@ -34,12 +54,23 @@ partial class DrivSensor {
     }
     internal static void Select(int n) {
         if(chosen==null||n<1||n>Devices.Length)return;
+        pickedAddress=visibleAddresses[n-1];
         Name=Devices[n-1];Devices=new string[0];chosen.TrySetResult(n);Changed();
     }
     static Task<int> Pick(List<Candidate> found) {
         var request=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         ui.BeginInvoke(new Action(delegate{
             if(Stop){request.TrySetResult(0);return;}
+            visibleAddresses=found.Select(x=>x.Address).ToArray();
+            if(retryAddress!=0){
+                int pick=Array.IndexOf(visibleAddresses,retryAddress);
+                retryAddress=0;
+                if(pick<0){request.TrySetResult(0);return;}
+                pickedAddress=found[pick].Address;
+                Name=found[pick].Name;
+                request.TrySetResult(pick+1);
+                return;
+            }
             chosen=request; Devices=found.Select(x=>(x.Name.Length>0?x.Name:"FTMS-rulle")+"  ·  "+(x.Address&65535UL).ToString("X4")).ToArray();Changed();
         }));
         return request.Task;
@@ -66,7 +97,7 @@ partial class DrivSensor {
         ui=Dispatcher.CurrentDispatcher; Stop=false;Busy=true;Problem="";GradeStatus="";gradeUnavailable=false;Changed();
         try{await Task.Run(new Func<Task>(Run));}
         catch(Exception e){if(!Stop)Problem=e.Message;}
-        finally{Disconnect();chosen=null;Busy=false;Changed();}
+        finally{Disconnect();retryAddress=0;chosen=null;Busy=false;Changed();}
     }
     internal static void CheckPulseMerge(int expected){
         var input=new Measurements();
@@ -236,6 +267,7 @@ sealed partial class Course {
             list.Add(k);
         }
         AddNorway(list,oslo);
+        AddScenicRoads(list,oslo);
         foreach(var r in list)r.Check(dir);
         if(File.Exists(Path.Combine(root,"Online.txt"))){
             var catalog=Rutepakker.CachedCatalog();
@@ -245,8 +277,34 @@ sealed partial class Course {
     }
     internal const string TrackId="ghettodromen";
     internal bool IsTrack {get{return Id==TrackId;}}
+    internal static bool IsScenicRoad(string id){
+        return id=="hamar-gasbu" || id=="hamar-tangen" || id=="torrox-frigiliana" || id=="torrox-competa" || id=="torrox-gran-vuelta";
+    }
+    static void AddScenicRoads(List<Course> list,string project){
+        var loops=new[]{
+            new {id="hamar-gasbu",title="Hamar · Gåsbubakken",rows=16193,via="Vikingskipet · Ingeberg · Korslund · Gåsbu · Hamar"},
+            new {id="hamar-tangen",title="Hamar · Tangenrunden",rows=39764,via="Vikingskipet · Stange · Tangen · Romedal · Gåsbu"},
+            new {id="torrox-frigiliana",title="Nerja og Frigiliana",rows=15354,via="Camping El Pino · Nerja · Frigiliana · Torrox"},
+            new {id="torrox-competa",title="Algarrobo og Cómpeta",rows=22977,via="Camping El Pino · Algarrobo · Sayalonga · Cómpeta"},
+            new {id="torrox-gran-vuelta",title="Gran Vuelta",rows=34086,via="El Pino · Nerja · Frigiliana · Torrox · Cómpeta · Algarrobo"}
+        };
+        foreach(var loop in loops){
+            string file=Path.Combine(project,"Content","DrivData",loop.id+".csv");
+            var points=ReadNorwayProfile(file,loop.rows,loop.rows);
+            if(points==null)continue;
+            bool hamar=loop.id.StartsWith("hamar-",StringComparison.Ordinal);
+            var ride=NorwayRoad(new Course{Id=loop.id,Title=loop.title,Region=hamar?"Norge":"Spania",
+                Type="Rundløype",Project=project,Data=file,Photo=loop.id,Params=" -DrivNorge="+loop.id,
+                Description=loop.via},points);
+            // Route coordinates are X north, Y east in metres for both regions.
+            var north=ride.East;
+            ride.East=ride.North;
+            ride.North=north;
+            list.Add(ride);
+        }
+    }
     internal static bool IsNorwayAddition(string id){
-        return id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
+        return IsScenicRoad(id) || id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
     }
     // Match the per-road station limits in the Unreal route loader.
     static double[][] ReadNorwayProfile(string path,int minRows=8000,int maxRows=35001){

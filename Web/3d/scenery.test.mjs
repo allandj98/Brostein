@@ -86,6 +86,120 @@ function discard(group){
   });
 }
 
+test('Kongshavn platform follows the grade and leaves room for the tram in both quality modes',
+  {skip:!canvas},()=>{
+    const game=simulation(),i=game.routes.findIndex(r=>r.id==='kongsveien');
+    for(const quality of [1,2]){
+      const scene=new T.Scene(),cam=new T.PerspectiveCamera();
+      const api=game.select(i,game.routes[i],scene,cam,new T.Vector3(0,1,0),quality);
+      const places=game.makeDrivPlaces(T,api),group=new T.Group();
+      scene.add(group);
+      const {stopAt,offset}=api.tram;
+      places.build(group,2080,2240);
+      group.updateMatrixWorld(true);
+      assert.ok(api.occupied(stopAt,offset-4));
+      for(const delta of [-9,0,9]){
+        const s=stopAt+delta,y=api.sample(s).y;
+        for(const lateral of [-2.5,-1.6,0,1.6]){
+          const p=api.sample(s,offset+lateral);
+          const ray=new T.Raycaster(new T.Vector3(p.x,y+5,p.z),new T.Vector3(0,-1,0),0,7);
+          const hit=ray.intersectObject(group,true)[0];
+          assert.ok(hit,'surface at '+s);
+          const height=hit.point.y-y;
+          if(lateral===-2.5)assert.ok(Math.abs(height-.89)<.1,'platform at '+s);
+          else assert.ok(height<.63,'clear track at '+s);
+        }
+      }
+      discard(group);places.dispose();
+    }
+  });
+
+test('Kongsveien keeps the school lamps clear of the road and runs one continuous tram',
+  {skip:!canvas},()=>{
+    const game=simulation(),i=game.routes.findIndex(r=>r.id==='kongsveien');
+    const scene=new T.Scene(),cam=new T.PerspectiveCamera();
+    const api=game.select(i,game.routes[i],scene,cam,new T.Vector3(0,1,0),2);
+    const places=game.makeDrivPlaces(T,api);
+    const school=new T.Group();
+    scene.add(school);
+    places.build(school,2140,2430);
+    const lamps=api.geo.art.kongsveien.filter(([s,,kind])=>kind===15&&s>=2140&&s<2430);
+    assert.equal(lamps.length,6);
+    for(const [s,l] of lamps){
+      const side=Math.sign(l),p=api.sample(s,0);
+      const ray=new T.Raycaster(new T.Vector3(p.x,p.y+3,p.z),
+        new T.Vector3(side*Math.cos(p.yaw),0,-side*Math.sin(p.yaw)),0,7);
+      const hit=ray.intersectObject(school,true)[0];
+      assert.ok(hit&&hit.distance>api.width(s)+1,'clear lamp at '+s);
+    }
+    discard(school);
+    const train=scene.getObjectByName('Ekebergbanen');
+    assert.equal(train.children.length,3);
+    const [rear,middle,front]=train.children;
+    const road=[];
+    for(let s=1816;s<=2874;s+=2)road.push(api.sample(s,0));
+    let previous,station=2240,stopped=0;
+    const stops=new Set(),crossings=new Set();
+    const visits=[];
+    for(const car of train.children){
+      for(const door of car.doors){
+        door.geometry.computeBoundingBox();
+        assert.ok(door.geometry.boundingBox.max.x<-1.5,'platform side only');
+      }
+    }
+    for(let tick=0;tick<=1280;tick++){
+      places.update(tick/4,station);
+      assert.ok(train.visible);
+      const p=middle.position;
+      let nearest=Infinity;
+      for(const [i,q] of road.entries()){
+        const distance=Math.hypot(p.x-q.x,p.z-q.z);
+        if(distance<nearest){nearest=distance;station=1816+i*2}
+      }
+      assert.ok(nearest>api.width(station)+2,'tram clearance at '+station);
+      assert.notEqual(front.lamps.getHex(),rear.lamps.getHex());
+      const destination=front.lamps.getHex()===0xffefa3?'13  Ljabru':'13  Øraker';
+      for(const cab of [front,rear]){
+        const visible=cab.signs.filter(sign=>sign.visible);
+        assert.equal(visible.length,1);
+        assert.equal(visible[0].name,destination);
+        assert.ok(visible[0].position.z*(cab===front?-1:1)>7);
+      }
+      if(station>=2240&&station<=2260)crossings.add(front.lamps.getHex());
+      if(previous){
+        const delta=p.distanceTo(previous);
+        assert.ok(delta<2.55,'continuous travel at '+station);
+        stopped=delta<.0001?stopped+1:0;
+        const schoolStop=Math.abs(station-api.tram.stopAt)<=2;
+        if(stopped>=16)stops.add(station<1850?'start':station>2840?'end':schoolStop?'school':'unexpected');
+        const slide=middle.doors[1].position.z;
+        for(const car of train.children){
+          assert.equal(car.doors[0].position.z,-slide);
+          assert.equal(car.doors[1].position.z,slide);
+        }
+        assert.ok(slide>=0&&slide<=.73);
+        if(slide>0)assert.ok(schoolStop&&delta===0,'doors only open at rest at school');
+        if(schoolStop&&delta===0){
+          if(stopped===1)visits.push({destination,positions:[]});
+          visits.at(-1).positions.push(slide);
+        }
+      }
+      previous=p.clone();
+    }
+    assert.deepEqual(stops,new Set(['start','school','end']));
+    assert.deepEqual(visits.map(v=>v.destination),['13  Ljabru','13  Øraker','13  Ljabru']);
+    for(const {positions} of visits){
+      assert.ok(positions.length>=31&&positions.length<=32,'eight seconds at school');
+      assert.equal(positions[0],0);
+      assert.equal(positions.at(-1),0);
+      assert.ok(positions.filter(x=>x===.73).length>=20,'five seconds fully open');
+      assert.ok(positions.some(x=>x>0&&x<.73),'sliding doors');
+    }
+    assert.equal(crossings.size,2);
+    places.dispose();
+    assert.equal(train.parent,null);
+  });
+
 test('Three clickable destination arches with nameplates stand beyond the right shoulder',
   {skip:!canvas},()=>{
     const game=simulation();
@@ -163,7 +277,7 @@ test('Three r180 builds DRIV roads, scenery, rider poses and traffic on the comp
     const checks={
       enebakk:[0,6940,12702,15798,25350,35290,38895,48375,58648,73484,83450],
       tryvann:[0,1550,2760,3690],ring3:[5028,6600,7290,10800],
-      'dawn-patrol':[0,420,20325,33900],kongsveien:[0,1960,2120,2730],
+      'dawn-patrol':[0,420,20325,33900],kongsveien:[0,1960,2120,2240,2300,2730],
       'oslo-spesial':[0,21326,42990,46244]
     };
     let total=0,legs=0;
@@ -198,6 +312,23 @@ test('Three r180 builds DRIV roads, scenery, rider poses and traffic on the comp
           rider.root.position.set(point.x,point.y,point.z);
           cam.position.set(point.x,point.y+2,point.z+4);
           for(const part of [road,nature,places])part.build(group,start,end);
+          if(leg.id==='kongsveien'&&start===2240){
+            const deck=group.children.filter(o=>o.isMesh&&o.material.isMeshStandardMaterial);
+            for(const station of [2278,2296,2376,2379.9,2380.1,2384]){
+              const p=api.sample(station,api.lane(station));
+              const ray=new T.Raycaster(new T.Vector3(p.x,p.y+1,p.z),new T.Vector3(0,-1,0),0,1.1);
+              const hit=ray.intersectObjects(deck,false)[0];
+              assert.ok(hit&&Math.abs(hit.point.y-p.y)<.05,'Kongshavn surface at '+station);
+              assert.equal(hit.object.material.name==='Kongshavn asphalt',station<2380);
+            }
+            const gravel=group.children.filter(o=>o.isMesh&&o.material.roughness===.99);
+            const down=new T.Vector3(0,-1,0);
+            for(const station of [2241,2281])for(const side of [-1,1]){
+              const p=api.sample(station,side*(api.width(station)+.21));
+              const ray=new T.Raycaster(new T.Vector3(p.x,p.y+1,p.z),down,0,1.5);
+              assert.ok(ray.intersectObjects(gravel,false).length,'Kongshavn shoulder '+station+' / '+side);
+            }
+          }
           if(start===0&&!leg.loop){
             // The timing line is station zero. The tyre and chase camera
             // both sit behind that line while waiting for the rider to start.

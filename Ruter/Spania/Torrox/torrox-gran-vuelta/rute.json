@@ -1,0 +1,13 @@
+{
+  "id": "torrox-gran-vuelta",
+  "description": "Fra El Pino via Nerja og Frigiliana til Alto del Portichuelo og Cómpeta. Ta veien ned gjennom Sayalonga og følg kysten hjem.",
+  "course": "DRIV-Beta/Content/DrivData/torrox-gran-vuelta.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/HamarSpania/courses.py",
+    "Felles terreng": "DRIV-Beta/Route/HamarSpania/torrox-relief.bin.gz",
+    "Landskap": "DRIV-Beta/Route/HamarSpania/torrox-gran-vuelta.bin.gz",
+    "Vegetasjon": "DRIV-Beta/Route/HamarSpania/torrox-gran-vuelta-green.bin.gz",
+    "Bygninger": "DRIV-Beta/Route/HamarSpania/torrox-gran-vuelta-places.bin.gz",
+    "El Pino og Torrox Park": "DRIV-Beta/Route/HamarSpania/torrox_park.py"
+  }
+}

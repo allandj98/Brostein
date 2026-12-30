@@ -104,13 +104,14 @@ export function alpineHud(html){
  replace("html+='<p>'+setupText(r)","html+=alpineSplit(routes[idx],r)+'<p>'+setupText(r)");
  replace("if(r.returning)record.courseSec=floor(r.courseSec);",
   "if(r.returning)record.courseSec=floor(r.courseSec);\n   if(record.completed&&Number.isFinite(r.climbStart))record.climbSec=floor(r.sec-r.climbStart);");
- replace("time(r.courseSec):'')+'</span></div><strong>'",
-  "time(r.courseSec):'')+(Number.isFinite(r.climbSec)?'<br>'+t('Klatretid','Climb time')+' '+time(r.climbSec):'')+'</span></div><strong>'");
+ replace("time(r.courseSec):'')+'</span>",
+  "time(r.courseSec):'')+(Number.isFinite(r.climbSec)?'<br>'+t('Klatretid','Climb time')+' '+time(r.climbSec):'')+'</span>");
  replace("$('status').innerHTML='<div><strong>'","$('status').innerHTML=course.alpine?alpineStatus(course,r,g):'<div><strong>'");
  // Interpolate the instant within the simulation step. Pause, Bluetooth and
  // manual power all share the ride clock. Leave total time and PB unchanged.
- replace('liveStep(r,dt,step);',
-  'if(c.alpine&&d<c.alpine.warmup&&next>=c.alpine.warmup)r.climbStart=r.sec-dt*(next-c.alpine.warmup)/(next-d);\n liveStep(r,dt,step);');
+ // Other ride hooks can sit between the generated line and liveStep.
+ const climbStart='if(c.alpine&&d<c.alpine.warmup&&next>=c.alpine.warmup)r.climbStart=r.sec-dt*(next-c.alpine.warmup)/(next-d);';
+ if(!source.includes(climbStart))replace('liveStep(r,dt,step);',climbStart+'\n liveStep(r,dt,step);');
  replace('if(trip.returning)return [finish];','if(trip.returning)return [finish];\n if(r.alpine)return alpineHighlights(r,finish);');
  return head+source;
 }

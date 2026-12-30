@@ -1,0 +1,98 @@
+// Protocol shared by the private server, the native UDP bridge and loopback tests.
+// Version changes whenever a route's station coordinates change. A room is one
+// course revision, independent of the older web server's timed segments.
+import { parseArgs } from 'node:util';
+import { isIPv4 } from 'node:net';
+
+export const courses = Object.freeze({
+  tryvann: {version:'5a-tryvann-tower-1', end:6012, loop:false},
+  kongsveien: {version:'5a-kongsveien-1', end:8964, loop:true},
+});
+export const MAX_RIDERS = 100, MAX_VISIBLE = 8;
+export const STALE_MS = 1500, REJOIN_MS = 30000;
+export const OFFLINE = 'G1|-1|0';
+export const validName = name => typeof name === 'string' && name.length <= 18 &&
+  /^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name) && name === name.trim();
+export const validCode = code => typeof code === 'string' && /^[A-Z0-9]{8,32}$/.test(code);
+export const validRoute = route => typeof route === 'string' && Object.hasOwn(courses, route);
+export function validPoint(p, route) {
+  return validRoute(route) && Array.isArray(p) && p.length === 5 && p.every(Number.isFinite) &&
+    p[0] >= 0 && p[0] <= courses[route].end && p[1] >= 0 && p[1] <= 40 &&
+    (p[2] === 1 || (p[2] === -1 && !courses[route].loop)) &&
+    p[3] >= 0 && p[3] <= 260 && p[4] >= 0 && p[4] <= 3500;
+}
+export function readSample(text, route) {
+  const [tag, id, ...fields] = text.split('|');
+  if (tag !== 'D2' || id !== route || fields.length !== 5 ||
+      fields.some(f => !/^-?\d{1,5}(?:\.\d{1,6})?$/.test(f))) return null;
+  const p = fields.map(Number);
+  if (p[3] === -1) p[3] = 0; // Cadence sensor unavailable.
+  return validPoint(p, route) ? p : null;
+}
+
+// G1 is parsed in DrivGroupRide.cpp. Only visible occupants enter the frame.
+export function toGame({online, peers}, route) {
+  if (!Number.isInteger(online) || online < 1 || online > MAX_RIDERS ||
+      !Array.isArray(peers) || peers.length > Math.min(online - 1, MAX_VISIBLE)) return OFFLINE;
+  let text = 'G1|0|' + online;
+  const seen = new Set();
+  for (const entry of peers) {
+    if (!Array.isArray(entry)) return OFFLINE;
+    const [id, name, ...p] = entry;
+    if (!Number.isSafeInteger(id) || id < 1 || seen.has(id) ||
+        !validName(name) || !validPoint(p, route)) return OFFLINE;
+    seen.add(id);
+    text += '\n' + [id, name, p[0].toFixed(3), p[1].toFixed(3), p[2],
+      Math.round(p[3]), Math.round(p[4])].join('|');
+  }
+  return Buffer.byteLength(text) < 2048 ? text : OFFLINE;
+}
+
+// Bounded newline-delimited JSON. Discard malformed streams as a whole.
+export function receive(socket, limit, onFrame) {
+  let buffer = '';
+  socket.setEncoding('utf8');
+  socket.setNoDelay(true);
+  socket.on('data', chunk => {
+    buffer += chunk;
+    try {
+      for (;;) {
+        const i = buffer.indexOf('\n');
+        if (i > limit || (i < 0 && buffer.length > limit)) return socket.destroy();
+        if (i < 0) break;
+        const data = JSON.parse(buffer.slice(0, i));
+        buffer = buffer.slice(i + 1);
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return socket.destroy();
+        onFrame(data);
+        if (socket.destroyed) break;
+      }
+    } catch { socket.destroy(); }
+  });
+}
+export function send(socket, message) {
+  if (!socket.destroyed && socket.writable && socket.writableLength < 4096)
+    socket.write(JSON.stringify(message) + '\n');
+}
+export function cli(bridge) {
+  const keys = ['host','route','port',...(bridge ? ['udp','name','ca'] : ['cert','key'])];
+  const {values} = parseArgs({options:Object.fromEntries(keys.map(k => [k,{type:'string'}]))});
+  values.host ??= '127.0.0.1';
+  if (!isIPv4(values.host) || !/^(127\.0\.0\.1$|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(values.host))
+    throw Error('Velg 127.0.0.1 eller en privat IPv4-adresse.');
+  if (values.host !== '127.0.0.1' && (bridge ? !values.ca : !values.cert || !values.key))
+    throw Error('Privat nett krever TLS. Oppgi --cert og --key hos verten og --ca på broen.');
+  values.port ??= '45670';
+  if (bridge) values.udp ??= '45671';
+  for (const k of bridge ? ['port','udp'] : ['port']) {
+    if (!/^\d{4,5}$/.test(values[k]) || +values[k] < 1024 || +values[k] > 65535)
+      throw Error('Ugyldig port.');
+    values[k] = +values[k];
+  }
+  values.route ??= 'tryvann';
+  if (!validRoute(values.route)) throw Error('Velg --route tryvann eller kongsveien.');
+  if (bridge && !validName(values.name)) throw Error('Bruk --name og et kallenavn på 1–18 tegn.');
+  values.code = process.env.DRIV_ROOM_CODE;
+  if ((bridge || values.code !== undefined) && !validCode(values.code))
+    throw Error('Sett DRIV_ROOM_CODE til romkoden, 8–32 store bokstaver og tall.');
+  return values;
+}

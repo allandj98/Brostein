@@ -1,5 +1,4 @@
 using System;
-using Forms=System.Windows.Forms;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -16,6 +15,7 @@ partial class DrivSensor {
     static volatile GradeRide gradeRide;
     static volatile bool gradeUnavailable;
     static volatile Task gradeWorker;
+    internal static volatile bool CanPower,CanSim;
     // Sample controller/UDP changes once per frame during a controlled ride.
     // This is not the write frequency. GradeMotor gates each acknowledged write.
     const int ControlPollMs=15;
@@ -28,10 +28,13 @@ partial class DrivSensor {
     internal static void BeginForward(ProcessStartInfo start,bool trainer,double kg=90,RideBike bike=null,bool gravel=false) {
         EndForward();RideBars.CancelLearn();
         if(!trainer)return;
+        int held,edges,revision;
+        RideBars.Snapshot(out held,out edges,out revision);
         var percent=GradePercent;
-        if(!gradeUnavailable && (percent==50 || percent==100)){
+        if((!gradeUnavailable && (percent==50 || percent==100)) || RideBars.Paired){
             var ride=new GradeRide(Guid.NewGuid().ToString("N"),percent,kg,bike,gravel);
             start.Arguments+=" -DrivControl="+ride.Key;
+            if(percent==0 || gradeUnavailable)ride.Disabled=true;
             gradeRide=ride;
         }
         Forward=true;
@@ -46,13 +49,20 @@ partial class DrivSensor {
     // Compare gears using exactly the same terrain and flywheel speed. A
     // simultaneous change in either must never be treated as a quick shift.
     struct GradeDemand {
-        internal readonly int Gear;
+        internal readonly int Gear,Watts,Rpm,Measured;
+        internal readonly bool Smooth;
+        // A stopped crank must shed load even if the flywheel still spins.
+        // -1 = no cadence sensor. -2 = a previously supplied value expired.
+        internal bool Slow(bool recovering){
+            return Rpm==-1 ? Measured<10 : Rpm<(recovering?50:40);
+        }
         readonly int road;
         readonly double speed,kg,drag;
         internal readonly byte Crr;
         // FTMS wind coefficient resolution is 0.01 kg/m.
         internal byte Wind {get{return (byte)Math.Round(drag*100);}}
-        internal GradeDemand(int road,int gear,double speed,double kg,byte rolling,double drag){
+        internal GradeDemand(int road,int gear,double speed,double kg,byte rolling,double drag,int watts=0,bool smooth=false,int rpm=-1,int measured=0){
+            Watts=watts;Smooth=smooth;Rpm=rpm;Measured=measured;
             this.road=road;Gear=gear;this.speed=speed;this.kg=kg;Crr=rolling;this.drag=drag;
         }
         internal int AtGear(int gear){return GradeRide.Geared(road,gear,speed,kg,Crr,drag);}
@@ -66,7 +76,10 @@ partial class DrivSensor {
         readonly string prefix;
         readonly int scale;
         long wattsAt=-10000,gradeAt=-10000,reportAt=-10000;
-        int target,shown;
+        int target,shown,watts,rpm=-1,measured;
+        bool smooth;
+        long buttonAt=-10000;
+        internal volatile GradeMotor LiveMotor;
         readonly double kg,drag;
         readonly byte baseCrr,gravelCrr;
         byte rolling;
@@ -78,7 +91,7 @@ partial class DrivSensor {
             Key=key;prefix="DRIV,"+key+",";scale=percent;kg=riderKg+bike.Kg;
             rolling=baseCrr=bike.Rolling(gravel);gravelCrr=bike.Rolling(true);drag=bike.TrainerDrag;
         }
-        internal void Power(long when,double velocity=8.5){lock(this){wattsAt=when;speed=velocity;}}
+        internal void Power(long when,double velocity=8.5,int cadence=-1,int actual=0){lock(this){wattsAt=when;speed=velocity;rpm=cadence;measured=actual;}}
         // Resolve the change in wheel force of a virtual transmission into
         // an equivalent FTMS grade. At cog 12 the original grade is untouched.
         // Gravity scales with ratio, aerodynamic power with ratio cubed.
@@ -103,6 +116,19 @@ partial class DrivSensor {
                     RideBars.Shift(v=="UP"?1:-1);
                     return true; // never count a keyboard event as an active grade
                 }
+                // E<watts>,<smooth>. Always require a fresh signed-in ride
+                // heartbeat and a separate recent measurement in Demand().
+                if(v.Length>=4 && v.Length<=7 && v[0]=='E' && v[1]!='0' && v[v.Length-2]==',' &&
+                        (v[v.Length-1]=='0' || v[v.Length-1]=='1')){
+                    int w=0;
+                    for(int i=1;i<v.Length-2;i++){
+                        if(v[i]<'0' || v[i]>'9')return false;
+                        w=w*10+v[i]-'0';
+                    }
+                    if(w<1 || w>1800)return false;
+                    watts=w;smooth=v[v.Length-1]=='1';stopped=false;gradeAt=when;
+                    return true;
+                }
                 // Mixed routes use the original ",100" marker for gravel.
                 // Treat it as a surface flag, never a raw trainer instruction.
                 bool gravel=v.EndsWith(",100",StringComparison.Ordinal);
@@ -118,6 +144,7 @@ partial class DrivSensor {
                     n=n*10+v[i]-'0';
                 }
                 if(n>(negative?20:160))return false;
+                watts=0;
                 target=(negative?-n:n)*scale/10; // tenths to hundredths of a percent
                 rolling=gravel?gravelCrr:baseCrr;
                 gradeAt=when;stopped=false;return true;
@@ -127,8 +154,23 @@ partial class DrivSensor {
             lock(this){
                 if(Disabled || stopped || now-wattsAt>=3000 || now-gradeAt>=1500 ||
                    now<wattsAt || now<gradeAt)return null;
-                return new GradeDemand(target,RideBars.Gear,speed,kg,rolling,drag);
+                return new GradeDemand(target,RideBars.Gear,speed,kg,rolling,drag,watts,smooth,rpm,measured);
             }
+        }
+        // Separate from power packets. An active handlebar can never keep a
+        // stale trainer session alive. Edges survive a quick tap between polls.
+        internal void Buttons(UdpClient udp,IPEndPoint game,long now){
+            if(now-buttonAt<50)return;
+            var m=LiveMotor;
+            int applied=Disabled || m==null?0:m.Applied;
+            int flags=(CanPower&&!Disabled?1:0)|(m!=null&&m.Relief&&!Disabled?2:0)|
+                (CanSim&&!Disabled?4:0)|(RideBars.Paired?8:0);
+            int held,edges,id;
+            RideBars.Snapshot(out held,out edges,out id);
+            string body=string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "U{0:X5}{1:X5}{2:X4}{3:X1}{4:X4}",held,edges,applied,flags,(int)now&65535);
+            var bytes=Encoding.ASCII.GetBytes(prefix+body);
+            udp.Send(bytes,bytes.Length,game);buttonAt=now;
         }
         internal void Report(UdpClient udp,IPEndPoint game,long now) {
             int g=Disabled?-1:RideBars.Gear;
@@ -141,7 +183,8 @@ partial class DrivSensor {
     static void Feedback(UdpClient udp,IPEndPoint game,long now,Measurements data) {
         var ride=gradeRide;
         if(!Forward || ride==null)return;
-        ride.Power(data.LastPower,data.RollerSpeed(now));
+        int rpm,w;data.Spin(now,out rpm,out w);
+        ride.Power(data.LastPower,data.RollerSpeed(now),rpm,w);
         if(gradeUnavailable)ride.Disabled=true;
         var from=new IPEndPoint(IPAddress.Loopback,0);
         try{
@@ -150,6 +193,7 @@ partial class DrivSensor {
                 ride.Input(packet,from,now);
             }
             ride.Report(udp,game,now);
+            ride.Buttons(udp,game,now);
         } catch(SocketException ex){
             // Windows can return ICMP port-unreachable while UE starts.
             if(ex.SocketErrorCode!=SocketError.ConnectionReset && ex.SocketErrorCode!=SocketError.WouldBlock)
@@ -184,75 +228,6 @@ partial class DrivSensor {
         if(failure!=null)throw failure;
     }
 
-    static volatile PowerLock activePower;
-    internal static bool ErgShift(int delta){
-        var power=activePower;
-        return power!=null && power.Adjust(delta,true);
-    }
-
-    sealed class PowerLock {
-        internal volatile int Target,Sent;
-        internal volatile bool Ready,Closed;
-        int low,high,step,selected;
-        internal bool Configure(int min,int max,int increment){
-            if(increment<=0 || max<min)return false;
-            low=min+Math.Max(0,(50-min+increment-1)/increment)*increment;
-            if(low>Math.Min(600,max))return false;
-            high=low+(Math.Min(600,max)-low)/increment*increment;
-            step=increment*Math.Max(1,(5+increment-1)/increment);
-            selected=low+Math.Max(0,(Math.Min(150,high)-low)/increment)*increment;
-            Ready=true;
-            return true;
-        }
-        internal void Reset(){lock(this){Ready=false;Target=Sent=0;}}
-        internal void Toggle(){lock(this){if(Ready)Target=Target==0?selected:0;}}
-        internal bool Adjust(int direction,bool bar){
-            lock(this){
-                if(!Ready || (bar && Target==0))return false;
-                selected=Math.Max(low,Math.Min(high,selected+direction*step));
-                if(Target!=0)Target=selected;
-                return true;
-            }
-        }
-        internal void Open(){
-            var thread=new Thread(new ThreadStart(Panel));
-            thread.IsBackground=true;
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-        }
-        void Panel(){
-            using(var form=new Forms.Form())
-            using(var timer=new Forms.Timer()){
-                form.Text="DRIV  /  Wattlock";
-                form.TopMost=true;
-                form.ControlBox=false;
-                form.FormBorderStyle=Forms.FormBorderStyle.FixedToolWindow;
-                form.ClientSize=new System.Drawing.Size(284,72);
-                form.StartPosition=Forms.FormStartPosition.Manual;
-                form.Left=16;form.Top=150;
-                var label=new Forms.Label{Left=8,Top=7,Width=270,Height=22};
-                var down=new Forms.Button{Left=6,Top=32,Width=65,Height=32,Text="-"+step+" W"};
-                var up=new Forms.Button{Left=213,Top=32,Width=65,Height=32,Text="+"+step+" W"};
-                var toggle=new Forms.Button{Left=73,Top=32,Width=138,Height=32};
-                form.Controls.AddRange(new Forms.Control[]{label,down,toggle,up});
-                down.Click+=delegate{Adjust(-1,false);};
-                up.Click+=delegate{Adjust(1,false);};
-                toggle.Click+=delegate{Toggle();};
-                timer.Interval=100;
-                timer.Tick+=delegate{
-                    if(Closed){form.Close();return;}
-                    lock(this){
-                        form.Visible=Ready;
-                        label.Text=(Sent!=Target?"Venter på rulla":Sent==0?"Bakker":"ERG aktiv")+"   |   Mål "+selected+" W";
-                        toggle.Text=Target==0?"Lås ERG":"Tilbake til bakker";
-                    }
-                };
-                timer.Start();
-                Forms.Application.Run(form);
-            }
-        }
-    }
-
     sealed class GradeWorker {
         internal volatile bool End;
         GradeRide bound;
@@ -261,6 +236,7 @@ partial class DrivSensor {
             return bound.Demand(Clock.ElapsedMilliseconds);
         }
         internal async Task RunAsync(BluetoothLEDevice device,GattDeviceService service){
+            CanPower=CanSim=false;
             using(var link=new FitnessLink(device,service)){
                 var motor=new GradeMotor(link.Port,Desired,()=>Clock.ElapsedMilliseconds);
                 string warning=null;
@@ -268,37 +244,32 @@ partial class DrivSensor {
                     ShowGrade("Sjekker om rulla støtter automatisk motstand …");
                     if(!await link.Discover()){
                         gradeUnavailable=true;
-                        ShowGrade("Kun målinger. Fant ikke FTMS for bakkesimulering.");
+                        ShowGrade("Kun målinger. Fant ikke FTMS-styring.");
                         return;
                     }
-                    bool supported=motor.Power.Configure(link.MinW,link.MaxW,link.StepW);
-                    motor.Power.Reset();
-                    bool opened=false;
-                    ShowGrade("Stigning støttes. DRIV ber om styring ved start.");
+                    motor.CanSim=CanSim=link.Sim;motor.Grid=link.Grid;CanPower=link.Grid!=null;
+                    ShowGrade(CanPower?(CanSim?"Rulla støtter SIM og ERG.":"Kun ERG. SIM gir målinger uten motstand."):
+                        "SIM støttes. ERG krever bekreftet wattområde.");
                     while(!End && Running){
                         var next=gradeRide;
                         if(bound!=next){
                             await motor.Release();
                             bound=next;
+                            if(bound!=null)bound.LiveMotor=motor;
                         }
                         if(link.Port.Lost)throw new InvalidOperationException("Styring mistet. Koble til rulla på nytt.");
-                        if(Desired().HasValue && !link.Enabled)await link.Enable();
+                        var want=Desired();
+                        if(want.HasValue && (want.Value.Watts>0?CanPower:CanSim) && !link.Enabled)await link.Enable();
                         await motor.Step();
-                        if(supported && Desired().HasValue){
-                            activePower=motor.Power;
-                            motor.Power.Ready=true;
-                            if(!opened){motor.Power.Open();opened=true;}
-                        }
                         await Task.Delay(bound!=null?ControlPollMs:65);
                     }
                 }catch(Exception e){
                     warning=e is InvalidOperationException && e.Message.StartsWith("FTMS ")
                         ? e.Message : "Sjekk rulla og koble til på nytt.";
+                    CanPower=CanSim=false;
                     if(bound!=null)bound.Disabled=true;
                     gradeUnavailable=true;
                 }
-                motor.Power.Closed=true;
-                if(activePower==motor.Power)activePower=null;
                 try{await motor.Release();}
                 catch(Exception){warning="Nullstilling ubekreftet. Sjekk rulla.";gradeUnavailable=true;}
                 if(warning!=null)ShowGrade("Kun målinger. "+warning);

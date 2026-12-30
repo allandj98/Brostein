@@ -10,6 +10,8 @@
 *.drv binary
 *.bin binary
 *.gz binary
+*.dmap binary
+*.part[0-9][0-9] binary
 *.bgra binary
 *.pcm binary
 *.ico binary

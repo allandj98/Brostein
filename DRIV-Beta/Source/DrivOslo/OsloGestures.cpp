@@ -269,7 +269,7 @@ void FOsloGestures::Apply(ADrivPawn& P,FDrivRiders& B)
     X.HillTime=P.Grade>4.?FMath::Max(0.,X.HillTime)+Dt:P.Grade<1.?FMath::Min(0.,X.HillTime)-Dt:0.;
     if(X.Hand==EHand::Bars && Dt>0.){
         const bool Kick=Now>4. && ((P.Power>=365. && X.LastPower<365.) ||
-            (P.Power>=540. && X.LastPower<540.) || (P.Bunch.Event==1 && P.Metres>18196. && P.Metres<18203.));
+            (P.Power>=540. && X.LastPower<540.) || (P.CityEvent==1 && P.Metres>18196. && P.Metres<18203.));
         if(Now-X.Check>18. && Kick && P.Speed>2.)X.Check=Now;
         if(Calm && Now-X.Check>1.3 && X.Requested==EHand::Bars){
             if(!X.ManualShades && !X.Shades.IsEmpty() && (X.Raised?X.HillTime< -9.:X.HillTime>17.))

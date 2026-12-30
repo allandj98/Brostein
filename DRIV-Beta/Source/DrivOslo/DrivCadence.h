@@ -18,7 +18,7 @@ struct FDrivCadence
     }
 
     double Rpm=0., Start=0., Advance=0., Rate=0., Elapsed=0., Duration=0.;
-    double AdvanceBy(double Dt, double Cadence, double Speed, double Phase)
+    double AdvanceBy(double Dt, double Cadence, double Speed, double Phase,double Ahead=0.)
     {
         if (Cadence>0.)
         {
@@ -37,7 +37,13 @@ struct FDrivCadence
                 Elapsed=0.;
                 // In this rig the right pedal is level at 1/4 or 3/4 turn.
                 // Settle forwards. At very low speeds simply take the load off.
-                Advance=.25+.5*std::ceil(2.*(Phase-.25+.04*Rate))-Phase;
+                // Right-hand bends have positive signed curvature. Right pedal
+                // is at the top at phase zero. Only choose a new resting point
+                // once, as cadence drops to zero. Never turn a stopped crank.
+                const bool Corner=Speed>=4. && Speed*Speed*std::abs(Ahead)>1.22;
+                const double Rest=Corner ? (Ahead>0. ? 0. : .5) : .25;
+                const double Period=Corner ? 1. : .5;
+                Advance=Rest+Period*std::ceil((Phase-Rest+.04*Rate)/Period)-Phase;
                 if (Speed<1. || Rate<.89) Advance=.09*Rate;
                 Duration=2.*Advance/Rate;
             }

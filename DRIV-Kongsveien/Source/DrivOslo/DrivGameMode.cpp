@@ -1,4 +1,5 @@
 #include "DrivGameMode.h"
+#include "Engine/World.h"
 #include "DrivManual.h"
 #include "DrivPath.h"
 #include "DrivPackPath.h"
@@ -82,7 +83,9 @@ void ADrivPawn::BeginPlay()
     OsloSanta->RegisterComponent();
     OsloSanta->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour")));
     WaveAtRider(OsloSanta,0.,true);
-    for (int32 J=0;J<FDrivRiders::Count;++J)
+    int32 RoomPort=0;
+    const int32 Slots=FParse::Value(FCommandLine::Get(),TEXT("DrivGroupPort="),RoomPort)?FDrivGroupRide::MaxPeers:0;
+    for (int32 J=0;J<Slots;++J)
     {
         UProceduralMeshComponent* Other=NewObject<UProceduralMeshComponent>(this);
         Other->SetupAttachment(GetRootComponent());
@@ -140,7 +143,6 @@ void ADrivPawn::BeginPlay()
         CaptureHz=FMath::Clamp(CaptureHz,24,60);
         bQuickShots=FParse::Param(FCommandLine::Get(), TEXT("DrivContact"));
         bBench=FParse::Param(FCommandLine::Get(), TEXT("DrivBench"));
-        bFullPack=FParse::Param(FCommandLine::Get(), TEXT("DrivPeloton"));
         UE_LOG(LogTemp,Display,TEXT("DRIV: Offline preview. %d samples, %d vertices, materials %d"),Path.Num(),int32(HeroBuffers.Clip.Verts),int(bMaterialReady));
     }
     if (!bBatchPhotos && !bShowcase)
@@ -173,6 +175,7 @@ void ADrivPawn::BeginPlay()
     }
     bDataReady = true;
     ResetRide(0.);
+    SetupTraining();
     if (!bBatchPhotos && !bShowcase) UE_LOG(LogTemp,Display,TEXT("DRIV: Ride ready. Sensor only %d."),int(bSensorOnly));
     if (bBatchPhotos)
     {
@@ -261,7 +264,7 @@ void ADrivPawn::Animate(bool bFirst)
     const TArray<FProcMeshTangent> Tangents;
     for (int32 K=0;K<=Pacers.Num();++K)
     {
-        if (K && !bFirst && (!bGroup || (!bFullPack && K>3) || bReturning || IsPhotoTour())) continue;
+        if (K && !bFirst) continue;
         UProceduralMeshComponent* Mesh=K ? Pacers[K-1].Get() : Rider.Get();
         const double Gap=DrivSpin::Gap(K,Support);
         const double Cycle=K ? GroupCycle.Phase[K] : Phase;
@@ -341,22 +344,8 @@ void ADrivPawn::Pose()
     FRotator Lean = Tangent.Rotation();
     Lean.Roll=DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Phase,Rise,LoadBlend);
     Rider->SetWorldLocationAndRotation(Base,Lean);
+    PoseRival();
     if (GroupRide.Active()) PoseGroup();
-    else for (int32 I=0;I<Pacers.Num();++I)
-    {
-        const int32 K=I+1;
-        const double S=Metres+DrivSpin::Gap(K,Support);
-        UProceduralMeshComponent* Other=Pacers[I].Get();
-        const bool Visible=bGroup && (bFullPack || K<=3) && !bReturning && !IsPhotoTour();
-        if (Other->IsVisible()!=Visible) Other->SetVisibility(Visible);
-        if (!Visible) continue;
-        const auto& RiderPose=PacerAt(K,S);
-        FRotator Turn=RiderPose.Axis.Rotation();
-        const double Cycle=GroupCycle.Phase[K];
-        const double OtherBank=FMath::RadiansToDegrees(FMath::Atan(Speed*Speed*Curvature(S)/9.80665));
-        Turn.Roll=DrivBalance::RollDegrees(FMath::Clamp(OtherBank,-30.,30.),Cycle,Effort.Stance(K),LoadBlend);
-        Other->SetWorldLocationAndRotation(RiderPose.Base,Turn);
-    }
     Rider->SetHiddenInGame(CameraMode==1);
     FVector Rig,Aim;
     double Field;

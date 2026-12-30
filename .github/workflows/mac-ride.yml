@@ -1,0 +1,104 @@
+name: DRIV Mac Unreal and Bluetooth
+on:
+  push:
+    branches: [release/mac-ride-1]
+    paths: ['MacRide/**', 'Mac/Runtime.swift', 'Mac/Live.swift', '.github/workflows/mac-ride.yml']
+permissions:
+  contents: read
+jobs:
+  project:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare public Unreal sources and deterministic package
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:RUNNER_TEMP 'DRIV-Mac'
+          python MacRide/Project/make_project.py $project
+          if ($LASTEXITCODE) {throw 'Game generation failed'}
+          python MacRide/Bridge/patch.py $project
+          if ($LASTEXITCODE) {throw 'Trainer integration failed'}
+          python MacRide/pack.py $project "$env:RUNNER_TEMP/pkg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ride-project
+          path: ${{ runner.temp }}/pkg/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  launcher:
+    needs: project
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Mac
+            MacRide
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ride-project
+          path: ${{ runner.temp }}/pkg
+      - name: Build universal app and test archive, updates, offline, trainer and simulated editor
+        run: bash MacRide/Build.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ride-app
+          path: ${{ runner.temp }}/out/DRIV-Launcher-Mac.zip
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  publish:
+    needs: launcher
+    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/release/mac-ride-1' && !github.event.deleted && contains(github.event.head_commit.message, '[ship]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: allandj98/DRIV
+      TAG: mac-ride-beta-2
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: ride-*
+          merge-multiple: true
+          path: packages
+      - name: Publish versioned Mac downloads only after successful checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd packages
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/release/mac-ride-1" --jq .object.sha)" = "$GITHUB_SHA"
+          wc -c *.zip
+          sha256sum *.zip | tee SHA256SUMS.txt
+          gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title 'DRIV Mac · Unreal beta 2' \
+            --notes 'Last ned DRIV-Launcher-Mac.zip. Du trenger Unreal Engine 5.9, Xcode og Metal. Launcheren henter DRIV-prosjektet og 19 ruter selv. Bluetooth leser watt via FTMS eller Cycling Power, uten ERG. Innloggede turer lagres lokalt. Intel og Apple Silicon. Testutgave uten Apple-notarisering. Oppstart med ekte Unreal og fysisk rulle gjenstår å teste.' \
+            DRIV-Launcher-Mac.zip DRIV-Mac-Project.zip SHA256SUMS.txt
+      - name: Verify both files without signing in
+        run: |
+          set -euo pipefail
+          mkdir verify && cd verify
+          for f in DRIV-Launcher-Mac.zip DRIV-Mac-Project.zip; do
+            curl --proto '=https' --proto-redir '=https' -fLsS --retry 5 --retry-all-errors --max-time 120 "https://github.com/$GH_REPO/releases/download/$TAG/$f" -o "$f"
+          done
+          sha256sum --check ../packages/SHA256SUMS.txt
+  download:
+    needs: publish
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - name: Simulate a clean install from the public launcher URL
+        run: |
+          set -euo pipefail
+          curl -fLsS --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors 'https://github.com/allandj98/DRIV/releases/download/mac-ride-beta-2/DRIV-Launcher-Mac.zip' -o launcher.zip
+          ditto -x -k launcher.zip app
+          codesign --verify --strict app/DRIV.app
+          app/DRIV.app/Contents/MacOS/DRIV --check

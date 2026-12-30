@@ -32,8 +32,9 @@ private:
     // Extra metal parts occupy the existing opaque section. Indexed rings
     // share their edges, with no additional material, tick or draw call.
     void Hardware(TArray<FVector>& P,TArray<FVector>& N,TArray<FVector2D>& UV,
-                  TArray<FColor>& Paint,TArray<int32>& Faces,bool TimeTrial)
+                  TArray<FColor>& Paint,TArray<int32>& Faces,int32 Model)
     {
+        const bool TimeTrial=Model==2;
         const FColor Machined(167,178,188),Brushed(99,112,122),Graphite(44,49,58), Black(22,25,31);
         const FVector Axle(-51.4,0.,34.), Crank=Centre(), Y=FVector::RightVector;
         auto Vertex=[&](FVector Point,FVector Normal,FColor Shade)
@@ -137,11 +138,12 @@ private:
                 {
                     const double B=A+Slot;
                     const FVector V(std::cos(B),0.,std::sin(B));
-                    const FVector CentreSlot=Brake+V*6.81-Y*.025;
+                    const FVector CentreSlot=Brake+V*6.61-Y*.052;
                     const FVector Cut(-V.Z*.55,0.,V.X*.55);
                     Link(CentreSlot-Cut,CentreSlot+Cut,.13,.13,Graphite);
                 }
             }
+            #include "DrivWheelDetail.inl"
             if(TimeTrial && J==0)
             {
                 // Two slightly dished carbon panels meet the deep rear rim.
@@ -155,7 +157,7 @@ private:
                         const double Angle=Side*6.283185307179586*K/Sectors;
                         const FVector Axis(std::cos(Angle),0.,std::sin(Angle));
                         const FVector Normal=(Axis*.102+Y*Side).GetSafeNormal();
-                        const FColor Panel=K%22<2 ? FColor(49,48,76) : FColor(29,31,43);
+                        const FColor Panel=K%22<2 ? FColor(89,80,165,160) : K%22==3 ? FColor(149,183,108,160) : FColor(28,29,43,160);
                         Vertex(Hub+Y*(Side*2.65)+Axis*2.15,Normal,Panel);
                         Vertex(Hub+Y*(Side*.46)+Axis*23.5,Normal,K==0 ? FColor(96,88,232) : Panel);
                     }
@@ -456,7 +458,7 @@ public:
                 A.Z-=.84*FMath::Clamp((30.-A.Z)/10.,0.,1.);
             });
             HardwareStart=P.Num();
-            Hardware(P,N,UV,Palettes[0][0],Faces,Model==2);
+            Hardware(P,N,UV,Palettes[0][0],Faces,Model);
             HardwareEnd=P.Num();
             // Fit the wheel in local space once, before steering and rolling.
             // More tyre width leaves the 34 cm rolling radius unchanged.

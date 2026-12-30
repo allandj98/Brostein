@@ -119,21 +119,45 @@ function makeDrivRider(T, config={}) {
   root.name = 'DRIV cyclist';
   root.add(rig);
   const bike = [1,2].includes(config.bike) ? config.bike : 0;
-  const kit = (config.kit ?? 0xfa531c) & 0xffffff;
+  const kit = config.brostein ? 0x181818 : (config.kit ?? 0xfa531c) & 0xffffff;
   const tall = Math.max(-.12,Math.min(.12,(Number(config.height)||1.85)-1.85));
   const resources = [];
   let animate = null, alive = true, rotation = 0, lastTime;
   let phase = 0, slope = 0, clock = 0, rise = 0;
   const keep = item => (resources.push(item),item);
-  const ready = loadDrivWebClip().then(clip => {
+  const ready = loadDrivWebClip().then(async clip => {
+    const logos = config.brostein && await Promise.all(['__BROSTEIN_LOGO__','__BROSTEIN_B__'].map(async src=>{
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return image;
+    }));
     if (!alive) return;
     const {frames, vertices, indices, rear, front, shirt, split, moving, uv, rgb, rest, poses} = clip;
+    const bodyUV = logos ? uv.slice() : uv;
+    function artwork(bib) {
+      const canvas=document.createElement('canvas');
+      canvas.width=1024; canvas.height=768;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,1024,768);
+      ctx.fillStyle='#181818';ctx.fillRect(bib?64:0,0,1024,768);
+      if(bib) ctx.drawImage(logos[1],370,110,330,530);
+      else ctx.drawImage(logos[0],369,145,286,306);
+      const map=new T.CanvasTexture(canvas);
+      map.flipY=false; map.colorSpace=T.SRGBColorSpace; map.anisotropy=4;
+      return map;
+    }
     const paint = new Float32Array(vertices*3);
     const work = new T.Color(), jersey = new T.Color(kit);
     const skin = config.skin == null ? null : new T.Color(config.skin);
     const accent = [0x16aabb,0xde8a43,0x6058e8][bike];
     const tube = [0x08354a,0x4b3027,0x1a1839][bike];
     // The DRV2 topology separates frame, rider, jersey and each wheel.
+    // DRV2 arm grids: include both cuff bands, stopping before bare skin.
+    const sleeves = logos && new Set();
+    if (logos) for (const arm of [102054,112992]) {
+      for (let k=arm; k<arm+15*18*6; k++) sleeves.add(indices[k]);
+    }
     const bicycle = new Uint8Array(vertices);
     for (let k=0;k<55050;k++) bicycle[indices[k]]=1;
     for (let i=0;i<vertices;i++) {
@@ -143,6 +167,15 @@ function makeDrivRider(T, config={}) {
       if (bicycle[i]) {
         if (color===0x72dddc) work.setHex(accent);
         if (color===0x57acab || color===0x183349) work.setHex(tube);
+      } else if (logos && sleeves.has(i)) {
+        work.copy(jersey);
+      } else if (logos && i>=19052 && i<19596) {
+        work.setHex(0xffffff);
+        const u=2*(i-front);
+        bodyUV[u]=Math.max(.1,Math.min(.96,.52+(rest.pos[j+1])/1660));
+        bodyUV[u+1]=rest.pos[j]<-2600 ? Math.max(.02,Math.min(.98,.5+(11750-rest.pos[j+2])/1160)) : .02;
+      } else if (logos && ((i>=19700 && i<20000)||(i>=21250 && i<21500)) && b>r && b<80) {
+        work.copy(jersey);
       } else if (i >= shirt) {
         // Keep the baked occlusion but let the texture select the dye.
         const ao = r > g*1.8 ? .3 + .7*work.r : .095;
@@ -154,8 +187,8 @@ function makeDrivRider(T, config={}) {
       }
       work.toArray(paint,j);
     }
-    const opaque = keep(new T.MeshStandardMaterial({vertexColors:true, roughness:.69, metalness:.035}));
-    const jerseyMap = keep(drivWebJersey(T,kit));
+    const opaque = keep(new T.MeshStandardMaterial({vertexColors:true, map:logos?keep(artwork(true)):null, roughness:.69, metalness:.035}));
+    const jerseyMap = keep(logos?artwork(false):drivWebJersey(T,kit));
     const jerseyMaterial = keep(new T.MeshStandardMaterial({
       vertexColors:true, map:jerseyMap, roughness:.83, metalness:0
     }));
@@ -206,7 +239,7 @@ function makeDrivRider(T, config={}) {
     const body=mesh(front,vertices,33348,indices.length,[opaque,jerseyMaterial]);
     body.name='DRIV road rig';
     const geom=body.geometry;
-    geom.setAttribute('uv',new T.BufferAttribute(uv,2));
+    geom.setAttribute('uv',new T.BufferAttribute(bodyUV,2));
     geom.addGroup(0,split-33348,0);
     geom.addGroup(split-33348,indices.length-split,1);
     geom.boundingSphere=new T.Sphere(new T.Vector3(0,.9,0),1.25);

@@ -1,0 +1,10 @@
+{
+  "id": "maridalen",
+  "description": "Start ved Teknisk museum, følg Maridalsvannet til Skar og sykle tilbake via Kirkeby.",
+  "course": "DRIV-Beta/Content/DrivData/maridalen.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/Maridalen/roads.py",
+    "Omgivelser": "DRIV-Beta/Content/DrivData/maridalen-scene.csv",
+    "Landemerker": "DRIV-Beta/Source/DrivOslo/MaridalenArt.inl"
+  }
+}

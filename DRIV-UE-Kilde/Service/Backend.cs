@@ -91,6 +91,7 @@ partial class Driv {
         }
         DrivSensor.Changed=delegate{dirty=true;};
 #if STANDALONE
+        LoadPasswordProfile();
         RestoreLocalProfile();
 #else
         StartServer();
@@ -173,7 +174,7 @@ partial class Driv {
         Directory.CreateDirectory(dir);
         kit=Outfit.Catalog(Path.Combine(Home,"Utstyr.csv"));
         rider=Rider.Read(dir);
-        routes=Course.Load(Root,dir).Where(c=>c.Region=="Norge").ToList();
+        routes=Course.Load(Root,dir).Where(c=>c.Region=="Norge"||c.Region=="Spania").ToList();
         selected=routes.Find(c=>c.Id==rider.Last)??routes.First();
         career=new Karriere(dir,Home,routes);
         ResetExtras();
@@ -313,6 +314,7 @@ partial class Driv {
             return;
         }
 #endif
+        if(action=="resume" || action=="saveInterrupted"){ContinueSaved(action=="saveInterrupted");return;}
         if(SensorAction(action,value))return;
         if(action=="quick"||action=="ride"||action=="preview"||action=="probe"){
             if(action=="probe"&&!testing)throw new InvalidOperationException();
@@ -337,6 +339,7 @@ partial class Driv {
             cache=new Dictionary<string,object>();
             if(loggedIn){
                 cache["routes"]=routes.Select(RouteDto).ToArray();
+                RecoveryState(cache);
 #if STANDALONE
                 cache["groups"]=new object[0];
 #else
@@ -353,6 +356,10 @@ partial class Driv {
         d["error"]=errorText; d["message"]=messageText;
 #if STANDALONE
         d["standalone"]=true; d["guest"]=loggedIn&&guest; d["name"]=loggedIn?localName:"";
+        if(!loggedIn && passwordProfile!=null){
+            d["localAvailable"]=true;
+            d["localUser"]=passwordProfile.username;
+        }
 #else
         d["name"]=loggedIn?konto.Name:"";
 #endif
@@ -361,6 +368,7 @@ partial class Driv {
         d["finished"]=finished; d["switched"]=lastSwitch; d["version"]=++version;
         d["gamePid"]=InProcess?parent.Id:game!=null?game.Id:0;
         d["rideArgs"]=rideArgs??"";
+        d["routePrefs"]=loggedIn?Path.Combine(dir,"routes-v1.json"):"";
         d["world"]=Riding?WorldName(selected):"";
         d["preview"]=Riding&&preview;
         if(loggedIn)SensorState(d);
