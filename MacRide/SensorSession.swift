@@ -50,7 +50,12 @@ final class SensorSession {
         let key = UUID()
         result = ResultLog(id:key,started:Date(),route:name)
         self.diary = diary
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("DRIV-BLE-"+key.uuidString,isDirectory:true)
+#if BROSTEIN_PACKAGED
+        let parent = Installation.cache
+#else
+        let parent = FileManager.default.temporaryDirectory
+#endif
+        directory = parent.appendingPathComponent("DRIV-BLE-"+key.uuidString,isDirectory:true)
         try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
     }
     func sample(_ watts:Int,_ rpm:Int,_ bpm:Int,_ active:Bool) throws {

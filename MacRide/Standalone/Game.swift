@@ -1,29 +1,45 @@
 import AppKit
 
-// Keep the same local diary as Beta 3, without linking its installer.
-enum Installation {
-    static let home = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
-        .appendingPathComponent("no.driv.mac.ride",isDirectory:true)
-}
-
 @MainActor
 final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     private var child: Process?
     private var quitting = false
     private let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
-    private var contents: URL { helpers.appendingPathComponent("DrivOslo.app/Contents") }
-    var photo: URL { contents.appendingPathComponent("UE/DrivOslo/Content/Rides/RoutePhotos/kongsveien-1.jpg") }
-
-    func start(watts: Int, bridge: URL?, finished: @escaping (String?) -> Void) throws {
+    func start(content: CourseTransfer, watts: Int, bridge: URL?, finished: @escaping (String?) -> Void) throws {
         guard child == nil else { throw CocoaError(.executableLoad) }
+        let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge)
+        task.terminationHandler = { process in
+            DispatchQueue.main.async {
+                self.child = nil
+                let ok = process.terminationReason == .exit && process.terminationStatus == 0
+                finished(ok ? nil : "Spillet stoppet (kode \(process.terminationStatus)).")
+                if self.quitting { NSApp.reply(toApplicationShouldTerminate:true) }
+                else { NSApp.activate(ignoringOtherApps:true) }
+            }
+        }
+        try task.run()
+        child = task
+    }
+
+    static func process(helpers:URL,content:CourseTransfer,watts:Int,bridge:URL?) -> Process {
         let task = Process()
-        task.executableURL = contents.appendingPathComponent("MacOS/DrivOslo")
+        task.executableURL = helpers.appendingPathComponent("DrivOslo.app/Contents/MacOS/DrivOslo")
         task.currentDirectoryURL = helpers
         var args = ["-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0",
-                    "-windowed", "-ResX=1440", "-ResY=810", "-ExecCmds=r.PSO.EvictionTime 5",
-                    "-nosplash", "-noanalytics", "-saveddirsuffix=KongPilot"]
+                    "-windowed", "-ResX=1440", "-ResY=810",
+                    "-nosplash", "-noanalytics", "-saveddirsuffix=Brostein"]
         var env = ProcessInfo.processInfo.environment
-        env["DRIV_STREAM_SIGNAL"] = nil
+        let id = content.files.id
+        let level = "/Engine/Maps/Entry"
+        if id == "kongsveien" {
+            args.insert(level + "?game=/Script/DrivOslo.KongDrivGameMode",at:0)
+            args.append("-ExecCmds=r.PSO.EvictionTime 5")
+        } else {
+            args.insert(level,at:0)
+            if id != "tryvann" { args.append("-DrivNorge=" + id) }
+        }
+        env["BROSTEIN_CONTENT"] = content.install.project.appendingPathComponent("Content").path
+        env["DRIV_STREAM_SIGNAL"] = content.signal?.path
         env["DRIV_MAC_BRIDGE"] = nil
         if let bridge {
             env["DRIV_MAC_BRIDGE"] = bridge.path
@@ -37,17 +53,7 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = FileHandle.nullDevice
         task.standardError = FileHandle.nullDevice
-        task.terminationHandler = { process in
-            DispatchQueue.main.async {
-                self.child = nil
-                let ok = process.terminationReason == .exit && process.terminationStatus == 0
-                finished(ok ? nil : "Spillet stoppet (kode \(process.terminationStatus)).")
-                if self.quitting { NSApp.reply(toApplicationShouldTerminate:true) }
-                else { NSApp.activate(ignoringOtherApps:true) }
-            }
-        }
-        try task.run()
-        child = task
+        return task
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
