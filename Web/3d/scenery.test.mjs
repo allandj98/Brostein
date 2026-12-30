@@ -163,7 +163,7 @@ test('Three r180 builds DRIV roads, scenery, rider poses and traffic on the comp
     const checks={
       enebakk:[0,6940,12702,15798,25350,35290,38895,48375,58648,73484,83450],
       tryvann:[0,1550,2760,3690],ring3:[5028,6600,7290,10800],
-      'dawn-patrol':[0,420,20325,33900],kongsveien:[0,1960,2120,2730],
+      'dawn-patrol':[0,420,20325,33900],kongsveien:[0,1960,2120,2240,2300,2730],
       'oslo-spesial':[0,21326,42990,46244]
     };
     let total=0,legs=0;
