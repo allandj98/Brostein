@@ -140,7 +140,14 @@ test('Kongsveien keeps the school lamps clear of the road and runs one continuou
     for(let s=1816;s<=2874;s+=2)road.push(api.sample(s,0));
     let previous,station=2240,stopped=0;
     const stops=new Set(),crossings=new Set();
-    for(let tick=0;tick<=1000;tick++){
+    const visits=[];
+    for(const car of train.children){
+      for(const door of car.doors){
+        door.geometry.computeBoundingBox();
+        assert.ok(door.geometry.boundingBox.max.x<-1.5,'platform side only');
+      }
+    }
+    for(let tick=0;tick<=1280;tick++){
       places.update(tick/4,station);
       assert.ok(train.visible);
       const p=middle.position;
@@ -163,11 +170,31 @@ test('Kongsveien keeps the school lamps clear of the road and runs one continuou
         const delta=p.distanceTo(previous);
         assert.ok(delta<2.55,'continuous travel at '+station);
         stopped=delta<.0001?stopped+1:0;
-        if(stopped>=16)stops.add(station<1850?'start':station>2840?'end':'unexpected');
+        const schoolStop=Math.abs(station-api.tram.stopAt)<=2;
+        if(stopped>=16)stops.add(station<1850?'start':station>2840?'end':schoolStop?'school':'unexpected');
+        const slide=middle.doors[1].position.z;
+        for(const car of train.children){
+          assert.equal(car.doors[0].position.z,-slide);
+          assert.equal(car.doors[1].position.z,slide);
+        }
+        assert.ok(slide>=0&&slide<=.73);
+        if(slide>0)assert.ok(schoolStop&&delta===0,'doors only open at rest at school');
+        if(schoolStop&&delta===0){
+          if(stopped===1)visits.push({destination,positions:[]});
+          visits.at(-1).positions.push(slide);
+        }
       }
       previous=p.clone();
     }
-    assert.deepEqual(stops,new Set(['start','end']));
+    assert.deepEqual(stops,new Set(['start','school','end']));
+    assert.deepEqual(visits.map(v=>v.destination),['13  Ljabru','13  Øraker','13  Ljabru']);
+    for(const {positions} of visits){
+      assert.ok(positions.length>=31&&positions.length<=32,'eight seconds at school');
+      assert.equal(positions[0],0);
+      assert.equal(positions.at(-1),0);
+      assert.ok(positions.filter(x=>x===.73).length>=20,'five seconds fully open');
+      assert.ok(positions.some(x=>x>0&&x<.73),'sliding doors');
+    }
     assert.equal(crossings.size,2);
     places.dispose();
     assert.equal(train.parent,null);

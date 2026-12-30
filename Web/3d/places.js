@@ -490,6 +490,24 @@ function makeDrivPlaces(T,api){
     const localTram=tram&&id==='kongsveien';
     const car=new T.Group(),B=builder(car);
     const end=localTram?-section:0;
+    // Collect all leaves travelling the same way in one mesh per car.
+    // Local -X stays on the platform side even when the shuttle reverses.
+    const leaves=localTram?[builder(car),builder(car)]:null;
+    function entrance(z){
+      B.box(ink,-1.526,1.68,z,.04,2.7,1.52);
+      B.box(0x344854,-1.55,1.72,z,.024,2.42,1.31);
+      B.box(0x132530,-1.57,2.2,z,.024,.94,1.12);
+      B.box(0xffedba,-1.57,2.85,z,.025,.08,1.17);
+      B.box(0xffcb49,-1.6,.38,z,.26,.09,1.48);
+      for(const side of [-1,1]){
+        B.box(0xeebf49,-1.58,1.65,z+side*.54,.038,2.35,.046);
+        const leaf=leaves[side<0?0:1],at=z+side*.365;
+        leaf.box(0x0c4d76,-1.61,1.72,at,.05,2.58,.73);
+        leaf.box(ink,-1.645,2.14,at,.026,1.39,.58);
+        leaf.box(glass,-1.663,2.14,at,.012,1.28,.49);
+        leaf.box(steel,-1.645,1.72,z+side*.022,.025,2.54,.04);
+      }
+    }
     // Trim the straight body at the cab seam on the two outer cars.
     function box(col,x,y,z,w,h,l){
       if(!end)return B.box(col,x,y,z,w,h,l);
@@ -506,7 +524,9 @@ function makeDrivPlaces(T,api){
       box(ink,k*1.473,2.24,0,.065,1.49,14.26);
       box(tram?0x9bdbe9:scarlet,k*1.47,1.38,0,.05,.132,14.43);
       for(let j=-5;j<=5;j++){
-        const door=(j+4)%4===0;
+        // Leave the cab ends clear of the sloping platform ramps.
+        const door=(j+4)%4===0&&!(localTram&&end*j>0);
+        if(localTram&&k<0&&door){entrance(j*1.21);continue}
         if(door)box(tram?0x0c4d76:scarlet,k*1.522,1.83,j*1.21,.079,2.37,1.42);
         box(door?ink:glass,k*(door?1.57:1.511),2.25,j*1.21,.033,door?1.06:1.02,door?.96:1.055);
         if(door)box(steel,k*1.59,1.81,j*1.21,.029,2.29,.048)
@@ -523,6 +543,7 @@ function makeDrivPlaces(T,api){
       B.rod(iron,[0,4.54,1.32],[0,5.21,0],.066);
       box(iron,0,5.23,0,1.72,.082,.076)
     }
+    if(leaves)car.doors=leaves.map(leaf=>leaf.finish());
     if(end)osloCab(car,B,end,cap);
     B.finish();return car
   }
@@ -638,17 +659,34 @@ function makeDrivPlaces(T,api){
     }
     api.scene.add(train);
     // Metres along the rails, not along the inside or outside lane of a bend.
-    const speed=10,ramp=8,stop=5,margin=18;
-    const run=(length-2*margin)/speed+ramp,leg=run+stop;
-    function update(seconds,s){
-      const time=(seconds+42)%(2*leg),back=time>=leg,t=Math.min(time%leg,run);
+    const speed=10,ramp=8,terminalWait=5,margin=18;
+    const platform=path[(stopAt-start)/step].length;
+    const lower=platform-margin,upper=length-margin-platform;
+    const dwell=8,leg=(lower+upper)/speed+2*ramp+dwell+terminalWait;
+    function travel(distance,t){
+      const run=distance/speed+ramp;
       const ease=x=>speed*x*x/(2*ramp);
-      const d=t<ramp?ease(t):t>run-ramp?length-2*margin-ease(run-t):speed*(t-ramp/2);
-      const center=back?length-margin-d:margin+d;
+      if(t>=run)return distance;
+      if(t<ramp)return ease(t);
+      if(t>run-ramp)return distance-ease(run-t);
+      return speed*(t-ramp/2);
+    }
+    function update(seconds,s){
+      const time=(seconds+42)%(2*leg),back=time>=leg,t=time%leg;
+      const first=back?upper:lower,second=back?lower:upper;
+      const sinceArrival=t-(first/speed+ramp);
+      let center=platform;
+      if(sinceArrival<0)center+=(back?1:-1)*(first-travel(first,t));
+      else if(sinceArrival>dwell)center+=(back?-1:1)*travel(second,sinceArrival-dwell);
+      // Half a second of interlock before opening and after closing.
+      const u=clamp(Math.min(sinceArrival,dwell-sinceArrival)-.5,0,1);
+      const slide=.73*u*u*(3-2*u);
       const ahead=locate(center).s-s;
       train.visible=ahead>-125&&ahead<(full?430:290);
       if(!train.visible)return;
       for(const [i,car] of train.children.entries()){
+        car.doors[0].position.z=-slide;
+        car.doors[1].position.z=slide;
         if(car.lamps){
           car.lamps.set((i===0)!==back?0xff3030:0xffefa3);
           car.signs[0].visible=!back;
