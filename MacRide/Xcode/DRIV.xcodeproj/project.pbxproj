@@ -1,0 +1,295 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		FAEA57620DF756468359EF2F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Runtime.swift;
+			sourceTree = "<group>";
+		};
+		F9AC9554330EFD9D85BEACE8 = {
+			isa = PBXBuildFile;
+			fileRef = FAEA57620DF756468359EF2F;
+		};
+		6C1E533546F3178924611437 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Live.swift;
+			sourceTree = "<group>";
+		};
+		263933E513BA0656071A5458 = {
+			isa = PBXBuildFile;
+			fileRef = 6C1E533546F3178924611437;
+		};
+		5E85DDCC2E3427350DD3DBF5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Account.swift;
+			sourceTree = "<group>";
+		};
+		4420CED19BE3ECE5C5CF4FA9 = {
+			isa = PBXBuildFile;
+			fileRef = 5E85DDCC2E3427350DD3DBF5;
+		};
+		D022261D21203C516C23934C = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = App.swift;
+			sourceTree = "<group>";
+		};
+		35E681CED07B5C47AEA084EC = {
+			isa = PBXBuildFile;
+			fileRef = D022261D21203C516C23934C;
+		};
+		31674C6EC487552477883DEA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Checks.swift;
+			sourceTree = "<group>";
+		};
+		B39E3A79705A676F7C42A7EA = {
+			isa = PBXBuildFile;
+			fileRef = 31674C6EC487552477883DEA;
+		};
+		D5FA38A5A0C57C0633ECAF1E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Install.swift;
+			sourceTree = "<group>";
+		};
+		1DDCF6C5105BF1289CB0673E = {
+			isa = PBXBuildFile;
+			fileRef = D5FA38A5A0C57C0633ECAF1E;
+		};
+		59F80BF196E1E0B24FE9A320 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SensorSession.swift;
+			sourceTree = "<group>";
+		};
+		A8FD241C9F29DF759EE3EBC0 = {
+			isa = PBXBuildFile;
+			fileRef = 59F80BF196E1E0B24FE9A320;
+		};
+		9108CABAE0216A3513979E2D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Trainer.swift;
+			sourceTree = "<group>";
+		};
+		9CAE8B6D74CE23A43EA7DFA8 = {
+			isa = PBXBuildFile;
+			fileRef = 9108CABAE0216A3513979E2D;
+		};
+		68BE4ACA9F421723C635E584 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		3789D240F4557A55114927A6 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.json;
+			path = project.json;
+			sourceTree = "<group>";
+		};
+		59CDB36C2D76F5592BE6F862 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = DRIV.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		6BBCC287AF963E4E4A6A80F8 = {
+			isa = PBXGroup;
+			children = (
+				FAEA57620DF756468359EF2F,
+				6C1E533546F3178924611437,
+				5E85DDCC2E3427350DD3DBF5,
+				D022261D21203C516C23934C,
+				31674C6EC487552477883DEA,
+				D5FA38A5A0C57C0633ECAF1E,
+				59F80BF196E1E0B24FE9A320,
+				9108CABAE0216A3513979E2D,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		3994439A15A7683D00386500 = {
+			isa = PBXGroup;
+			children = (
+				59CDB36C2D76F5592BE6F862,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E0634CFFB685A53442CA3FFC = {
+			isa = PBXGroup;
+			children = (
+				6BBCC287AF963E4E4A6A80F8,
+				68BE4ACA9F421723C635E584,
+				3789D240F4557A55114927A6,
+				3994439A15A7683D00386500,
+			);
+			sourceTree = "<group>";
+		};
+		028E05FE3998DFE712C2EE20 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F9AC9554330EFD9D85BEACE8,
+				263933E513BA0656071A5458,
+				4420CED19BE3ECE5C5CF4FA9,
+				35E681CED07B5C47AEA084EC,
+				B39E3A79705A676F7C42A7EA,
+				1DDCF6C5105BF1289CB0673E,
+				A8FD241C9F29DF759EE3EBC0,
+				9CAE8B6D74CE23A43EA7DFA8,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		860F14680819F89C764DD29A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		43B83B966203E09A1EDFC41C = {
+			isa = PBXBuildFile;
+			fileRef = 3789D240F4557A55114927A6;
+		};
+		225BE4677F2DF7316BF28936 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				43B83B966203E09A1EDFC41C,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B9B9B92BEC51661396984B03 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_VERSION = 5.0;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		F297DB704EEC730058F9ECB9 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_VERSION = 5.0;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		0A938E6DC589B575F77A5E9C = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B9B9B92BEC51661396984B03,
+				F297DB704EEC730058F9ECB9,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0D6514F48A3A8D0984E65182 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = DRIV;
+				PRODUCT_BUNDLE_IDENTIFIER = no.driv.mac.ride;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+			};
+			name = Debug;
+		};
+		91DFE9E78B2DC3018556E7A2 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = DRIV;
+				PRODUCT_BUNDLE_IDENTIFIER = no.driv.mac.ride;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+			};
+			name = Release;
+		};
+		491B05FFF059568B06B26611 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0D6514F48A3A8D0984E65182,
+				91DFE9E78B2DC3018556E7A2,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D3E783A8F670B99780D89A5E = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 491B05FFF059568B06B26611;
+			buildPhases = (
+				028E05FE3998DFE712C2EE20,
+				860F14680819F89C764DD29A,
+				225BE4677F2DF7316BF28936,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = DRIV;
+			productName = DRIV;
+			productReference = 59CDB36C2D76F5592BE6F862;
+			productType = "com.apple.product-type.application";
+		};
+		CF53B73FD11180CCA4EDE9C6 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 0A938E6DC589B575F77A5E9C;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = E0634CFFB685A53442CA3FFC;
+			productRefGroup = 3994439A15A7683D00386500;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D3E783A8F670B99780D89A5E,
+			);
+		};
+	};
+	rootObject = CF53B73FD11180CCA4EDE9C6;
+}

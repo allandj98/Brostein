@@ -1,0 +1,85 @@
+name: DRIV Mac local Xcode build and signing checks
+on:
+  push:
+    branches: [feature/mac-trust-2]
+    paths: ['MacRide/Signing/**', 'MacRide/Xcode/**', '.github/workflows/mac-trust.yml']
+permissions:
+  contents: read
+jobs:
+  xcode:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Mac
+            MacRide
+      - name: Validate fixed beta 2 and reject unnotarized release
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 120 \
+            'https://github.com/allandj98/DRIV/releases/download/mac-ride-beta-2/DRIV-Launcher-Mac.zip' -o "$RUNNER_TEMP/launcher.zip"
+          python3 MacRide/Xcode/package.py "$RUNNER_TEMP/launcher.zip" "$RUNNER_TEMP/DRIV-Xcode.zip"
+          ditto -x -k "$RUNNER_TEMP/launcher.zip" "$RUNNER_TEMP/original"
+          bash -n MacRide/Signing/distribute.sh
+          if bash MacRide/Signing/distribute.sh verify AAAAA00000 "$RUNNER_TEMP/original/DRIV.app" > "$RUNNER_TEMP/verify.log" 2>&1; then
+            echo "Refusing to publish a false positive"; exit 1
+          fi
+          cat "$RUNNER_TEMP/verify.log"
+          grep -Fq 'Developer ID Application required' "$RUNNER_TEMP/verify.log"
+          echo "PASS existing ad hoc download rejected for Developer ID distribution"
+      - name: Build from the exact source ZIP as a Mac user without a developer team
+        run: |
+          set -euo pipefail
+          ditto -x -k "$RUNNER_TEMP/DRIV-Xcode.zip" "$RUNNER_TEMP/Test DRIV"
+          cd "$RUNNER_TEMP/Test DRIV/DRIV"
+          plutil -lint DRIV.xcodeproj/project.pbxproj
+          xcodebuild -quiet -project DRIV.xcodeproj -scheme DRIV -configuration Debug -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/derived" build
+          app="$RUNNER_TEMP/derived/Build/Products/Debug/DRIV.app"
+          codesign --verify --strict "$app"
+          codesign --display --verbose=3 "$app"
+          cmp project.json "$app/Contents/Resources/project.json"
+          "$app/Contents/MacOS/DRIV" --check
+          echo "PASS local Xcode development build with no signing secrets"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: source-only
+          path: ${{ runner.temp }}/DRIV-Xcode.zip
+          if-no-files-found: error
+          retention-days: 3
+  source:
+    needs: xcode
+    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/feature/mac-trust-2' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-source]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: allandj98/DRIV
+      TAG: mac-ride-beta-2-source
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: source-only
+      - name: Release only the checked Xcode source project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/feature/mac-trust-2" --jq .object.sha)" = "$GITHUB_SHA"
+          unzip -Z1 DRIV-Xcode.zip
+          sha256sum DRIV-Xcode.zip | tee SHA256SUMS.txt
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title 'DRIV Mac · Beta 2 · Xcode-kildekode' \
+            --notes 'Kun kildetekst for lokal utvikling. Pakk ut DRIV-Xcode.zip, åpne DRIV.xcodeproj og velg DRIV → My Mac. Trykk ⌘R. Du trenger Xcode, Metal og Unreal Engine 5.9. Den ferdige Mac-appen distribueres separat.' \
+            DRIV-Xcode.zip SHA256SUMS.txt
+      - name: Verify public source download
+        run: |
+          set -euo pipefail
+          mkdir verify && cd verify
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 5 --retry-all-errors --max-time 120 \
+            "https://github.com/$GH_REPO/releases/download/$TAG/DRIV-Xcode.zip" -o DRIV-Xcode.zip
+          sha256sum -c ../SHA256SUMS.txt
