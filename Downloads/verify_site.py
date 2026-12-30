@@ -9,8 +9,8 @@ import io
 
 ORIGIN = "https://driv-allan.lovable.app"
 ASSETS = {
-    "DRIV-Launcher-Mac.zip": (631348, "2d8658cd1bc790a0644276e40f0349ec64ab4cd2f03c3f094158ee9554f38798"),
-    "DRIV-Launcher-Windows.exe": (133632, "654c821d4a8fe3190b4746a42a6ff17a962ea500634316f5c07626d23a2a7eec"),
+    "DRIV-Launcher-Mac.zip": (700210, "e5456e2423474034f29a859de839b56a2eadd36ffc7c7a54f2acb69ca17d9a11"),
+    "DRIV-Launcher-Windows.exe": (134656, "5e6d3ac3b4abf4934f5db0b30cdd4669a63435ceb2fcc0285dbf1b6ef1747356"),
 }
 
 
@@ -75,7 +75,7 @@ def main():
         valid = []
         for href in hrefs:
             url = urllib.parse.urljoin(ORIGIN + "/", href)
-            tag = "mac-ride-beta-2" if platform == "mac" else "launcher-beta-1"
+            tag = "mac-stream-beta-3" if platform == "mac" else "windows-stream-beta-3"
             if url == "https://github.com/allandj98/DRIV/releases/download/" + tag + "/" + name:
                 valid.append(url)
         if not valid:
@@ -94,13 +94,28 @@ def main():
 
 
     links = set(href for href, _ in html.links)
+    for url, size, digest in (
+        ("https://github.com/allandj98/DRIV/releases/download/mac-stream-beta-3/DRIV-Xcode.zip", 56658, "e387bd76d1cfde562c2258fe283b9074a1833b53021121bbc6127e7ac2605beb"),
+        ("https://github.com/allandj98/DRIV/releases/download/mac-stream-beta-3/SHA256SUMS.txt", 169, "a47f550e8cee0faefc1ac6dff739e6884acbed4a48fd446b6f0bcabe48d656af"),
+        ("https://github.com/allandj98/DRIV/releases/download/windows-stream-beta-3/SHA256SUMS.txt", 92, "3dae8c78131d5a1f71be68aafac4af20cd9d80a4c5af5bc5c9d025822a5bc4c6"),
+    ):
+        if url not in links:
+            raise ValueError("Missing Xcode project or checksum link")
+        data = fetch(url, size)
+        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Incorrect Xcode project or checksum file")
+        if url.endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(data)) as package:
+                if package.testzip() or not any(p.endswith("DRIV.xcodeproj/project.pbxproj") for p in package.namelist()):
+                    raise ValueError("Invalid Xcode source package")
+    print("PASS Xcode source archive and both checksum files")
     required = {
         "https://www.unrealengine.com/download",
         "https://developer.apple.com/xcode/resources/",
         "https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine",
         "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components",
-        "https://github.com/allandj98/DRIV/releases/download/mac-ride-beta-2/SHA256SUMS.txt",
-        "https://github.com/allandj98/DRIV/releases/download/launcher-beta-1/SHA256SUMS.txt",
+        "https://github.com/allandj98/DRIV/releases/download/mac-stream-beta-3/SHA256SUMS.txt",
+        "https://github.com/allandj98/DRIV/releases/download/windows-stream-beta-3/SHA256SUMS.txt",
     }
     if not required.issubset(links) or "Unreal Engine 5.9" not in page or "Metal Toolchain" not in page:
         raise ValueError("Missing Mac requirements or hashes")
@@ -117,7 +132,7 @@ def main():
     if not any(href == "/kontroller" for href, _ in html.links):
         raise ValueError("Controls tab missing")
     controls = fetch(ORIGIN + "/kontroller", 4_000_000).decode()
-    if "Zwift Bike" not in controls or "Cycling Power" not in controls or "mac-ride-beta-2/MacRide/README.md" not in controls:
+    if "Zwift Bike" not in controls or "Cycling Power" not in controls or "b32a200aa5f4725b0c8c5ce6d9375525b201a7f6/Downloads/Streaming.md" not in controls:
         raise ValueError("Controls page missing")
     print("PASS Controls tab")
 
