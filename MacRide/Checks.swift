@@ -20,6 +20,13 @@ enum Checks {
         let app = try Installation.prepare(root:root,testArchive:archive,fresh:true) { print($0) }
         try check(!app.snapshot.offline && app.snapshot.manifest.routes.count == 19,"fresh routes")
         print("PASS initial project, live updates and 19 local routes")
+        let unknown = app.project.appendingPathComponent("Source/Extra.cpp")
+        try Data("Unexpected".utf8).write(to:unknown)
+        let pkg = try Package.load()
+        var refused = false
+        do { try pkg.checkProject(app.project) } catch is InstallIssue { refused = true }
+        try check(refused,"unknown code rejected")
+        try fm.removeItem(at:unknown)
         let marker = app.project.appendingPathComponent("Binaries/build-marker")
         try fm.createDirectory(at:marker.deletingLastPathComponent(),withIntermediateDirectories:true)
         try Data("Cached".utf8).write(to:marker)

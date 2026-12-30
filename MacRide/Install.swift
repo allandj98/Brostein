@@ -32,29 +32,39 @@ struct Package: Decodable {
     }
     func checkProject(_ folder: URL) throws {
         let fm = FileManager.default
-        guard let items = fm.enumerator(at:folder,includingPropertiesForKeys:[.isSymbolicLinkKey,.isDirectoryKey]) else {
-            throw InstallIssue("Spillmappen kan ikke leses.")
-        }
+        // Construct relative paths as we walk. Darwin can present the same
+        // temporary directory through /var or /private/var.
         var remaining = files
-        for case let url as URL in items {
-            let path = String(url.path.dropFirst(folder.path.count+1))
-            if ["Intermediate","Binaries","Saved","DerivedDataCache"].contains(path) {
-                items.skipDescendants()
-                continue
-            }
-            if try url.resourceValues(forKeys:[.isSymbolicLinkKey,.isDirectoryKey]).isSymbolicLink == true {
-                throw InstallIssue("Spillmappen inneholder en uventet lenke.")
-            }
-            if try url.resourceValues(forKeys:[.isDirectoryKey]).isDirectory == true { continue }
-            if let expected = remaining.removeValue(forKey:path) {
-                guard liveDigest(try Data(contentsOf:url,options:.mappedIfSafe)) == expected else {
-                    throw InstallIssue("En fil i prosjektet er endret.")
+        let keys: Set<URLResourceKey> = [.isDirectoryKey,.isSymbolicLinkKey,.isRegularFileKey]
+        func inspect(_ directory:URL, _ prefix:String) throws {
+            let entries = try fm.contentsOfDirectory(at:directory,includingPropertiesForKeys:Array(keys))
+            for url in entries {
+                let name = url.lastPathComponent.precomposedStringWithCanonicalMapping
+                let path = prefix + name
+                let info = try url.resourceValues(forKeys:keys)
+                guard info.isSymbolicLink != true else {
+                    throw InstallIssue("Spillmappen inneholder en uventet lenke.")
                 }
-            } else if !path.hasPrefix("Content/") {
-                throw InstallIssue("En ukjent fil ligger i spillmappen.")
+                if info.isDirectory == true {
+                    if ["Intermediate","Binaries","Saved","DerivedDataCache"].contains(path) { continue }
+                    try inspect(url,path + "/")
+                    continue
+                }
+                guard info.isRegularFile == true else { throw InstallIssue("Ugyldig fil i spillmappen.") }
+                if name == ".DS_Store" { continue }
+                if let expected = remaining.removeValue(forKey:path) {
+                    guard liveDigest(try Data(contentsOf:url,options:.mappedIfSafe)) == expected else {
+                        throw InstallIssue("En fil i prosjektet er endret · \(path)")
+                    }
+                } else if !path.hasPrefix("Content/") {
+                    throw InstallIssue("En ukjent fil ligger i spillmappen · \(path)")
+                }
             }
         }
-        guard remaining.isEmpty else { throw InstallIssue("En spillfil mangler.") }
+        let info = try folder.resourceValues(forKeys:keys)
+        guard info.isDirectory == true && info.isSymbolicLink != true else { throw InstallIssue("Spillmappen kan ikke leses.") }
+        try inspect(folder,"")
+        if let missing = remaining.keys.first { throw InstallIssue("En spillfil mangler · \(missing)") }
     }
 }
 
