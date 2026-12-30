@@ -26,7 +26,7 @@ private func isHex(_ value: String, _ count: Int) -> Bool {
 }
 
 // Each request runs on a worker, with one serial URLSession callback queue and a bounded response.
-private final class LiveHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class LiveHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let done = DispatchSemaphore(value: 0)
     private var buffer = Data()
     private var limit = 0
@@ -43,7 +43,7 @@ private final class LiveHTTP: NSObject, URLSessionDataDelegate, @unchecked Senda
         try requireLive(client.allowed(url))
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 12
-        config.timeoutIntervalForResource = 100
+        config.timeoutIntervalForResource = url.lastPathComponent.hasSuffix(".zip") ? 480 : 100
         config.httpShouldSetCookies = false
         config.urlCache = nil
         let session = URLSession(configuration: config, delegate: client, delegateQueue: nil)
@@ -51,7 +51,7 @@ private final class LiveHTTP: NSObject, URLSessionDataDelegate, @unchecked Senda
         var request = URLRequest(url: url)
         request.setValue("DRIV-Mac/0.4", forHTTPHeaderField: "User-Agent")
         session.dataTask(with: request).resume()
-        guard client.done.wait(timeout: .now() + 105) == .success, client.success else {
+        guard client.done.wait(timeout: .now() + (url.lastPathComponent.hasSuffix(".zip") ? 485 : 105)) == .success, client.success else {
             throw LiveError("Fikk ikke hentet rutedata fra GitHub.")
         }
         return client.buffer
@@ -367,12 +367,12 @@ struct LiveStore {
         }
     }
 
-    func sync(project: URL?, smoke: Bool = false) throws -> LiveSnapshot {
+    func sync(project: URL?, smoke: Bool = false, full: Bool = false) throws -> LiveSnapshot {
         let code = project?.appendingPathComponent("Source/DrivOslo/DrivGameMode.cpp")
         let text = code.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         let advanced = text.contains("\"hamar-gasbu\"") || text.contains("\"torrox-competa\"")
         let scope: Scope
-        if smoke || advanced { scope = .all }
+        if full || smoke || advanced { scope = .all }
         else if let project = project {
             let atlas = project.appendingPathComponent("Source/DrivOslo/StreetAtlas.h")
             scope = fm.fileExists(atPath: atlas.path) ? .oslo : .legacy

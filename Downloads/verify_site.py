@@ -9,7 +9,7 @@ import io
 
 ORIGIN = "https://driv-allan.lovable.app"
 ASSETS = {
-    "DRIV-Launcher-Mac.zip": (5093312, "b773d4c67d27c32cbd28a4185c1d0147cecc858e733b4fdc1044fe9fe5bfe8db"),
+    "DRIV-Launcher-Mac.zip": (631348, "2d8658cd1bc790a0644276e40f0349ec64ab4cd2f03c3f094158ee9554f38798"),
     "DRIV-Launcher-Windows.exe": (133632, "654c821d4a8fe3190b4746a42a6ff17a962ea500634316f5c07626d23a2a7eec"),
 }
 
@@ -75,7 +75,8 @@ def main():
         valid = []
         for href in hrefs:
             url = urllib.parse.urljoin(ORIGIN + "/", href)
-            if url.startswith(ORIGIN + "/") or url == "https://github.com/allandj98/DRIV/releases/download/launcher-beta-1/" + name:
+            tag = "mac-ride-beta-2" if platform == "mac" else "launcher-beta-1"
+            if url == "https://github.com/allandj98/DRIV/releases/download/" + tag + "/" + name:
                 valid.append(url)
         if not valid:
             raise ValueError("No working download link in HTML for " + platform)
@@ -85,13 +86,27 @@ def main():
                 raise ValueError("Download does not match release: " + platform)
             if platform == "mac":
                 with zipfile.ZipFile(io.BytesIO(data)) as package:
-                    if "DRIV/DRIV.app/Contents/MacOS/DRIV" not in package.namelist() or package.testzip():
+                    if not {"DRIV.app/Contents/MacOS/DRIV", "DRIV.app/Contents/Resources/project.json"}.issubset(package.namelist()) or package.testzip():
                         raise ValueError("Unexpected Mac archive")
             elif not data.startswith(b"MZ"):
                 raise ValueError("Unexpected Windows executable")
             print("PASS", platform, name, size, digest, flush=True)
 
 
+    links = set(href for href, _ in html.links)
+    required = {
+        "https://www.unrealengine.com/download",
+        "https://developer.apple.com/xcode/resources/",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine",
+        "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components",
+        "https://github.com/allandj98/DRIV/releases/download/mac-ride-beta-2/SHA256SUMS.txt",
+        "https://github.com/allandj98/DRIV/releases/download/launcher-beta-1/SHA256SUMS.txt",
+    }
+    if not required.issubset(links) or "Unreal Engine 5.9" not in page or "Metal Toolchain" not in page:
+        raise ValueError("Missing Mac requirements or hashes")
+    if "/spill" in links or any("DRIV-Nett.html" in href for href in links):
+        raise ValueError("Unexpected browser game link")
+    print("PASS Unreal, Xcode and Metal links, both checksums, no browser game link")
     if page.count("data-ride=") != 19:
         raise ValueError("Route count mismatch")
     for name, digest in PHOTOS.items():
@@ -102,7 +117,7 @@ def main():
     if not any(href == "/kontroller" for href, _ in html.links):
         raise ValueError("Controls tab missing")
     controls = fetch(ORIGIN + "/kontroller", 4_000_000).decode()
-    if "Zwift Bike" not in controls:
+    if "Zwift Bike" not in controls or "Cycling Power" not in controls or "mac-ride-beta-2/MacRide/README.md" not in controls:
         raise ValueError("Controls page missing")
     print("PASS Controls tab")
 

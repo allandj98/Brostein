@@ -116,6 +116,13 @@ struct RideRuntime {
         task.executableURL = binary
         task.arguments = arguments
         task.currentDirectoryURL = directory
+        if let option = arguments.first(where: { $0.hasPrefix("-DrivMacBridge=") }) {
+            var environment = ProcessInfo.processInfo.environment
+            let bridge = URL(fileURLWithPath: String(option.dropFirst("-DrivMacBridge=".count)))
+            environment["DRIV_MAC_BRIDGE"] = bridge.path
+            environment["TMPDIR"] = bridge.deletingLastPathComponent().path + "/"
+            task.environment = environment
+        }
         task.standardInput = FileHandle.nullDevice
         do {
             try task.run()
@@ -129,7 +136,7 @@ struct RideRuntime {
     }
 
     /// Blocking. Call off the main thread and dispatch UI updates back to the main queue.
-    func launch(_ id: String, watts: Int, status: @escaping (String) -> Void) throws {
+    func launch(_ id: String, watts: Int, bridge: URL? = nil, status: @escaping (String) -> Void) throws {
         guard (0...1800).contains(watts) else { throw Issue("Velg fra 0 til 1800 watt.") }
         if let reason = unavailable(id) { throw Issue(reason) }
         guard Self.engineReady(engine) else {
@@ -155,7 +162,13 @@ struct RideRuntime {
                     "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0", "-windowed",
                     "-ResX=1440", "-ResY=810", "-NoSplash"]
         if id != "tryvann" && id != "kongsveien" { args.append("-DrivNorge=" + id) }
-        status("Starter DRIV på \(watts) W. Trykk mellomrom når du ser rytteren.")
+        if let bridge = bridge {
+            args.removeAll { $0.hasPrefix("-DrivManualWatts=") }
+            args += ["-DrivSensorOnly", "-DrivMacBridge=" + bridge.path]
+            status("Tråkk for å starte. Mellomrom setter turen på pause.")
+        } else {
+            status("Starter DRIV på \(watts) W. Trykk mellomrom når du ser rytteren.")
+        }
         try run(engine.appendingPathComponent(Self.editor), args, in: project,
                 failure: "Spillet stoppet. Se Saved/Logs/DrivOslo.log i prosjektmappen.")
         status("Spillet er lukket. Du kan velge en ny tur.")
