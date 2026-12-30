@@ -190,7 +190,7 @@ function makeDrivPlaces(T,api){
       const mat=new T.MeshBasicMaterial({map:texture,alphaTest:.4,toneMapped:false});
       const obj=new T.Mesh(new T.PlaneGeometry(w,h),mat);
       obj.position.set(ox+c*x+d*z,oy+y,oz-d*x+c*z);
-      obj.rotation.y=yaw+turn;obj.userData.drivPlate=true;group.add(obj)
+      obj.rotation.y=yaw+turn;obj.userData.drivPlate=true;group.add(obj);return obj
     }
     function finish(){
       if(!indices.length)return;
@@ -432,11 +432,53 @@ function makeDrivPlaces(T,api){
     B.box(iron,-side*1.38,6.62,0,.82,.15,.31);
     B.box(0xfff4ce,-side*1.38,6.53,0,.65,.045,.24);
   }
+  // SL18-inspired cab. The flat centre carries the display, the shoulders
+  // wrap around to the sides. Both cabs use the same outward-facing frame.
+  function osloCab(car,B,end,blue){
+    B.frame({x:0,y:0,z:0,yaw:end>0?0:pi});
+    const profile=[[-1.465,5.9],[-1.45,6.53],[-1.36,6.95],[-1.19,7.23],[-.94,7.36],
+      [.94,7.36],[1.19,7.23],[1.36,6.95],[1.45,6.53],[1.465,5.9]];
+    const levels=[[.39,.89,-.18,ink],[.6,.96,0,blue],[1.04,1,.06,ink],[1.27,1,.06,blue],
+      [1.42,1,.04,ink],[1.53,1,.02,0x203d50],[2.73,.985,-.14,ink],
+      [3.21,.975,-.14,blue],[3.39,.94,-.25,steel]];
+    const point=([x,z],[y,w,d])=>[x*w,y,z+d*(z-5.9)/1.46];
+    for(let j=1;j<levels.length;j++){
+      const a=levels[j-1],b=levels[j];
+      for(let i=1;i<profile.length;i++){
+        const l=profile[i-1],r=profile[i];
+        B.face(a[3],point(l,a),point(r,a),point(r,b),point(l,b),1-.045*Math.abs(i-5));
+      }
+    }
+    for(const level of [levels[0],levels.at(-1)]){
+      for(let i=1;i<profile.length;i++)B.face(level[3],[0,level[0],5.9],
+        point(profile[i-1],level),point(profile[i],level));
+    }
+    B.rod(ink,[-.53,1.5,7.41],[.46,2.14,7.34],.025);
+    B.rod(ink,[.01,1.85,7.38],[.81,2.38,7.31],.022);
+    const lights=builder(car);
+    for(const side of [-1,1]){
+      lights.box(0xffffff,side*.74,1.16,end*7.43,.35,.09,.04);
+      B.box(ink,side*.94,2.13,7.24,.062,1.24,.12);
+    }
+    car.lamps=lights.finish().material.color;
+    car.signs=['13  Ljabru','13  Øraker'].map(text=>{
+      const sign=B.plate(text,0,2.97,7.24,1.79,.395,'#080e13','#ffbd45');
+      sign.name=text;
+      return sign;
+    });
+  }
   function carriage(tram,section){
     const localTram=tram&&id==='kongsveien';
-    const car=new T.Group(),B=builder(car),{box,panel}=B;
+    const car=new T.Group(),B=builder(car);
+    const end=localTram?-section:0;
+    // Trim the straight body at the cab seam on the two outer cars.
+    function box(col,x,y,z,w,h,l){
+      if(!end)return B.box(col,x,y,z,w,h,l);
+      const start=end*z-l/2,stop=Math.min(5.9,end*z+l/2);
+      if(stop>start)B.box(col,x,y,end*(start+stop)/2,w,h,stop-start);
+    }
     car.userData.dynamic=true;
-    const cap=tram?0x248bc0:0xf2f1e8;
+    const cap=localTram?0x43b3dc:tram?0x248bc0:0xf2f1e8;
     box(ink,0,.49,0,2.56,.46,13.81);
     for(const z of [-4.83,4.83])box(iron,0,.41,z,2.92,.57,2.38);
     box(cap,0,1.98,0,2.93,2.77,14.53);
@@ -453,14 +495,6 @@ function makeDrivPlaces(T,api){
       box(ink,0,2.26,7.29*k,2.75,1.82,.085);
       box(glass,0,2.22,7.34*k,2.47,1.08,.034);
       if(localTram){
-        // Local +Z is the trailing end. Keep lamps off the internal couplings.
-        if(section===-k){
-          box(ink,0,1.05,k*7.295,2.75,.43,.08);
-          const lights=builder(car);
-          for(const side of [-1,1])lights.box(0xffffff,side*1.03,1.06,7.35*k,.32,.15,.08);
-          car.lamps=lights.finish().material.color;
-          box(steel,0,2.22,7.37*k,.055,1.1,.04);
-        }
         box(0x7cc6da,k*1.47,.81,0,.045,.10,14.31);
         for(const z of [-4.83,4.83])box(iron,k*1.4,.3,z,.15,.43,2.48);
       }else for(const p of [-1,1])box(0xffefa3,p*1.03,1.06,7.33*k,.38,.24,.08)
@@ -470,6 +504,7 @@ function makeDrivPlaces(T,api){
       B.rod(iron,[0,4.54,1.32],[0,5.21,0],.066);
       box(iron,0,5.23,0,1.72,.082,.076)
     }
+    if(end)osloCab(car,B,end,cap);
     B.finish();return car
   }
   // One shuttle per route, independent of the 160 m scenery chunks.
@@ -541,7 +576,11 @@ function makeDrivPlaces(T,api){
       train.visible=ahead>-125&&ahead<(full?430:290);
       if(!train.visible)return;
       for(const [i,car] of train.children.entries()){
-        if(car.lamps)car.lamps.set((i===0)!==back?0xff3030:0xffefa3);
+        if(car.lamps){
+          car.lamps.set((i===0)!==back?0xff3030:0xffefa3);
+          car.signs[0].visible=!back;
+          car.signs[1].visible=back;
+        }
         const x=center+(i-1)*10.14;
         const a=locate(x-3.5).p,b=locate(x+3.5).p;
         car.position.lerpVectors(a,b,.5);
@@ -550,7 +589,11 @@ function makeDrivPlaces(T,api){
     }
     function dispose(){
       train.removeFromParent();
-      train.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+      train.traverse(o=>{
+        if(!o.isMesh)return;
+        if(o.userData.drivPlate)o.material.map.dispose();
+        o.geometry.dispose();o.material.dispose();
+      });
     }
     return {build,update,dispose};
   }
