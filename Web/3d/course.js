@@ -156,11 +156,13 @@ function driv3Course(T,scene,camera,id,route,quality,sun,setup) {
    return oceania||ix<0||ix>=696||iz<0||iz>=546?-1:dem[ix+iz*696]>>13
  }
  const lane=s=>track?1.18:1.28+.37*(ring(s)?.blend||0);
- const api={cover,lane,scene,camera,quality,id,geo:cityGraph,route,sample,field,zone,ring,width,sun,options,fjord,portalVerge,
+ const tram=id==='kongsveien'?{start:1816,end:2874,offset:-8.6}:null;
+ const api={tram,cover,lane,scene,camera,quality,id,geo:cityGraph,route,sample,field,zone,ring,width,sun,options,fjord,portalVerge,
    reserveAlpine:alpine?saveBuilding:null,
    gravel:s=>!!(route.gravelAt?s>=route.gravelAt:!track&&setup.gravel),
    ground:(s,l=0)=>sample(s,l).y, occupied(s,l,r=1){
      if(abs(l)<width(s)+2.1+r)return true;
+     if(tram&&s>=tram.start-5&&s<=tram.end+5&&abs(l-tram.offset)<3.2+r)return true;
      const pos=sample(s,l),{x,z}=pos,k=key(x,z);
      if(portalVerge(s,l,r,pos))return true;
      if((closest(x,z)?.[0]??1e5)<width(s)+2.1+r)return true;
