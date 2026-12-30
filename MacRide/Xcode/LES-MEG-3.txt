@@ -1,0 +1,13 @@
+DRIV for Mac · Beta 3 · Kildekode
+
+Du trenger Unreal Engine 5.9 og Xcode med Metal Toolchain for å sykle. Denne pakken lar deg bygge launcheren på din egen Mac uten en betalt utviklerkonto. Den inneholder kildekoden til launcheren og en oversikt over spillfilene.
+
+1. Pakk ut ZIP-filen fra allandj98/DRIV på GitHub. Åpne DRIV.xcodeproj i Xcode.
+2. Velg DRIV og «My Mac» i verktøylinjen. Velg Product → Run eller trykk ⌘R.
+3. Logg inn med e-postkode eller fortsett som gjest. Ha nettforbindelse første gang.
+4. Velg en rute. DRIV henter spillprosjektet og nødvendige rutedata fra GitHub. Første oppstart kan ta tid.
+5. Koble til rulla, sjekk at watt reagerer når du tråkker, og start turen. La launcheren stå åpen mens du sykler.
+
+Neste gang kan du åpne samme prosjekt og trykke ⌘R igjen. Du kan også lukke appen, velge Product → Show Build Folder in Finder og kopiere DRIV.app fra Debug til Programmer. Ta vare på en eventuell tidligere versjon.
+
+Kjør bare én DRIV-launcher om gangen. Bruk den lokalt bygde appen på samme Mac. Distribusjon til andre maskiner krever egne kontroller og Apple-signering.

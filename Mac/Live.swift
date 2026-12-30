@@ -367,12 +367,13 @@ struct LiveStore {
         }
     }
 
-    func sync(project: URL?, smoke: Bool = false, full: Bool = false) throws -> LiveSnapshot {
+    func sync(project: URL?, smoke: Bool = false, full: Bool = false, previewsOnly: Bool = false) throws -> LiveSnapshot {
         let code = project?.appendingPathComponent("Source/DrivOslo/DrivGameMode.cpp")
         let text = code.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         let advanced = text.contains("\"hamar-gasbu\"") || text.contains("\"torrox-competa\"")
         let scope: Scope
-        if full || smoke || advanced { scope = .all }
+        if previewsOnly { scope = .previews }
+        else if full || smoke || advanced { scope = .all }
         else if let project = project {
             let atlas = project.appendingPathComponent("Source/DrivOslo/StreetAtlas.h")
             scope = fm.fileExists(atPath: atlas.path) ? .oslo : .legacy

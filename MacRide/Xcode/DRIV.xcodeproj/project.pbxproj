@@ -74,6 +74,16 @@
 			isa = PBXBuildFile;
 			fileRef = 59F80BF196E1E0B24FE9A320;
 		};
+		73E74D34B939142EE0EBBB0E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Streaming.swift;
+			sourceTree = "<group>";
+		};
+		0577F826D3776CC5F336C71E = {
+			isa = PBXBuildFile;
+			fileRef = 73E74D34B939142EE0EBBB0E;
+		};
 		9108CABAE0216A3513979E2D = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -113,6 +123,7 @@
 				31674C6EC487552477883DEA,
 				D5FA38A5A0C57C0633ECAF1E,
 				59F80BF196E1E0B24FE9A320,
+				73E74D34B939142EE0EBBB0E,
 				9108CABAE0216A3513979E2D,
 			);
 			path = Sources;
@@ -147,6 +158,7 @@
 				B39E3A79705A676F7C42A7EA,
 				1DDCF6C5105BF1289CB0673E,
 				A8FD241C9F29DF759EE3EBC0,
+				0577F826D3776CC5F336C71E,
 				9CAE8B6D74CE23A43EA7DFA8,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
