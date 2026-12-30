@@ -25,7 +25,7 @@ sealed class Window:Form {
     static string MB(long b){return (b/1048576d).ToString(b<1048576?"0.00":"0.0")+" MB";}
     string SizeOf(CourseCard r){return MB(s.current.Parts(r).Sum(p=>p.size));}
     public Window(Store store,string route){
-        s=store;id=route;
+        s=store;id=route;stream=s.DefaultStream(id);
         Text="DRIV   /   Sykling";BackColor=ink;DoubleBuffered=true;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition=FormStartPosition.CenterScreen;
@@ -93,7 +93,7 @@ sealed class Window:Form {
     }
     void Play(bool quick){
         if(busy)return;
-        if(quick && s.current.Find(s.prefs.last)!=null){id=s.prefs.last;stream=false;}
+        if(quick && s.current.Find(s.prefs.last)!=null){id=s.prefs.last;stream=s.DefaultStream(id);}
         Run(()=>{
             int result=Program.Play(s,id,stream,false,quick,()=>{
                 playing=true;BeginInvoke(new Action(()=>WindowState=FormWindowState.Minimized));
@@ -105,7 +105,7 @@ sealed class Window:Form {
     void Page(int n){if(busy)return;page=n;msg="";offset=Array.IndexOf(s.current.routes,R)-2;ScrollList(0);Invalidate();}
     void ScrollList(int n){offset=Math.Max(0,Math.Min(s.current.routes.Length-6,offset+n));Invalidate();}
     void SelectRoute(CourseCard choice){
-        if(busy)return;id=choice.id;stream=false;msg="";
+        if(busy)return;id=choice.id;stream=s.DefaultStream(id);msg="";
         int i=Array.IndexOf(s.current.routes,choice);
         if(i<offset||i>=offset+6){offset=i;ScrollList(0);}
         Invalidate();
@@ -179,10 +179,10 @@ sealed class Window:Form {
         TextAt(Status(r),786,370,177,31,15,mint,true);TextAt(SizeOf(r),962,370,108,31,14,fog,false,2);
         Button("Åpne rutebibliotek  →",784,415,286,45,()=>Page(1),2);
         TextAt("NYTT I DRIV     /     04",32,493,330,28,12,cyan,true);
-        TextAt("Velg mellom hele ruten og strømming på Hamar og i Spania.",32,519,710,30,16,white);
+        TextAt("Velg én rute. På Hamar og i Spania strømmer detaljene mens du sykler.",32,519,710,30,16,white);
         Button("Endringslogg  →",908,500,180,42,()=>Page(2),3);
         Button("SPILL    ▸",32,567,275,63,()=>Play(false),1,24);
-        Button("Spill nå",320,567,134,63,()=>{stream=false;Invalidate();},stream?0:2);
+        Button(r.step>0?"Hele ruten":"Spill nå",320,567,134,63,()=>{stream=false;Invalidate();},stream?0:2);
         if(r.step>0)Button("Strøm underveis",460,567,174,63,()=>{stream=true;Invalidate();},stream?2:0);
         if(string.IsNullOrEmpty(s.prefs.last))TextAt("Velg første rute i rutebiblioteket",650,567,438,63,16,fog,false,2);
         if(!string.IsNullOrEmpty(s.prefs.last) && s.current.Find(s.prefs.last)!=null){
@@ -219,8 +219,9 @@ sealed class Window:Form {
         if(pin)Button((s.prefs.auto.Contains(id)?"✓  ":"")+"Hold oppdatert automatisk",626,502,291,40,()=>{
             if(!s.prefs.auto.Remove(id))s.prefs.auto.Add(id);s.Save();Invalidate();},s.prefs.auto.Contains(id)?2:0,14);
         Button("Hent "+r.region, pin?924:626,502,pin?164:291,40,()=>DownloadRegion(r.region),0,14);
-        Button("SPILL NÅ   ▸",626,561,r.step>0?216:462,63,()=>{stream=false;Play(false);},1,19);
-        if(r.step>0)Button("Strøm underveis",851,561,237,63,()=>{stream=true;Play(false);},2,17);
+        bool automatic=s.DefaultStream(id);
+        Button(automatic?"STRØM NÅ   ▸":"SPILL NÅ   ▸",626,561,r.step>0?216:462,63,()=>{stream=automatic;Play(false);},1,19);
+        if(r.step>0)Button(automatic?"Hele ruten":"Strøm underveis",851,561,237,63,()=>{stream=!automatic;Play(false);},2,17);
     }
     void Offline(bool remove){
         if(remove){

@@ -112,6 +112,7 @@ struct RuntimeTests {
             var expected = [uproject, "/Engine/Maps/Entry" + modeSuffix, "-game", "-DrivManualWatts=\(watts)",
                             "-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0", "-windowed",
                             "-ResX=1440", "-ResY=810", "-NoSplash"]
+            if id == "kongsveien" { expected.append("-ExecCmds=r.PSO.EvictionTime 5") }
             if id != "kongsveien" && id != "tryvann" { expected.append("-DrivNorge=" + id) }
             precondition(played == expected, id)
             precondition(messages.count == 4 && messages.last?.contains("lukket") == true)

@@ -118,6 +118,7 @@ public sealed partial class Store {
     static void Ensure(bool ok){SharedFeed.Require(ok,"Denne oppdateringen krever en annen spillversjon.");}
     // Call before enabling Start. No change to custom/offline servers or test profiles.
     public void RefreshForLaunch(){
+        fetchLive=null;
         if(signedBase!=null){current=signedBase;photos=new Dictionary<string,string>();LiveStatus="";}
         Refresh();
         signedBase=current;
@@ -135,6 +136,14 @@ public sealed partial class Store {
     }
     internal void ApplyLatest(Func<byte[]> read,Func<string,int,byte[]> fetch){
         if(signedBase==null)signedBase=current;
+        // Only validated, selected data can reach the fixed public object endpoint.
+        // A custom server, a local mirror and the signed seed retain precedence.
+        fetchLive=(part,target)=>{
+            if(Feed!="" || fetch==null || !current.packages.Contains(part) ||
+               !Regex.IsMatch(part.path,@"\.(?:csv|dmap|bin|base|dhd)\z"))return false;
+            EnsureObject(target,part.sha256,part.size,fetch);
+            return true;
+        };
         var state=Path.Combine(home,"driv-live-v1.dat");
         byte[] saved=null;
         if(File.Exists(state)){
@@ -142,6 +151,22 @@ public sealed partial class Store {
                 saved=ProtectedData.Unprotect(File.ReadAllBytes(state),Entropy,DataProtectionScope.CurrentUser);
                 SharedFeed.Parse(saved);
             }catch(CryptographicException){Trace("live-cache-unreadable");saved=null;}
+        }
+        // Keep only the small, protected manifests for installed route versions.
+        // A newer menu is not proof that a particular replacement map works yet.
+        var history=Path.Combine(home,"LiveCatalogs");
+        var needed=new HashSet<int>(prefs.versions.Where(x=>x.Value<0 && signedBase.Find(x.Key)!=null).Select(x=>x.Value));
+        if(Directory.Exists(history)){
+            foreach(var path in Directory.GetFiles(history,"*.dat")){
+                int version;
+                if(!int.TryParse(Path.GetFileNameWithoutExtension(path),out version) || version>=0)continue;
+                try{
+                    if(!needed.Contains(version)){File.Delete(path);continue;}
+                    var raw=ProtectedData.Unprotect(File.ReadAllBytes(path),Entropy,DataProtectionScope.CurrentUser);
+                    var previous=LiveCatalog(SharedFeed.Parse(raw));
+                    if(previous.sequence==version)catalogs[version]=previous;
+                }catch(Exception ex){Trace("live-history\t"+ex.GetType().Name);}
+            }
         }
         try{
             var bytes=read();
@@ -151,8 +176,16 @@ public sealed partial class Store {
                 Ensure(next.sequence>old.sequence || (next.sequence==old.sequence && SharedFeed.Hash(saved)==SharedFeed.Hash(bytes)));
             }
             StageLive(next,fetch,delegate{
-                if(saved==null || !saved.SequenceEqual(bytes))
-                    Atomic(state,ProtectedData.Protect(bytes,Entropy,DataProtectionScope.CurrentUser));
+                if(saved!=null && saved.SequenceEqual(bytes))return;
+                if(saved!=null){
+                    var previous=LiveCatalog(SharedFeed.Parse(saved));
+                    if(needed.Contains(previous.sequence)){
+                        Directory.CreateDirectory(history);
+                        Atomic(Path.Combine(history,previous.sequence+".dat"),ProtectedData.Protect(saved,Entropy,DataProtectionScope.CurrentUser));
+                        catalogs[previous.sequence]=previous;
+                    }
+                }
+                Atomic(state,ProtectedData.Protect(bytes,Entropy,DataProtectionScope.CurrentUser));
             });
             LiveStatus="Synkronisert · "+next.source.Substring(0,7);
             Trace("live\t"+next.sequence+"\t"+next.source);
@@ -165,22 +198,19 @@ public sealed partial class Store {
         }
         notice=LiveStatus;
     }
-    void StageLive(SharedFeed.Manifest doc,Func<string,int,byte[]> fetch,Action commit){
+    Catalog LiveCatalog(SharedFeed.Manifest doc){
         // The signed game determines the entire path set, dependencies and route IDs.
         var files=doc.files.Where(x=>x.windows).ToDictionary(x=>x.id);
         var cards=doc.routes.ToDictionary(x=>x.id);
         var original=signedBase;
         var next=new Catalog {schema=original.schema,platform=original.platform,version=original.version,
             minGame=original.minGame,maxGame=original.maxGame,sequence=-(int)(1+doc.sequence%2147483646L)};
-        var changed=new List<Part>();
         next.packages=original.packages.Select(p=>{
             if(!Regex.IsMatch(p.path,@"\.(?:csv|dmap|bin|base|dhd)\z"))return p;
             var obj=files[p.id];
             Ensure(obj.path==p.path);files.Remove(p.id);
             if(obj.sha256==p.sha256){Ensure(obj.size==p.size);return p;}
-            var part=new Part{id=p.id,path=p.path,size=obj.size,sha256=obj.sha256,version=obj.sha256.Substring(0,16)};
-            changed.Add(part);
-            return part;
+            return new Part{id=p.id,path=p.path,size=obj.size,sha256=obj.sha256,version=obj.sha256.Substring(0,16)};
         }).ToArray();
         Ensure(files.Count==0 && cards.Count==original.routes.Length);
         next.routes=original.routes.Select(r=>{
@@ -192,6 +222,10 @@ public sealed partial class Store {
             return new CourseCard{id=r.id,title=info.title,region=r.region,country=r.country,km=info.distance_m/1000d,
                 ascent=info.ascent_m,updated=r.updated,line=info.line,step=r.step,depends=r.depends};
         }).ToArray();
+        return next;
+    }
+    void StageLive(SharedFeed.Manifest doc,Func<string,int,byte[]> fetch,Action commit){
+        var next=LiveCatalog(doc);
         var previews=new Dictionary<string,string>();
         var imageFolder=Path.Combine(home,"LivePhotos");Directory.CreateDirectory(imageFolder);
         var images=doc.files.Where(x=>x.path.StartsWith("RoutePhotos/",StringComparison.Ordinal)).ToDictionary(x=>x.path);
@@ -205,8 +239,7 @@ public sealed partial class Store {
             using(var picture=System.Drawing.Image.FromFile(dest))Ensure(picture.Width==640 && picture.Height==320);
             previews.Add(name,dest);
         }
-        foreach(var part in changed.GroupBy(x=>x.sha256).Select(g=>g.First()))
-            EnsureObject(ObjectPath(part),part.sha256,part.size,fetch);
+        // Geometry and maps are requested by Prepare or Ride, never by menu refresh.
         Check();
         commit();
         photos=previews;
@@ -221,7 +254,8 @@ public sealed partial class Store {
         stage="Henter oppdatering";
         byte[] bytes=fetch(sha,checked((int)size));
         Ensure(bytes.LongLength==size && SharedFeed.Hash(bytes)==sha);
+        Check();
         Atomic(path,bytes);
-        downloaded+=size;
+        System.Threading.Interlocked.Add(ref downloaded,size);
     }
 }

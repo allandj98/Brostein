@@ -88,7 +88,9 @@ static class Program {
                         store.Prepare(route,false,Arg("--pin-only")!="",Arg("--repair-route")!="");return 0;
                     }
                     if(!qa)DrivCloud.Sync();
-                    int code=Play(store,route,Arg("--stream")!="",Arg("--offline")!="",Arg("--quick")!=""||store.prefs.direct,null);
+                    bool offline=Arg("--offline")!="";
+                    bool stream=!offline && (Arg("--stream")!="" || (!qa && Arg("--full")=="" && store.DefaultStream(route)));
+                    int code=Play(store,route,stream,offline,Arg("--quick")!=""||store.prefs.direct,null);
                     if(!qa)DrivCloud.Sync();
                     return code;
                 }

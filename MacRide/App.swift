@@ -45,7 +45,7 @@ private struct SetupView: View {
                 DispatchQueue.main.async {
                     installation = app
                     loading = false
-                    message = app.snapshot.offline ? "Frakoblet · bruker siste kontrollerte rutepakke." : "Alle 19 ruter er klare."
+                    message = app.snapshot.offline ? "Frakoblet · velg en nylig brukt rute." : "19 ruter · kartet hentes når du starter turen."
                 }
             } catch {
                 let reason = error.localizedDescription
@@ -71,7 +71,11 @@ private struct SetupView: View {
         DispatchQueue.global(qos:.userInitiated).async {
             let issue: String?
             do {
-                try runner.launch(chosen.id,watts:power,bridge:ride?.directory) { line in
+                let content = try install.transfer(chosen.id)
+                defer { content.finish() }
+                try content.prepare { line in DispatchQueue.main.async { message = line } }
+                content.monitor()
+                try runner.launch(chosen.id,watts:power,bridge:ride?.directory,signal:content.signal) { line in
                     DispatchQueue.main.async { message = line }
                 }
                 issue = nil
@@ -230,10 +234,17 @@ private struct SetupView: View {
                 VStack(alignment:.leading,spacing:18) {
                     if let route = route {
                         header(route)
+                        if let plan = installation?.plans[route.id] {
+                            let mb = String(format:"%.1f",Double(plan.startBytes)/1_000_000).replacingOccurrences(of:".",with:",")
+                            Text((plan.groups.isEmpty ? "Kart ved start" : "Strømmer detaljer underveis") + "   ·   Opptil \(mb) MB før start")
+                                .font(.callout.bold()).foregroundStyle(mint)
+                            Text("De to siste rutene beholdes på Mac-en. Felles kart brukes om igjen.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Text(route.description).font(.body).foregroundStyle(.secondary)
                     } else {
                         Text("Gjør klar DRIV").font(.largeTitle.bold())
-                        Text("Spillfiler og ruter hentes automatisk fra GitHub. Første oppstart tar litt tid.")
+                        Text("Henter spillprosjekt og ruteliste. Kartet lastes først når du starter en tur.")
                     }
                     devices
                     activity

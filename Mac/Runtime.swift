@@ -48,7 +48,7 @@ struct RideRuntime {
     }
 
     /// Validate only the selected project. Having a catalog entry or a preview image is insufficient.
-    func unavailable(_ id: String, live: LiveSnapshot? = nil) -> String? {
+    func unavailable(_ id: String, live: LiveSnapshot? = nil, streaming: Bool = false) -> String? {
         let module = Self.module
         var required = [Self.projectName, "Source/DrivOsloEditor.Target.cs", module + "DrivOslo.Build.cs",
                         module + "DrivGameMode.cpp", module + "DrivManual.h",
@@ -81,13 +81,16 @@ struct RideRuntime {
             if id == "enebakk" { data += ["enebakk-stops.csv", "enebakk-roadside.csv"] }
         case "hamar-gasbu", "hamar-tangen":
             required += ["HamarRoad.inl", "HamarScene.inl", "ScenicRoutes.inl"].map { module + $0 }
-            data = [id + ".csv", id + ".bin", "hamar-arena.bin", "hamar-flora.bin"]
+            data = [id + ".csv", id + (streaming ? ".base" : ".bin"), "hamar-arena.bin", "hamar-flora.bin"]
+            if streaming { data.append(id + ".000.dhd") }
             data += (0...5).map { "hamar-extra\($0).bin" }
             if id == "hamar-gasbu" { data.append("gasbu-arena.bin") }
         case "torrox-frigiliana", "torrox-competa", "torrox-gran-vuelta":
             required += ["SpainScene.inl", "SpainLandscape.inl", "SpainPlaces.inl", "SpainGreen.inl",
                          "SpainSigns.inl", "ScenicRoutes.inl"].map { module + $0 }
-            data = [id + ".csv", id + ".bin", id + "-green.bin", id + "-places.bin", "torrox-relief.bin"]
+            let ext = streaming ? ".base" : ".bin"
+            data = [id + ".csv", id + ".bin", id + "-green" + ext, id + "-places" + ext, "torrox-relief.bin"]
+            if streaming { data.append(id + ".000.dhd") }
         default:
             return "Denne ruten er ikke tilgjengelig i Mac-prosjektet."
         }
@@ -111,18 +114,21 @@ struct RideRuntime {
         return nil
     }
 
-    private func run(_ binary: URL, _ arguments: [String], in directory: URL, failure: String) throws {
+    private func run(_ binary: URL, _ arguments: [String], in directory: URL, signal: URL? = nil, failure: String) throws {
         let task = Process()
         task.executableURL = binary
         task.arguments = arguments
         task.currentDirectoryURL = directory
+        var environment = ProcessInfo.processInfo.environment
+        environment.removeValue(forKey:"DRIV_MAC_BRIDGE")
+        environment.removeValue(forKey:"DRIV_STREAM_SIGNAL")
+        if let signal = signal { environment["DRIV_STREAM_SIGNAL"] = signal.path }
         if let option = arguments.first(where: { $0.hasPrefix("-DrivMacBridge=") }) {
-            var environment = ProcessInfo.processInfo.environment
             let bridge = URL(fileURLWithPath: String(option.dropFirst("-DrivMacBridge=".count)))
             environment["DRIV_MAC_BRIDGE"] = bridge.path
             environment["TMPDIR"] = bridge.deletingLastPathComponent().path + "/"
-            task.environment = environment
         }
+        task.environment = environment
         task.standardInput = FileHandle.nullDevice
         do {
             try task.run()
@@ -136,9 +142,9 @@ struct RideRuntime {
     }
 
     /// Blocking. Call off the main thread and dispatch UI updates back to the main queue.
-    func launch(_ id: String, watts: Int, bridge: URL? = nil, status: @escaping (String) -> Void) throws {
+    func launch(_ id: String, watts: Int, bridge: URL? = nil, signal: URL? = nil, status: @escaping (String) -> Void) throws {
         guard (0...1800).contains(watts) else { throw Issue("Velg fra 0 til 1800 watt.") }
-        if let reason = unavailable(id) { throw Issue(reason) }
+        if let reason = unavailable(id,streaming:signal != nil) { throw Issue(reason) }
         guard Self.engineReady(engine) else {
             throw Issue("Velg UE_5.9-mappen med Build.sh og UnrealEditor for Mac.")
         }
@@ -161,6 +167,8 @@ struct RideRuntime {
         var args = [uproject, level, "-game", "-DrivManualWatts=\(watts)", "-DrivPersona=0",
                     "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0", "-windowed",
                     "-ResX=1440", "-ResY=810", "-NoSplash"]
+        // Keep Metal PSO eviction batches small to avoid stalls every minute.
+        if id == "kongsveien" { args.append("-ExecCmds=r.PSO.EvictionTime 5") }
         if id != "tryvann" && id != "kongsveien" { args.append("-DrivNorge=" + id) }
         if let bridge = bridge {
             args.removeAll { $0.hasPrefix("-DrivManualWatts=") }
@@ -169,7 +177,7 @@ struct RideRuntime {
         } else {
             status("Starter DRIV på \(watts) W. Trykk mellomrom når du ser rytteren.")
         }
-        try run(engine.appendingPathComponent(Self.editor), args, in: project,
+        try run(engine.appendingPathComponent(Self.editor), args, in: project, signal:signal,
                 failure: "Spillet stoppet. Se Saved/Logs/DrivOslo.log i prosjektmappen.")
         status("Spillet er lukket. Du kan velge en ny tur.")
     }

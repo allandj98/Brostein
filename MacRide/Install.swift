@@ -80,7 +80,7 @@ struct Installation {
         let projects = root.appendingPathComponent("Projects",isDirectory:true)
         try fm.createDirectory(at:projects,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         let archive = projects.appendingPathComponent(pkg.sha256 + ".zip")
-        let install = projects.appendingPathComponent(pkg.sha256, isDirectory:true)
+        let install = projects.appendingPathComponent("stream-1-" + pkg.sha256, isDirectory:true)
         let project = install.appendingPathComponent("DRIV-Mac",isDirectory:true)
         status("Kontrollerer spillfilene …")
         if (try? pkg.checkProject(project)) == nil {
@@ -110,23 +110,18 @@ struct Installation {
                 catch { try? fm.moveItem(at:previous,to:install); throw error }
             } else { try fm.moveItem(at:tmp,to:install) }
         }
-        status("Henter ruter, terreng og kart fra GitHub. Første gang kan ta litt tid.")
+        status("Henter ruteliste og forhåndsvisninger …")
         let fail: LiveStore.Fetch = { _,_ in throw InstallIssue("Frakoblet") }
-        let store = LiveStore(ids:Set(pkg.ids),root:root.appendingPathComponent("Routes"),fetch:offline ? fail : nil)
-        let live = try store.sync(project:project,smoke:fresh,full:true)
-        status("Klargjør \(live.manifest.routes.count) ruter i Unreal …")
-        for file in live.assets.values where !file.visual {
-            let to = project.appendingPathComponent(file.destination)
-            if let current = try? Data(contentsOf:to,options:.mappedIfSafe), liveDigest(current) == file.sha256 { continue }
-            let raw = try Data(contentsOf:live.objects.appendingPathComponent(file.sha256),options:.mappedIfSafe)
-            try file.verify(raw)
-            try fm.createDirectory(at:to.deletingLastPathComponent(),withIntermediateDirectories:true)
-            try raw.write(to:to,options:.atomic)
-        }
-        let runtime = RideRuntime(project:project,engine:project)
-        for route in live.manifest.routes {
-            if let issue = runtime.unavailable(route.id) { throw InstallIssue(route.title + " · " + issue) }
-        }
-        return Self(project:project,snapshot:live)
+        let store = LiveStore(ids:Set(pkg.ids),root:root.appendingPathComponent("RouteMenu-v3"),fetch:offline ? fail : nil)
+        let live = try store.sync(project:project,smoke:fresh,previewsOnly:true)
+        let plans = try CourseFiles.catalog(live.manifest)
+        return Self(project:project,snapshot:live,plans:plans,root:root)
+    }
+
+    let plans: [String:CourseFiles]
+    let root: URL
+    func transfer(_ route:String, fetch: LiveStore.Fetch? = nil) throws -> CourseTransfer {
+        guard let files = plans[route] else { throw InstallIssue("Fant ikke ruten i katalogen.") }
+        return CourseTransfer(install:self,files:files,fetch:fetch)
     }
 }
