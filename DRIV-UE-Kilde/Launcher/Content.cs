@@ -61,7 +61,7 @@ public sealed class Choices {
     public Dictionary<string,int> versions=new Dictionary<string,int>();
     public bool direct;
 }
-public sealed class Store {
+public sealed partial class Store {
     public static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=4194304};}
     public readonly string home,slot,view,signal;
     public Choices prefs;

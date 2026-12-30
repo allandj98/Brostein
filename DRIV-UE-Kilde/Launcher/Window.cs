@@ -59,7 +59,7 @@ sealed class Window:Form {
             Program.Ready();
             loading=true;
             Run(()=>{
-                try{s.Refresh();}catch(Exception){s.notice="Frakoblet · siste gyldige katalog";}
+                try{s.RefreshForLaunch();}catch(Exception){s.notice="Frakoblet · siste gyldige katalog";}
                 s.AutoUpdate();DrivCloud.Sync();
             },"");
         };
@@ -128,7 +128,7 @@ sealed class Window:Form {
     }
     void Photo(CourseCard r,int x,int y,int w,int h,int number=1){
         string key=r.id+"-"+number;
-        string name=Path.Combine(s.view,"RoutePhotos",key+".jpg");
+        string name=s.Picture(key);key=name;
         if(!images.ContainsKey(key) && File.Exists(name))images[key]=Image.FromFile(name);
         Image pic;if(!images.TryGetValue(key,out pic))return;
         float k=Math.Max((float)w/pic.Width,(float)h/pic.Height);
@@ -318,7 +318,7 @@ sealed class Window:Form {
                         }
                         s.prefs.location=location;
                     }
-                    s.Save();s.Evict(s.prefs.last);s.Refresh();s.AutoUpdate();
+                    s.Save();s.Evict(s.prefs.last);s.RefreshForLaunch();s.AutoUpdate();
                 },"Innstillingene er lagret");
             });
             f.ShowDialog(this);

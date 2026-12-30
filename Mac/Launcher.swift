@@ -1,18 +1,22 @@
 import SwiftUI
 import AppKit
 
-private struct Route: Identifiable, Decodable {
-    let id, region, country, title, description, platform: String
-    let distance_m, ascent_m: Int
+private extension Route {
     var distance: String {
         if distance_m < 1000 { return "\(distance_m) m" }
         return String(format: "%.2f km", Double(distance_m) / 1000).replacingOccurrences(of: ".", with: ",")
     }
-    func photo(_ index: Int) -> NSImage? {
-        Bundle.main.url(forResource: "\(id)-\(index)", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }
+    func photo(_ index: Int, _ live: LiveSnapshot? = nil) -> NSImage? {
+        if let url = live?.object("RoutePhotos/\(id)-\(index).jpg"), let bytes = try? Data(contentsOf: url) {
+            return NSImage(data: bytes)
+        }
+        return Bundle.main.url(forResource: "\(id)-\(index)", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }
     }
-    var diagram: NSImage? {
-        Bundle.main.url(forResource: id, withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+    func diagram(_ live: LiveSnapshot? = nil) -> NSImage? {
+        if let url = live?.object("Profiles/\(id).svg"), let bytes = try? Data(contentsOf: url) {
+            return NSImage(data: bytes)
+        }
+        return Bundle.main.url(forResource: id, withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
     }
 }
 
@@ -40,6 +44,10 @@ private struct Launcher: View {
     @AppStorage("engineFolder") private var engine = ""
     @AppStorage("lastRoute") private var selected = "tryvann"
     @AppStorage("manualPower") private var watts = "251"
+    @AppStorage("syncRoutes") private var cloud = true
+    @State private var live: LiveSnapshot?
+    @State private var syncText = ""
+    @State private var syncing = false
     @State private var photo = 1
     @State private var routes: [Route] = []
     @State private var unavailable: [String: String] = [:]
@@ -58,20 +66,46 @@ private struct Launcher: View {
     private var filtered: [Route] {
         routes.filter { query.isEmpty || "\($0.title) \($0.region) \($0.country)".localizedStandardContains(query) }
     }
+    private func display(_ list: [Route], _ snapshot: LiveSnapshot?) {
+        live = snapshot
+        routes = list
+        if !list.contains(where: { $0.id == selected }) { selected = list[0].id }
+        unavailable = [:]
+        if !project.isEmpty {
+            let runner = runtime
+            for route in list { unavailable[route.id] = runner.unavailable(route.id, live: snapshot) }
+        }
+    }
     private func refresh() {
+        guard !busy && !syncing else { return }
         message = ""
         if engine.isEmpty { engine = RideRuntime.findEngine()?.path ?? "" }
-        do {
-            routes = try Catalog.load()
-            if !routes.contains(where: { $0.id == selected }) { selected = routes[0].id }
-            unavailable = [:]
-            if !project.isEmpty {
-                let runner = runtime
-                for route in routes { unavailable[route.id] = runner.unavailable(route.id) }
-            }
-        } catch {
-            routes = []
+        guard let local = try? Catalog.load() else {
             message = "Kan ikke lese rutekatalogen. Bygg launcheren på nytt."
+            return
+        }
+        display(local, nil)
+        syncText = "Lokale ruter"
+        guard cloud else { return }
+        let source: URL? = project.isEmpty ? nil : runtime.project
+        syncing = true
+        syncText = "Sjekker GitHub og henter rutedata …"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let updated = try LiveStore(ids: Set(local.map(\.id))).sync(project: source)
+                DispatchQueue.main.async {
+                    display(updated.manifest.routes, updated)
+                    let state = updated.offline ? "Siste lagrede" : "Oppdatert"
+                    syncText = "\(state) · \(updated.manifest.source.prefix(7))"
+                    syncing = false
+                }
+            } catch {
+                let reason = error.localizedDescription
+                DispatchQueue.main.async {
+                    syncText = "Lokale ruter · " + reason
+                    syncing = false
+                }
+            }
         }
     }
     private func choose(_ isEngine: Bool) {
@@ -96,16 +130,25 @@ private struct Launcher: View {
     private func launch(_ r: Route) {
         guard !busy, problem(r) == nil, let w = power else { return }
         let runner = runtime
+        let snapshot = live
         busy = true
         message = "Klargjør \(r.title) …"
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try runner.launch(r.id, watts: w) { text in
-                    DispatchQueue.main.async { message = text }
+                let report: (String) -> Void = { text in DispatchQueue.main.async { message = text } }
+                if let snapshot = snapshot {
+                    report("Klargjør en separat spillkopi …")
+                    try snapshot.withProject(runner.project) { copy in
+                        try RideRuntime(project: copy, engine: runner.engine).launch(r.id, watts: w, status: report)
+                    }
+                } else {
+                    try runner.launch(r.id, watts: w, status: report)
                 }
             } catch {
                 let detail = error.localizedDescription
-                DispatchQueue.main.async { message = detail }
+                DispatchQueue.main.async {
+                    message = snapshot == nil ? detail : detail + " Slå av GitHub-synk for å prøve lokale filer."
+                }
             }
             DispatchQueue.main.async { busy = false }
         }
@@ -118,7 +161,7 @@ private struct Launcher: View {
             TextField("Søk etter rute eller sted", text: $query)
                 .textFieldStyle(.roundedBorder)
             if !project.isEmpty {
-                Text("\(routes.count - unavailable.count) av \(routes.count) med lokale filer").font(.caption).foregroundStyle(.secondary)
+                Text("\(routes.count - unavailable.count) av \(routes.count) tilgjengelige ruter").font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
                 LazyVStack(spacing: 4) {
@@ -149,12 +192,19 @@ private struct Launcher: View {
                 }
             }
             Divider()
+            Toggle("Hent ruter fra GitHub", isOn: $cloud)
+                .toggleStyle(.switch).controlSize(.small).disabled(syncing)
+                .onChange(of: cloud) { _ in refresh() }
+            HStack {
+                if syncing { ProgressView().controlSize(.small) }
+                Text(syncText).font(.caption).foregroundStyle(.secondary).lineLimit(3).help(syncText)
+            }
             HStack {
                 Button(project.isEmpty ? "Velg DRIV-Mac" : "Prosjekt …") { choose(false) }.help(project)
                 Button("UE 5.9 …") { choose(true) }.help(engine)
                 Spacer()
                 Button { refresh() } label: { Image(systemName: "arrow.clockwise") }.help("Sjekk filene igjen")
-            }
+            }.disabled(syncing)
         }
         .padding(18).frame(width: 284).background(Color.white.opacity(0.045))
     }
@@ -166,7 +216,7 @@ private struct Launcher: View {
                 Spacer()
                 Text("MAC   ·   MANUELL WATT").foregroundStyle(.secondary)
             }.font(.caption.bold())
-            if let image = r.photo(photo) {
+            if let image = r.photo(photo, live) {
                 Button { photo = photo == 1 ? 2 : 1 } label: {
                     Image(nsImage: image).resizable().scaledToFill().frame(maxWidth: .infinity)
                         .frame(height: 210).clipped().overlay(alignment: .bottomTrailing) {
@@ -181,7 +231,7 @@ private struct Launcher: View {
                 Text("\(r.distance)   ·   \(r.ascent_m) hm").font(.headline).monospacedDigit()
             }
             Text(r.description).lineLimit(3).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            if let image = r.diagram {
+            if let image = r.diagram(live) {
                 Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 178)
                     .accessibilityLabel("Trasé og høydeprofil")
             }
@@ -208,7 +258,7 @@ private struct Launcher: View {
                         .background(accent, in: Capsule())
                 }
                 .buttonStyle(.plain).keyboardShortcut(.defaultAction)
-                .disabled(!project.isEmpty && !engine.isEmpty && problem(r) != nil)
+                .disabled(syncing || (!project.isEmpty && !engine.isEmpty && problem(r) != nil))
                 .opacity(!project.isEmpty && !engine.isEmpty && problem(r) != nil ? 0.45 : 1)
             }
         }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -242,12 +292,25 @@ enum Entry {
         if CommandLine.arguments.contains("--check-bundle") {
             let routes = try Catalog.load()
             for r in routes {
-                guard r.photo(1) != nil, r.photo(2) != nil, r.diagram != nil else {
+                guard r.photo(1) != nil, r.photo(2) != nil, r.diagram() != nil else {
                     print("Mangler bilde eller profil for \(r.id)")
                     throw CocoaError(.fileReadCorruptFile)
                 }
             }
             print("OK · \(routes.count) ruter i DRIV for Mac")
+            return
+        }
+        if CommandLine.arguments.contains("--check-live") {
+            let ids = Set(try Catalog.load().map(\.id))
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("DRIV-smoke-" + UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            let result = try LiveStore(ids: ids, root: tmp).sync(project: nil, smoke: true)
+            for r in result.manifest.routes {
+                guard r.photo(1, result) != nil, r.photo(2, result) != nil, r.diagram(result) != nil else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+            }
+            print("PASS live · \(result.manifest.sequence) · \(result.assets.count) filer")
             return
         }
         DRIVApp.main()
