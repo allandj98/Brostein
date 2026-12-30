@@ -1,21 +1,29 @@
-DRIV    /    WINDOWS x64    /    BETA 0.2.3
+DRIV    /    WINDOWS x64    /    BETA 0.4.0
 
 NORSK
 
-Start DRIV Unreal fra Start-menyen. Bruk språkknappen på første side
-eller i Min profil. Du kan prøve spillet som gjest uten e-post. Gjestens
-økter blir borte ved utlogging og avslutning. Eksporter FIT før du går.
+Åpne DRIV Unreal i Start-menyen eller start DRIV-Unreal.exe.
+Velg rute og trykk SPILL. Ghettodromen følger med installasjonen.
+Spill nå henter alle delene av valgt rute før start. Velg nedlasting
+for offline bruk for å beholde hele ruten. Strøm underveis henter
+detaljer mens du sykler på ruter som støtter dette. Nye ruter krever
+tilgang til en konfigurert rutetjener eller et lokalt rutelager.
 
-For å beholde profilen, åpne https://driv-allan.lovable.app/konto
-og logg inn via lenken i e-posten. Velg kallenavn, koble til Windows og
-lim inn engangskoden i spillet innen fem minutter. Bruk bare Husk meg
-på din egen Windows-bruker. Bruk separate Windows-brukere på en delt PC.
+Velg en lokal profil hvis du vil beholde turene. Gjesteturer forsvinner
+når du logger ut eller avslutter. Eksporter FIT før du går. Hvis du har
+tilgang til skytjenesten, bruker du e-post og engangskode i Konto.
+Velg riktig profil og bekreft Koble og synk for å dele eksisterende
+og fremtidige treningsdata med den valgte kontoen. Du kan stoppe
+synkronisering i samme vindu.
 
 Velg Bluetooth eller Manuelt, angi watt, velg rute og start. Åpne
 pausemenyen med Esc for å lagre en tur. Tilpass rytteren i Garasje.
 Bruk Dagbok for å se turer og eksportere FIT.
 
-Norge viser 15 rader. Velg blant 14 ruter. Oslo Free Ride er merket
+Under Norge finner du begge Hamar-rundene fra Vikingskipet. På den korte
+runden kan du trykke E de siste 350 meterne før Gåsbu for å gjenta bakken.
+Under Spania starter alle tre rundene ved Camping El Pino i Torrox.
+Norge viser 17 rader. Velg blant 16 ruter. Oslo Free Ride er merket
 Kommer snart og kan ikke velges. Klikk på bildene for å se dem større.
 Oslo Dawn Patrol går fra Dildonissen via Svartskog og tilbake (35,56 km).
 Ved Tryvann og Grefsenkollen veksler U mellom fjorden, Bjørvika,
@@ -26,7 +34,7 @@ Du kan fortsette til Ankerveien etter mål. Ring 3 er en spilltrasé.
 
 ENEBAKK RUNDT
 
-I OsloPluss kan du åpne Start-Enebakk-Rundt.cmd i den portable utgaven.
+Velg Enebakk Rundt i rutebiblioteket.
 Den bilfrie rittløypa går fra Skullerud via Rælingen, Flateby og Ytre
 Enebakk. Du stopper ved mål i Olaf Helsets vei på Skullerud.
 Løypa er 83,48 km med 833 høydemeter.
@@ -81,27 +89,33 @@ Hele turen blir en testtur uten lagring, XP og rekorder når du spoler.
 Start en ny tur for å lagre igjen. Spoling er av ved bruk av rulle.
 
 Profilen og treningsdagboka ligger i %LOCALAPPDATA%\DRIV-Unreal.
-Bare koblingskoden går til nettstedet ved tilkobling. Fremdriften er
-separat i nettleser og Windows. Hvis du sletter kontoen på nettsiden,
-blir lokale data og FIT-filer på PC-en igjen. Logg ut i spillet først.
-For avinstallasjon, lukk spillet og fjern snarveien og programmappen
-%LOCALAPPDATA%\Programs\DRIV Unreal. Ta vare på eksporterte turer.
+Lokale og synkroniserte turer i Windows er atskilt fra nettspillet.
+Lukk spillet før du oppdaterer eller avinstallerer. Velg DRIV i
+Installerte apper i Windows eller åpne Avinstaller.exe i spillmappen.
+Profil, treningsdagbok, eksporterte turer og rutelager beholdes.
 
 ENGLISH
 
-Launch DRIV Unreal from the Start menu. Switch languages on the welcome
-screen or in My profile. Guest rides are temporary. Export FIT files
-before signing out or closing the game.
+Open DRIV Unreal from the Start menu or run DRIV-Unreal.exe.
+Select a route and click SPILL. The installer includes Ghettodromen.
+Spill nå fetches the full route before launch. Choose offline download
+to keep a route or Strøm underveis to fetch scenery as you ride on
+supported routes. Additional routes need a configured route server or
+a local package library.
 
-For a persistent profile, go to https://driv-allan.lovable.app/konto
-and sign in using the email link. Pick a nickname, link Windows and
-paste your one-time code in DRIV within five minutes. Remember me is for
-your own Windows account. Use separate Windows accounts on shared PCs.
+Choose a local profile to keep your rides. Guest rides are temporary.
+Export FIT files before signing out or closing the game. If cloud service
+is configured, use an email address and a one-time code in Konto.
+Check the profile and confirm Koble og synk to share past and future
+training data with that account. You can stop sync in the same window.
 
 Choose Bluetooth or Manual, enter power, select a route and start.
 Press Esc to save a ride. Customize your rider in the garage.
 
-Norway lists 15 routes. Choose from 14 playable courses. Oslo Free Ride
+Both Hamar rides start at Vikingskipet. On the shorter course, press E
+in the last 350 metres before the Gåsbu summit to repeat the climb.
+All three Spain loops begin at Camping El Pino in Torrox.
+Norway lists 17 routes. Choose from 16 playable courses. Oslo Free Ride
 is marked Coming soon. Click a route picture to enlarge it.
 Oslo Dawn Patrol runs from Dildonissen via Svartskog and back (35.56 km).
 At Tryvann and Grefsenkollen, press U to cycle through views of the
@@ -112,7 +126,7 @@ You can keep riding to Ankerveien. Ring 3 is a virtual connection only.
 
 ENEBAKK RUNDT
 
-Open Start-Enebakk-Rundt.cmd in the portable OsloPluss edition.
+Choose Enebakk Rundt in the route library.
 The traffic-free race runs from Skullerud via Rælingen, Flateby and
 Ytre Enebakk. You stop at the finish on Olaf Helsets vei in Skullerud.
 The course covers 83.48 km with 833 m of climbing.
@@ -167,13 +181,40 @@ Z cancels the choice or returns to 1x. Fast-forwarding makes the whole
 ride a test without saving, XP or records. Start a new ride to save again.
 Fast-forward is unavailable with a trainer.
 
-Your profile and rides stay in %LOCALAPPDATA%\DRIV-Unreal. Only the
-one-time code is submitted to the site for linking. Windows and browser
-progress are separate. Deleting a web account leaves local data and FIT
-files on your PC. Sign out in the game first. To uninstall, close DRIV,
-remove its shortcut and remove %LOCALAPPDATA%\Programs\DRIV Unreal.
+Local profiles and rides stay in %LOCALAPPDATA%\DRIV-Unreal.
+Windows progress is separate from the browser game. Close DRIV before
+updating or removing it. Use Installed apps in Windows or launch
+Avinstaller.exe inside the game directory. Profiles, training history,
+exported rides and downloaded routes stay on the PC.
 
 KART OG KILDER    /    MAP DATA AND CREDITS
+
+Gåsbubakken / Hamar og Torrox / Axarquía
+Roads, stops, parks, coastlines, vegetation and building outlines adapted
+from © OpenStreetMap contributors via Geofabrik. The derived map data
+are available under ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+https://download.geofabrik.de/europe/norway/ostlandet/
+https://download.geofabrik.de/europe/spain/andalucia/index.html
+
+Gåsbubakken
+Terrain © Kartverket, CC BY 4.0. Heights interpolated and smoothed
+from an 8 m grid in EPSG 25833, with local adjustments to bridges,
+parking areas and the roundabout at Korslund.
+https://hoydedata.no/
+https://creativecommons.org/licenses/by/4.0/
+See DRIV-Beta/Route/Gasbu/README.md for the extract and adaptations.
+
+Torrox / Axarquía
+Terrenget er produsert med Copernicus WorldDEM-30 © DLR e.V. 2010-2014
+and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS
+by the European Union and ESA; all rights reserved.
+Organisasjonene som har lovfestet eller delegert ansvar for
+Copernicus-programmet, påtar seg ikke ansvar for bruk av Copernicus
+WorldDEM-30.
+https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf#page=2
+See DRIV-Beta/Route/HamarSpania/README.md for the sources and processing.
 
 Enebakk Rundt
 Race route based on the GPX track published by IK Hero.

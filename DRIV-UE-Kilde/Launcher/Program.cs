@@ -1,0 +1,105 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+using System.Reflection;
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyProduct("DRIV")]
+[assembly: AssemblyTitle("DRIV Launcher")]
+static class Program {
+    internal static string[] args;
+    internal static string Arg(string name){return args.FirstOrDefault(x=>x.StartsWith(name,StringComparison.OrdinalIgnoreCase))??"";}
+    internal static string Value(string name){string val=Arg(name+"=");return val==""?"":val.Substring(name.Length+1);}
+    internal static bool qa;
+    internal static string Route(Store s){
+        string route=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")??Value("--route");
+        string[] keys={"Sorkedalen","Enebakk","Maridalen","DawnPatrol","Ring3","Oslo3Kings","OsloSpesial","HamarGasbu","HamarTangen","TorroxFrigiliana","TorroxCompeta","TorroxGranVuelta"};
+        string[] ids={"sorkedalen","enebakk","maridalen","dawn-patrol","ring3","oslo-3-kings","oslo-spesial","hamar-gasbu","hamar-tangen","torrox-frigiliana","torrox-competa","torrox-gran-vuelta"};
+        for(int i=0;i<keys.Length;i++)if(Arg("-Driv"+keys[i])!="")route=ids[i];
+        return s.current.Find(route)!=null?route:s.current.Find(s.prefs.last)!=null?s.prefs.last:s.current.routes.First().id;
+    }
+    internal static void Ready(){
+        var file=Environment.GetEnvironmentVariable("DRIV_READY_FILE");
+        if(!String.IsNullOrEmpty(file))File.WriteAllText(file,"ready");
+    }
+    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action started){
+        var cat=s.Prepare(id,stream,pin);
+        string exe=Path.Combine(s.slot,@"Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe");
+        string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -preferNvidia -windowed -ResX=1440 -ResY=810 -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
+        bool test=Arg("-RenderOffscreen")!="";
+        if(!test || Value("--select")!="")flags+=" -DrivSelect="+id;
+        if(quick)flags+=" -DrivQuick";
+        if(test){
+            if(!qa || String.IsNullOrWhiteSpace(Value("-DrivHubTest")) || String.IsNullOrWhiteSpace(Value("-UserDir")))
+                throw new InvalidOperationException("Test krever egen profil og mappe.");
+            flags+=" -nosound -unattended -NoCrashDialog -RenderOffscreen -DrivHubTest=\""+Value("-DrivHubTest")+"\" -UserDir=\""+Value("-UserDir")+"\"";
+        }
+        foreach(string f in args)if(System.Text.RegularExpressions.Regex.IsMatch(f,@"^-(ResX|ResY)=[0-9]{3,4}$"))flags+=" "+f;
+        var info=new ProcessStartInfo(exe,flags){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)};
+        info.EnvironmentVariables["DRIV_ACTIVE_ROUTES"]=s.MountRide(cat,id,stream);
+        info.EnvironmentVariables["DRIV_STREAM_SIGNAL"]=stream?s.signal:"";
+        info.EnvironmentVariables.Remove("DRIV_READY_FILE");
+        try{
+            s.stage="Åpner DRIV";
+            var startedAt=Stopwatch.StartNew();
+            using(var game=Process.Start(info)){
+                try{
+                s.Trace("game\t"+game.Id);
+                s.prefs.last=id;s.Save();
+                if(started!=null)started();
+                s.Ride(game,cat,id,stream);
+                if(game.ExitCode!=0 && startedAt.Elapsed.TotalSeconds<18)FailedStart();
+                return game.ExitCode;
+                }finally{if(!game.HasExited)game.WaitForExit();}
+            }
+        }catch(System.ComponentModel.Win32Exception){FailedStart();throw;}
+        finally{s.Unmount();s.Evict(id);}
+    }
+    static void FailedStart(){
+        var flag=Environment.GetEnvironmentVariable("DRIV_BAD_GAME_FILE");
+        if(!string.IsNullOrEmpty(flag))File.WriteAllText(flag,"failed");
+    }
+
+    [STAThread]
+    static int Main(string[] options){
+        args=options;
+        string home=Environment.GetEnvironmentVariable("DRIV_QA_HOME");
+        qa=!String.IsNullOrWhiteSpace(home);
+        if(!qa)home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DRIV-Unreal");
+        home=Path.Combine(home,"Launcher");
+        try{
+            bool owner;
+            using(var gate=new Mutex(true,@"Local\DRIV.Windows.Launcher.4",out owner)){
+                if(!owner||Process.GetProcessesByName("DrivOslo-Win64-Shipping").Length>0)return 16;
+                var store=new Store(AppDomain.CurrentDomain.BaseDirectory,home);
+                store.Unmount();
+                string route=Route(store);
+                if(Arg("--check")!=""){Ready();return 0;}
+                bool auto=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null || Arg("-RenderOffscreen")!="" || Arg("--play")!="" || Arg("--pin-only")!="" || Arg("--fetch-only")!="" ||
+                    (store.prefs.direct && Arg("--menu")=="" && (Control.ModifierKeys&Keys.Shift)==0);
+                if(auto){
+                    Ready();
+                    try{store.Refresh();}catch(Exception err){store.Trace("catalog\t"+err.Message);}
+                    if(Arg("--all")!="")foreach(var card in store.current.routes)store.Prepare(card.id,false,true);
+                    store.Reset();
+                    if(Arg("--pin-only")!=""||Arg("--fetch-only")!=""){
+                        store.Prepare(route,false,Arg("--pin-only")!="",Arg("--repair-route")!="");return 0;
+                    }
+                    if(!qa)DrivCloud.Sync();
+                    int code=Play(store,route,Arg("--stream")!="",Arg("--offline")!="",Arg("--quick")!=""||store.prefs.direct,null);
+                    if(!qa)DrivCloud.Sync();
+                    return code;
+                }
+                Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new Window(store,route));
+                return 0;
+            }
+        }catch(Exception ex){
+            if(qa){Directory.CreateDirectory(home);File.WriteAllText(Path.Combine(home,"error.txt"),ex.ToString());}
+            else MessageBox.Show(ex.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+}
