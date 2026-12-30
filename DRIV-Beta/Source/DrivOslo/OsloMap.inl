@@ -85,10 +85,10 @@ if(!Simple && !Bike->bShowcase && Book.Map){
 
 #endif
     // Rider and orientation are drawn last to stay visible in a bunch.
-    const FVector2D Nose=Anchor-FVector2D(0.,9.);
+    const FVector2D Nose=Anchor-FVector2D(0.,8.);
     Box(Anchor.X-13,Anchor.Y-13,26,26,Ink,13);
     Box(Anchor.X-11,Anchor.Y-11,22,22,CourseBlue,11);
-    for(double S:{-1.,1.})Line2D(Nose+FVector2D(0.,3.),Anchor+FVector2D(5.*S,5.),Ice,3.5f);
+    for(double S:{-1.,1.})Line2D(Nose,Anchor+FVector2D(6.*S,5.),Ice,4.f);
     const double DistanceKey=Indoor&&!Wide?25.:Wide&&!Indoor?1000.:100.;
     const float Bar=DistanceKey*Ratio;
     const float BarX=CardX+18,BarY=CardY+193;
