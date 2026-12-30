@@ -249,6 +249,19 @@ function makeDrivRoad(T,api){
            strip(2,0x262d33,s,s+.5,a-sign*.19,a,.015);
            for(let j=0;j<7;j++)strip(2,0x697074,s+.02+j*.07,s+.043+j*.07,a-sign*.18,a-sign*.01,.02)
          }
+       }else if(api.id==='kongsveien'&&!winter&&!gravel&&s>=2180&&s<2370){
+         // Shared endpoints across chunks. Taper into the regular shoulder at both ends.
+         const rim=x=>{
+           const blend=clamp(min(x-2180,2370-x)/12,0,1);
+           return sign*(.425+.062*sin(x*.81)+.063*cos(x*.55)+
+             blend*(.17+.105*sin(x*.47+sign)+.08*cos(x*1.23-sign)));
+         };
+         const u=a+rim(s),v=b+rim(end),lo=a+sign*.12,hi=b+sign*.12;
+         strip(2,0x575958,s,end,a,lo,0,-.018,b,hi);
+         // Reuse the gravel texture, winding both shoulders towards the sky.
+         if(sign>0)strip(1,0,s,end,lo,u,-.018,-.044,hi,v,0,.23);
+         else strip(1,0,s,end,u,lo,-.044,-.018,v,hi,0,.23);
+         strip(2,options.season===1?0x928153:0x6b743e,s,end,u,a+sign*1.1,-.044,-.33,v,b+sign*1.1);
        }else{
          const rim=x=>sign*(.425+.062*sin(x*.81)+.063*cos(x*.55)),u=a+rim(s),v=b+rim(end);
          strip(2,gravel?0x928366:0x575958,s,end,a,a+sign*.12,0,-.018,b,b+sign*.12);
