@@ -22,12 +22,12 @@ $qa=& "$PSScriptRoot\Test-Single.ps1" @options
 if($qa -isnot [string]){$qa=$qa[-1]}
 $state=[IO.File]::ReadAllText("$qa\state.json")|ConvertFrom-Json
 $catalogue=@($state.routes | Where-Object region -eq 'Norge')
-# The service supplies all 15 rows. HubInput records the rendered hit
+# The service supplies all 17 rows. HubInput records the rendered hit
 # targets, so the disabled Free Ride row must be absent on all nine passes.
 $routes=@($catalogue | Where-Object id -ne 'oslo-free')
-if($catalogue.Count -ne 15 -or $routes.Count -ne 14 -or
-   @($routes.id | Sort-Object -Unique).Count -ne 14 -or 'enebakk' -notin $routes.id){
-    throw "Expected 15 Norwegian rows including Enebakk Rundt and one Oslo Free Ride placeholder in $qa"
+if($catalogue.Count -ne 17 -or $routes.Count -ne 16 -or
+   @($routes.id | Sort-Object -Unique).Count -ne 16 -or 'enebakk' -notin $routes.id){
+    throw "Expected 17 Norwegian rows including Enebakk Rundt and one Oslo Free Ride placeholder in $qa"
 }
 if(!$state.guest -or $state.error -or
    (@($routes | Where-Object done).id -join ',') -ne 'tryvann'){
@@ -49,5 +49,5 @@ foreach($check in $checks){
         throw "Unexpected selection or order for $key on click $($check.press) in $qa"
     }
 }
-Write-Host 'PASS 15 Norway rows, 14 selectable courses, both sort directions, stable ties, completion and reset.'
+Write-Host 'PASS 17 Norway rows, 16 selectable courses, both sort directions, stable ties, completion and reset.'
 $qa

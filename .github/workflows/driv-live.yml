@@ -1,0 +1,37 @@
+name: DRIV live
+
+on:
+  push:
+    branches: [driv-live]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: driv-live-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/driv-live' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify and pack route sources
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s Live -p "test_publish.py"
+          python3 Ruter/bygg.py
+          python3 Ruter/bygg.py --check
+          python3 Ruter/pakk.py "$RUNNER_TEMP/feed" --sequence "$GITHUB_RUN_NUMBER"
+          python3 Ruter/bygg.py --check --feed "$RUNNER_TEMP/feed"
+          python3 Live/build.py "$RUNNER_TEMP/feed" "$RUNNER_TEMP/live" --source "$GITHUB_SHA" --sequence "$GITHUB_RUN_ID"
+      - name: Upload new objects and advance the beta manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I Live/publish.py "$RUNNER_TEMP/live"

@@ -102,6 +102,10 @@ bool FDrivValley::Panorama(USceneComponent* Root,const TArray<FVector>& Path,boo
     for(int I=End;I<Data.Num();I+=10){
         const int X=int16(Read(I)),Y=int16(Read(I+2)),A=CellX(X),B=CellY(Y);
         if(A<0 || A>=NX || B<0 || B>=NY || Ceiling[B*NX+A]<int16(Read(I+4))*.1+5.)continue;
+        // The horizon stores coarse block proxies for the jump and galleries.
+        // Keep them out of the full-size steelwork on all mountain rides.
+        if(HasTower && ((X==1318 && Y==-441) || (X==1293 && Y==-344) ||
+            (X==1253 && Y==-359) || (X==1192 && Y==-284)))continue;
         if(Places.Occupied(V(X,Y,0.)+Origin,8.))continue;
         if(X>2700 && Y>-1450 && Y<1000)continue;
         Cells.FindOrAdd(FIntPoint(X/1600,Y/1600)).Add(I);

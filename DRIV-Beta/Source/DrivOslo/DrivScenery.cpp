@@ -224,7 +224,8 @@ struct FWorld
             const double Edge=Ease((A-RoadRadius+.53+.10*std::sin(D*.73+Side))/.86)*
                 Ease((FDrivJunctions::Clearance(D,Side)+.5)/2.);
             const double Resurface=Ease((std::sin(.034*D+.09*Side)+.26*std::cos(.129*D-.25*Side)-.70)*9.);
-            const FColor Tar=Mix(Paint(0x2f3541),Paint(0x676768),.52*Patch+.31*Warm-.28*Resurface);
+            const double MixAge=.11*(GroundPatch(D*.18,Side*1.4)-.5);
+            const FColor Tar=Mix(Paint(0x2c3340),Paint(0x727271),.52*Patch+.31*Warm-.25*Resurface+MixAge);
             const FColor Gravel=Mix(Paint(0x7f735f),Paint(0xa4967e),.67*Warm);
             if (bGravel)
             {
@@ -339,7 +340,8 @@ struct FWorld
                     const FVector P=Ground(T,A+Delta)+Lift,Q=Ground(T,B+Delta)+Lift;
                     // Broad variations in the age of each paint run.
                     const double D=Start+S+2.*(J-.5)/Steps;
-                    const double Age=.947+.042*std::sin(.31*D+A)+.035*std::cos(.074*D-A);
+                    const double Age=.924+.051*std::sin(.31*D+A)+.043*std::cos(.074*D-A)
+                        +.105*(GroundPatch(D*2.07,A*2.)-.5);
                     Batch.Quad(L,P,Q,R,Shade(C,Age));
                     L=P; R=Q;
                 }
@@ -556,73 +558,97 @@ void FWorld::Village()
 }
 
 #include "DrivStadium.inl"
+#include "TryvannHeritage.inl"
 
 void FWorld::SkiJump()
 {
     const double Here=SkiJumpDistance-Start;
-    if (Here<0. || Here>Length) return;
-    // Stay clear of all bends alongside the stadium. The in-run climbs in
-    // the direction of travel, exposing the truss and the cantilever in profile.
-    const FVector Top=Centre(Here)-Right(Here)*24000.;
-    const FVector End=Centre(Here-210.)-Right(Here-210.)*13000.;
-    const FVector Along=FDrivRoadFrame::Flat(Top-End);
+    if(Here<0. || Here>Length)return;
+    // Match the footprint in the Oslo atlas. Coordinates in the shared north/east
+    // frame are identical on all four climbs. Only the vertical datum changes.
+    const FVector Top(131800.,-44100.,Centre(Here).Z);
+    const FVector Along=Radial(Turn*300./360.);
     const FVector Across=FVector::CrossProduct(Up,Along);
-    // P(94,0,...) is the top box, not the middle of the arena.
-    const FVector Origin=Top-Along*9400.-Up*640.;
-    const FColor White=Paint(0xe7e8e3), Silver=Paint(0xb9c3c8), FramePaint=Paint(0x707e8b);
-    const FColor Dark=Paint(0x344352), Blue=Paint(0x285165);
-    const auto P=[&](double X,double Y,double Z){return Origin+(Along*X+Across*Y+Up*Z)*100.;};
-    const auto Height=[](double T){return 16.+66.*T*T*(1.51-.51*T);};
-    const auto Span=[](double T){return 4.6+1.25*T+2.64*T*T*T;};
-    const auto Ramp=[&](double T,double Side,double Lift)
-    {
+    const FVector Origin=Top-Along*9400.;
+    const FArenaSpace Arena(Batch,Origin,Along);
+    const FColor Bright=Paint(0xf2f3ee), Steel=Paint(0x9aa7af), FramePaint=Paint(0x677786);
+    const FColor Dark=Paint(0x303e4a), Glass=Paint(0x325269), Silver=Paint(0xc6cfd0);
+    const auto P=[&](double X,double Y,double Z){return Arena.P(X,Y,Z);};
+    const auto Height=[](double T){return 20.+76.*T*(.21+T*(1.59-.80*T));};
+    const auto Span=[](double T){return 5.6+2.2*T+1.2*T*T;};
+    const auto Depth=[](double T){return 4.1+3.8*std::sin(UE_PI*T);};
+    const auto Ramp=[&](double T,double Side,double Lift){
         return P(-29.+126.*T,Side*Span(T),Height(T)+Lift);
     };
-    constexpr int32 Sections=35;
-    for (int32 I=0; I<Sections; ++I)
-    {
-        const double T=double(I)/Sections, U=double(I+1)/Sections;
-        Batch.Quad(Ramp(T,-1.,0.),Ramp(U,-1.,0.),Ramp(U,1.,0.),Ramp(T,1.,0.),White);
-        Batch.Quad(Ramp(T,-1.,-4.2),Ramp(T,1.,-4.2),Ramp(U,1.,-4.2),Ramp(U,-1.,-4.2),Dark);
-        for (int32 Side=-1; Side<=1; Side+=2)
-        {
-            Batch.Quad(Ramp(T,Side,-4.2),Ramp(U,Side,-4.2),Ramp(U,Side,2.2),Ramp(T,Side,2.2),Silver);
-            Batch.Pole(Ramp(T,Side*1.013,-3.9),Ramp(U,Side*1.013,2.14),12.,12.,FramePaint,4);
-            Batch.Pole(Ramp(U,Side*1.013,-3.9),Ramp(T,Side*1.013,2.14),11.,11.,White,4);
-            Batch.Pole(Ramp(T,Side,2.3),Ramp(U,Side,2.3),18.,18.,White,5);
-            Batch.Pole(Ramp(T,Side*.14,.11),Ramp(U,Side*.14,.11),10.,10.,Blue,4);
+    // Perforated aluminium side screens above a hollow, triangulated steel box.
+    // The whole upper half projects into open air above the ridge.
+    constexpr int32 Sections=34;
+    for(int32 I=0;I<Sections;++I){
+        const double T=double(I)/Sections,U=double(I+1)/Sections;
+        Batch.Quad(Ramp(T,-1.,0.),Ramp(U,-1.,0.),Ramp(U,1.,0.),Ramp(T,1.,0.),Silver);
+        Batch.Quad(Ramp(T,-.62,-Depth(T)),Ramp(T,.62,-Depth(T)),Ramp(U,.62,-Depth(U)),Ramp(U,-.62,-Depth(U)),Dark);
+        for(double Side:{-1.,1.}){
+            const FVector Low=Ramp(T,Side*.91,-Depth(T)),Next=Ramp(U,Side*.91,-Depth(U));
+            const FVector High=Ramp(T,Side,-.9),Far=Ramp(U,Side,-.9);
+            const FVector Outer=Ramp(T,Side*1.065,4.15),Edge=Ramp(U,Side*1.065,4.15);
+            // Wind screens visible from either side on the descent too.
+            Batch.Quad(High,Far,Edge,Outer,Shade(Silver,I%2?.93:1.02));
+            Batch.Quad(Outer,Edge,Far,High,Shade(Steel,I%2?1.:.95));
+            Batch.Pole(High,Far,38.,38.,Bright,5);
+            Batch.Pole(Outer,Edge,32.,32.,Bright,5);
+            Batch.Pole(High,Outer,11.,11.,FramePaint,4);
+            Batch.Pole(Low,Next,42.,42.,Steel,6);
+            Batch.Pole(Low,Far,21.,21.,Steel,4);
+            Batch.Pole(High,Next,20.,20.,FramePaint,4);
+            Batch.Pole(Low,High,14.,14.,Silver,4);
+            Batch.Pole(Ramp(T,Side*.11,.14),Ramp(U,Side*.11,.14),11.,11.,Glass,4);
+            if(I%2==0)Batch.Pole(Low,Ramp(T,-Side*.91,-Depth(T)),16.,16.,Steel,4);
         }
     }
-    for (int32 Side=-1; Side<=1; Side+=2)
-    {
-        // Broad sculptural V struts below the observation platform.
-        Batch.Pole(P(47.,Side*4.2,-11.),Ramp(.91,Side*.73,-3.6),213.,132.,Silver,8);
-        Batch.Pole(P(47.,Side*4.2,-11.),Ramp(.40,Side*.72,-3.6),187.,86.,FramePaint,8);
-        Batch.Pole(P(-23.,Side*2.9,-16.),Ramp(.078,Side*.74,-3.6),123.,89.,Silver,7);
-        // The side screen sits outside the structural truss. Break its
-        // flat silhouette with a dark soffit and the projecting top rail.
-        for (int32 I=0;I<Sections;++I)
-        {
-            const double T=double(I)/Sections,U=double(I+1)/Sections;
-            Batch.Pole(Ramp(T,Side*1.04,-3.83),Ramp(U,Side*1.04,-3.83),39.,39.,Dark,5);
-            Batch.Pole(Ramp(T,Side*1.04,2.23),Ramp(U,Side*1.04,2.23),25.,25.,White,5);
-            if (I%2==0)
-                Batch.Pole(Ramp(T,Side*1.04,-3.83),Ramp(T,Side*1.04,2.23),18.,18.,FramePaint,4);
-        }
+    for(double Side:{-1.,1.}){
+        const FVector Foot=P(17.,Side*4.8,-21.);
+        Batch.Pole(Foot,Ramp(.56,Side*.74,-6.9),342.,205.,FramePaint,8);
+        Batch.Pole(Foot,Ramp(.19,Side*.71,-5.9),285.,148.,Steel,8);
+        Batch.Pole(P(-23.,Side*3.7,-16.),Ramp(.075,Side*.74,-4.6),174.,108.,Steel,7);
     }
-    DrivStands(FArenaSpace(Batch,Origin,Along));
-    Batch.Box(P(94.,0.,80.8),FVector(1480.,1860.,557.),Blue,Along);
-    Batch.Box(P(94.,0.,84.),FVector(1640.,1960.,96.),White,Along);
-    Batch.Box(P(94.,0.,77.7),FVector(1470.,1880.,92.),Dark,Along);
-    for (int32 J=-4; J<=4; ++J)
-        Batch.Box(P(94.+1.76*J,0.,81.),FVector(19.,1880.,575.),White,Along);
-    // Wrap the end glazing around the start house. Its rear elevation
-    // is prominent when riding uphill toward the chapel.
-    for (int32 K=-4;K<=4;++K)
-        Batch.Box(P(101.52,K*2.17,80.8),FVector(34.,17.,550.),Silver,Along);
-    Batch.Box(P(94.,0.,83.25),FVector(1560.,1920.,57.),Dark,Along);
-}
+    // Narrow glazed observation deck with a thin projecting eave.
+    Arena.Block(94.,0.,94.65,16.,18.5,5.45,Glass);
+    Arena.Block(94.,0.,91.95,16.4,19.,1.12,FramePaint);
+    for(int32 J=-4;J<=4;++J){
+        Arena.Block(94.+J*1.92,0.,95.25,.16,18.85,5.5,Silver);
+        Arena.Block(102.04,J*2.1,95.25,.14,.16,5.5,Silver);
+    }
+    Arena.Block(94.,0.,98.,17.2,19.6,1.08,Bright);
+    Arena.Block(94.,0.,98.66,17.3,19.7,.34,Steel);
+    DrivStands(Arena);
 
+    // Timber and glass visitor pavilion beside the ramp at the edge of the hill.
+    const FArenaSpace Lodge(Batch,P(64.,35.,22.),Along);
+    Lodge.Block(0.,0.,-14.,42.,19.,39.,Paint(0x7b8080));
+    Lodge.Block(0.,0.,6.9,41.8,18.9,4.1,Glass);
+    Lodge.Block(0.,0.,9.1,44.,20.5,.92,Dark);
+    Lodge.Block(0.,0.,9.68,44.2,20.7,.24,Paint(0xa7885c));
+    for(int32 I=-14;I<=14;++I)
+        Lodge.Block(I*1.47,0.,6.8,.29,19.75,4.63,Paint(0xb18455));
+    for(int32 I=-6;I<=6;++I)
+        Lodge.Block(-21.,I*1.46,6.8,.28,.32,4.63,Paint(0x9b7146));
+    for(double Side:{-1.,1.}){
+        // Service staircases rise with the stands on each side of the bowl.
+        for(int32 J=0;J<20;++J)
+            Arena.Block(-120.+J*4.6,Side*35.8,-8.+J*.335,4.68,5.6,21.+J*.67,Shade(Steel,J%2?.88:.99));
+        for(int32 J=0;J<7;++J){
+            const double X=-101.+J*10.5;
+            const double Y=Side*41.;
+            Batch.Pole(P(X,Y,-16.),P(X,Y,19.),15.,9.,Bright,6);
+            const FColor Red=Paint(0xbd1f33),Blue=Paint(0x163566);
+            Arena.Block(X+2.7,Y,17.,5.4,.12,3.62,Red);
+            Arena.Block(X+1.95,Y,17.,.94,.15,3.62,Bright);
+            Arena.Block(X+2.7,Y,17.,5.41,.15,.94,Bright);
+            Arena.Block(X+1.95,Y,17.,.48,.18,3.64,Blue);
+            Arena.Block(X+2.7,Y,17.,5.41,.18,.48,Blue);
+        }
+    }
+}
 void FWorld::Lake()
 {
     if (!Frame.bHasLake) return;
@@ -863,7 +889,9 @@ void FWorld::Pavement(UProceduralMeshComponent* Mesh) const
                 const double Side=J<0 ? -FDrivRoadFrame::Profile[-J] : FDrivRoadFrame::Profile[J];
                 Normals.Add(N);
                 Tangents.Emplace(U,false);
-                UV.Emplace(U0-std::floor(U0)+2.*(I-First)/5.12, Side/5.12);
+                const double Station=Start+2.*(I-FDrivRoadFrame::Before);
+                UV.Emplace(U0-std::floor(U0)+2.*(I-First)/5.12+.106*std::sin(.131*Station-.239*Side),
+                           Side/5.12+.098*std::cos(Station*.167+Side*.277));
                 // UV1.x controls normal-map coverage, UV1.y the local
                 // roughness adjustment. All other mesh sections default to
                 // zero for both. Vertex alpha still selects the terrain tint.
@@ -915,10 +943,11 @@ void BuildDrivScenery(UProceduralMeshComponent* Mesh, const TArray<FVector>& Pat
     DrivScenery::AddJunctions(World,Ground!=nullptr);
     World.Tower();
     DrivScenery::AddArena(World);
+    World.SkiJump();
+    DrivScenery::DrivHeritage(World);
     World.Village();
     Lots=World.Lots;
     DrivScenery::AddRoadside(World);
-    World.SkiJump();
     World.Lake();
 #if __has_include("Misc/FileHelper.h")
     if(!FPaths::FileExists(FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/oslo-horizon.bin")) &&

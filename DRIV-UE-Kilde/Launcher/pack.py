@@ -1,0 +1,128 @@
+"""Build an immutable HTTP origin and a thin Windows install from a verified portable build."""
+from pathlib import Path
+from datetime import date
+from tempfile import TemporaryDirectory
+import argparse, json, shutil, hashlib, math, sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Streaming'))
+from split_hamar import split
+
+RIDE = Path('Worlds/DRIV-Beta/DrivOslo/Content/Rides')
+ROAD = 'Norge/DrivData/'
+KONG = 'DRIV-Kongsveien/DrivData/'
+TITLES = {
+ 'ghettodromen':'Ghettodromen','tryvann':'Tryvann','kongsveien':'Kongsveien',
+ 'hamar-gasbu':'Gåsbubakken','hamar-tangen':'Tangenrunden','torrox-frigiliana':'Nerja og Frigiliana',
+ 'torrox-competa':'Algarrobo og Cómpeta','torrox-gran-vuelta':'Gran Vuelta',
+ 'sorkedalen':'Sørkedalen – Tryvann','maridalen':'Maridalen','ring3':'Gressbanen – Maridalen',
+ 'oslo-3-kings':'Oslo 3 kings','oslo-spesial':'Oslo spesial','dawn-patrol':'Oslo Dawn Patrol',
+ 'enebakk':'Enebakk Rundt','kopparen':'Kopparen','lysebotn-opp':'Lysebotn Opp',
+ 'lysebotn-sirdal':'Lysebotn – Sirdal','sirdal-lysebotn':'Sirdal – Lysebotn'
+}
+
+def geometry(route,service):
+    base=service/'DRIV-Beta/Content/DrivData'
+    def read(name):
+        return [list(map(float,line.split(',')[:3])) for line in (base/(name+'.csv')).read_text().splitlines() if line]
+    if route=='ghettodromen':
+        pts=[[45*math.cos(i*math.pi/50),23*math.sin(i*math.pi/50),0] for i in range(101)]
+    elif 'lysebotn' in route:
+        pts=read('lysebotn')
+        if route=='sirdal-lysebotn':pts.reverse()
+        if route=='lysebotn-opp':pts=pts[:3751]
+    else:
+        if route=='kongsveien':base=service/'DRIV-Kongsveien/Content/DrivData'
+        pts=read(route)
+        if route in ('tryvann','sorkedalen'):
+            end=pts[-1]
+            pts.extend([[a+b for a,b in zip(end,xyz)] for xyz in read('tryvann-tarn')[1:212]])
+    gain=round(sum(max(0,b[2]-a[2]) for a,b in zip(pts,pts[1:])))
+    line=[]
+    for i in range(180):
+        x,y,z=pts[round((len(pts)-1)*i/179)]
+        if route.startswith(('torrox-','hamar-')):x,y=y,x
+        line.append([round(x),round(y),round(z,1)])
+    return dict(km=.25 if route=='ghettodromen' else (len(pts)-1)*.002,ascent=gain,line=line)
+
+def build(src,out,feed,temp,sequence):
+    rides=src/RIDE
+    roads=rides/ROAD
+    feed.mkdir(parents=True,exist_ok=True)
+    if out.exists(): raise FileExistsError(out)
+    def ignore(root,names):
+        if Path(root)==rides:return ['Norge','Maps','DRIV-Kongsveien']
+        return ['Saved','Logs','Crashes','Backup','__pycache__']
+    shutil.copytree(src,out,ignore=ignore)
+    (out/RIDE/ROAD).mkdir(parents=True)
+    shutil.copyfile(roads/'Oslo.wav',out/RIDE/ROAD/'Oslo.wav')
+    (out/'Seed').mkdir()
+    (out/'routes.txt').write_text('\\n',encoding='utf-8')
+    entries={}; routes=[]
+    def asset(rel,source=None):
+        if rel not in entries:
+            f=source or rides/rel
+            sha=hashlib.sha256(f.read_bytes()).hexdigest()
+            dest=feed/sha
+            if not dest.exists() or hashlib.sha256(dest.read_bytes()).hexdigest()!=sha:
+                shutil.copyfile(f,dest)
+            entries[rel]=dict(id=rel.lower().replace('/','.'),version=sha[:16],size=f.stat().st_size,path=rel,sha256=sha)
+        return entries[rel]['id']
+    for route,title in TITLES.items():
+        files=[]
+        def model(*names):
+            files.extend(asset(ROAD+n) for n in names)
+        def road(*names):
+            model(*(n+'.csv' for n in names))
+        def atlas(name):
+            files.append(asset('Maps/'+name+'.dmap'))
+        step=0
+        if route=='ghettodromen':
+            region='Oslo';atlas('track')
+        elif route=='kongsveien':
+            region='Oslo';atlas('kong');road('oslo-places')
+            for f in sorted((rides/KONG).iterdir()): files.append(asset(KONG+f.name))
+        elif 'lysebotn' in route:
+            region='Sirdal';atlas('lyse');road('lysebotn')
+        elif route=='kopparen':
+            region='Fosen';atlas('kopparen');road(route);model('kopparen-land.bin')
+        elif route.startswith(('torrox-','hamar-')):
+            road(route)
+            split(roads/(route+'.bin'),temp)
+            if route.startswith('torrox-'):
+                region='Torrox';step=2560;atlas(route);atlas('torrox')
+                model('torrox-relief.bin',route+'.bin')
+            else:
+                region='Hamar';step=2048;atlas('gasbu' if route.endswith('gasbu') else 'hamar')
+                model('hamar-arena.bin','hamar-flora.bin',*['hamar-extra%d.bin'%i for i in range(6)])
+                if route.endswith('gasbu'):model('gasbu-arena.bin')
+            for f in sorted(temp.glob(route+'*')):
+                files.append(asset(ROAD+f.name,f))
+        else:
+            region='Oslo';atlas('oslo')
+            road('oslo-places','tryvann-lots','tryvann-tarn');model('oslo-horizon.bin')
+            if route!='tryvann':road(route)
+            if route in ('oslo-3-kings','oslo-spesial'):
+                road(route+'-retur','sorkedalen','sorkedalen-scene','ring3','ring3-scene','grefsen','grefsen-scene')
+                if route=='oslo-spesial':road('ekeberg','ekeberg-scene')
+            elif route!='tryvann':
+                road(route+'-scene')
+                if route=='enebakk':road('enebakk-roadside','enebakk-stops')
+        if route=='ghettodromen':
+            for pkg in entries.values():
+                shutil.copyfile(feed/pkg['sha256'],out/'Seed'/pkg['sha256'])
+        obj=dict(id=route,title=title,country='Spania' if region=='Torrox' else 'Norge',
+                 region=region,depends=files,step=step,updated=str(date.today()),**geometry(route,src/'Service'))
+        routes.append(obj)
+        print(route, obj['km'], obj['ascent'], len(files))
+    meta=dict(schema=1,platform='windows-x64',version='0.4.0.0',sequence=sequence,minGame='0.4.0.0',maxGame='0.4.99.99',
+              packages=list(entries.values()),routes=routes)
+    (out/'catalog.json').write_text(json.dumps(meta,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+    shutil.copyfile(out/'catalog.json',feed/'catalog.json')
+    (out/'Versjon.txt').write_text('DRIV 0.4.0 · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
+
+if __name__=='__main__':
+    ap=argparse.ArgumentParser(description=__doc__)
+    for name in ['src','out','feed']:ap.add_argument(name,type=Path)
+    ap.add_argument('--sequence',type=int,required=True)
+    args=ap.parse_args()
+    with TemporaryDirectory() as tmp:
+        build(args.src.resolve(),args.out.resolve(),args.feed.resolve(),Path(tmp),args.sequence)

@@ -1,0 +1,12 @@
+{
+  "id": "enebakk",
+  "description": "Bilfri rittløype fra Skullerud via Rælingen og Ytre Enebakk. Spar krefter til Skullerudknekkeren.",
+  "course": "DRIV-Beta/Content/DrivData/enebakk.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/Enebakk",
+    "Ritt": "DRIV-Beta/Source/DrivOslo/EnebakkRace.inl",
+    "Omgivelser": "DRIV-Beta/Content/DrivData/enebakk-scene.csv",
+    "Langs veien": "DRIV-Beta/Content/DrivData/enebakk-roadside.csv",
+    "Holdeplasser": "DRIV-Beta/Content/DrivData/enebakk-stops.csv"
+  }
+}

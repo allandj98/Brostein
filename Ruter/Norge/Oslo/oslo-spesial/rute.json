@@ -1,0 +1,18 @@
+{
+  "id": "oslo-spesial",
+  "description": "Fra Operaen via Kongsveien og Ekeberg til Grefsenkollen. Kjør vestover til Tryvann og avslutt på toppen av Olaf Bulls vei.",
+  "course": "DRIV-Beta/Content/DrivData/oslo-spesial.csv",
+  "sources": {
+    "Kombiner delstrekninger": "DRIV-Beta/Route/Oslo/tours.py",
+    "Valgfri retur": "DRIV-Beta/Content/DrivData/oslo-spesial-retur.csv",
+    "Sørkedalen": "DRIV-Beta/Content/DrivData/sorkedalen.csv",
+    "Ring 3": "DRIV-Beta/Content/DrivData/ring3.csv",
+    "Grefsenkollen": "DRIV-Beta/Content/DrivData/grefsen.csv",
+    "Tårn og parkering": "DRIV-Beta/Content/DrivData/tryvann-tarn.csv",
+    "Holmenkollen": "DRIV-Beta/Source/DrivOslo/TryvannHeritage.inl",
+    "Heiser": "DRIV-Beta/Source/DrivOslo/TryvannLifts.inl",
+    "Tryvannstårnet": "DRIV-Beta/Source/DrivOslo/TryvannTop.inl",
+    "Ekeberg": "DRIV-Beta/Content/DrivData/ekeberg.csv"
+  },
+  "notes": "Tallene gjelder til mål. Den valgfrie returen kommer i tillegg. Bygg kombinasjonsrutene på nytt når en delstrekning endres."
+}

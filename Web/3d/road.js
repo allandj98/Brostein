@@ -3,6 +3,40 @@ function makeDrivRoad(T,api){
  const {sample,route,width,ring}=api;
  const stock=[];
  function material(v){v.userData.shared=true;stock.push(v);return v}
+ // Repeat the original aggregate twice. Match the stock tile at each end
+ // so the transition at a multiple of 14 metres has no transverse seam.
+ function schoolAsphalt(){
+   const base=mat[0],tile=document.createElement('canvas');
+   tile.width=512;tile.height=1024;
+   const ctx=tile.getContext('2d');
+   for(const y of [0,512])ctx.drawImage(base.map.image,0,y);
+   const pixels=ctx.getImageData(0,0,512,1024),d=pixels.data;
+   let seed=2278;
+   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+   for(let y=0;y<1024;y++){
+     const fade=min(1,y/64,(1023-y)/64);
+     const drift=4*sin(y*.009)+2*sin(y*.041);
+     for(let x=0;x<512;x++){
+       const i=4*(y*512+x),edge=min(x,511-x);
+       const path=abs((x%256)-128-drift)-54;
+       const worn=Math.exp(-path*path/850);
+       const patch=sin(x*.062+sin(y*.031))+cos(y*.052+x*.023)+sin(x*.19-y*.11);
+       const grit=(rng()+rng()-1)*31+(rng()<.053?49:0);
+       const dust=Math.exp(-edge/22);
+       const change=fade*(6+23*worn+2.6*patch+grit+14*dust);
+       d[i]+=change+fade*(5+9*dust);
+       d[i+1]+=change+fade*3;
+       d[i+2]+=change-fade*4*dust;
+     }
+   }
+   ctx.putImageData(pixels,0,0);
+   const asphalt=material(base.clone());
+   asphalt.name="Kongshavn asphalt";
+   asphalt.map=material(new T.CanvasTexture(tile));
+   const {colorSpace,anisotropy,wrapS,wrapT}=base.map;
+   Object.assign(asphalt.map,{colorSpace,anisotropy,wrapS,wrapT});
+   return asphalt;
+ }
  function surface(gravel,slabs=false){
    const tile=document.createElement('canvas');tile.width=tile.height=512;
    const ctx=tile.getContext('2d'),buff=ctx.createImageData(512,512),d=buff.data;
@@ -42,6 +76,8 @@ function makeDrivRoad(T,api){
    return material(new T.MeshStandardMaterial({map,color:route.track?0xffcf8c:gravel?0xffdb9f:wet?0x737d87:0x9b9da2,roughness:gravel?.99:wet?.37:.82}))
  }
  const mat=[surface(false),surface(true),material(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),material(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})),null];
+ const schoolSlot=mat.length;
+ if(api.id==='kongsveien'&&options.season!==2)mat.push(schoolAsphalt());
  // At Homlong and Grande the out-and-back follows one surveyed road. The
  // renderer can hold up to five 160 m sectors on both sides of a turnaround.
  // Build those approaches once, including the short split around the island.
@@ -117,15 +153,15 @@ function makeDrivRoad(T,api){
    function quad(k,color,a,b,c,d,u=1,v=1,v0=0,u0=0){
      const m=batches[k],i=m.p.length/3;
      m.p.push(...a,...b,...c,...d);m.idx.push(i,i+1,i+2,i,i+2,i+3);
-     if(k<2||k===4)m.uv.push(u0,v0,u,v0,u,v,u0,v);
-     if(k>=2){
+     if(k<2||k===4||k===schoolSlot)m.uv.push(u0,v0,u,v0,u,v,u0,v);
+     if(k>=2&&k!==schoolSlot){
        if(!colors.has(color))colors.set(color,new T.Color(color));
        const C=colors.get(color);
        for(let j=0;j<4;j++)m.colors.push(C.r,C.g,C.b);
      }
    }
    function strip(k,c,s,end,l1,l2,h=0,h2=h,b1=l1,b2=l2,u0=0,u=1){
-     const tile=k===4?2.6:7;
+     const tile=k===4?2.6:k===schoolSlot?14:7;
      quad(k,c,position(s,l1,h),position(s,l2,h2),position(end,b2,h2),position(end,b1,h),u,end/tile,s/tile,u0);
    }
    function box(s,l,h,w,d,t,c,lit=false){
@@ -183,7 +219,8 @@ function makeDrivRoad(T,api){
      if(!loop&&quay&&insideLoop(s))continue;
      const at=clamp(s,0,route.m),end=min(to,s+2),rr=ring(at),tunnel=rr&&ringTunnel(rr.s),dual=rr&&rr.blend>.5;
      const urban=api.zone(at).urban,gravel=api.gravel(at),w=width(at),w2=width(clamp(end,0,route.m));
-     const crown=route.track?2.5:0,mid=.5+crown/(2*w),k=gravel?1:0;
+     const school=mat[schoolSlot]&&s>=2184&&s<2380;
+     const crown=route.track?2.5:0,mid=.5+crown/(2*w),k=gravel?1:school?schoolSlot:0;
      const arc=loop?abs(s+1-loop.mid):0;
      if(arc>=54){
        const a=seam(s,w),b=seam(end,w2);
@@ -249,6 +286,19 @@ function makeDrivRoad(T,api){
            strip(2,0x262d33,s,s+.5,a-sign*.19,a,.015);
            for(let j=0;j<7;j++)strip(2,0x697074,s+.02+j*.07,s+.043+j*.07,a-sign*.18,a-sign*.01,.02)
          }
+       }else if(api.id==='kongsveien'&&!winter&&!gravel&&s>=2180&&s<2370){
+         // Shared endpoints across chunks. Taper into the regular shoulder at both ends.
+         const rim=x=>{
+           const blend=clamp(min(x-2180,2370-x)/12,0,1);
+           return sign*(.425+.062*sin(x*.81)+.063*cos(x*.55)+
+             blend*(.17+.105*sin(x*.47+sign)+.08*cos(x*1.23-sign)));
+         };
+         const u=a+rim(s),v=b+rim(end),lo=a+sign*.12,hi=b+sign*.12;
+         strip(2,0x575958,s,end,a,lo,0,-.018,b,hi);
+         // Reuse the gravel texture, winding both shoulders towards the sky.
+         if(sign>0)strip(1,0,s,end,lo,u,-.018,-.044,hi,v,0,.23);
+         else strip(1,0,s,end,u,lo,-.044,-.018,v,hi,0,.23);
+         strip(2,options.season===1?0x928153:0x6b743e,s,end,u,a+sign*1.1,-.044,-.33,v,b+sign*1.1);
        }else{
          const rim=x=>sign*(.425+.062*sin(x*.81)+.063*cos(x*.55)),u=a+rim(s),v=b+rim(end);
          strip(2,gravel?0x928366:0x575958,s,end,a,a+sign*.12,0,-.018,b,b+sign*.12);

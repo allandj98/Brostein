@@ -23,6 +23,7 @@ struct FDrivGroupRide
     FPeer Peers[MaxPeers];
     int32 Online=0, SecondsLeft=-1;
     bool bStarted=false;
+    double Draft=0.; // aerodynamic relief only, never scales input power
     bool Active() const { return Bridge!=nullptr; }
     bool Waiting() const { return Active() && !bStarted; }
     bool Connected() const { return SecondsLeft>=0; }
@@ -32,7 +33,7 @@ struct FDrivGroupRide
 private:
     FSocket* Bridge=nullptr;
     int32 Port=0;
-    bool bLoop=false;
+    bool bLoop=false, bPrivate5A=false, bCanDraft=false;
     double LastTx=-100., LastRx=-100., Gate=-1.;
     void Clear();
     void Receive(const FString& Text,double Now,double End);

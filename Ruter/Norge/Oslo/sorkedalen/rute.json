@@ -1,0 +1,13 @@
+{
+  "id": "sorkedalen",
+  "description": "Fra Bogstad camping inn til Skansebakken og tilbake. Deretter venter Olaf Bulls vei og klatringen til Tryvannstårnet.",
+  "course": "DRIV-Beta/Content/DrivData/sorkedalen.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/Sorkedalen",
+    "Omgivelser": "DRIV-Beta/Content/DrivData/sorkedalen-scene.csv",
+    "Tårn og parkering": "DRIV-Beta/Content/DrivData/tryvann-tarn.csv",
+    "Holmenkollen": "DRIV-Beta/Source/DrivOslo/TryvannHeritage.inl",
+    "Heiser": "DRIV-Beta/Source/DrivOslo/TryvannLifts.inl",
+    "Tryvannstårnet": "DRIV-Beta/Source/DrivOslo/TryvannTop.inl"
+  }
+}

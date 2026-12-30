@@ -1,0 +1,9 @@
+{
+  "id": "ghettodromen",
+  "description": "Tren på trebanen på Valle Hovin. Fire runder gir én kilometer.",
+  "course": "DRIV-Beta/Source/DrivOslo/VelodromePath.h",
+  "sources": {
+    "Baneanlegg": "DRIV-Beta/Source/DrivOslo/Velodrome.inl"
+  },
+  "notes": "Profilen viser én runde. Oversikten bruker den forenklede ovalen fra launcheren. Målelinjen i spillet er definert i VelodromePath.h."
+}

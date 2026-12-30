@@ -1,0 +1,12 @@
+{
+  "id": "kopparen",
+  "description": "Fra skøyteløpet i Fosenhallen via Botngård og opp mot masta på Kopparen. De siste kilometerne går på grus.",
+  "course": "DRIV-Beta/Content/DrivData/kopparen.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/Kopparen",
+    "Terreng": "DRIV-Beta/Content/DrivData/kopparen-land.bin.gz",
+    "Start": "DRIV-Beta/Source/DrivOslo/KopparenStart.inl",
+    "Skøyteløp": "DRIV-Beta/Source/DrivOslo/KopparenRace.inl",
+    "Fjell": "DRIV-Beta/Source/DrivOslo/KopparenLandscape.inl"
+  }
+}

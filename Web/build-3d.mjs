@@ -1,7 +1,6 @@
 // Build into an empty output directory, leaving the offline edition unchanged.
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {axarquia} from './axarquia.mjs';
 import {Script} from 'node:vm';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -28,18 +27,13 @@ for(const [name,bytes] of Object.entries(JSON.parse(data[4]))){
  photos[name]=put(name,'jpg',Buffer.from(bytes,'base64'));
 }
 const packed=get('3d/rider.pack.js');
-const rides=JSON.parse(data[1]);
-for(const rideIndex of [0,1,2]){
- const ride=axarquia(rideIndex);
- assert.ok(!rides.some(r=>r.key===ride.key||r.id===ride.id));
- rides.push(ride);
-}
-data[1]=JSON.stringify(rides);
 const map=put('routes','js','const routes='+data[1]+';\nconst cityGraph='+data[2]+';\n'+packed);
 const terrain=readFileSync(join(root,'../DRIV-Beta/Content/DrivData/oslo-horizon.bin'));
 assert.equal(terrain.toString('ascii',0,4),'OSL1');
 const dem=terrain.subarray(16,16+696*546*2).toString('base64');
-const code=['axarquia','course','road','places','nature','rider','traffic','summit','engine'].map(n=>get('3d/'+n+'.js')).join('\n').replace('__ELEVATION__',dem);
+const code=['axarquia','course','road','places','nature','rider','traffic','summit','engine'].map(n=>get('3d/'+n+'.js')).join('\n').replace('__ELEVATION__',dem)
+ .replace('__BROSTEIN_LOGO__',put('brostein-logo','svg',Buffer.from(get('3d/brostein-logo.svg'))))
+ .replace('__BROSTEIN_B__',put('brostein-b','svg',Buffer.from(get('3d/brostein-b.svg'))));
 const css=[
  '#driv3d{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}',
  '.drivQuality{display:flex;gap:4px;background:#051225;padding:4px;border:1px solid #344762;border-radius:13px;margin:10px 0}',
@@ -55,9 +49,6 @@ function sub(a,b){
 }
 sub(data[0],'const musicSrc='+JSON.stringify(music)+';\nconst photos='+JSON.stringify(photos)+';');
 sub('src="data:image/jpeg;base64,\'+photos','src="\'+photos');
-sub('function routePhoto(r,i){','function routePhoto(r,i){if(r.spain)return axPreview(r,i);');
-sub("t('Norge','Norway')","(r.spain?t('Spania','Spain'):t('Norge','Norway'))");
-html=html.replaceAll("r.alpine?t('Kart og høydeprofil'","(r.spain||r.alpine)?t('Kart og høydeprofil'");
 sub('</style>',css+'\n'+get('3d/ride.css')+'\n</style>');
 sub('<canvas id="world"', '<canvas id="driv3d" aria-hidden="true" hidden></canvas><canvas id="world"');
 sub("<script>\n'use strict';",'<div id="boot" role="status"><b>DRIV</b><span>Henter ruter …</span></div>\n<script src="'+map+'"></script>\n<script>\n\'use strict\';');

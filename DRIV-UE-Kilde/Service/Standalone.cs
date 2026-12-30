@@ -18,6 +18,64 @@ partial class Driv {
     string localName="";
     string Remembered {get{return Path.Combine(profileHome,"profile.dat");}}
     string Guests {get{return Path.Combine(profileHome,"Guests");}}
+    // A Windows-only user has a random profile folder, independent of any
+    // website identity. Never resolve a web account by matching a display name.
+    sealed class PasswordProfile {
+        public string username {get;set;}
+        public string profile {get;set;}
+        public string salt {get;set;}
+        public string verifier {get;set;}
+        public double kg {get;set;}
+        public int cm {get;set;}
+    }
+    PasswordProfile passwordProfile;
+    void LoadPasswordProfile(){
+        string path=Path.Combine(profileHome,"local-user.dat");
+        string pending=Path.Combine(profileHome,"..","Temp","DRIV-local-user-v1.dat");
+        bool install=!testing && !File.Exists(path) && File.Exists(pending);
+        string source=install?pending:path;
+        if(!File.Exists(source))return;
+        try{
+            MakeFolder(profileHome);
+            NoLink(source);
+            if(new FileInfo(source).Length>8192)throw new InvalidDataException();
+            byte[] sealedData=File.ReadAllBytes(source);
+            byte[] bytes=ProtectedData.Unprotect(sealedData,dutf.GetBytes("DRIV/local-user/v1"),DataProtectionScope.CurrentUser);
+            var account=new JavaScriptSerializer{MaxJsonLength=4096,RecursionLimit=4}.Deserialize<PasswordProfile>(dutf.GetString(bytes));
+            if(account==null || !Regex.IsMatch(account.username??"",@"\A[\p{L}0-9_.-]{1,32}\z") ||
+               !Regex.IsMatch(account.profile??"",@"\A[a-f0-9]{64}\z") ||
+               Convert.FromBase64String(account.salt).Length!=16 || Convert.FromBase64String(account.verifier).Length!=32 ||
+               !(account.kg>=35 && account.kg<=200) || account.cm<135 || account.cm>225)throw new InvalidDataException();
+            // Only a validated, Windows-protected file may be installed.
+            // File.Move refuses to overwrite an existing user's account.
+            if(install)File.Move(pending,path);
+            passwordProfile=account;
+        }catch(Exception){Error("Kunne ikke lese den lokale brukeren. Start DRIV på nytt.");}
+    }
+    Identity VerifyPassword(string packet,out bool keep){
+        keep=false;
+        byte[] clear=null;
+        try{
+            if(passwordProfile==null || packet.Length>4096)throw new InvalidDataException();
+            clear=ProtectedData.Unprotect(Convert.FromBase64String(packet),null,DataProtectionScope.CurrentUser);
+            string[] fields=dutf.GetString(clear).Split('\n');
+            if(fields.Length!=3 || fields[1].Length<1 || fields[1].Length>128 ||
+               (fields[2]!="0" && fields[2]!="1"))throw new InvalidDataException();
+            var user=passwordProfile;
+            byte[] expected=Convert.FromBase64String(user.verifier);
+            byte[] actual;
+            using(var kdf=new Rfc2898DeriveBytes(fields[1],Convert.FromBase64String(user.salt),600000,HashAlgorithmName.SHA256))
+                actual=kdf.GetBytes(expected.Length);
+            int mismatch=0;
+            for(int i=0;i<expected.Length;i++)mismatch|=actual[i]^expected[i];
+            Array.Clear(actual,0,actual.Length);
+            if(mismatch!=0 || !string.Equals(fields[0].Trim(),user.username,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+            keep=fields[2]=="1";
+            return new Identity{profile=user.profile,nickname=user.username};
+        }catch(Exception){throw new InvalidDataException("Feil brukernavn eller passord.");}
+        finally{if(clear!=null)Array.Clear(clear,0,clear.Length);}
+    }
     sealed class Identity {
         public string profile {get;set;}
         public string nickname {get;set;}
@@ -123,7 +181,7 @@ partial class Driv {
     }
     async Task StartLocalProfile(string action,string value){
         if(action=="remember"){remember=value=="1"||value=="true";return;}
-        if(action!="login"&&action!="guest")throw new InvalidOperationException("Velg gjest eller logg inn først.");
+        if(action!="login"&&action!="localLogin"&&action!="guest")throw new InvalidOperationException("Velg gjest eller logg inn først.");
         try{
             LockProfiles();
             if(action=="guest"){
@@ -131,12 +189,24 @@ partial class Driv {
                 File.Delete(Remembered);
                 OpenLocalProfile(null,false);
             }else{
-                string[] fields=value.Split('|');
-                if(fields.Length!=2||(fields[1]!="1"&&fields[1]!="0"))
-                    throw new InvalidDataException("Bruk en ny kode fra kontosiden.");
-                Identity id=await ClaimCode(fields[0]);
+                Identity id;
+                bool keep;
+                if(action=="localLogin"){
+                    id=VerifyPassword(value,out keep);
+                }else{
+                    string[] fields=value.Split('|');
+                    if(fields.Length!=2||(fields[1]!="1"&&fields[1]!="0"))
+                        throw new InvalidDataException("Bruk en ny kode fra kontosiden.");
+                    id=await ClaimCode(fields[0]);
+                    keep=fields[1]=="1";
+                }
                 File.Delete(Remembered);
-                OpenLocalProfile(id,fields[1]=="1");
+                OpenLocalProfile(id,keep);
+                if(action=="localLogin" && !File.Exists(Path.Combine(dir,"rytter.txt"))){
+                    rider.Kg=passwordProfile.kg;
+                    rider.Kit[8]=passwordProfile.cm;
+                    Save();
+                }
                 if(remember){
                     byte[] encrypted=ProtectedData.Protect(dutf.GetBytes(json.Serialize(id)),Purpose,DataProtectionScope.CurrentUser);
                     WriteDiaryFile(Remembered,Convert.ToBase64String(encrypted));
@@ -164,14 +234,25 @@ partial class Driv {
         ResetExtras();
         if(profileLease!=null){profileLease.Dispose();profileLease=null;}
     }
-    void ClearCommand(){if(File.Exists(cmdFile)){NoLink(cmdFile);File.Delete(cmdFile);}}
+    // Windows can briefly keep the incoming command locked during a move.
+    // Retry the file operation only. Never dispatch the same action twice.
+    T CommandFileAccess<T>(Func<T> operation){
+        for(int retry=0;;retry++){
+            try{NoLink(cmdFile);return operation();}
+            catch(IOException ex){
+                int code=ex.HResult&65535;
+                if(retry>=8 || (code!=32 && code!=33))throw;
+                System.Threading.Thread.Sleep(10);
+            }
+        }
+    }
+    void ClearCommand(){if(File.Exists(cmdFile))CommandFileAccess(()=>{File.Delete(cmdFile);return true;});}
     async Task ProcessLocalCommand(){
         try{
             // The hub waits for the file to disappear as an acknowledgement.
             // Keep an empty file while awaiting the server, never the code.
-            NoLink(cmdFile);
             string body;
-            using(var file=new FileStream(cmdFile,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+            using(var file=CommandFileAccess(()=>new FileStream(cmdFile,FileMode.Open,FileAccess.ReadWrite,FileShare.None))){
                 try{
                     if(file.Length>64000)throw new InvalidDataException();
                     using(var reader=new StreamReader(file,dutf,true,4096,true))body=reader.ReadToEnd();

@@ -1,0 +1,12 @@
+{
+  "id": "hamar-tangen",
+  "description": "Fra Vikingskipet gjennom Stange og Tangen. Sykle via Romedal og Gåsbu før du avslutter inne i hallen.",
+  "course": "DRIV-Beta/Content/DrivData/hamar-tangen.csv",
+  "sources": {
+    "Terreng": "DRIV-Beta/Route/HamarSpania/hamar-tangen.bin.gz",
+    "Kart": "DRIV-Beta/Route/Atlas/hamar.py",
+    "Vikingskipet": "DRIV-Beta/Content/DrivData/hamar-arena.bin",
+    "Omgivelser": "DRIV-Beta/Source/DrivOslo/HamarScene.inl",
+    "Vei": "DRIV-Beta/Source/DrivOslo/HamarRoad.inl"
+  }
+}

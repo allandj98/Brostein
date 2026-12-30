@@ -1,0 +1,13 @@
+{
+  "id": "torrox-frigiliana",
+  "description": "Fra Camping El Pino langs kysten til Nerja. Klatre til Frigiliana og trill ned mot Torrox.",
+  "course": "DRIV-Beta/Content/DrivData/torrox-frigiliana.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/HamarSpania/courses.py",
+    "Felles terreng": "DRIV-Beta/Route/HamarSpania/torrox-relief.bin.gz",
+    "Landskap": "DRIV-Beta/Route/HamarSpania/torrox-frigiliana.bin.gz",
+    "Vegetasjon": "DRIV-Beta/Route/HamarSpania/torrox-frigiliana-green.bin.gz",
+    "Bygninger": "DRIV-Beta/Route/HamarSpania/torrox-frigiliana-places.bin.gz",
+    "El Pino og Torrox Park": "DRIV-Beta/Route/HamarSpania/torrox_park.py"
+  }
+}

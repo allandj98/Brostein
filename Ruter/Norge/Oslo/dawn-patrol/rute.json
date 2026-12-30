@@ -1,0 +1,10 @@
+{
+  "id": "dawn-patrol",
+  "description": "Fra foten av Kongsveien via Kolbotn til Svartskog. Følg fjorden forbi Ingierstrand og ta Solveien tilbake.",
+  "course": "DRIV-Beta/Content/DrivData/dawn-patrol.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/DawnPatrol",
+    "Omgivelser": "DRIV-Beta/Content/DrivData/dawn-patrol-scene.csv",
+    "Kysten": "DRIV-Beta/Source/DrivOslo/DawnCoast.inl"
+  }
+}

@@ -1,5 +1,9 @@
 # DRIV på nett
 
+## Treningsdata og FIT
+
+Etter en lagret tur kan innloggede spillere velge **Last ned FIT** med pauser eller **Last ned FIT for Strava** med bare aktiv tid i dagboken. Velg én fil per tur for manuell import. Last ned før neste lagrede tur eller før du forlater spillet. Filen blir på enheten etter utlogging. Se [treningsdata og dashboard](../docs/Treningsdata.md) for innhold, begrensninger og testkommandoer.
+
 ## 3D i nettleseren
 
 Velg **3D · Høy** for skygger og lengre sikt, **3D · Normal** for lavere belastning eller **Lett** for den stiliserte visningen. Valget lagres i nettleseren. 3D krever WebGL 2. Hvis 3D ikke starter, går spillet over til Lett. Rutene og syklistens bevegelser bygger på data fra Windows-utgaven. Terreng, vegetasjon, bygninger og utsikt gjenskapes i nettleseren og kan se annerledes ut.
@@ -12,6 +16,8 @@ Kjør fra prosjektroten med Node.js 22 eller nyere. Scenetesten bruker `@napi-rs
     node --test Web/web.test.mjs Web/3d/rider.test.mjs Web/3d/scenery.test.mjs Web/3d/bundle.test.mjs
 
 Last opp **innholdet** i `Web/dist/` til `/driv/` på webserveren. Behold mappene `assets/` og `vendor/` ved siden av `DRIV-Nett.html`. Åpne `/driv/DRIV-Nett.html` via HTTPS. Legg til `?graphics=classic` for å starte direkte i Lett.
+
+I 3D kan du velge **DRIV** (standard) eller **BROSTEIN** under grafikkvalgene før start eller i pausen. Nettleseren husker drakten på enheten.
 
 På en stor skjerm ser du watt, W/kg, stigning, fart, distanse, høydemeter og estimert energiforbruk. Trykk **C** eller **Kamera** underveis for å bytte mellom følgekamera, utsikt fra sykkelen og vidvinkel. **N** veksler mellom drone og det valgte kameraet. Tryvann åpner synsfeltet ved hoppbakken og utsiktspunktet som i Windows.
 

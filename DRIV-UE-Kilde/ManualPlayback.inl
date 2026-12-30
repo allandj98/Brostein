@@ -35,7 +35,7 @@
         if(Now>S.PlaybackUntil || P.bHideHUD)S.PendingRate=0;
         const bool Confirm=S.PendingRate>0;
         int32 Pick=0;
-        if(!P.bHideHUD && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+        if(Visible(P) && !P.bHideHUD && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
             Pick=PlaybackHover(PC,Confirm);
         if(!P.bHideHUD && PC->WasInputKeyJustPressed(EKeys::X))Pick=-1;
         if(PC->WasInputKeyJustPressed(EKeys::Z))Pick=1;

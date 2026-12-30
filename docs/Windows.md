@@ -1,5 +1,19 @@
 # Bygg DRIV for Windows
 
+For versjon 0.4.0 følger du [Oppdatering 4](Oppdatering4.md) og bruker `U4` som versjonsmappe. Kjør `Expand-HamarSpania.ps1` før Unreal-byggingen. Den setter også sammen kartdelene fra en ren Git-kopi. Eldre eksempler med `OsloPluss` gjelder den komplette mellomversjonen før pakkingen av launcheren.
+
+## Lokal innlogging og treningsdagbok
+
+På den aktuelle Windows-brukeren kan du opprette én lokal rytter med `New-LocalProfile.ps1`. Angi passordet i det skjulte feltet. Kommandoen avviser overskriving av en eksisterende profil.
+
+~~~powershell
+.\DRIV-UE-Kilde\Service\New-LocalProfile.ps1 -Username MinRytter -Kg 75 -Cm 175
+~~~
+
+Start spillet, logg inn og sjekk navnet øverst til høyre før du kobler til rulla. «Husk meg» gjelder denne Windows-brukeren. Velg **Avslutt og lagre tur** fra pausemenyen, deretter **Dagbok** for å se økta eller eksportere FIT. Treningsdata ligger lokalt under `%LOCALAPPDATA%\DRIV-Unreal\Profiles`. Nettkonto, lokal bruker og gjest har hver sin historikk. Gjesteturer slettes når gjesteøkta avsluttes. Passordet sendes aldri til nettsiden.
+
+Vanlige uteturer starter i tørt vær med fast kveldssol. Dawn Patrol beholder morgensola og velodromen beholder banelyset. Du kan fortsatt velge regn, tåke eller skiftende vær i **Oslo Live**.
+
 Kjør kommandoene fra prosjektroten i Windows PowerShell på Windows x64. Bruk en kort, skrivbar mappe utenfor kildekoden. Testene bruker egne mapper.
 
 For målinger i pakket spill, følg [ytelsesplanen for Windows](Ytelse.md).
@@ -45,6 +59,7 @@ Fortsett i samme vindu etter tjenestetesten. Installer Unreal Engine 5.9 og C++-
 ~~~powershell
 $ue = "$env:ProgramFiles\Epic Games\UE_5.9"
 .\DRIV-UE-Kilde\Expand-Kopparen.ps1
+.\DRIV-UE-Kilde\Expand-HamarSpania.ps1
 $project = (Resolve-Path '.\DRIV-Beta\DrivOslo.uproject').Path
 & "$ue\Engine\Build\BatchFiles\Build.bat" DrivOsloEditor Win64 Development "-Project=$project" -WaitMutex
 if ($LASTEXITCODE) { throw 'Editor build failed' }
@@ -62,6 +77,21 @@ Copy-Item .\DRIV-UE-Kilde\Installer\DRIV.txt "$work\Portable\DRIV.txt"
 ~~~
 
 Editor-steget lager `Binaries/Win64` som pakkeverktøyet trenger. Bare DRIV-Beta trenger å pakkes som grunnverden. Menybygget legger inn kildekoden til Kongsveien. Bruk en ny byggemappe ved overgang fra en versjon med øyene. Pakkesteget kopierer norske rutedata og bilder og bruker den eksplisitte banen til den frittstående tjenesten. Byggeskriptene endrer blant annet TEMP i gjeldende prosess. Lukk PowerShell-vinduet etter bygging.
+
+### Hamar og Spania
+
+Fra prosjektroten kan du kjøre `python DRIV-Beta/Route/HamarSpania/check.py -v` uten Unreal. Testen kontrollerer de tre spanske rutefilene mot kjente kartpunkter, rundelengder og høydeprofiler. Se [kartgrunnlag og regenerering](../DRIV-Beta/Route/HamarSpania/README.md).
+
+Kjør begge testene etter pakking med samme versjonsmappe som i pakkekommandoen. De bruker en isolert gjest og 251 W, åpner rutebildene, sykler gjennom mål og kontrollerer dagboka. Hamar-testen tar også en ekstra tur opp Gåsbubakken. Spania-testen sjekker at rytteren kan fortsette på en ny runde.
+
+~~~powershell
+.\DRIV-UE-Kilde\Test-Scenic.ps1 -Output "$work\Portable" -Work "$work\QA" -Region Hamar -VersionFolder OsloPluss
+.\DRIV-UE-Kilde\Test-Scenic.ps1 -Output "$work\Portable" -Work "$work\QA" -Region Spania -VersionFolder OsloPluss
+~~~
+
+I `DRIV-Beta/Route/HamarSpania` ligger tre arkiver for Hamar og ti for Spania. De spanske rundene deler terrenget i `torrox-relief.bin.gz` og har hver sin fil for veien, omgivelsene og vegetasjonen. Kjør `Expand-HamarSpania.ps1` som vist over før du åpner rutene i editoren. Skriptet sjekker SHA-256 og stopper hvis en lokal fil avviker. Ta vare på filen og flytt den ut av rutemappen før du prøver igjen. `Package.ps1` pakker ut de samme filene direkte i spillets rutemappe, også ved en ren utsjekk. Arkivene ligger utenfor `Content` slik at Unreal ikke pakker med seg de komprimerte kopiene.
+
+Når terrenget er endret, lag et nytt arkiv fra den tilhørende binærfilen med Python `gzip.GzipFile(filename='', mode='wb', fileobj=dest, compresslevel=6, mtime=0)`. Oppdater SHA-256 for den utpakkede filen i `Expand-HamarSpania.ps1`. Test utpakking med `-Destination` til en tom mappe.
 
 ## Kontroller pakken og lag installasjonsfil
 
@@ -120,7 +150,7 @@ Testen bruker en gjest med 251 W, åpner begge rutebildene, passerer mål, forts
 
 ## Kontroller Oslo Live i OsloPluss
 
-Den portable utgaven bruker `DRIV-Spill\OsloPluss`. Oppgi samme versjonsmappe til alle testene. Under **Ruter → Norge** skal det være 15 rader og 14 valgbare ruter. **Oslo Free Ride** skal vise **Kommer snart**, mangle klikkfelt og være uten egen startsnarvei. `Test-RouteSort.ps1` kontrollerer alle tre sorteringsknappene mot de valgbare radene.
+Den portable utgaven bruker `DRIV-Spill\OsloPluss`. Oppgi samme versjonsmappe til alle testene. Under **Ruter → Norge** skal det være 17 rader og 16 valgbare ruter. Under **Spania** er alle tre rutene valgbare. **Oslo Free Ride** skal vise **Kommer snart**, mangle klikkfelt og være uten egen startsnarvei. `Test-RouteSort.ps1` kontrollerer alle tre sorteringsknappene mot de valgbare radene.
 
 **Enebakk Rundt** har rute-ID `enebakk`. Spillet følger [GPX-sporet fra IK Hero](https://www.ikhero.no/informasjon-til-rytterneac65692e) og stopper ved målstreken på Skullerud etter 83 484 m med 833 høydemeter. Kontroller at ruteprofilen, landskapet, snarveien og begge rutebildene er med i pakken.
 

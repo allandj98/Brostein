@@ -20,7 +20,7 @@ function makeDrivPlaces(T,api){
     if(!c){c=new T.Color(value);colours.set(value,c)}
     return c
   }
-  // One mipmapped sheet for every street. The first tile stays white for props.
+  // One mipmapped sheet for every street. Reserve a white corner for untextured props.
   let sheet;
   function surfaces(){
     if(sheet)return sheet;
@@ -32,6 +32,13 @@ function makeDrivPlaces(T,api){
       rect(t,x,y,w,h)
     }
     rect('#fff',0,0,1024,512);
+    if(api.tram){
+      // Gravel in tile zero, leaving a white strip for plain faces.
+      for(let i=0;i<4700;i++){
+        const v=92+Math.floor(155*hash(i+19));
+        rect('rgb('+v+','+v+','+v+')',32+217*hash(i*3),250*hash(i*7),2+4*hash(i),3);
+      }
+    }
     for(let i=1;i<8;i++){
       g.save();g.translate(i%4*256,i>3?256:0);
       g.beginPath();g.rect(0,0,256,256);g.clip();
@@ -95,7 +102,11 @@ function makeDrivPlaces(T,api){
     }
     function face(col,a,b,e,f,shade=1,tile=0){
       const k=colour(col),i=vertices.length/3;
-      if(full){
+      if(full&&api.tram&&tile===0){
+        for(let j=0;j<(f?4:3);j++)uv.push(.012,.75);
+      }else if(full&&tile===8){
+        uv.push(.034,.51,.242,.51,.242,.98,.034,.98);
+      }else if(full){
         const x=tile%4*.25+.004,y=tile<4?.508:.008;
         uv.push(x,y,x+.242,y,x+(f?.242:.121),y+.484);
         if(f)uv.push(x,y+.484)
@@ -140,7 +151,15 @@ function makeDrivPlaces(T,api){
         g.fillStyle=color;g.font='900 '+size+'px Arial, sans-serif';
         g.textAlign='center';g.textBaseline='middle';g.fillText(String(s),X,Y,width)
       };
-      if(detail==='speed'){
+      if(detail==='tramMap'){
+        g.fillStyle=bg;g.fillRect(0,0,W,H);
+        g.fillStyle='#007ba8';g.fillRect(0,0,W,24);g.fillRect(10,36,3,47);
+        line(text,15,12,17,25,'#fff');line('TRIKK',60,12,12,54,'#fff');
+        for(const [i,name] of ['Øraker','Kongshavn','Ljabru'].entries()){
+          g.fillStyle=i===1?'#e55730':fg;g.beginPath();g.arc(11,36+23*i,4,0,2*pi);g.fill();
+          line(name,55,36+23*i,11,72,fg);
+        }
+      }else if(detail==='speed'){
         g.fillStyle='#c71f28';g.beginPath();g.arc(48,48,47,0,2*pi);g.fill();
         g.fillStyle='#fff';g.beginPath();g.arc(48,48,38,0,2*pi);g.fill();
         line(text,48,50,48,65,'#121b24')
@@ -190,7 +209,7 @@ function makeDrivPlaces(T,api){
       const mat=new T.MeshBasicMaterial({map:texture,alphaTest:.4,toneMapped:false});
       const obj=new T.Mesh(new T.PlaneGeometry(w,h),mat);
       obj.position.set(ox+c*x+d*z,oy+y,oz-d*x+c*z);
-      obj.rotation.y=yaw+turn;obj.userData.drivPlate=true;group.add(obj)
+      obj.rotation.y=yaw+turn;obj.userData.drivPlate=true;group.add(obj);return obj
     }
     function finish(){
       if(!indices.length)return;
@@ -420,10 +439,83 @@ function makeDrivPlaces(T,api){
     box(0x144d7b,0,2.65,0,2.02,.58,.09);
     plate(mark.label,0,2.65,.052,2.02,.58,'#104c7f','#fff','bus')
   }
-  function carriage(tram){
-    const car=new T.Group(),B=builder(car),{box,panel}=B;
+  // Kind 15 uses the same mast height and outreach as the lightweight client.
+  function schoolLamp(B,s,l){
+    const side=Math.sign(l),offset=side*Math.max(Math.abs(l),api.width(s)+1.35);
+    const p=sample(s,offset);
+    if(api.portalVerge(s,offset,.4,p))return;
+    B.frame(p);
+    B.box(steel,0,2.75,0,.115,6.9,.115);
+    B.box(iron,0,.14,0,.18,.72,.18);
+    B.rod(steel,[0,6.16,0],[-side*1.24,6.63,0],.054);
+    B.box(iron,-side*1.38,6.62,0,.82,.15,.31);
+    B.box(0xfff4ce,-side*1.38,6.53,0,.65,.045,.24);
+  }
+  // SL18-inspired cab. The flat centre carries the display, the shoulders
+  // wrap around to the sides. Both cabs use the same outward-facing frame.
+  function osloCab(car,B,end,blue){
+    B.frame({x:0,y:0,z:0,yaw:end>0?0:pi});
+    const profile=[[-1.465,5.9],[-1.45,6.53],[-1.36,6.95],[-1.19,7.23],[-.94,7.36],
+      [.94,7.36],[1.19,7.23],[1.36,6.95],[1.45,6.53],[1.465,5.9]];
+    const levels=[[.39,.89,-.18,ink],[.6,.96,0,blue],[1.04,1,.06,ink],[1.27,1,.06,blue],
+      [1.42,1,.04,ink],[1.53,1,.02,0x203d50],[2.73,.985,-.14,ink],
+      [3.21,.975,-.14,blue],[3.39,.94,-.25,steel]];
+    const point=([x,z],[y,w,d])=>[x*w,y,z+d*(z-5.9)/1.46];
+    for(let j=1;j<levels.length;j++){
+      const a=levels[j-1],b=levels[j];
+      for(let i=1;i<profile.length;i++){
+        const l=profile[i-1],r=profile[i];
+        B.face(a[3],point(l,a),point(r,a),point(r,b),point(l,b),1-.045*Math.abs(i-5));
+      }
+    }
+    for(const level of [levels[0],levels.at(-1)]){
+      for(let i=1;i<profile.length;i++)B.face(level[3],[0,level[0],5.9],
+        point(profile[i-1],level),point(profile[i],level));
+    }
+    B.rod(ink,[-.53,1.5,7.41],[.46,2.14,7.34],.025);
+    B.rod(ink,[.01,1.85,7.38],[.81,2.38,7.31],.022);
+    const lights=builder(car);
+    for(const side of [-1,1]){
+      lights.box(0xffffff,side*.74,1.16,end*7.43,.35,.09,.04);
+      B.box(ink,side*.94,2.13,7.24,.062,1.24,.12);
+    }
+    car.lamps=lights.finish().material.color;
+    car.signs=['13  Ljabru','13  Øraker'].map(text=>{
+      const sign=B.plate(text,0,2.97,7.24,1.79,.395,'#080e13','#ffbd45');
+      sign.name=text;
+      return sign;
+    });
+  }
+  function carriage(tram,section){
+    const localTram=tram&&id==='kongsveien';
+    const car=new T.Group(),B=builder(car);
+    const end=localTram?-section:0;
+    // Collect all leaves travelling the same way in one mesh per car.
+    // Local -X stays on the platform side even when the shuttle reverses.
+    const leaves=localTram?[builder(car),builder(car)]:null;
+    function entrance(z){
+      B.box(ink,-1.526,1.68,z,.04,2.7,1.52);
+      B.box(0x344854,-1.55,1.72,z,.024,2.42,1.31);
+      B.box(0x132530,-1.57,2.2,z,.024,.94,1.12);
+      B.box(0xffedba,-1.57,2.85,z,.025,.08,1.17);
+      B.box(0xffcb49,-1.6,.38,z,.26,.09,1.48);
+      for(const side of [-1,1]){
+        B.box(0xeebf49,-1.58,1.65,z+side*.54,.038,2.35,.046);
+        const leaf=leaves[side<0?0:1],at=z+side*.365;
+        leaf.box(0x0c4d76,-1.61,1.72,at,.05,2.58,.73);
+        leaf.box(ink,-1.645,2.14,at,.026,1.39,.58);
+        leaf.box(glass,-1.663,2.14,at,.012,1.28,.49);
+        leaf.box(steel,-1.645,1.72,z+side*.022,.025,2.54,.04);
+      }
+    }
+    // Trim the straight body at the cab seam on the two outer cars.
+    function box(col,x,y,z,w,h,l){
+      if(!end)return B.box(col,x,y,z,w,h,l);
+      const start=end*z-l/2,stop=Math.min(5.9,end*z+l/2);
+      if(stop>start)B.box(col,x,y,end*(start+stop)/2,w,h,stop-start);
+    }
     car.userData.dynamic=true;
-    const cap=tram?0x248bc0:0xf2f1e8;
+    const cap=localTram?0x43b3dc:tram?0x248bc0:0xf2f1e8;
     box(ink,0,.49,0,2.56,.46,13.81);
     for(const z of [-4.83,4.83])box(iron,0,.41,z,2.92,.57,2.38);
     box(cap,0,1.98,0,2.93,2.77,14.53);
@@ -432,22 +524,191 @@ function makeDrivPlaces(T,api){
       box(ink,k*1.473,2.24,0,.065,1.49,14.26);
       box(tram?0x9bdbe9:scarlet,k*1.47,1.38,0,.05,.132,14.43);
       for(let j=-5;j<=5;j++){
-        const door=(j+4)%4===0;
+        // Leave the cab ends clear of the sloping platform ramps.
+        const door=(j+4)%4===0&&!(localTram&&end*j>0);
+        if(localTram&&k<0&&door){entrance(j*1.21);continue}
         if(door)box(tram?0x0c4d76:scarlet,k*1.522,1.83,j*1.21,.079,2.37,1.42);
         box(door?ink:glass,k*(door?1.57:1.511),2.25,j*1.21,.033,door?1.06:1.02,door?.96:1.055);
         if(door)box(steel,k*1.59,1.81,j*1.21,.029,2.29,.048)
       }
       box(ink,0,2.26,7.29*k,2.75,1.82,.085);
       box(glass,0,2.22,7.34*k,2.47,1.08,.034);
-      for(const p of [-1,1])box(0xffefa3,p*1.03,1.06,7.33*k,.38,.24,.08)
+      if(localTram){
+        box(0x7cc6da,k*1.47,.81,0,.045,.10,14.31);
+        for(const z of [-4.83,4.83])box(iron,k*1.4,.3,z,.15,.43,2.48);
+      }else for(const p of [-1,1])box(0xffefa3,p*1.03,1.06,7.33*k,.38,.24,.08)
     }
     if(tram){
       B.rod(iron,[0,3.67,0],[0,4.54,1.32],.066);
       B.rod(iron,[0,4.54,1.32],[0,5.21,0],.066);
       box(iron,0,5.23,0,1.72,.082,.076)
     }
+    if(leaves)car.doors=leaves.map(leaf=>leaf.finish());
+    if(end)osloCab(car,B,end,cap);
     B.finish();return car
   }
+  // One shuttle per route, independent of the 160 m scenery chunks.
+  function tramLine({start,end,offset,stopAt}){
+    const path=[],step=2;
+    let length=0;
+    for(let s=start;s<=end;s+=step){
+      const p=new T.Vector3();
+      for(const d of [-4,-2,0,2,4]){
+        const q=sample(s+d,offset);
+        p.x+=q.x;p.z+=q.z;p.y+=sample(s+d).y;
+      }
+      p.multiplyScalar(.2);p.y+=.55;
+      if(path.length)length+=path.at(-1).p.distanceTo(p);
+      path.push({p,length,s});
+    }
+    for(let i=0;i<path.length;i++){
+      const a=path[Math.max(i-1,0)].p,b=path[Math.min(i+1,path.length-1)].p;
+      path[i].yaw=Math.atan2(a.x-b.x,a.z-b.z);
+    }
+    const point=({p,yaw},x,y)=>[p.x+x*Math.cos(yaw),p.y+y,p.z-x*Math.sin(yaw)];
+    function shoulder(q,side){
+      const x=side*(2.82+.25*hash(q.s));
+      return point(q,x,Math.min(-.31,sample(q.s,offset+x).y-q.p.y-.12));
+    }
+    function deck(q,x){
+      const ramp=clamp((Math.abs(q.s-stopAt)-12)/4,0,1);
+      return point(q,x,.34-.46*ramp);
+    }
+    function shelter(B){
+      const {p,yaw}=path[(stopAt-start)/step],{box,plate}=B;
+      B.frame({x:p.x,y:p.y+.34,z:p.z,yaw},half);
+      // Local +Z faces across the rails. Keep the platform edge unobstructed.
+      const frame=0x253c43,trim=0x1592bb;
+      for(const x of [-2.5,0,2.5]){
+        box(frame,x,1.21,-4.56,.095,3.02,.1);
+        if(x)box(frame,x,1.21,-3.17,.09,3.02,.09);
+      }
+      box(frame,0,2.72,-3.85,5.48,.14,1.95);
+      box(trim,0,2.64,-2.86,5.48,.09,.06);
+      box(frame,0,2.4,-3.1,5.16,.42,.12);
+      plate('Kongshavn skole',0,2.4,-3.02,3.18,.36,'#20363c');
+      plate('13',-2.21,2.4,-3.02,.49,.36,'#008ebc');
+      for(const x of [-1.26,1.26]){
+        box(0x527681,x,1.24,-4.6,2.42,2.24,.045);
+        box(0x98b6b8,x,1.12,-4.56,2.42,.07,.04);
+      }
+      for(const x of [-1.88,-.16])box(frame,x,.19,-4.01,.11,.61,.43);
+      for(let j=0;j<3;j++){
+        box(wood,-1.02,.51,-4.21+j*.17,2.49,.08,.146);
+        box(wood,-1.02,.73+j*.135,-4.29,2.49,.106,.074);
+      }
+      box(frame,1.23,1.36,-4.45,1.55,1.74,.13);
+      plate('13',1.23,1.36,-4.36,1.43,1.61,'#f0f2e9','#163948','tramMap');
+    }
+    function build(B,from,to){
+      // Adjacent chunks share the exact same cross section at their seam.
+      B.frame({x:0,y:0,z:0,yaw:0});
+      for(let i=Math.max(0,Math.ceil((from-start)/step));i<path.length-1&&path[i].s<to;i++){
+        const a=path[i],b=path[i+1];
+        const strip=(c,x,y,u,v,tile=0)=>B.face(c,point(a,x,y),point(a,u,v),point(b,u,v),point(b,x,y),1,tile);
+        const gravel=0xa49b90;
+        strip(gravel,-1.53,-.17,1.53,-.17,8);
+        for(const side of [-1,1]){
+          const l=shoulder(a,side),r=shoulder(b,side);
+          B.face(0x8e8576,point(a,side*1.53,-.17),l,r,point(b,side*1.53,-.17),1,8);
+          B.face(0x736553,l,[l[0],l[1]-2,l[2]],[r[0],r[1]-2,r[2]],r);
+          const x=side*.733;
+          strip(steel,x-.065,0,x+.065,0);
+          for(const edge of [x-.055,x+.055])strip(iron,edge,-.17,edge,0);
+        }
+        if(full)for(let j=0;j<3;j++){
+          const tie=x=>{
+            const left=point(a,x,-.108),right=point(b,x,-.108);
+            return left.map((v,k)=>v+(right[k]-v)*j/3);
+          };
+          B.rod(0x594d43,tie(-1.24),tie(1.24),.079);
+        }
+        if(a.s>=stopAt-16&&a.s<stopAt+16){
+          for(const q of [a,b])if(Math.abs(q.s-stopAt)===16){
+            B.face(0x797971,deck(q,-5.12),deck(q,-1.88),point(q,-1.88,-1.6),point(q,-5.12,-1.6));
+          }
+          for(const [x,u,c] of [[-5.12,-2.21,0x99988c],[-2.21,-2.07,0xf6cd59],[-2.07,-1.88,0xd5d3c7]]){
+            B.face(c,deck(a,x),deck(a,u),deck(b,u),deck(b,x));
+          }
+          for(const x of [-5.12,-1.88])B.face(0x797971,deck(a,x),point(a,x,-1.6),point(b,x,-1.6),deck(b,x));
+        }
+        B.rod(iron,point(a,0,5.28),point(b,0,5.28),.029);
+        if(i%12===0){
+          const mast=Math.abs(a.s-stopAt)<=16?-4.9:-2.18;
+          B.rod(steel,point(a,mast,-1.3),point(a,mast,5.64),.09);
+          B.rod(iron,point(a,mast,5.36),point(a,.22,5.36),.06);
+        }
+      }
+      if(stopAt>=from&&stopAt<to)shelter(B);
+    }
+    function locate(metres){
+      let lo=0,hi=path.length-1;
+      while(hi-lo>1){
+        const mid=(lo+hi)>>1;
+        if(path[mid].length<metres)lo=mid;else hi=mid;
+      }
+      const a=path[lo],b=path[hi],t=(metres-a.length)/(b.length-a.length);
+      return {p:a.p.clone().lerp(b.p,t),s:a.s+t*step};
+    }
+    const train=new T.Group();
+    train.name='Ekebergbanen';
+    for(const k of [-1,0,1]){
+      const car=carriage(true,k);
+      car.scale.z=.68;
+      train.add(car);
+    }
+    api.scene.add(train);
+    // Metres along the rails, not along the inside or outside lane of a bend.
+    const speed=10,ramp=8,terminalWait=5,margin=18;
+    const platform=path[(stopAt-start)/step].length;
+    const lower=platform-margin,upper=length-margin-platform;
+    const dwell=8,leg=(lower+upper)/speed+2*ramp+dwell+terminalWait;
+    function travel(distance,t){
+      const run=distance/speed+ramp;
+      const ease=x=>speed*x*x/(2*ramp);
+      if(t>=run)return distance;
+      if(t<ramp)return ease(t);
+      if(t>run-ramp)return distance-ease(run-t);
+      return speed*(t-ramp/2);
+    }
+    function update(seconds,s){
+      const time=(seconds+42)%(2*leg),back=time>=leg,t=time%leg;
+      const first=back?upper:lower,second=back?lower:upper;
+      const sinceArrival=t-(first/speed+ramp);
+      let center=platform;
+      if(sinceArrival<0)center+=(back?1:-1)*(first-travel(first,t));
+      else if(sinceArrival>dwell)center+=(back?-1:1)*travel(second,sinceArrival-dwell);
+      // Half a second of interlock before opening and after closing.
+      const u=clamp(Math.min(sinceArrival,dwell-sinceArrival)-.5,0,1);
+      const slide=.73*u*u*(3-2*u);
+      const ahead=locate(center).s-s;
+      train.visible=ahead>-125&&ahead<(full?430:290);
+      if(!train.visible)return;
+      for(const [i,car] of train.children.entries()){
+        car.doors[0].position.z=-slide;
+        car.doors[1].position.z=slide;
+        if(car.lamps){
+          car.lamps.set((i===0)!==back?0xff3030:0xffefa3);
+          car.signs[0].visible=!back;
+          car.signs[1].visible=back;
+        }
+        const x=center+(i-1)*10.14;
+        const a=locate(x-3.5).p,b=locate(x+3.5).p;
+        car.position.lerpVectors(a,b,.5);
+        car.rotation.set(Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),Math.atan2(a.x-b.x,a.z-b.z),0,'YXZ');
+      }
+    }
+    function dispose(){
+      train.removeFromParent();
+      train.traverse(o=>{
+        if(!o.isMesh)return;
+        if(o.userData.drivPlate)o.material.map.dispose();
+        o.geometry.dispose();o.material.dispose();
+      });
+    }
+    return {build,update,dispose};
+  }
+  const shuttle=api.tram?tramLine(api.tram):null;
   // A separate track profile keeps the bogies on the rails even where
   // the adjacent terrain dips toward the roadway.
   function rail(B,group,s,side,title,tram=false,bridge=false){
@@ -509,7 +770,7 @@ function makeDrivPlaces(T,api){
     const cars=[];
     for(let j=0;j<tracks.length;j++){
       for(let k=-1;k<=1;k++){
-        const car=carriage(tram);
+        const car=carriage(tram,k);
         group.add(car);cars.push({car,line:tracks[j],dir:j===0?1:-1,k})
       }
     }
@@ -747,24 +1008,64 @@ function makeDrivPlaces(T,api){
     }
     plate('GREFSENKOLLEN',0,4.2,8.15,11.9,1.18,'#422e27')
   }
+  // Reuse the static building batch. Two tones suggest sky and foliage
+  // in the glazing without a reflection pass.
+  function schoolDetails({box,panel}){
+    const trim=0xffedcd, stone=0x998b7c, roof=0x424b54;
+    function bay(x,y,z){
+      const sky=[0x88aabd,0x7396ae,0xa1b8bf][Math.round(Math.abs(x)+y)%3];
+      panel(0x453d38,x,y,z,1.82,2.29);
+      panel(0x436477,x,y,z+.025,1.55,2.05);
+      panel(sky,x,y+.55,z+.05,1.55,.94);
+      panel(trim,x,y,z+.08,.11,2.1);
+      panel(trim,x,y+.34,z+.09,1.61,.12);
+      box(trim,x,y-1.15,z+.05,2.04,.16,.42);
+    }
+    box(stone,0,.64,12.29,36.8,1.52,.55);
+    box(trim,0,1.46,12.35,36.9,.18,.54);
+    box(roof,0,12.96,0,36.6,.42,24.8);
+    for(let i=-4;i<=4;i++){
+      for(let j=0;j<3;j++)bay(i*2.75,3.53+j*3.21,12.17);
+      if(i%2)box(trim,i*2.75+1.375,6.26,12.09,.26,9.48,.27);
+    }
+    for(const y of [5.12,8.32,11.33])box(trim,0,y,12.14,24,.15,.34);
+    for(const side of [-1,1]){
+      const x=side*15.19;
+      for(const edge of [-1,1]){
+        box(trim,x+edge*3.11,9.28,12.49,.39,15.79,.27);
+        for(let f=0;f<4;f++)bay(x+edge*1.28,4.14+f*3.52,12.51);
+      }
+      box(roof,x,17.15,9,7.2,.26,7.2);
+      box(trim,x,16.79,9,7.14,.34,7.14);
+      box(roof,x,19.09,9,6.84,.21,6.84);
+      for(const y of [2.26,5.9,9.42,12.94]){
+        box(trim,x,y,9,7.04,.16,7.08);
+      }
+      for(let f=0;f<4;f++){
+        box(iron,x+side*3.43,4.14+f*3.52,9,.11,2.21,1.68);
+        box(trim,x+side*3.48,3.01+f*3.52,9,.25,.15,2.06);
+      }
+    }
+  }
   function kongshavn(B,s,l){
     const p=sample(s,l),a=-Math.sign(l)*half;
     p.y=Math.max(sample(s,0).y+1,p.y);
     if(!clear(p,p.yaw+a,39,25))return;
     const {box,frame,panel,plate}=B;
+    const detailed=id==="kongsveien";
     frame(p,a);
     box(0x867e75,0,-6,0,37,14,25);
     box(0xd8c8ad,0,6.7,0,36,11.7,24);
     box(white,0,12.53,0,36.4,.52,24.64);
     for(let i=0;i<9;i++)for(let j=0;j<3;j++){
       panel(0xf2e2c7,-11+i*2.75,3.53+j*3.21,12.1,1.89,2.39);
-      panel(glass,-11+i*2.75,3.53+j*3.21,12.13,1.52,2.03)
+      if(!detailed)panel(glass,-11+i*2.75,3.53+j*3.21,12.13,1.52,2.03)
     }
     for(let k of [-1,1]){
       box(0xdfd2bb,k*15.19,9,9,6.8,18,6.8);
       box(white,k*15.19,17.6,9,7.5,.71,7.5);
       box(0x58534d,k*15.19,18.5,9,6.4,1.08,6.4);
-      for(let f=0;f<4;f++)for(const x of [-1,1])panel(glass,k*15.19+x*1.28,4.14+f*3.52,12.45,1.55,2.28);
+      if(!detailed)for(let f=0;f<4;f++)for(const x of [-1,1])panel(glass,k*15.19+x*1.28,4.14+f*3.52,12.45,1.55,2.28);
       box(white,15.19*k,22,9,.11,7.2,.11);
       box(scarlet,15.19*k+1.95,24,9,3.9,2.31,.07);
       box(white,15.19*k+1.95,24,9.05,3.9,.54,.09);
@@ -772,6 +1073,7 @@ function makeDrivPlaces(T,api){
       box(navy,15.19*k+1.95,24,9.13,3.9,.29,.06);
       box(navy,15.19*k+1.31,24,9.13,.31,2.31,.06)
     }
+    if(detailed)schoolDetails(B);
     plate('KONGSHAVN',0,11.85,12.25,12.16,1.18,'#413f38')
   }
   const pine=0x574336,weathered=0x9a512f,slate=0x383e42,cream=0xf2ebd9;
@@ -1301,7 +1603,11 @@ function makeDrivPlaces(T,api){
     for(let i=portion(art,lo);i<art.length&&art[i][0]<=hi;i++){
       const [at,offset,kind,arg,b,c]=art[i];
       const s=dirs<0?m-at:at,l=dirs*offset,a=Math.abs(l);
-      if(!within(s)||kind<=3||kind===15||underground(s))continue;
+      if(!within(s)||kind<=3||underground(s))continue;
+      if(kind===15){
+        if(id==='kongsveien'&&s>=2140&&s<=2430&&!api.zone(s).urban)schoolLamp(B,s,l);
+        continue
+      }
       if(race&&kind===24)continue;
       if(kind===10||kind===13||kind===24){
         if(a<13)sign(B,s,l,arg,kind);continue
@@ -1352,7 +1658,8 @@ function makeDrivPlaces(T,api){
         plate(km+' KM',0,2.36,.069,1.74,.76,'#ffcb21','#103353')
       }
     }
-    if(id==='kongsveien'||id==='dawn-patrol'||id==='oslo-spesial'){
+    if(shuttle)shuttle.build(B,from,to);
+    else if(id==='dawn-patrol'||id==='oslo-spesial'){
       for(const at of [1960,2730]){
         const s=at-(id==='dawn-patrol'?1540:0);
         if(within(s))rail(B,group,s,-6.13,'Ekebergbanen',true)
@@ -1390,10 +1697,11 @@ function makeDrivPlaces(T,api){
     B.finish()
   }
   function update(time,s){
+    shuttle?.update(time,s);
     for(const item of moving){
       if(!item.group.parent){moving.delete(item);continue}
       item.run(time)
     }
   }
-  return {build,update,dispose(){moving.clear();colours.clear();sheet?.dispose()}}
+  return {build,update,dispose(){shuttle?.dispose();moving.clear();colours.clear();sheet?.dispose()}}
 }

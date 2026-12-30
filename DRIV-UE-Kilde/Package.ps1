@@ -23,12 +23,26 @@ foreach($world in 'DRIV-Beta'){
     }
 }
 $norway=[IO.Directory]::CreateDirectory("$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData")
-foreach($road in 'lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn','maridalen','maridalen-scene','dawn-patrol','dawn-patrol-scene','enebakk','enebakk-scene','enebakk-roadside','enebakk-stops','oslo-places','tryvann-lots','oslo-free','oslo-free-edges','oslo-free-nodes','oslo-free-scene','ring3','ring3-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
+& "$PSScriptRoot\Expand-HamarSpania.ps1" -Destination $norway.FullName
+foreach($model in 'hamar-arena','hamar-flora','hamar-extra0','hamar-extra1','hamar-extra2','hamar-extra3','hamar-extra4','hamar-extra5'){
+    $mesh=Join-Path (Split-Path $PSScriptRoot) "DRIV-Beta\Content\DrivData\$model.bin"
+    Copy-Item -LiteralPath $mesh -Destination $norway.FullName -Force
+}
+foreach($road in 'hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn','maridalen','maridalen-scene','dawn-patrol','dawn-patrol-scene','enebakk','enebakk-scene','enebakk-roadside','enebakk-stops','oslo-places','tryvann-lots','oslo-free','oslo-free-edges','oslo-free-nodes','oslo-free-scene','ring3','ring3-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
     $csv=Join-Path (Split-Path $PSScriptRoot) "DRIV-Beta\Content\DrivData\$road.csv"
     Copy-Item -LiteralPath $csv -Destination $norway.FullName -Force
 }
 Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta\Content\DrivData\oslo-horizon.bin') -Destination $norway.FullName -Force
 Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Web\Oslo.wav') -Destination "$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData\Oslo.wav" -Force
+$maps=Join-Path $assets 'Worlds\DRIV-Beta\DrivOslo\Content\Rides\Maps'
+$null=New-Item -Type Directory -Force -Path $maps
+Copy-Item -Path (Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta\Route\Atlas\Maps\*.dmap') -Destination $maps -Force
+Copy-Item -Path (Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta\Route\Atlas\*.txt') -Destination $assets -Force
+Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'docs\Oppdatering1.md') -Destination $assets -Force
+foreach($guide in 'Oppdatering2.md','U2-trening.md','U2-rulle-og-styre.md','U2-analyse.md'){
+    Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) "docs\$guide") -Destination $assets -Force
+}
+[IO.File]::WriteAllText("$assets\Versjon.txt","DRIV for Windows · Unreal Engine 5.9 · Oppdatering 1, 2 og 3`r`nTrening, SIM og ERG, Ghost Rider, minikart, dagbok, rytter, grafikk og lyd.`r`nSe Oppdatering2.md for taster og Kartkilder.txt for kartkilder.`r`n",[Text.UTF8Encoding]::new($false))
 $photos=Join-Path $assets 'Worlds\DRIV-Beta\DrivOslo\Content\Rides\RoutePhotos'
 $null=New-Item -ItemType Directory -Force -Path $photos
 Copy-Item "$PSScriptRoot\RoutePhotos\*.jpg" -Destination $photos -Force

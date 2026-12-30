@@ -1,0 +1,10 @@
+{
+  "id": "trollstigen",
+  "description": "Varm opp over Sogge bru og gjennom Isterdalen. Klatre forbi Stigfossen til besøkssenteret.",
+  "course": "Web/mountains/roads.json",
+  "sources": {
+    "Veibygging": "Web/mountains/routes.mjs",
+    "Terreng": "Web/mountains/trollstigen.json",
+    "Kilder": "Web/mountains/sources.txt"
+  }
+}

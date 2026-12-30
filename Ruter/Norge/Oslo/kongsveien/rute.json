@@ -1,0 +1,11 @@
+{
+  "id": "kongsveien",
+  "description": "Fra Operaen langs trikkeskinnene opp Kongsveien, over Ekeberg og ned mot Bjørvika.",
+  "course": "DRIV-Kongsveien/Content/DrivData/kongsveien.csv",
+  "sources": {
+    "Trasé": "DRIV-Kongsveien/Route",
+    "Bjørvika": "DRIV-Kongsveien/Source/DrivOslo/DrivBjorvika.inl",
+    "Trikk": "DRIV-Kongsveien/Source/DrivOslo/DrivTram.inl",
+    "Bymodell": "DRIV-Kongsveien/Content/DrivData/city.bin"
+  }
+}

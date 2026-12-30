@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const run = (...args) => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
+run('Web/build-routes.mjs', '--check');
 run('--test', 'DRIV-Beta/Route/Kopparen/route.test.mjs', 'Web/web.test.mjs', 'Online/server/server.test.mjs');
 run('DRIV-Beta/Route/Kopparen/generate.mjs', '--check');
 
