@@ -1,0 +1,15 @@
+{
+  "id": "hamar-gasbu",
+  "description": "Start og mål inne i Vikingskipet. Draget går fra Korslund opp til Gåsbu. På vei ned kan du velge «Ta ett drag til».",
+  "course": "DRIV-Beta/Content/DrivData/hamar-gasbu.csv",
+  "sources": {
+    "Veibygging": "DRIV-Beta/Route/Gasbu",
+    "Tidtakingspunkter": "DRIV-Beta/Route/Gasbu/marks.json",
+    "Terreng 1 av 2": "DRIV-Beta/Route/HamarSpania/hamar-gasbu.bin.gz.part01",
+    "Terreng 2 av 2": "DRIV-Beta/Route/HamarSpania/hamar-gasbu.bin.gz.part02",
+    "Vikingskipet": "DRIV-Beta/Content/DrivData/hamar-arena.bin",
+    "Omgivelser": "DRIV-Beta/Source/DrivOslo/HamarScene.inl",
+    "Vei": "DRIV-Beta/Source/DrivOslo/HamarRoad.inl"
+  },
+  "notes": "Profilen gjelder grunnrunden med ett drag."
+}

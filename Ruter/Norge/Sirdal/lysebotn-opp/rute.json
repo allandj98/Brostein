@@ -1,0 +1,11 @@
+{
+  "id": "lysebotn-opp",
+  "description": "Fra Lysefjorden gjennom tunnelen og opp hårnålssvingene til Øygardstøl.",
+  "course": "DRIV-Beta/Content/DrivData/lysebotn.csv",
+  "sources": {
+    "Vei": "DRIV-Beta/Source/DrivOslo/LyseRoad.inl",
+    "Terreng": "DRIV-Beta/Source/DrivOslo/LyseTerrain.inl",
+    "Omgivelser": "DRIV-Beta/Source/DrivOslo/LyseScenery.inl"
+  },
+  "notes": "De første 3 751 punktene i felles trasé. Kontroller alle tre varianter ved endringer."
+}
