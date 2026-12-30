@@ -11,7 +11,8 @@ bundle=no.driv.mac.ride
 check_app() {
   local target="$1"
   codesign --verify --strict --all-architectures "$target"
-  xcrun lipo "$target/Contents/MacOS/DRIV" -verify_arch arm64 x86_64
+  xcrun lipo "$target/Contents/MacOS/DRIV" -verify_arch arm64
+  xcrun lipo "$target/Contents/MacOS/DRIV" -verify_arch x86_64
   [[ "$(plutil -extract CFBundleIdentifier raw "$target/Contents/Info.plist")" == "$bundle" ]] || die 'Unexpected bundle identifier'
   [[ -s "$target/Contents/Resources/project.json" ]] || die 'Missing project index'
 }

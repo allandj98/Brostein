@@ -42,7 +42,8 @@ for arch in arm64 x86_64; do
         Runtime.swift Live.swift Launcher.swift -o "$work/driv-$arch"
 done
 xcrun lipo -create "$work/driv-arm64" "$work/driv-x86_64" -output "$bin"
-xcrun lipo "$bin" -verify_arch arm64 x86_64
+xcrun lipo "$bin" -verify_arch arm64
+xcrun lipo "$bin" -verify_arch x86_64
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 "$bin" --check-bundle
