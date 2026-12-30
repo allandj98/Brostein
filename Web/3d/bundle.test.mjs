@@ -28,7 +28,7 @@ test('Deployed files, guest handshake, 16 rides, pause and graphics fallback', {
   const data=read(page.match(/<script src="([^"]+)"/)[1]);
   const main=page.match(/<script>([\s\S]*?)<\/script>/)[1];
   const three=await import(pathToFileURL(join(dir,'vendor/three.module.min.js')));
-  let frames=0,lastView,pixelWidth;
+  let frames=0,lastView,pixelWidth,lighting;
   class TestRenderer {
     shadowMap={};
     setSize(w){pixelWidth=w}
@@ -38,6 +38,8 @@ test('Deployed files, guest handshake, 16 rides, pause and graphics fallback', {
       assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
       assert.ok(camera.matrixWorld.elements.every(Number.isFinite));
       lastView={mode:camera.userData.view,rider:scene.getObjectByName('DRIV cyclist')?.visible,fov:camera.fov};
+      const sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+      lighting=[sun.intensity,sun.color.getHex(),sun.shadow.radius,scene.fog.near,scene.fog.far];
       const rider=scene.getObjectByName('DRIV cyclist');
       if(rider?.visible)lastView.centre=rider.position.clone().add(new three.Vector3(0,.94,0)).project(camera);
       assert.ok(scene.children.length>6);
@@ -125,6 +127,25 @@ test('Deployed files, guest handshake, 16 rides, pause and graphics fallback', {
       assert.equal(run('state'),'pause');
       assert.ok(Math.abs(run('trip.sec')-before-2)<1e-8);
       run("handle('resume')");
+    }
+    if(run("routes[idx].id==='kongsveien'")){
+      const normal=lighting;
+      draw('trip.m=2180;scene(300)');
+      const approach=lighting;
+      draw('trip.m=2240;scene(330)');
+      const school=lighting;
+      assert.ok(normal[0]<approach[0]&&approach[0]<school[0]);
+      assert.ok(school[3]<normal[3]&&school[4]<normal[4]);
+      draw('trip.m=2280;scene(360)');
+      assert.deepEqual(lighting,school);
+      draw('trip.m=2430;scene(390)');
+      assert.deepEqual(lighting,normal);
+      draw('options.season=2;trip.m=2240;scene(410)');
+      assert.deepEqual(lighting,normal);
+      draw('options.season=0;options.weather=2;scene(430)');
+      assert.equal(lighting[3],12);
+      draw('options.weather=0;scene(450)');
+      assert.deepEqual(lighting,school);
     }
     if(run("routes[idx].id==='enebakk'")){
       for(const distance of [6940,12702,38895,74980])draw('trip.m='+distance+';scene(460)');
