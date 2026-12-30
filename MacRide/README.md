@@ -4,7 +4,11 @@
 
 ## Første oppstart
 
-Du trenger en Mac som kan kjøre Unreal Engine 5.9, med Xcode og Metal-verktøyene installert. Launcheren er bygget for Apple Silicon og Intel med macOS 13 eller nyere. Selve Unreal-installasjonen kan ha høyere krav. Betautgaven er lokalt signert uten Apple-notarisering, og macOS kan blokkere den.
+Til spillet trenger du [Unreal Engine 5.9](https://www.unrealengine.com/download), [Xcode](https://developer.apple.com/xcode/resources/) og [Metal Toolchain](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components). Velg Unreal Engine 5.9 i biblioteket i Epic Games Launcher. Velg «View downloads» hos Apple for å finne Xcode 26.1.1. Installer Metal Toolchain under Settings → Components i Xcode.
+
+[Epics Mac-krav](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) angir Apple Silicon og minst 16 GB minne. Epic anbefaler Xcode 26.1.1 og oppgir at 26.4 er inkompatibel. [Apple angir macOS 15.6 til 26.x for Xcode 26.1.1](https://developer.apple.com/xcode/system-requirements). Selve launcheren har både Intel- og Apple Silicon-kode. For spill og bygging gjelder kravene til Unreal og Xcode.
+
+Betautgaven er lokalt signert uten Apple-notarisering, og macOS kan blokkere den.
 
 1. Pakk ut ZIP-filen, flytt DRIV.app til Programmer og åpne den. Logg inn med e-post og engangskode for en eksisterende DRIV-konto med tilgang. Du kan også teste som gjest.
 2. Ha nettforbindelse ved første oppstart. DRIV henter spillprosjektet, bilder, kart og rutedata fra GitHub. Du trenger ingen egen prosjektmappe eller Python. Finner appen ikke Unreal, velg mappen UE_5.9 som inneholder Engine.
