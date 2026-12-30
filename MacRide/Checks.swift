@@ -5,6 +5,7 @@ enum Checks {
         func check(_ ok:Bool,_ reason:String) throws {
             if !ok { throw InstallIssue("Test failed · "+reason) }
         }
+        setbuf(stdout,nil)
         try Trainer.check()
         let account = RideAccount()
         account.startGuest()

@@ -17,7 +17,7 @@ for arch in arm64 x86_64; do
   xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macosx13.0" Mac/Live.swift Mac/Runtime.swift MacRide/*.swift -o "$work/driv-$arch"
 done
 xcrun lipo -create "$work/driv-arm64" "$work/driv-x86_64" -output "$bin"
-xcrun lipo -verify_arch arm64 x86_64 "$bin"
+xcrun lipo "$bin" -verify_arch arm64 x86_64
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" "$output/DRIV-Launcher-Mac.zip"
