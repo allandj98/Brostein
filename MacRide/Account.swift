@@ -194,9 +194,9 @@ struct LoginView: View {
                     }.buttonStyle(.link).disabled(account.busy)
                 }
                 Divider()
-                Button("Fortsett som gjest uten nett") { account.startGuest() }
+                Button("Fortsett som gjest") { account.startGuest() }
                     .buttonStyle(.bordered).controlSize(.large).disabled(account.busy)
-                Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer holdes adskilt fra kontoen din.")
+                Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer lagres ikke. Du trenger nett første gang.")
                     .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(32).frame(maxWidth: 460)
         }.environment(\.colorScheme, .dark)
