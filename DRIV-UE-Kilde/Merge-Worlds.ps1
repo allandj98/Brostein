@@ -14,6 +14,11 @@ function Add-DrivWorld([string]$World,[string]$Prefix) {
     $files=Get-ChildItem -LiteralPath $source -File | Where-Object {
         $_.Extension -in '.cpp','.h','.inl' -and $_.Name -ne 'DrivOslo.cpp'
     }
+    $Shared=@('LiveDraft5A.h','DrivAnatomy.h','DrivEffort.h','DrivCadence.h','DrivRoadBike.h','DrivOutfit.h','DrivOutfit.inl','DrivPersona.inl','DrivJacket.inl','DrivRiders.h','DrivLegs.inl','DrivWheelDetail.inl')
+    if($World -eq 'DRIV-Kongsveien'){
+        $files=@($files | Where-Object {$_.Name -notin $Shared})
+        foreach($item in $Shared){$files+=Get-Item "$Original/Source/DrivOslo/$item"}
+    }
     $includes=@{'DrivGameMode.generated.h'=$true}
     $parts=@{}
     $types=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)

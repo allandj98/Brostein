@@ -1,3 +1,4 @@
+#pragma once
 // Hand-built Tryvann supporters. Each figure has planted shoes and a separate
 // upper body. Hands, sign and arms move together around the same waist pivot.
 #include "DrivCountdown.h"

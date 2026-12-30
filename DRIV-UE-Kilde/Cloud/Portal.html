@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DRIV · Utgivelser</title><link rel="stylesheet" href="/ui.css">
+<body>
+<section id="signin">
+  <h1><i>DRIV</i></h1><h2>Privat administrasjon</h2>
+  <label>E-post<input id="email" type="email" autocomplete="email"></label>
+  <label>Engangskode<input id="token" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="10"></label>
+  <details><summary>Aktiver betatilgang</summary><label>Invitasjonskode<input id="invite"></label></details>
+  <button id="send">Send kode</button><button class="primary" id="login">Logg inn</button>
+</section>
+<div id="portal" hidden>
+  <aside><i>DRIV</i><small>ADMINISTRASJON</small>
+    <nav><button data-target="release" class="active">Utgivelser</button><button data-target="assets">Innhold</button>
+    <button data-target="tester" class="admin">Betatestere</button><button data-target="events">Hendelseslogg</button></nav>
+    <footer><b id="role"></b><button id="logout">Logg ut</button></footer>
+  </aside>
+  <main>
+    <header><h1 id="title">Utgivelser</h1><span class="pill">● &nbsp; Privat miljø</span></header>
+    <div id="metrics">
+      <div><small>AKTIVE SISTE 7 DAGER</small><strong id="active"></strong><p>Profiler med synk</p></div>
+      <div><small>FEILRAPPORTER</small><strong id="reports"></strong><p>Frivillig · 7 dager</p></div>
+      <div><small>GODKJENTE KANALER</small><strong id="count"></strong><p>Ruter og spillbygg</p></div>
+    </div>
+    <section id="release" class="page">
+      <h2>Kontroller ny utgave</h2>
+      <div id="options">
+        <label>Pakke<select id="tag"></select></label>
+        <label>Kanal<select id="channel"><option value="beta">Beta</option><option value="stable">Stabil</option></select></label>
+        <button id="review">Valider og vis</button>
+      </div>
+      <p id="hint">Velg en mappe med signert manifest. Godkjenning lagres privat.</p>
+      <article id="preview" hidden>
+        <div class="split"><h2 id="version"></h2><span class="pill">✓ &nbsp; Signatur og filer bekreftet</span></div>
+        <p id="diff"></p><p id="change"></p>
+        <div id="routes"></div>
+        <details><summary>Se endrede filer og kontrollsum</summary><pre id="details"></pre></details>
+        <button id="approve" class="admin primary">Godkjenn utgave</button>
+      </article>
+      <h2>Godkjent for distribusjon</h2><div id="channels"></div>
+    </section>
+    <section id="assets" class="page" hidden><h2>Innhold i privat kladd</h2>
+      <label>Innholdstype<select id="kind"><option value="news">Nyheter</option><option value="changes">Endringslogg</option><option value="maintenance">Vedlikehold</option></select></label>
+      <textarea id="copy" rows="6" maxlength="3000"></textarea><button id="save" class="primary">Lagre melding</button>
+      <h2>Forsidebilde</h2><img alt="Ingen bilder lagret" id="picture"><label>JPEG opptil 290 kB<input id="photo" type="file" accept="image/jpeg"></label>
+      <details><summary>Lim inn bilde</summary><label>JPEG som data-URL<textarea id="imageData" rows="2" maxlength="400000"></textarea></label></details><button id="upload">Lagre bilde</button>
+    </section>
+    <section id="tester" class="page" hidden><h2>Invitasjon</h2>
+      <p>Koden kan brukes én gang innen sju dager. Du må selv overlevere den.</p>
+      <label>Internt navn<input id="label" maxlength="60"></label><button class="primary" id="generate">Lag kode</button>
+      <output id="issued"></output><div id="codes"></div>
+    </section>
+    <section id="events" class="page" hidden><h2>Siste 40 endringer</h2><div id="log"></div></section>
+  </main>
+</div>
+<output id="status" role="status" hidden></output>
+<script src="/ui.js"></script>
+</body></html>

@@ -56,7 +56,29 @@ partial class DrivSensor {
         }
     }
 
+    // The trainer, not the route, specifies the representable power grid.
+    sealed class PowerGrid {
+        readonly int first,last,step;
+        PowerGrid(int lo,int hi,int increment){first=lo;last=hi;step=increment;}
+        internal static PowerGrid Decode(byte[] b){
+            if(b==null || b.Length!=6)return null;
+            int lo=BitConverter.ToInt16(b,0),hi=Math.Min((int)BitConverter.ToInt16(b,2),1800);
+            int step=BitConverter.ToUInt16(b,4);
+            if(step<1 || step>50 || hi<lo)return null;
+            if(lo<1)lo+=((1-lo+step-1)/step)*step;
+            // Reject a range that cannot accommodate a gentle restart.
+            return lo>70 || hi<lo ? null:new PowerGrid(lo,hi,step);
+        }
+        internal int Above(int watt){return Limit(watt+step);}
+        internal int Limit(int watt){
+            int bounded=Math.Max(first,Math.Min(last,watt));
+            return first+(bounded-first)/step*step;
+        }
+    }
     sealed class FitnessLink : IDisposable {
+        internal bool Sim;
+        internal PowerGrid Grid;
+        internal static bool SupportsPower(byte[] b){return b!=null && b.Length>=8 && (b[4]&8)!=0;}
         readonly BluetoothLEDevice device;
         readonly GattDeviceService service;
         GattCharacteristic control,status;
@@ -79,9 +101,10 @@ partial class DrivSensor {
         internal async Task<bool> Discover(){
             var chars=await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
             if(chars.Status!=GattCommunicationStatus.Success)return false;
-            GattCharacteristic feature=null;
+            GattCharacteristic feature=null,range=null;
             foreach(var c in chars.Characteristics){
                 if(c.Uuid==Sig("2acc"))feature=c;
+                if(c.Uuid==Sig("2ad8"))range=c;
                 if(c.Uuid==Sig("2ad9"))control=c;
                 if(c.Uuid==Sig("2ada"))status=c;
             }
@@ -90,7 +113,16 @@ partial class DrivSensor {
                (control.CharacteristicProperties&need)!=need ||
                (status.CharacteristicProperties&GattCharacteristicProperties.Notify)==0)return false;
             var read=await feature.ReadValueAsync(BluetoothCacheMode.Uncached);
-            return read.Status==GattCommunicationStatus.Success && SupportsSimulation(Bytes(read.Value));
+            if(read.Status!=GattCommunicationStatus.Success)return false;
+            var features=Bytes(read.Value);
+            Sim=SupportsSimulation(features);
+            if(SupportsPower(features) && range!=null){
+                try{
+                    var raw=await range.ReadValueAsync(BluetoothCacheMode.Uncached);
+                    if(raw.Status==GattCommunicationStatus.Success)Grid=PowerGrid.Decode(Bytes(raw.Value));
+                }catch(System.Runtime.InteropServices.COMException){Grid=null;}
+            }
+            return Sim || Grid!=null;
         }
         void Reply(GattCharacteristic c,GattValueChangedEventArgs e){
             try{Port.Indication(Bytes(e.CharacteristicValue));}catch(Exception){Port.Revoke();}
@@ -135,6 +167,47 @@ partial class DrivSensor {
         readonly Func<GradeDemand?> demand;
         readonly Func<long> now;
         bool owns,started,neutralSent;
+        internal bool CanSim=true;
+        internal PowerGrid Grid;
+        internal volatile int Applied;
+        internal volatile bool Relief;
+        bool spinup;
+        // ERG state changes only after a matching positive FTMS indication.
+        async Task SetWatts(int requested){
+            int w=Grid.Limit(requested);
+            if(await port.Command(5,(byte)(w&255),(byte)(w>>8))!=1)
+                throw new InvalidOperationException("FTMS avviste wattmålet.");
+            Applied=w;lastChange=now();neutralSent=false;
+        }
+        async Task StartMode(GradeDemand current){
+            gear=current.Gear;shiftTarget=0;grade=0;
+            Relief=false;spinup=true;
+            if(current.Watts>0){
+                Relief=current.Slow(true);
+                await SetWatts(Math.Min(Relief?45:70,current.Watts));
+            }else{
+                await Set(0,NeutralRolling,NeutralWind);Applied=0;
+            }
+        }
+        async Task UpdatePower(GradeDemand current,long elapsed){
+            bool slow=current.Slow(Relief);
+            if(slow)spinup=true;
+            int goal=Grid.Limit(slow?Math.Min(current.Watts,45):current.Watts);
+            Relief=slow;
+            if(goal==Applied){if(!slow)spinup=false;return;}
+            // A drop in cadence takes precedence over smoothing or ramp limits.
+            if(!slow && elapsed<200)return;
+            int next=goal;
+            if(!slow && (spinup || current.Smooth)){
+                int delta=Math.Max(10,(int)Math.Min(25,elapsed/10));
+                next=Applied+Math.Max(-delta,Math.Min(delta,goal-Applied));
+                if(goal>Applied && Grid.Limit(next)==Applied)
+                    next=Grid.Above(Applied);
+            }
+            await SetWatts(next);
+            if(!slow && Applied==goal)spinup=false;
+        }
+        bool Supported(GradeDemand current){return current.Watts>0?Grid!=null:CanSim;}
         int grade,gear,shiftTarget;
         const byte NeutralRolling=40,NeutralWind=32;
         byte rolling=NeutralRolling,wind=NeutralWind;
@@ -155,7 +228,7 @@ partial class DrivSensor {
         }
         internal async Task Step(){
             var sample=demand();
-            if(!sample.HasValue){await Release();return;}
+            if(!sample.HasValue || !Supported(sample.Value)){await Release();return;}
             if(!owns){
                 port.Releasing=false;
                 if(await port.Command(0)!=1)throw new InvalidOperationException("FTMS avviste styring. Lukk andre treningsapper.");
@@ -167,17 +240,17 @@ partial class DrivSensor {
                 started=result==1;
                 if(!started && result!=2 && result!=4)throw new InvalidOperationException("FTMS kunne ikke starte.");
                 var initial=demand();
-                if(!initial.HasValue){await Release();return;}
+                if(!initial.HasValue || !Supported(initial.Value)){await Release();return;}
                 // Any gear selected in the lobby or on pause is part of the
                 // initial load and must follow the ordinary ramp from neutral.
-                gear=initial.Value.Gear;
-                shiftTarget=0;
-                await Set(0,NeutralRolling,NeutralWind);
+                await StartMode(initial.Value);
                 return;
             }
             var elapsed=now()-lastChange;
-            if(elapsed<ShiftMs)return;
             var current=sample.Value;
+            if((current.Watts>0)!=(Applied>0)){await StartMode(current);return;}
+            if(current.Watts>0){await UpdatePower(current,elapsed);return;}
+            if(elapsed<ShiftMs)return;
             if(gear==current.Gear && grade==shiftTarget && elapsed<TerrainMs)return;
             int wanted=current.Grade;
             if(gear!=current.Gear){
@@ -206,10 +279,16 @@ partial class DrivSensor {
             if(port.Lost || port.Uncertain)throw new InvalidOperationException("Ubekreftet nullstilling");
             // Pause, exit, stale input and process failure all leave simulation
             // through the same path. Try Reset even after a negative response.
-            if(!neutralSent)await port.Command(Simulation(0));
+            if(!neutralSent){
+                if(CanSim)await port.Command(Simulation(0));
+                else if(Grid!=null){
+                    int w=Grid.Limit(1);
+                    await port.Command(5,(byte)w,(byte)(w>>8));
+                }
+            }
             if(started)await port.Command(8,1);
             if(await port.Command(1)!=1)throw new InvalidOperationException("Ubekreftet nullstilling");
-            started=false;neutralSent=false;grade=0;rolling=NeutralRolling;wind=NeutralWind;
+            started=false;neutralSent=false;grade=0;rolling=NeutralRolling;wind=NeutralWind;Applied=0;Relief=false;
         }
     }
 }

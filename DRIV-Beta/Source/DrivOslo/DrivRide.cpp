@@ -1,5 +1,12 @@
 #include "DrivGameMode.h"
+#include "U2Coach.h"
+#include "U3Settings.h"
+#include "U3Scene.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "DrivManual.h"
+#include "Gasbu.h"
 #include "DrivWindow.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -26,6 +33,10 @@ void ADrivPawn::ResetRide(double Start)
     VistaMode=0;
     bReturning = false;
     Metres = Start;
+    if(bHamar){
+        bHamarAgain=bHamarFriend=false;
+        HamarMeet=-100.; HamarNext=FMath::FRandRange(55.f,165.f);
+    }
     LastLapTime=BestLapTime=LapStartTime=0.;
     ClimbTimer = FDrivSegment{};
     PhotoIndex = -1;
@@ -47,10 +58,6 @@ void ADrivPawn::ResetRide(double Start)
     WindowCount = 0;
     SampleCount = 0;
     Samples.Init(0.,30);
-    if(InOslo() && !bEnebakk && !GroupRide.Active() && (!bShowcase || Bunch.Event)){
-        Bunch.Setup(*this);
-        if(Bunch.Active() && (FParse::Param(FCommandLine::Get(),TEXT("NoCityRiders")) || FCString::Strstr(FCommandLine::Get(),TEXT("-CityRiders=0"))))Bunch.Toggle(*this);
-    }
     UpdateGrade();
     Animate(false);
     Pose();
@@ -103,9 +110,19 @@ void ADrivPawn::RecordPower(double Dt)
 
 void ADrivPawn::MoveRide(double Dt)
 {
+    auto& Workout2=U2::Coach();
+    const bool Training2=!bShowcase && Session.IsOpen() && Session.bReady && !Session.bCheck && !Session.bStreetDemo;
+    if(Training2){
+        Workout2.Target();
+        if(!bSensorOnly && !bDropped && !bLive && U2Trainer::Get().Erg)Power=DemoWatts=U2Trainer::Get().Target;
+        if(Workout2.Active() && !Workout2.Begun){
+            Workout2.Begun=true;U3TrainingCue(false);
+        }
+    }
+
     const double Slope = Grade*.01, M = Mass+Session.Bike.Kg;
     const double Air=Speed+((Power>0. || Speed>.1)?Atmos.Headwind:FMath::Max(0.,Atmos.Headwind));
-    const double ExtraDrag=.605*.34*(1.-Session.Bike.AeroPct*.01)*(Air*FMath::Abs(Air)*(1.-Bunch.Draft)-Speed*Speed);
+    const double ExtraDrag=.605*.34*(1.-Session.Bike.AeroPct*.01)*(Air*FMath::Abs(Air)*(1.-(Air>0.?GroupRide.Draft:0.))-Speed*Speed);
     const double Resistance = Session.Bike.Resistance(M,Slope,Speed,OnGravel())+ExtraDrag;
     // A fixed minimum speed in P/v can pin the bike on a steep slope.
     // At walking pace solve for the end speed implicitly instead:
@@ -124,13 +141,19 @@ void ADrivPawn::MoveRide(double Dt)
     // rather than snapping the rider to a new speed at the apex.
     const double Dir = bReturning ? -1. : 1.;
     const bool Tower=(IsTryvann() || bValley) && Metres>=RouteLength()-FDrivValley::SummitLength;
+    if(Training2 && bHamar && !bHamarLong && Workout2.Active() && Workout2.Step().Unit==4 && Workout2.Repeat()
+        && Metres>=DrivGasbu::Gate && Metres<DrivGasbu::Decision)bHamarAgain=true;
+    const bool RepeatClimb=bHamar && !bHamarLong && bHamarAgain;
     const double LaneScale = bTrack ? 1. : FMath::Clamp((LaneAt(Metres+1.)-LaneAt(Metres-1.)).Size()*.005,.70,Tower?1.55:1.30);
     if (!bTrack && Speed>4.)
     {
         double Limit=bFree?FMath::Sqrt(Roam.TurnSpeed*Roam.TurnSpeed+4.4*FMath::Max(0.,RouteLength()-Metres)):24.;
         for (double Ahead=0.; Ahead<=110.; Ahead+=2.)
         {
-            const double K=FMath::Abs(Curvature(Metres+Dir*Ahead));
+            double Approach=Metres+Dir*Ahead;
+            if(RepeatClimb && Approach>=DrivGasbu::Decision)
+                Approach=DrivGasbu::Repeat+(Approach-DrivGasbu::Decision);
+            const double K=FMath::Abs(Curvature(Approach));
             if (K<.007) continue;
             Limit=FMath::Min(Limit,FMath::Sqrt(3.8/K + 2.*2.35*Ahead*.85));
         }
@@ -145,16 +168,42 @@ void ADrivPawn::MoveRide(double Dt)
     const double Carry=Cross ? FMath::Max(0.,Speed*Dt-(End-Old)*LaneScale) : 0.;
     const double Tail=Cross && Speed>0. ? FMath::Min(Dt,Carry/Speed) : 0.;
     const double PreviousDistance=Distance;
+    const bool TurnUp=RepeatClimb && Old<DrivGasbu::Decision && Metres>=DrivGasbu::Decision;
+    const double NextStation=TurnUp?DrivGasbu::Repeat+(Metres-DrivGasbu::Decision):Metres;
+    const double NewHeight=At(NextStation).Z;
+    const double HeightChange=(NewHeight-At(Old).Z)*.01;
     Distance += FMath::Abs(Metres-Old)*LaneScale+Carry;
-    Climbing += FMath::Max(0.,(At(Metres).Z-At(Old).Z)*.01);
+    Climbing += FMath::Max(0.,HeightChange);
     if (!bReturning && !bShowcase && (IsTryvann() || bValley))
         ClimbTimer.Advance(Old-Valley.Climb,Metres-Valley.Climb,Dt,Power);
+    if(bHamar && !bHamarLong && !bShowcase)
+        DrivGasbu::TimeClimb(ClimbTimer,Old,Metres,Dt,Power);
     Seconds += Dt;
-    Session.Stream.Observe(bLive,Rpm,Bpm,Speed,At(Metres).Z*.01,Grade,Mass);
+    Session.Stream.Observe(bLive,Rpm,Bpm,Speed,NewHeight*.01,Grade,Mass);
+    bool NextStep2=false;
+    if(Training2){
+        NextStep2=Workout2.Tick(Dt,Distance-PreviousDistance,Old,Cross?0.:NextStation,bReturning,(!bReturning && Metres>=End) || (bReturning && Metres<=Stop),
+            Power,Session.Stream.Bpm,Session.Stream.Rpm);
+        Workout2.Stamp(Session.Stream);
+    }
     if(Journal.Enabled)Journal.Step(*this,Old,End,Dt,Cross);
-    if(bFree) Session.Advance(PreviousDistance,Distance,1.e12,Dt,1.,(At(Metres).Z-At(Old).Z)*.01,Power,false,0.,false);
-    else Session.Advance(Old,Metres,End,Dt-Tail,LaneScale,(At(Metres).Z-At(Old).Z)*.01,
-        Power,bReturning,!bValley && ClimbTimer.bFinished?ClimbTimer.Elapsed:0.,!IsTryvann());
+    if(bFree) Session.Advance(PreviousDistance,Distance,1.e12,Dt,1.,HeightChange,Power,false,0.,false);
+    else Session.Advance(Old,Metres,End,Dt-Tail,LaneScale,HeightChange,
+        Power,bReturning,!bValley && !bHamar && ClimbTimer.bFinished?ClimbTimer.Elapsed:0.,!IsTryvann());
+    if(TurnUp){
+        // The descent has already counted in full. Keep the fraction of the
+        // step beyond the junction and only rebase uninterrupted progress.
+        const bool Continuous=Session.Progress.bStarted && Session.Progress.Last==Metres;
+        Metres=NextStation;
+        if(Continuous)Session.Progress.Last=Metres;
+        bHamarAgain=false;
+        ClimbTimer=FDrivSegment{};
+        if(!bShowcase && Metres>DrivGasbu::Foot){
+            const double BeforeTurn=DrivGasbu::Decision-Old;
+            DrivGasbu::TimeClimb(ClimbTimer,DrivGasbu::Repeat-BeforeTurn,Metres,Dt,Power);
+        }
+        PackTravel.Reset();
+    }
     if (Cross)
     {
         // Split the frame at the timing line. Carry distance, energy and time
@@ -163,13 +212,20 @@ void ADrivPawn::MoveRide(double Dt)
         LapStartTime=Seconds-Tail;
         if (BestLapTime<=0. || LastLapTime<BestLapTime) BestLapTime=LastLapTime;
         ++Lap;
-        if(Bunch.Event==1 && Lap==2){
+        if(CityEvent==1 && Lap==2){
             Journal.Coffee=true;bPausedRide=true;Speed=0.;Session.SaveTotals();LastSent=-100.;
         }
         Session.NextLap();
         const double StartScale=IsOsloLoop()?FMath::Clamp((LaneAt(1.)-LaneAt(-1.)).Size()*.005,.70,1.30):1.;
         Metres=Carry/StartScale;
         if (Tail>0.) Session.Advance(0.,Metres,End,Tail,StartScale,(At(Metres).Z-At(0.).Z)*.01,Power,false,0.,true);
+    }
+    if(NextStep2){
+        const bool Signal2=Workout2.Step().Kind==1;
+        Workout2.Advance(Session.Stream,Metres,false);
+        Session.Ghost.SaveNow=true;
+        U3TrainingCue(Signal2 || !Workout2.Active());
+        LastSent=-100.;
     }
     if (!bShowcase) RecordPower(Dt);
     if (!bLive && !bShowcase) Rpm = FDrivCadence::DemoCadence(Speed,Power,Grade);
@@ -181,16 +237,27 @@ void ADrivPawn::MoveRide(double Dt)
         (Rise>.5 && (Power>=480. || (Grade>=8. && Power>=295.)));
     Effort.Step(Dt,Active,Style,WantsStand);
     Rise=Effort.Stance(0);
-    Phase=Drive.AdvanceBy(Dt,Rpm,Speed,Phase);
+    Phase=Drive.AdvanceBy(Dt,Rpm,Speed,Phase,Curvature(Metres+Dir*FMath::Clamp(.82*Speed,3.,11.)));
     GroupCycle.Step(Dt,Rpm,Speed);
     LoadBlend=FDrivEffort::Load(LoadBlend,Dt,Drive.Rpm,Power);
+    Effort.Body.FitRide(Mass,Grade,HeroBuffers.Style.Bike);
     Effort.Body.Step(Dt,Speed,Drive.Rpm,Power,Curvature(Metres),
         Curvature(Metres+Dir*FMath::Clamp(.82*Speed,3.,11.)));
     if (Active) Support+=Dt;
 
     if(bFree && Metres>=End)Roam.Continue(*this);
-    else if (((bValley || Tour.Active) && bReturning && Metres<=Stop) || ((bRing3 || bEnebakk) && Metres>=End))
+    else if (((bValley || Tour.Active) && bReturning && Metres<=Stop) || ((bRing3 || bEnebakk || bHamar) && Metres>=End))
     {
+        if(Training2 && Workout2.Active() && Session.bReturnValid){
+            // A workout may outlast a point-to-point ride. Only a validated
+            // finish may start another lap. No unearned distance is added.
+            const bool ResumeClimb2=bReturning && (bValley || Tour.Active) && Workout2.Step().Unit==3;
+            Session.NextLap();++Lap;
+            Metres=ResumeClimb2?Workout2.Course.Foot:0.;
+            Session.Progress.Last=Metres;
+            bReturning=false;bHamarAgain=false;Speed=FMath::Min(2.,Speed);
+            ClimbTimer=FDrivSegment{};PackTravel.Reset();UpdateGrade();return;
+        }
         // Stop at the junction. Keep the earned finish and leave the
         // standard ride summary / save controls available to the rider.
         Speed=0.;
@@ -225,7 +292,9 @@ void ADrivPawn::UpdatePhotos(float Delta, bool bToggle)
     const double North[]={21.,790.,1760.,3140.,4340.,5170.,7810.,8472.,11970.,12546.,14130.,17590.};
     const double Express[]={110.,2690.,4720.,5620.,6410.,6680.,7620.,9850.,10245.,10750.,11630.,14110.};
     const double RaceViews[]={0.,2100.,8330.,15400.,23800.,31600.,38100.,50200.,62050.,RouteLength()-10028.,RouteLength()-1030.,RouteLength()-44.};
-    const double* Marks=Tour.Active ? Tour.Views() : bEnebakk ? RaceViews : bDawn ? FDrivValley::DawnPhotos() : bMaridalen ? North : bRing3 ? Express : bValley ? ValleyMarks : bKopparen ? KopparenMarks : OsloMarks;
+    const double HFoot=bHamarLong?53371.:DrivGasbu::Foot;
+    const double HViews[]={1.,52.,114.,386.,bHamarLong?10730.:925.,bHamarLong?23012.:3200.,HFoot-75.,HFoot+80.,HFoot+3420.,bHamarLong?61911.:DrivGasbu::Gate-33.,RouteLength()-403.,RouteLength()-65.};
+    const double* Marks=InSpain()?SpainViews():bHamar?HViews:Tour.Active ? Tour.Views() : bEnebakk ? RaceViews : bDawn ? FDrivValley::DawnPhotos() : bMaridalen ? North : bRing3 ? Express : bValley ? ValleyMarks : bKopparen ? KopparenMarks : OsloMarks;
     constexpr int32 Count = UE_ARRAY_COUNT(OsloMarks);
     const int32 PreviousIndex=PhotoIndex;
     if (bLive || bDropped)
@@ -339,15 +408,34 @@ void ADrivPawn::Tick(float DeltaTime)
                 if (Now-BenchTime>=22. && BenchSamples.Num())
                 {
                     BenchSamples.Sort();
+                    FFileHelper::SaveStringToFile(FString::Printf(TEXT("frames,seconds,fps,medianMs,p95Ms,p99Ms,peakWorkingSet,peakPrivate\n%d,%.6f,%.3f,%.4f,%.4f,%.4f,%llu,%llu\n"),BenchFrames-1,Now-BenchTime,(BenchFrames-1)/(Now-BenchTime),1000.*BenchSamples[BenchSamples.Num()/2],1000.*BenchSamples[BenchSamples.Num()*95/100],1000.*BenchSamples[BenchSamples.Num()*99/100],(uint64)FPlatformMemory::GetStats().PeakUsedPhysical,(uint64)FPlatformMemory::GetStats().PeakUsedVirtual),*(FPaths::ProjectSavedDir()/TEXT("Measured.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
                     UE_LOG(LogTemp,Display,TEXT("DRIV: Benchmark %d frames, %.2f s, %.1f FPS, median %.2f ms, p95 %.2f ms"),BenchFrames-1,Now-BenchTime,(BenchFrames-1)/(Now-BenchTime),1000.*BenchSamples[BenchSamples.Num()/2],1000.*BenchSamples[BenchSamples.Num()*95/100]);
                     FPlatformMisc::RequestExit(false);
                     return;
                 }
             }
         }
-        if (bQuickShots && CaptureWarm==12)
+        // Isolated offscreen QA only. Normal survey captures retain the 12 frame framing.
+        const bool Matrix=bQuickShots && FParse::Param(FCommandLine::Get(),TEXT("U3Matrix")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && !Session.IsOpen();
+        const int32 Settle=Matrix?30:12;
+        if (bQuickShots && CaptureWarm==Settle)
         {
-            Showcase.Index=CaptureN%DrivShowcase::Count;
+            if(Matrix){
+                auto& Settings=U3::Get();
+                auto Pick=[this](const TCHAR* Name,int32 Limit,int32 Fallback){
+                    const FString Key=FString::Printf(TEXT("U3%s%d="),Name,CaptureN);
+                    int32 V=Fallback;FParse::Value(FCommandLine::Get(),*Key,V);
+                    return FMath::Clamp(V,0,Limit);
+                };
+                Settings.Weather=Pick(TEXT("Sky"),7,Settings.Weather);
+                Settings.Hour=Pick(TEXT("Day"),8,Settings.Hour);
+                Settings.Camera=Pick(TEXT("View"),8,Settings.Camera);
+                const int32 Level=Pick(TEXT("Level"),4,Settings.Profile);
+                if(Level!=Settings.Profile){Settings.Preset(Level);Settings.Apply();}
+                if(Visuals)Visuals->First=true;
+            }
+            Showcase.Index=Matrix?0:CaptureN%DrivShowcase::Count;
             Showcase.Starting=true;
             Showcase.Elapsed=0.;
         }
@@ -361,7 +449,6 @@ void ADrivPawn::Tick(float DeltaTime)
             {
                 Showcase.Starting=false;
                 CameraMode=0;
-                bGroup=false;
                 Speed=3.36;
                 Metres=(Path.Num()-1)*2.-Speed*CaptureWarm/CaptureHz+.2;
                 UpdateGrade();
@@ -402,6 +489,11 @@ void ADrivPawn::Tick(float DeltaTime)
                     const double Stations[]={65.,2550.,4810.,7100.,RouteLength()*.74};
                     Metres=bReverse ? RouteLength()-Stations[Showcase.Index] : Stations[Showcase.Index];
                 }
+                if (!bSurvey && bHamar){
+                    const double Sites[]={1.,375.,bHamarLong?23008.:3200.,bHamarLong?53300.:DrivGasbu::Foot-50.,bHamarLong?61864.:DrivGasbu::Gate-80.};
+                    Metres=Sites[Showcase.Index];
+                }
+                if (!bSurvey && InSpain())Metres=SpainViews()[1+Showcase.Index*2];
                 if (!bSurvey && bDawn)Metres=FDrivValley::DawnPhotos()[1+Showcase.Index*2];
                 if (!bSurvey && Tour.Active)Metres=Tour.Views()[1+Showcase.Index*2];
                 if (!bSurvey && bValley)
@@ -440,23 +532,27 @@ void ADrivPawn::Tick(float DeltaTime)
                 LoadBlend=1.;
                 Effort=FDrivEffort{};
                 Rise=0.;
-                CameraMode=!bSurvey && Showcase.Index==1?3:0;
-                bSideShot=!bSurvey && Showcase.Index==2;
+                CameraMode=U3::Get().Camera?U3::Get().Camera:!bSurvey && Showcase.Index==1?3:0;
+                bSideShot=!bSurvey && !bHamar && !InSpain() && Showcase.Index==2;
                 Style=CameraMode==3 ? 2 : 0;
-                bGroup=!bSurvey && IsTryvann() && (Showcase.Index==0 || Showcase.Index==3);
                 if (FParse::Param(FCommandLine::Get(),TEXT("DrivTrailer")))
                     bHideHUD=Showcase.Index!=0 && Showcase.Index!=4;
                 UpdateGrade();
             },
-            [this](double Dt,double Cadence,double Watts)
+            [this,Matrix](double Dt,double Cadence,double Watts)
             {
                 Rpm=Cadence;
                 Power=Watts;
                 if(bQuickShots && DrivManualWatts()>=0 && FParse::Param(FCommandLine::Get(),TEXT("DrivHero"))) Power=DrivManualWatts();
+                if(Matrix){
+                    const FString Key=FString::Printf(TEXT("U3Watts%d="),CaptureN);
+                    FParse::Value(FCommandLine::Get(),*Key,Power);
+                    Rpm=FDrivCadence::DemoCadence(Speed,Power,Grade);
+                }
+                if(bQuickShots && Power==0.)Rpm=0.;
                 MoveRide(Dt);
             });
         Animate(false);
-        if(Bunch.Active())Bunch.Tick(*this,DeltaTime);
         Pose();
         if(InOslo())Atmos.Tick(*this,DeltaTime);
         if (CaptureWarm>0)
@@ -466,9 +562,16 @@ void ADrivPawn::Tick(float DeltaTime)
         }
         else if (CaptureLimit>0)
         {
+            if(Matrix){
+                const auto& V=U3::Get();
+                FString Log=FString::Printf(TEXT("%d,%.2f,%.0f,%.1f,%.3f,%.3f,%.3f,%d,%d,%d,%d\n"),
+                    CaptureN,Metres,Power,Rpm,Rise,Grade,Speed,CameraMode,V.Hour,V.Weather,V.Profile);
+                FFileHelper::SaveStringToFile(Log,*(FPaths::ProjectSavedDir()/TEXT("QA.csv")),
+                    FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append);
+            }
             FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DRIV-Clip-%04d.png"),CaptureN),false,false);
             ++CaptureN;
-            if (bQuickShots) CaptureWarm=12;
+            if (bQuickShots) CaptureWarm=Settle;
         }
         UpdateForest();
         return;
@@ -559,16 +662,36 @@ void ADrivPawn::Tick(float DeltaTime)
         TestKey=DrivHub::CityKey();
         if(bEnebakk){
             // Include every source of a second rider in the desktop regression.
-            const int32 Others=Pacers.Num()+Bunch.Count+Bunch.MapDots.Num()+
-                int(Bunch.Eligible())+int(bGroup)+int(Journal.ShowGhost)+int(Journal.Ghost.IsValid());
+            const int32 Others=Pacers.Num()+int(Journal.ShowGhost)+int(Journal.Ghost.IsValid());
             DrivHub::ReportRace(Others);
         }
 #endif
-        const auto Pressed = [PC,&TestKey](const FKey& Key) { return PC->WasInputKeyJustPressed(Key) || (!TestKey.IsEmpty() && Key.ToString()==TestKey); };
+        const auto RawPressed = [PC,&TestKey](const FKey& Key) { return PC->WasInputKeyJustPressed(Key) || (!TestKey.IsEmpty() && Key.ToString()==TestKey); };
+        auto& Opt=U3::Get();
+        const bool WasOpen=Opt.Open;
+        if(!Dock.Asking() && Journal.Reel<0. && !IsPhotoTour())Opt.Input(RawPressed);
+        else Opt.Open=false;
+        const bool ConsumeKeys=Opt.Open || WasOpen;
+        auto Pressed=[&](const FKey& K){return (!ConsumeKeys || K==EKeys::SpaceBar || K==EKeys::F6 || K==EKeys::F12) && RawPressed(K);};
+        CameraMode=Opt.Camera;
+        #include "U2Input.inl"
         using EDock=FDrivDock::EAction;
         if (Dock.bExiting) return;
-        const bool Escape=Pressed(EKeys::Escape);
-        EDock Action=DrivWindow::PollDock(PC,*this,Escape);
+        const bool Escape=Pressed(EKeys::Escape) || Back2;
+        EDock Action=ConsumeKeys?EDock::None:DrivWindow::PollDock(PC,*this,Escape);
+        if(bHamar && !bHamarLong && !bPausedRide && !bShowcase && !IsPhotoTour() &&
+           !Dock.Asking() && Action==EDock::None && !Escape && DrivGasbu::CanChoose(Metres)){
+            bool Choose=Pressed(EKeys::E) || Repeat2;
+            if(!bHideHUD && Pressed(EKeys::LeftMouseButton)){
+                int32 W=0,H=0;
+                float X=0.f,Y=0.f;
+                PC->GetViewportSize(W,H);
+                const float Scale=DrivWindow::ScaleFor(float(W),float(H));
+                if(W>0 && H>0 && PC->GetMousePosition(X,Y))
+                    Choose=Choose || DrivGasbu::Button(W/Scale,H/Scale).Contains(X/Scale,Y/Scale);
+            }
+            if(Choose)bHamarAgain=!bHamarAgain;
+        }
 #if WITH_EDITOR
         // Isolated regression: no trainer, no regular app launch or live control.
         const bool Offline=Session.bReady && !bSensorOnly && !bLive && !Session.bCheck &&
@@ -587,9 +710,27 @@ void ADrivPawn::Tick(float DeltaTime)
             #include "DrivDockCheck.inl"
         }
 #endif
+        if(Confirm2 && Dock.Asking()){Action=Dock.Pending;Dock.Pending=EDock::None;}
         const bool SwitchRoute=Action==EDock::Switch;
-        if (SwitchRoute || Action==EDock::Finish ||
-            (Session.IsOpen() && bPausedRide && Escape && Action!=EDock::Cancel))
+        if(Escape && Action!=EDock::Cancel && Session.IsOpen()){
+            bPausedRide=true;
+            LastSent=-100.;
+            if(Socket)ReadDevice();
+            Dock.Pending=EDock::Finish;
+            Dock.bShown=true;
+            Dock.AskedAt=FPlatformTime::Seconds();
+        }
+        if(Pressed(EKeys::F6) && bPausedRide && bSensorOnly && Session.bReady && !Dock.Asking()){
+            Session.ReconnectAt=FPlatformTime::Seconds();
+            Session.ReconnectText=TEXT("Søker etter rulla …");
+            Session.Write(TEXT(".reconnect"),TEXT("retry"));
+        }
+        if(Pressed(EKeys::F7) && !Dock.Asking()){
+            Session.Ghost.Mode=(Session.Ghost.Mode+1)%6;
+            MakePacer();
+            Session.Ghost.Compare(FMath::Max(0.,Metres-Session.Ghost.Start));
+        }
+        if (SwitchRoute || Action==EDock::Finish)
         {
             // Stop the trainer before any disk I/O, even during a running climb.
             bPausedRide=true;
@@ -618,7 +759,7 @@ void ADrivPawn::Tick(float DeltaTime)
             UpdateForest();
             return;
         }
-        const bool Toggle=DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar);
+        const bool Toggle=Pause2 || ((Stop2 || Pressed(EKeys::P)) && !IsTryvann() && !bPausedRide) || (!ConsumeKeys && (DrivWindow::Click(PC,*this) || Pressed(EKeys::SpaceBar))) || (ConsumeKeys && RawPressed(EKeys::SpaceBar));
         // Require a positive server start, a loaded world and fresh power.
         // A rider who pauses or loses the trainer must still resume explicitly.
         const bool AutoStart=GroupRide.Waiting() && GroupRide.SecondsLeft==0 &&
@@ -632,7 +773,7 @@ void ADrivPawn::Tick(float DeltaTime)
                 GroupRide.bStarted=true;
                 UE_LOG(LogTemp,Display,TEXT("DRIV GROUP: Start at %.2f m with %d online."),Metres,GroupRide.Online);
             }
-            if ((Tour.Active && bReturning && Metres<=Tour.Stop()) || (bValley && bReturning && Metres<=Valley.Return) || ((bRing3 || bEnebakk) && Metres>=RouteLength()))
+            if ((Tour.Active && bReturning && Metres<=Tour.Stop()) || (bValley && bReturning && Metres<=Valley.Return) || ((bRing3 || bEnebakk || bHamar) && Metres>=RouteLength()))
             {
                 // The end of the cool-down is a stop, never an automatic second climb.
                 bPausedRide=true;
@@ -648,7 +789,6 @@ void ADrivPawn::Tick(float DeltaTime)
             if(!bPausedRide)Journal.Coffee=false;
             if(Pressed(EKeys::N))Journal.Drone=!Journal.Drone;
             if(Pressed(EKeys::K))Journal.Stats=!Journal.Stats;
-            if(!bEnebakk && Pressed(EKeys::L))Bunch.Lead();
             if(Pressed(EKeys::O))Gestures.Glasses();
             if(Pressed(EKeys::I))Gestures.Drink();
             if(bFree && !bPausedRide){
@@ -661,7 +801,7 @@ void ADrivPawn::Tick(float DeltaTime)
             }
         }
         if (Pressed(EKeys::F12)) FScreenshotRequest::RequestScreenshot(false);
-        if (IsTryvann() && Pressed(EKeys::P) && !bPausedRide)
+        if (IsTryvann() && (Pressed(EKeys::P) || Stop2) && !bPausedRide)
         {
             Traffic.ToggleStop(*this);
             LastSent=-100.;
@@ -670,15 +810,11 @@ void ADrivPawn::Tick(float DeltaTime)
             VistaMode=(VistaMode+1)%4;
             if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
         }
-        if (Pressed(EKeys::C))
+        if (Pressed(EKeys::C) || Cam2)
         {
             VistaMode=0;
-            CameraMode=(CameraMode+1)%4;
-            if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+            CameraMode=Opt.Camera=(CameraMode+1)%9;
         }
-        if (!bEnebakk && Bunch.Eligible() && Pressed(EKeys::G)){Bunch.Toggle(*this);bGroup=false;}
-        else if (!bEnebakk && !bTrack && !GroupRide.Active() && Pressed(EKeys::G)) { bGroup=!bGroup; if (bGroup) Animate(false); }
-        if (!bEnebakk && !bTrack && !Bunch.Active() && !GroupRide.Active() && Pressed(EKeys::F)) { bFullPack=!bFullPack; bGroup=true; Animate(false); }
         if (Pressed(EKeys::S)) Style=(Style+1)%3;
         if (Pressed(EKeys::H)) bHideHUD=!bHideHUD;
 #if __has_include("DrivHub.h")
@@ -688,7 +824,10 @@ void ADrivPawn::Tick(float DeltaTime)
 #else
         if (Pressed(EKeys::M)) bMuted=!bMuted;
 #endif
-        if (Pressed(EKeys::V)) PanelMode=(PanelMode+1)%3;
+        if (Pressed(EKeys::V)){
+            if(Session.Ghost.ShowResult())Session.Ghost.ResultUntil=0.;
+            else PanelMode=(PanelMode+1)%3;
+        }
         if (bPausedRide)
         {
             if (Pressed(EKeys::Left)) Mass=FMath::Max(35.,Mass-1.);
@@ -698,47 +837,56 @@ void ADrivPawn::Tick(float DeltaTime)
         }
         // Use edge-triggered game input, not key repeats. The bridge owns
         // the gear, which may also be changed using handlebar buttons.
-        if (bSensorOnly && bLive && !bDropped && Session.ControlsGrade())
+        const bool Harder2=Plus2 || Pressed(EKeys::Up);
+        const bool Easier2=Minus2 || Pressed(EKeys::Down);
+        if (Control2.Erg && !Dock.Asking()){
+            const int32 Sign2=int32(Harder2 || Action==EDock::Harder)-int32(Easier2 || Action==EDock::Easier);
+            if(Sign2 && !bDropped){Ride2.Shift(Sign2*Control2.Step);LastSent=-100.;Session.Ghost.SaveNow=true;}
+        }
+        if (!Control2.Erg && bSensorOnly && bLive && !bDropped && Session.ControlsGrade())
         {
-            const bool bHarder=Pressed(EKeys::Up) || (Action==EDock::Harder && DrivWindow::CanShift(*this) && Session.TrainerGear<24);
-            const bool bEasier=Pressed(EKeys::Down) || (Action==EDock::Easier && DrivWindow::CanShift(*this) && Session.TrainerGear>1);
+            const bool bHarder=Harder2 || (Action==EDock::Harder && DrivWindow::CanShift(*this) && Session.TrainerGear<24);
+            const bool bEasier=Easier2 || (Action==EDock::Easier && DrivWindow::CanShift(*this) && Session.TrainerGear>1);
             if (bHarder!=bEasier) ReadDevice(bHarder?1:-1);
         }
         if (!bLive && !bDropped && !bSensorOnly)
         {
-            if (Pressed(EKeys::Up) || Action==EDock::Harder) DemoWatts=FMath::Min(1800.,DemoWatts+10.);
-            if (Pressed(EKeys::Down) || Action==EDock::Easier) DemoWatts=FMath::Max(0.,DemoWatts-10.);
+            if(Control2.Erg)DemoWatts=Control2.Target;
+            else if (Harder2 || Action==EDock::Harder) DemoWatts=FMath::Min(1800.,DemoWatts+10.);
+            if (!Control2.Erg && (Easier2 || Action==EDock::Easier)) DemoWatts=FMath::Max(0.,DemoWatts-10.);
             if (!bFree && !bTrack && !GroupRide.Active())
             {
                 if (Pressed(EKeys::T)) ResetRide(RouteLength()-300.);
-                if (Pressed(EKeys::J)) ResetRide(Tour.Active?Tour.Climb():bEnebakk ? RouteLength()-10035. : bDawn ? FDrivValley::DawnPhotos()[7] : bRing3 ? 6400. : bMaridalen ? 8380. : bValley ? Valley.Climb-30. : bKopparen ? Kopparen::GravelStart-20. : bLyse ? RouteLength()*.5 : 2520.);
+                if (Pressed(EKeys::J)) ResetRide(InSpain()?SpainViews()[4]:bHamar?(bHamarLong?53371.:DrivGasbu::Foot):Tour.Active?Tour.Climb():bEnebakk ? RouteLength()-10035. : bDawn ? FDrivValley::DawnPhotos()[7] : bRing3 ? 6400. : bMaridalen ? 8380. : bValley ? Valley.Climb-30. : bKopparen ? Kopparen::GravelStart-20. : bLyse ? RouteLength()*.5 : 2520.);
                 const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
                 const double Dal[]={1150.,Valley.Skanse-65.,Valley.Foot+20.,Valley.Top-105.,Valley.Climb-36.,Valley.Climb+2560.};
                 const double North[]={990.,3020.,4370.,8400.,11940.,12528.};
                 const double Express[]={4790.,5400.,6400.,9790.,10230.,10820.};
+                const double HBase=bHamarLong?53371.:DrivGasbu::Foot;
+                const double HStops[]={1.,386.,bHamarLong?23012.:925.,HBase-75.,HBase+3420.,bHamarLong?61741.:DrivGasbu::Gate-203.};
                 const double Fosen[]={98.,193.,Kopparen::GravelStart-20.,6650.,8300.,9520.};
                 const double Oslo[]={740.,1310.,2150.,2890.,4670.,5006.};
                 const double Lyse[]={740.,1750.,4230.,7080.,RouteLength()*.60,RouteLength()*.85};
                 for (int32 K=0;K<6;++K)
-                    if (Pressed(Keys[K])) ResetRide(Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
+                    if (Pressed(Keys[K])) ResetRide(InSpain()?SpainViews()[K*2+1]:bHamar?HStops[K]:Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
             }
             Power=DemoWatts;
         }
     }
     UpdateForest();
-    if (IsTryvann() && !Bunch.Event) Traffic.Tick(*this,DeltaTime);
+    if (IsTryvann() && !CityEvent) Traffic.Tick(*this,DeltaTime);
+    TrainingFrame();
     if (!bPausedRide && !Traffic.Stopped())
     {
         double Left = FMath::Clamp(double(DeltaTime),0.,2.);
         while (Left>1.e-8 && !bPausedRide)
         {
-            const double Dt = FMath::Min(Left,1./60.);
+            const double Dt = U2::Coach().Slice(FMath::Min(Left,1./60.));
             MoveRide(Dt);
             Left -= Dt;
         }
         Animate(false);
     }
-    if(Bunch.Eligible())Bunch.Tick(*this,DeltaTime);
     if(Journal.Reel<0.)Pose();
     if(InOslo()){
         Atmos.Tick(*this,DeltaTime);

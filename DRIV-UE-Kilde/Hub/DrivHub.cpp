@@ -1,4 +1,9 @@
 #include "DrivHub.h"
+#include "U2Metrics.h"
+#include "U2Trainer.h"
+#include "U2Plan.h"
+#include "U2Coach.h"
+#include "U3Settings.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "DrivBikePhysics.h"
@@ -41,8 +46,48 @@
 #include "DrivRiders.h"
 #include "Components/PointLightComponent.h"
 #include "WorkshopRig.inl"
+#include "Misc/Base64.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <wincrypt.h>
+#include <dpapi.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#pragma comment(lib, "Crypt32.lib")
+#endif
 
 namespace DrivHub {
+// Only the protected blob is ever queued for the service's file-based IPC.
+static void ClearInput(void* Buffer,SIZE_T Size){
+    volatile uint8* P=static_cast<uint8*>(Buffer);
+    while(Size--)*P++=0;
+}
+static FString ProtectLogin(const FString& User,const TCHAR* Password,int32 Length,bool Remember){
+#if PLATFORM_WINDOWS
+    uint8 Bytes[1024]={};
+    const auto Encode=[&](const TCHAR* Src,int32 Count,int32 Pos){
+        return ::WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,Src,Count,
+            reinterpret_cast<char*>(Bytes+Pos),int32(sizeof(Bytes))-Pos-2,nullptr,nullptr);
+    };
+    int32 Used=Encode(*User,User.Len(),0);
+    if(!Used)return FString();
+    Bytes[Used++]='\n';
+    const int32 Size=Encode(Password,Length,Used);
+    if(!Size){ClearInput(Bytes,sizeof(Bytes));return FString();}
+    Used+=Size;
+    Bytes[Used++]='\n';
+    Bytes[Used++]=Remember?'1':'0';
+    DATA_BLOB InputBlob{static_cast<unsigned long>(Used),Bytes},OutputBlob{};
+    const bool Ok=::CryptProtectData(&InputBlob,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&OutputBlob)!=0;
+    ClearInput(Bytes,sizeof(Bytes));
+    if(!Ok)return FString();
+    FString Result=FBase64::Encode(OutputBlob.pbData,OutputBlob.cbData);
+    ::LocalFree(OutputBlob.pbData);
+    return Result;
+#else
+    return FString();
+#endif
+}
 static FString KitString=TEXT(" -DrivPersona=0 -RiderHeight=175 -RiderBuild=1 -KitBike=0");
 static bool ChangeKit=false, OnRoad=false;
 static bool Ready=false, EnterSent=false, Leaving=false, Failed=false, Returning=false, WaitingForImport=false, Armed=false;
@@ -169,6 +214,10 @@ static TSharedPtr<SWidget> Widget;
 static TWeakPtr<SWindow> Win;
 static FProcHandle Service;
 static FString Root,QA;
+void ClearPedal(){QATarget=0.;}
+void RecordTest(const FString& State,int32 Effort){
+    if(!QA.IsEmpty()) FFileHelper::SaveStringToFile(State,*(QA/FString::Printf(TEXT("ghost-%d.txt"),Effort)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
 #include "HubLanguage.inl"
 #include "HubAudio.inl"
 static void Travel(bool Riding){
@@ -185,6 +234,7 @@ static void Travel(bool Riding){
         GEngine->SetMaxFPS(0.f);
     }else{
         Leaving=OnRoad=Armed=Ready=false;
+        U2::Coach().RestorePreset();
         Returning=true;
         Parameters.Empty();Prepared.Empty();
         GEngine->SetMaxFPS(45.f);

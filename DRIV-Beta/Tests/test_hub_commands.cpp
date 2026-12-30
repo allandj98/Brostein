@@ -4,7 +4,7 @@
 using FString=std::string;
 
 struct Lobby {
-    bool PendingRide=false, SkipFilm=false, EnterSent=false, Failed=false;
+    bool RideRemembered=false,PendingRide=false, SkipFilm=false, EnterSent=false, Failed=false;
     bool WaitingForImport=false, AutoFocus=false, Film=false, UseEnglish=false;
     struct { bool Cleared=false; void Empty(){Cleared=true;} } LastFinished;
     FString Error, InFlight;
@@ -32,7 +32,7 @@ struct Lobby {
 int main(){
     Lobby menu;
     menu.Fill();
-    for(const char* kind:{"ride","preview","join","open","quick","login","guest","note"}){
+    for(const char* kind:{"ride","preview","join","open","quick","resume","login","guest","note"}){
         menu.Error.clear();
         assert(!menu.Send(kind,"tryvann"));
         assert(!menu.Error.empty() && menu.Outbox.Num()==14);

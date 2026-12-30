@@ -21,6 +21,10 @@ static FString LocalisePart(const FString& Source){
     static const TMap<FString,FString> Labels={
     { TEXT("~NORGE"), TEXT("NORWAY") },
     { TEXT("Norge"), TEXT("Norway") },
+    { TEXT("~SPANIA"), TEXT("SPAIN") },
+    { TEXT("Spania"), TEXT("Spain") },
+    { TEXT("Nerja og Frigiliana"), TEXT("Nerja and Frigiliana") },
+    { TEXT("Algarrobo og Cómpeta"), TEXT("Algarrobo and Cómpeta") },
     { TEXT("~RUNDELENGDE"), TEXT("LAP LENGTH") },
     { TEXT("~RUNDER"), TEXT("LAPS") },
     { TEXT("Valgfritt"), TEXT("Unlimited") },
@@ -700,6 +704,7 @@ static FString LocalisePart(const FString& Source){
     struct FTranslation {const TCHAR* From; const TCHAR* To;};
     static const FTranslation Parts[]={
     { TEXT("NORGE"), TEXT("NORWAY") },
+    { TEXT("SPANIA"), TEXT("SPAIN") },
     { TEXT("VELODROM"), TEXT("VELODROME") },
     { TEXT("FJELL OG UTFORKJØRING"), TEXT("MOUNTAIN AND DESCENT") },
     { TEXT("FJELLOVERGANG"), TEXT("MOUNTAIN PASS") },

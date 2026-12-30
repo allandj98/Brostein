@@ -8,9 +8,10 @@ bool Send(const FString& Kind,FString Arg=FString()){
         return false;
     }
     Outbox.Add({Kind,Arg});
-    if(Kind==TEXT("ride")||Kind==TEXT("preview")||Kind==TEXT("join")||Kind==TEXT("open")||Kind==TEXT("quick")){
+    if(Kind==TEXT("ride")||Kind==TEXT("preview")||Kind==TEXT("join")||Kind==TEXT("open")||Kind==TEXT("quick")||Kind==TEXT("resume")){
+        RideRemembered=false;
         PendingRide=true;LastFinished.Empty();StartFilm(false);
-        if(Kind==TEXT("join")||Kind==TEXT("open"))SkipFilm=true;
+        if(Kind==TEXT("join")||Kind==TEXT("open")||Kind==TEXT("quick")||Kind==TEXT("resume"))SkipFilm=true;
     }
     return true;
 }

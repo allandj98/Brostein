@@ -39,24 +39,45 @@ void SDrivLobby::Paint(FInk& D)const{
         D.Label(73,166,TEXT("VELKOMMEN TIL DRIV"),18,Blue,1);
         D.Label(70,226,TEXT("Klar for tur?"),65,Paper,2);
         if(Standalone){
-            D.Label(74,305,English()?TEXT("Get a one-time code from My account."):TEXT("Hent en engangskode fra Min konto."),20,Paper);
-            D.Button(74,337,290,49,English()?TEXT("Open My account"):TEXT("Åpne Min konto"),TEXT("website"),2,17);
-            D.Button(374,337,162,49,English()?TEXT("Paste code"):TEXT("Lim inn kode"),TEXT("paste"),0,17);
-            D.Box(74,401,462,65,Op(Panel,.94f),15);
-            for(int j=0;j<4;++j){
-                FString Group=Pin.Mid(j*4,4);
-                while(Group.Len()<4)Group+=TEXT("–");
-                D.RawLabel(132+115*j,434,Group,24,Pin.Len()>j*4?Paper:Muted,1,102,1);
-                if(j)D.Seg(74+115*j,417,74+115*j,450,Line);
+            const bool PasswordLogin=HasLocal()&&!UseCode;
+            if(PasswordLogin){
+                auto LoginBox=[&](float Y,const TCHAR* Id,const TCHAR* Caption,const FString& Text){
+                    const bool Focus=Field==Id && Ok;
+                    D.Label(75,Y,Caption,16,Focus?Blue:Muted,1);
+                    if(Ok)D.Hit(74,Y+16,462,53,Id);
+                    D.Box(74,Y+16,462,53,Focus?Blue:Line,13);
+                    D.Box(76,Y+18,458,49,Panel,11);
+                    if(Focus && ResetText && !Text.IsEmpty())D.Box(85,Y+24,440,37,Op(Blue,.25f),8);
+                    D.RawLabel(92,Y+42,Text.Right(32)+(Focus?TEXT("|"):TEXT("")),20,Paper,0,425);
+                };
+                LoginBox(300,TEXT("username"),English()?TEXT("Username"):TEXT("Brukernavn"),LocalUser);
+                LoginBox(392,TEXT("password"),English()?TEXT("Password"):TEXT("Passord"),
+                    FString::ChrN(FMath::Min(SecretLength,32),TCHAR(0x2022)));
+            }else{
+                D.Label(74,305,English()?TEXT("Get a one-time code from My account."):TEXT("Hent en engangskode fra Min konto."),20,Paper);
+                D.Button(74,337,290,49,English()?TEXT("Open My account"):TEXT("Åpne Min konto"),TEXT("website"),2,17);
+                D.Button(374,337,162,49,English()?TEXT("Paste code"):TEXT("Lim inn kode"),TEXT("paste"),0,17);
+                D.Box(74,401,462,65,Op(Panel,.94f),15);
+                for(int j=0;j<4;++j){
+                    FString Group=Pin.Mid(j*4,4);
+                    while(Group.Len()<4)Group+=TEXT("–");
+                    D.RawLabel(132+115*j,434,Group,24,Pin.Len()>j*4?Paper:Muted,1,102,1);
+                    if(j)D.Seg(74+115*j,417,74+115*j,450,Line);
+                }
+                D.Hit(74,401,462,65,TEXT("pin"));
             }
-            D.Hit(74,401,462,65,TEXT("pin"));
             D.Box(74,487,24,24,Keep?Blue:Line,6);
             if(Keep)D.TickMark(86,499,Ink);
             D.Label(112,499,TEXT("Husk meg på denne PC-en"),18,Paper,0);
             D.Hit(74,473,409,52,TEXT("keep"));
             D.Label(74,534,English()?TEXT("Leave this off on a shared PC."):TEXT("La valget stå av på en delt PC."),15,Muted);
-            D.Button(74,565,462,60,Ok?TEXT("Logg inn"):Authorizing?(English()?TEXT("Connecting…"):TEXT("Kobler til…")):TEXT("Starter DRIV ."),Ok?TEXT("login"):TEXT(""),1,21);
-            D.Button(74,640,462,55,English()?TEXT("Ride as guest"):TEXT("Sykle som gjest"),Ok?TEXT("guest"):TEXT(""),2,19);
+            D.Button(74,565,462,60,Ok?TEXT("Logg inn"):Authorizing?(English()?TEXT("Connecting…"):TEXT("Kobler til…")):TEXT("Starter DRIV ."),Ok?(PasswordLogin?TEXT("localLogin"):TEXT("login")):TEXT(""),1,21);
+            if(HasLocal()){
+                const TCHAR* Other=UseCode?(English()?TEXT("Use password"):TEXT("Bruk passord")):
+                    (English()?TEXT("Use one-time code"):TEXT("Bruk engangskode"));
+                D.Button(74,640,226,55,Other,Ok?TEXT("switchLogin"):TEXT(""),2,17);
+                D.Button(310,640,226,55,English()?TEXT("Ride as guest"):TEXT("Sykle som gjest"),Ok?TEXT("guest"):TEXT(""),2,17);
+            }else D.Button(74,640,462,55,English()?TEXT("Ride as guest"):TEXT("Sykle som gjest"),Ok?TEXT("guest"):TEXT(""),2,19);
             D.Label(74,722,English()?TEXT("Guest progress ends when you leave."):TEXT("Som gjest mister du fremdriften når du avslutter."),16,Muted);
         }else{
             D.Label(74,360,TEXT("Lokal utviklingsprofil"),22,Paper,1);
@@ -69,13 +90,15 @@ void SDrivLobby::Paint(FInk& D)const{
         const TCHAR* Tabs[]={TEXT("Sykle"),TEXT("Ruter"),TEXT("Fellesturer"),TEXT("Garasje"),TEXT("Dagbok"),TEXT("Karriere")};
         const TCHAR* Ids[]={TEXT("home"),TEXT("routes"),TEXT("community"),TEXT("garage"),TEXT("journal"),TEXT("career")};
         Page Pages[]={Page::Home,Page::Routes,Page::Groups,Page::Garage,Page::Journal,Page::Career};
-        const float TabWidth=Solo?180.f:150.f;
+        if(Solo){Tabs[2]=TEXT("Trening");Ids[2]=TEXT("training");Pages[2]=Page::Training;}
+        const float TabWidth=150.f;
         float X=222.f;
         for(int j=0;j<6;++j){
             if(Solo && Pages[j]==Page::Groups)continue;
             bool Sel=Current==Pages[j]||(j==0&&Current==Page::Sensor)||(j==4&&Current==Page::Stats);
             bool Over=D.Hit(X,25,TabWidth-1,54,Ids[j]);
-            if(Sel||Over)D.Box(X,29,TabWidth-1,46,Sel?Op(Blue,.19f):Panel,13);
+            if(Over)D.Box(X,29,TabWidth-1,46,Panel,13);
+            if(Sel)D.Box(X+.5f*TabWidth-26,72,52,3,Blue,1.5f);
             D.Label(X+TabWidth*.5f,52,Tabs[j],18,Sel?Blue:Paper,1,TabWidth-9,1);
             X+=TabWidth;
         }
@@ -89,6 +112,8 @@ void SDrivLobby::Paint(FInk& D)const{
             case Page::Garage: PaintKit(D);break;
             case Page::Journal: PaintHistory(D);break;
             case Page::Stats: PaintStats(D);break;
+            case Page::TrainingProfile: PaintU2Profile(D);break;
+            case Page::Training: PaintWorkouts(D);break;
             case Page::Career: PaintCareer(D);break;
             case Page::Account: PaintAccount(D);break;
             default: break;
@@ -99,9 +124,23 @@ void SDrivLobby::Paint(FInk& D)const{
     if(!Modal.IsEmpty()){
         D.Zones.Reset();
         D.Box(-D.X0,-D.Y0,1440+2*D.X0,810+2*D.Y0,Op(Ink,.78f));
-        D.Block(411,277,618,256);
-        bool Quit=Modal==TEXT("exit");
-        if(Modal==TEXT("cancelask")){
+        const bool Quit=Modal==TEXT("exit");
+        if(Modal!=TEXT("rival") && Modal!=TEXT("map") && Modal!=TEXT("interrupted"))D.Block(411,277,618,256);
+        if(Modal==TEXT("rival"))PaintRival(D);
+        else if(Modal==TEXT("interrupted"))PaintRecovery(D,true);
+        else if(Modal==TEXT("map")){
+            const Obj Course=Find(Items(Data,TEXT("routes")),Route);
+            D.Block(112,44,1216,704,1.f);
+            D.Label(149,96,Txt(Course,TEXT("title")),35,Paper,2,663);
+            D.RawLabel(927,100,TEXT("Start"),16,Mint,1);
+            D.RawLabel(1016,100,English()?TEXT("Finish"):TEXT("Mål"),16,Gold,1);
+            D.Button(1134,72,158,46,TEXT("Lukk"),TEXT("back"),2);
+            PaintMap(D,Course,148,143,1144,438,true);
+            D.Graph(148,607,1144,76,Items(Course,TEXT("profile")),Blue);
+            D.RawLabel(148,713,TEXT("0 km"),16,Muted,1);
+            D.RawLabel(720,713,I(int(Num(Course,TEXT("ascent"))))+(English()?TEXT(" m gain"):TEXT(" høydemeter")),16,Muted,1,560,1);
+            D.RawLabel(1292,713,Txt(Course,TEXT("km"))+TEXT(" km"),16,Muted,1,200,2);
+        }else if(Modal==TEXT("cancelask")){
             Obj O=Find(Items(Data,TEXT("groups")),Product);
             D.Label(446,326,TEXT("Avlyse fellesturen?"),28,Paper,1);
             D.RawLabel(446,389,Txt(O,TEXT("title")),19,Muted,0,542);
@@ -117,8 +156,17 @@ void SDrivLobby::Paint(FInk& D)const{
             D.Button(731,502,286,52,TEXT("Lagre"),TEXT("accept"),1);
         }else{
             FString Prompt=Field==TEXT("title")?TEXT("Navn på fellesturen"):Field==TEXT("kg")?TEXT("Vekt i kg"):Field==TEXT("height")?TEXT("Høyde i cm"):Field==TEXT("note")?TEXT("Notat til turen"):TEXT("Ny verdi");
+            if(Field==TEXT("u2ftp"))Prompt=TEXT("FTP i watt");
+            if(Field.StartsWith(TEXT("wp-")))Prompt=WorkoutPrompt;
+            if(Field==TEXT("u2max"))Prompt=TEXT("Makspuls");
+            if(Field==TEXT("u2rest"))Prompt=TEXT("Hvilepuls");
+            if(Field==TEXT("u2threshold"))Prompt=TEXT("Terskelpuls");
+            if(Field.StartsWith(TEXT("u2wzone")))Prompt=TEXT("Øvre grense i watt");
+            if(Field.StartsWith(TEXT("u2hzone")))Prompt=TEXT("Øvre grense i slag/min");
+            if(Field==TEXT("rivalwatts"))Prompt=English()?TEXT("Pacer power in watts"):TEXT("Fartsholder i watt");
+            if(Field==TEXT("planwatts"))Prompt=English()?TEXT("Expected watts for time estimate"):TEXT("Forventet watt for tidsanslaget");
             D.Label(446,326,Quit?TEXT("Avslutte DRIV?"):Prompt,29,Paper,1);
-            if(!Quit){D.Box(446,363,548,54,Panel,12);D.RawLabel(463,390,Entry+TEXT("|"),20,Paper,0,510);}
+            if(!Quit){D.Box(446,363,548,54,Panel,12);D.RawLabel(463,390,(Field==TEXT("wp-description")?Entry.Right(41):Entry)+TEXT("|"),20,Paper,0,510);}
             else D.Label(446,389,Yes(Data,TEXT("guest"))?(English()?TEXT("Guest progress will be lost."):TEXT("Fremdriften for gjesten blir slettet.")):TEXT("Profilen din lagres automatisk."),18,Muted);
             D.Button(446,447,260,55,TEXT("Avbryt"),TEXT("back"));
             D.Button(734,447,260,55,Quit?TEXT("Avslutt"):TEXT("Lagre"),Quit?TEXT("exit"):TEXT("accept"),1);
@@ -130,34 +178,58 @@ void SDrivLobby::Paint(FInk& D)const{
     }
 }
 void SDrivLobby::PaintHome(FInk& D)const{
-    D.Label(73,192,TEXT("NY TUR"),17,Blue,1);
-    D.RawLabel(70,250,Yes(Data,TEXT("guest"))?(English()?FString(TEXT("Guest ride")):FString(TEXT("Gjestetur"))):FString(English()?TEXT("Hi, "):TEXT("Hei, "))+Txt(Data,TEXT("name"))+TEXT("!"),63,Paper,2,616);
-    D.Label(74,316,TEXT("Hvordan vil du sykle?"),24,Paper);
-    auto Tile=[&](float Y,bool BLE){
-        bool Active=BLE?Mode==0:Mode==1;
-        bool Hover=D.Hit(72,Y,500,102,BLE?TEXT("bluetooth"):TEXT("watts"));
-        D.Box(72,Y,500,102,Active||Hover?Blue:Line,18);
-        D.Box(73,Y+1,498,100,Active||Hover?Panel:Card,17);
-        if(BLE)D.Path({{104,Y+39},{130,Y+65},{117,Y+76},{117,Y+26},{130,Y+38},{104,Y+64}},Blue,3);
-        else D.Path({{130,Y+30},{103,Y+55},{117,Y+55},{110,Y+74},{135,Y+46},{120,Y+46},{130,Y+30}},Blue,2.8f);
-        D.Label(161,Y+35,BLE?TEXT("Bluetooth"):TEXT("Manuelt"),23,Paper,1);
-        D.Label(161,Y+69,BLE?TEXT("Rulle, pulsbelte og girknapper"):TEXT("Test med fast watt uten rulle"),17,Muted);
-        D.Arrow(540,Y+51,Blue);
+    const bool En=English(),Guest=Yes(Data,TEXT("guest")),Live=Yes(Data,TEXT("live"));
+    D.RawLabel(62,156,En?TEXT("NEW RIDE"):TEXT("NY TUR"),16,Blue,1);
+    D.RawLabel(58,215,Guest?(En?FString(TEXT("Guest ride")):FString(TEXT("Gjestetur"))):
+        FString(En?TEXT("Hi, "):TEXT("Hei, "))+Txt(Data,TEXT("name"))+TEXT("!"),60,Paper,2,642);
+    D.RawLabel(63,283,En?TEXT("Choose your power source"):TEXT("Velg hvordan du vil sykle"),22,Paper,1);
+    auto ModeTile=[&](float X,bool BLE){
+        const bool Active=BLE?Mode==0:Mode==1;
+        const bool Hover=D.Hit(X,319,251,115,BLE?TEXT("bluetooth"):TEXT("watts"));
+        D.Box(X,319,251,115,Active||Hover?Blue:Line,17);
+        D.Box(X+1,320,249,113,Active?Panel:Op(Card,.96f),16);
+        const Col Tone=Active?Blue:Muted;
+        if(BLE)D.Path({{X+25,351},{X+45,371},{X+35,380},{X+35,340},{X+45,350},{X+25,370}},Tone,2.6f);
+        else D.Path({{X+44,341},{X+22,364},{X+35,364},{X+28,381},{X+50,357},{X+37,357},{X+44,341}},Tone,2.4f);
+        D.Label(X+65,360,BLE?TEXT("Bluetooth"):TEXT("Manuelt"),22,Active?Blue:Paper,1,167);
+        D.RawLabel(X+22,404,BLE?(Live?(En?TEXT("Trainer connected"):TEXT("Rulla er tilkoblet")):
+            (En?TEXT("Trainer and sensors"):TEXT("Rulle og sensorer"))):(En?TEXT("Test with fixed power"):TEXT("Test med fast watt")),
+            16,BLE&&Live?Mint:Muted,0,215);
     };
-    Tile(361,true);Tile(477,false);
+    ModeTile(60,true);ModeTile(323,false);
     if(Mode){
-        D.Button(72,605,70,61,TEXT("−10"),TEXT("change:-10"));
-        D.Button(150,605,132,61,Watt+TEXT(" W"),TEXT("watts"),2,22);
-        D.Button(290,605,70,61,TEXT("+10"),TEXT("change:10"));
-        D.Button(371,605,201,61,TEXT("Velg rute"),TEXT("manual"),1,19);
-        D.Label(74,703,TEXT("Skriv inn 0–1800 watt eller bruk knappene."),16,Muted);
+        D.Button(60,456,61,56,TEXT("−10"),TEXT("change:-10"));
+        D.RawButton(130,456,126,56,Watt+((Field==TEXT("watts") && !ResetText)?TEXT("| W"):TEXT(" W")),TEXT("watts"),2,22);
+        D.Button(265,456,61,56,TEXT("+10"),TEXT("change:10"));
+        D.Button(338,456,236,56,TEXT("Velg rute"),TEXT("manual"),1,20);
+        D.RawLabel(61,543,En?TEXT("Enter 0–1800 W. Manual rides have their own records."):TEXT("Skriv inn 0–1800 W. Manuelle tester har egne rekorder."),16,Muted,0,513);
     }else{
-        D.Button(72,605,500,61,Yes(Data,TEXT("live"))?TEXT("Velg rute"):TEXT("Koble til rulle"),Yes(Data,TEXT("live"))?TEXT("routes"):TEXT("bluetooth"),1,20);
+        D.Button(60,456,514,56,Live?TEXT("Velg rute"):TEXT("Koble til rulle"),Live?TEXT("routes"):TEXT("bluetooth"),1,21);
+        D.RawLabel(61,543,Live?Txt(Data,TEXT("trainer")):(En?TEXT("Pedal a few seconds to wake your trainer."):TEXT("Tråkk noen sekunder for å vekke rulla.")),16,Live?Mint:Muted,0,513);
     }
-    if(CanRide(Data) && (Mode?(Txt(Data,TEXT("mode"))==TEXT("manual") && Watt==I(int(Num(Data,TEXT("watts"))))):(Yes(Data,TEXT("live")) && Txt(Data,TEXT("mode"))==TEXT("bluetooth")))){
-        auto RouteObj=Find(Items(Data,TEXT("routes")),Route);
-    const TCHAR* Surface=FixedAsphalt(Route)?TEXT("Asfalt"):Route==TEXT("kopparen")?TEXT("Asfalt + grus"):Route==TEXT("ghettodromen")?TEXT("Trebane"):Gravel?TEXT("Grus"):TEXT("Asfalt");
-        D.Button(981,606,390,44,Txt(Data,TEXT("equipmentName"))+TEXT(" · ")+Surface,TEXT("bikes"),0,17);
-        D.Button(981,663,390,64,TEXT("Start   ·   ")+Txt(RouteObj,TEXT("title"),Route),TEXT("start"),1,20);
-    }
+    D.RawButton(60,733,251,47,TEXT("Rulle og styre    F4"),TEXT("u2control"),2,17);
+    D.RawButton(323,733,251,47,TEXT("Soner og visning"),TEXT("u2profile"),2,17);
+    if(U2::Selected().Valid())D.RawButton(813,475,575,48,TEXT("Trening    /    ")+U2::Selected().Name,TEXT("training"),2,17);
+    D.Seg(61,589,574,589,Op(Muted,.31f));
+    D.RawLabel(61,625,En?TEXT("YOUR ROUTES"):TEXT("DINE RUTER"),15,Muted,1);
+    D.RawButton(60,650,251,58,(En?TEXT("Favorites   "):TEXT("Favoritter   "))+I(Favorites.Num()),TEXT("filter:favorites"),0,18);
+    D.RawButton(323,650,251,58,(En?TEXT("Recent   "):TEXT("Nylig kjørt   "))+I(Recent.Num()),TEXT("filter:recent"),0,18);
+    DrawFavorite(D,94,679,11,Gold,Favorites.Num()>0);
+    if(!Txt(Data,TEXT("resumeRoute")).IsEmpty()){PaintRecovery(D,false);return;}
+    const FString Id=HomeRoute();
+    const Obj Course=Find(Items(Data,TEXT("routes")),Id);
+    if(!Course)return;
+    const bool HasSetup=LastSetup.IsValid();
+    const bool Manual=HasSetup?Yes(LastSetup,TEXT("manual")):Mode==1;
+    const bool SameMode=Mode?(Txt(Data,TEXT("mode"))==TEXT("manual") && Watt==I(int(Num(Data,TEXT("watts"))))):Live;
+    D.Block(813,540,575,183,.96f);
+    D.RawLabel(840,571,HasSetup?(En?TEXT("LAST SETUP"):TEXT("FORRIGE OPPSETT")):(En?TEXT("SELECTED ROUTE"):TEXT("VALGT RUTE")),14,Blue,1);
+    D.Label(839,606,Txt(Course,TEXT("title")),26,Paper,2,344);
+    const FString Selection=Manual?(I(int(Num(HasSetup?LastSetup:Data,TEXT("watts"),250.)))+TEXT(" W test")):(En?FString(TEXT("Trainer")):FString(TEXT("Rulle")));
+    D.RawLabel(840,635,Txt(Course,TEXT("km"))+TEXT(" km   /   ")+I(int(Num(Course,TEXT("ascent"))))+TEXT(" m   /   ")+
+        (HasSetup?Selection:Txt(Course,TEXT("type"))),16,Muted,0,345);
+    Gallery.Draw(D,0,1201,565,162);
+    if(HasSetup)
+        D.RawButton(839,659,524,47,En?TEXT("Quick start"):TEXT("Hurtigstart"),TEXT("quickstart"),1,19);
+    else D.Button(839,659,524,47,SameMode?TEXT("Start tur"):TEXT("Velg rute"),SameMode?TEXT("start"):TEXT("routes"),1,19);
 }

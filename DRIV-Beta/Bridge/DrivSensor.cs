@@ -30,6 +30,14 @@ partial class DrivSensor {
         int w, r, h;
         long tw=-10000, tr=-10000, th=-10000;
         bool fresh;
+        // Use the same timestamped measurements as the telemetry encoder.
+        // The GUI dispatcher can lag behind the Bluetooth worker.
+        public void Spin(long now,out int cadence,out int power){
+            lock(gate){
+                cadence=now-tr<2400?r:(tr<0?-1:-2);
+                power=now-tw<1600?w:0;
+            }
+        }
         public long LastPower {get {lock(gate)return tw;}}
         long speedAt=-10000;
         double speed;

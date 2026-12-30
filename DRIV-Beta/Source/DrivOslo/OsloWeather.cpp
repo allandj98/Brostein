@@ -1,4 +1,5 @@
 #include "OsloWeather.h"
+#include "U3Settings.h"
 #include "DrivGameMode.h"
 #include "DrivStreetShape.h"
 #include "Camera/CameraComponent.h"
@@ -122,7 +123,7 @@ void FOsloWeather::Tick(ADrivPawn& P,double Dt)
     const double Factor=Seek?1.:1.-std::exp(-FMath::Max(0.,Dt)*1.9);
     Headwind+=Factor*(Speed*FVector::DotProduct(Forward,WindAxis)-Headwind);
     Crosswind=Speed*FVector::CrossProduct(Forward,WindAxis).Z;
-    if(T>=NextLight){
+    if(!P.Visuals && T>=NextLight){
         NextLight=T+.36;
         const double Cover=FMath::Max(Front,.73*Mist);
         if(Sun.IsValid() && Weather){

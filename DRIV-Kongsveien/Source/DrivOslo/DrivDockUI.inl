@@ -76,13 +76,14 @@
             return;
         }
         const bool Manual=!P.bSensorOnly && !P.bLive && !P.bDropped;
-        const bool Enabled=CanShift(P) || Manual;
+        const bool Erg2=U2Trainer::Get().Erg;
+        const bool Enabled=CanShift(P) || Manual || (Erg2 && P.bLive && !P.bDropped && U2Trainer::Get().Available);
         const int32 Gear=P.Session.TrainerGear;
         Box(Left+Row.Minus.X,MidY-Row.Minus.H*.5f,Row.Plus.X+Row.Plus.W-Row.Minus.X,Row.Minus.H,DrivMarine::Soft,14.f);
         for (int32 I=0; I<2; ++I)
         {
             const bool Up=I==1;
-            const bool Active=Enabled && (Manual ? (Up ? P.Power<1800. : P.Power>0.) :
+            const bool Active=Enabled && (Erg2 ? (Up ? U2Trainer::Get().Target<1800 : U2Trainer::Get().Target>1) : Manual ? (Up ? P.Power<1800. : P.Power>0.) :
                 (Up ? Gear<24 : Gear>1));
             const bool Hot=Active && D.Hover==(Up ? Action::Harder : Action::Easier);
             const auto& A=Up?Row.Plus:Row.Minus;
@@ -95,8 +96,8 @@
         const float Space=Row.Plus.X-Row.Minus.X-Row.Minus.W;
         if (Enabled)
         {
-            Label(Number,MidY-19,Manual?TEXT("WATT"):TEXT("GIR"),Grey,12.f,Space,true,true);
-            Label(Number,MidY-6,FString::FromInt(Manual?int32(P.Power):Gear),White,23.f,Space-1.f,true,true);
+            Label(Number,MidY-19,Erg2?TEXT("MÅL W"):Manual?TEXT("WATT"):TEXT("GIR"),Grey,12.f,Space,true,true);
+            Label(Number,MidY-6,FString::FromInt(Erg2?U2Trainer::Get().Target:Manual?int32(P.Power):Gear),White,23.f,Space-1.f,true,true);
         }
         else Label(Number,MidY-8,P.Session.ControlsGrade()?TEXT("Venter"):TEXT("Gir av"),Grey,15.f,Space,true);
         Key(Row.Change,D.Hover==Action::Switch);

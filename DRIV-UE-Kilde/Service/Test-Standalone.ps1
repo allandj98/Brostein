@@ -98,7 +98,7 @@ function Complete-DrivRide([int]$Expected=1,[int]$Bike=0,[switch]$Gravel,[string
     Assert-DrivQA (!(Test-Path -LiteralPath "$key.reward-1")) 'Finish triggered a reward.'
     Write-DrivText "$key.ride" $receipt
     Send-DrivAction returned
-    Assert-DrivQA ($state.diary.Count -eq $Expected -and $state.finished -and $state.records.Count -eq 1) 'Missing ride or record.'
+    Assert-DrivQA ($state.diary.Count -eq $Expected -and $state.finished -and $state.records.Count -eq 0) 'Missing manual ride or leaderboard leak.'
     Assert-DrivBaseBike $Bike
     Assert-DrivQA (($state.stats | Where-Object name -eq 'Sykkel').value -eq $label) 'Incorrect bike in diary.'
     Assert-DrivQA (!(Test-Path -LiteralPath "$key.gravel")) 'Surface marker not cleaned up.'
@@ -106,10 +106,53 @@ function Complete-DrivRide([int]$Expected=1,[int]$Bike=0,[switch]$Gravel,[string
     Send-DrivAction fit $state.statsId
     Assert-DrivQA (Test-Path -LiteralPath $state.fitPath) 'Missing isolated FIT.'
 }
+function Send-DrivLocalLogin([string]$Password,[int]$Remember,[switch]$Rejected){
+    $plain=$utf.GetBytes("TestRider`n$Password`n$Remember")
+    try{
+        $token=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($plain,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+    }finally{[Array]::Clear($plain,0,$plain.Length)}
+    Send-DrivAction localLogin $token -Rejected:$Rejected
+    Assert-DrivQA (!$jsonState.Contains($Password) -and !$jsonState.Contains($token)) 'Login material exposed in state.'
+}
+function Test-DrivLocalProfile {
+    Add-Type -AssemblyName System.Security
+    $path=Join-Path $data 'local-user.dat'
+    Assert-DrivQA ((Test-Path -LiteralPath "$ipc\qa.local") -and !(Test-Path -LiteralPath $path)) 'Expected an isolated QA profile.'
+    $password=[guid]::NewGuid().ToString('N')
+    $sec=ConvertTo-SecureString -String $password -AsPlainText -Force
+    try{& "$PSScriptRoot\New-LocalProfile.ps1" -Path $path -Username 'TestRider' -Password $sec -Kg 90}
+    finally{$sec.Dispose()}
+    Start-DrivTest
+    Assert-LoggedOut
+    Assert-DrivQA ($state.localAvailable -and $state.localUser -ceq 'TestRider') 'Local login unavailable.'
+    Send-DrivLocalLogin ($password+'x') 1 -Rejected
+    Assert-LoggedOut
+    Send-DrivLocalLogin $password 1
+    Assert-DrivQA ($state.login -and !$state.guest -and $state.remember -and $state.name -eq 'TestRider' -and $state.kg -eq '90.0' -and !$state.diary.Count) 'Incorrect initial local profile.'
+    Complete-DrivRide
+    $ride=$state.statsId
+    Stop-DrivTest
+    foreach($file in Get-ChildItem -LiteralPath $ipc -File -Recurse -Force){
+        $bytes=[IO.File]::ReadAllBytes($file.FullName)
+        Assert-DrivQA (!$utf.GetString($bytes).Contains($password) -and ![Text.Encoding]::Unicode.GetString($bytes).Contains($password)) 'Plaintext password on disk.'
+    }
+    Start-DrivTest
+    Assert-DrivQA ($state.login -and $state.remember -and $state.name -eq 'TestRider' -and $state.diary.Count -eq 1) 'Remembered local ride missing.'
+    Send-DrivAction logout
+    Assert-LoggedOut
+    Send-DrivLocalLogin $password 0
+    Assert-DrivQA ($state.login -and !$state.remember -and $state.diary.Count -eq 1) 'Local re-login failed.'
+    Send-DrivAction stats $ride
+    Assert-DrivQA ($state.note -eq 'Isolated test note') 'Local ride detail missing.'
+    Stop-DrivTest
+    Start-DrivTest
+    Assert-LoggedOut
+    Write-Host 'PASS local credentials, rejection, saved ride, FIT, remember, logout, re-login and private session.'
+}
 function Test-AssistedRide([string]$Route,[switch]$SwitchRoute){
     $before=($state.career.value -join '|')
     $profile=($state.routes | Where-Object id -eq $Route)
-    $request=if($Route -in 'kopparen','maridalen','ring3','dawn-patrol','enebakk','kongsveien'){"$Route|gravel"}else{$Route}
+    $request=if($Route -in 'kopparen','maridalen','ring3','dawn-patrol','enebakk','kongsveien','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta'){"$Route|gravel"}else{$Route}
     Send-DrivAction ride $request
     Assert-DrivQA (($state.rideArgs.Split(' ') -contains '-DrivGravel') -eq ($Route -eq 'kongsveien')) 'Incorrect automatic road selection.'
     $key=[IO.File]::ReadAllText("$ipc\last-session.txt",$utf)
@@ -125,7 +168,7 @@ function Test-AssistedRide([string]$Route,[switch]$SwitchRoute){
     Send-DrivAction returned
     Assert-DrivQA (!$state.riding -and !$state.finished -and !$state.statsId -and !$state.note -and !$state.fitPath -and
         $state.switched -eq $SwitchRoute.IsPresent -and $state.message -like 'Hurtigspoling*') "Wrong return from $Route."
-    Assert-DrivQA ($state.diary.Count -eq 1 -and $state.records.Count -eq 1 -and ($state.career.value -join '|') -eq $before -and
+    Assert-DrivQA ($state.diary.Count -eq 1 -and $state.records.Count -eq 0 -and ($state.career.value -join '|') -eq $before -and
         ($state.routes | Where-Object id -eq $Route).done -eq $profile.done) "Assisted ride earned credit on $Route."
     Assert-DrivQA (!(Get-ChildItem -Path "$key.*" -File)) "Leftover files on $Route."
 }
@@ -144,9 +187,18 @@ try{
     Send-DrivAction guest
     Assert-NewProfile
     $norway=@($state.routes | Where-Object region -eq 'Norge')
-    Assert-DrivQA ($norway.Count -eq 15 -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
+    Assert-DrivQA ($norway.Count -eq 17 -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
     Assert-DrivQA ($norway[5].id -eq 'oslo-3-kings' -and $norway[5].length -eq 36074 -and $norway[5].ascent -eq 940 -and
         $norway[6].id -eq 'oslo-spesial' -and $norway[6].length -eq 56096 -and $norway[6].ascent -eq 1407) 'Wrong Oslo profiles.'
+    $areas=@('hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta')
+    $expectedLength=32384,79526,30706,45952,68170
+    $expectedAscent=509,705,700,834,1332
+    for($i=0;$i -lt $areas.Count;$i++){
+        $row=$state.routes | Where-Object id -eq $areas[$i]
+        $region=if($i -lt 2){'Norge'}else{'Spania'}
+        Assert-DrivQA ($row.region -eq $region -and $row.length -eq $expectedLength[$i] -and $row.ascent -eq $expectedAscent[$i] -and
+            $row.profile.Count -eq 96 -and $row.profile[0] -eq $row.profile[-1]) "Wrong round trip profile for $($areas[$i])."
+    }
     $race=$norway[8]
     Assert-DrivQA ($race.id -eq 'enebakk' -and !$race.free -and $race.length -gt 80000 -and $race.length -lt 86000 -and $race.profile.Count -eq 96 -and $race.ascent -gt 550) 'Wrong Enebakk Rundt profile.'
     Send-DrivAction preview oslo-free -Rejected
@@ -178,6 +230,23 @@ try{
             Send-DrivAction preview $id -Rejected
             Write-DrivText "$($roads.FullName)\$id-scene.csv" 'IPC fixture'
         }
+        foreach($id in $areas){
+            Copy-Item -LiteralPath "$QaRoot\Service\DRIV-Beta\Content\DrivData\$id.csv" -Destination $roads.FullName
+            Send-DrivAction preview $id -Rejected
+            Write-DrivText "$($roads.FullName)\$id.bin" 'IPC fixture'
+            if($id -like 'torrox-*'){
+                Send-DrivAction preview $id -Rejected
+                foreach($suffix in 'places','green'){
+                    Write-DrivText "$($roads.FullName)\$id-$suffix.bin" 'IPC fixture'
+                }
+            }
+        }
+        Write-DrivText "$($roads.FullName)\torrox-relief.bin" 'IPC fixture'
+        Send-DrivAction preview 'hamar-gasbu' -Rejected
+        Write-DrivText "$($roads.FullName)\gasbu-arena.bin" 'IPC fixture'
+        foreach($name in 'arena','flora','extra0','extra1','extra2','extra3','extra4','extra5'){
+            Write-DrivText "$($roads.FullName)\hamar-$name.bin" 'IPC fixture'
+        }
         foreach($id in 'sorkedalen','sorkedalen-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
             Write-DrivText "$($roads.FullName)\$id.csv" 'IPC fixture'
         }
@@ -185,7 +254,7 @@ try{
             $null=New-Item -ItemType Directory -Path "$QaRoot\Worlds\DRIV-Beta\DrivOslo\Content\Rides\$world\DrivData"
         }
     }
-    foreach($id in 'maridalen','ring3','dawn-patrol','enebakk'){
+    foreach($id in ($areas+@('maridalen','ring3','dawn-patrol','enebakk'))){
         Send-DrivAction preview "$id|gravel"
         $rideArgs=$state.rideArgs.Split(' ')
         Assert-DrivQA ($state.preview -and $state.world -eq 'DRIV-Beta' -and $rideArgs -contains "-DrivNorge=$id" -and
@@ -215,11 +284,12 @@ try{
     Complete-DrivRide
     Test-AssistedRide kopparen -SwitchRoute
     Test-AssistedRide enebakk
+    foreach($area in $areas){Test-AssistedRide $area}
     Test-AssistedRide dawn-patrol
     Test-AssistedRide maridalen
     Test-AssistedRide ring3
     Test-AssistedRide kongsveien
-    Assert-DrivQA ($state.routes.Count -eq 15) 'Fictional world in active catalogue.'
+    Assert-DrivQA ($state.routes.Count -eq 20) 'Fictional world in active catalogue.'
     Send-DrivAction preview s10 -Rejected
     Send-DrivAction preview solerna-11 -Rejected
     Test-AssistedRide oslo-3-kings
@@ -249,7 +319,7 @@ try{
     Assert-DrivBaseBike 2
     $firstGuest=[IO.File]::ReadAllText("$ipc\last-session.txt",$utf)
     $newCareer=[xml][IO.File]::ReadAllText((Join-Path (Split-Path $firstGuest) 'karriere-v1.xml'))
-    Assert-DrivQA ($newCareer.career.slices -eq '0' -and $newCareer.career.beers -eq '0' -and !$newCareer.career.chest -and !$newCareer.career.own -and $newCareer.career.finished -eq 'tryvann') 'Currency or items granted for first finish.'
+    Assert-DrivQA ($newCareer.career.slices -eq '0' -and $newCareer.career.beers -eq '0' -and !$newCareer.career.chest -and !$newCareer.career.own -and !$newCareer.career.finished) 'Currency or items granted for first finish.'
     Send-DrivAction logout
     Assert-LoggedOut
     Assert-DrivQA (!(Test-Path -LiteralPath (Split-Path $firstGuest))) 'Guest data not removed.'
@@ -257,7 +327,11 @@ try{
     Assert-NewProfile
     Stop-DrivTest
     Assert-DrivQA (!(Get-ChildItem "$data\Guests" -Force)) 'Guest data survived shutdown.'
-    if($ReleasePackage){Write-Host 'PASS release guest mode, three bikes, asphalt and gravel, blocked purchases and chests, accessories, simulated route finishes, records, FIT, cleanup.';return}
+    if($ReleasePackage){
+        Write-Host 'PASS release guest mode, three bikes, asphalt and gravel, blocked purchases and chests, accessories, simulated route finishes, records, FIT, cleanup.'
+        Test-DrivLocalProfile
+        return
+    }
     Start-DrivTest
     Assert-LoggedOut
     Send-DrivAction login (('A'*16)+'|1')
@@ -297,7 +371,7 @@ try{
     [IO.File]::WriteAllLines($riderPath,$rider,$utf)
     Start-DrivTest
     Assert-DrivQA ($state.login -and $state.remember -and $state.kg -eq '87.5' -and $state.diary.Count -eq 1) 'Remember or profile restore failed.'
-    Assert-DrivQA (!(($state.routes | Where-Object id -eq 'kopparen').done) -and $state.records.Count -eq 1) 'Recovered an assisted finish.'
+    Assert-DrivQA (!(($state.routes | Where-Object id -eq 'kopparen').done) -and $state.records.Count -eq 0) 'Recovered an assisted finish.'
     Assert-DrivBaseBike
     Send-DrivAction equip '0:5' -Rejected
     Send-DrivAction buy '0:1' -Rejected
@@ -305,7 +379,7 @@ try{
     Complete-DrivRide 2
     $preserved=[xml][IO.File]::ReadAllText($careerPath)
     Assert-DrivQA ($preserved.career.slices -eq '33' -and $preserved.career.beers -eq '11' -and @($preserved.career.chest).Count -eq 1 -and $preserved.career.chest.bike -eq 'bike/1' -and $preserved.career.own -eq 'bike/5') 'Existing rewards or ownership changed.'
-    Assert-DrivQA ([double]$preserved.career.metres -gt 11180 -and [double]$preserved.career.climb -eq 760) 'XP progress lost.'
+    Assert-DrivQA ([double]$preserved.career.metres -eq 0 -and [double]$preserved.career.climb -eq 0) 'Manual test changed XP.'
     Send-DrivAction logout
     Assert-LoggedOut
     Send-DrivAction login (('B'*16)+'|0')
@@ -330,7 +404,7 @@ try{
     # Only the mock profile B is used. Keep the middle receipt locked on first boot.
     $profileB=Join-Path "$data\Profiles" ('b'*64)
     $careerB=Join-Path $profileB 'karriere-v1.xml'
-    $partial='DRIV1|0|500|10|20|0|100|0'
+    $partial='DRIV1|0|500|10|20|0|100|1'
     $keys=@{}
     foreach($case in 'partial','locked','final','assisted','invalid','error','unready','unfinished'){
         $key=Join-Path $profileB ('tryvann_'+[guid]::NewGuid().ToString('N'))
@@ -343,8 +417,8 @@ try{
     Write-DrivText ($keys.error+'.error') 'failed'
     Write-DrivText ($keys.invalid+'.checkpoint') 'DRIV1|0|broken'
     Write-DrivText ($keys.unfinished+'.checkpoint') 'DRIV1|1|6012|380|301|1035|1042|0'
-    Write-DrivText ($keys.locked+'.ride') 'DRIV1|0|700|10|20|0|100|0'
-    Write-DrivText ($keys.final+'.ride') 'DRIV1|0|900|10|20|0|100|0'
+    Write-DrivText ($keys.locked+'.ride') 'DRIV1|0|700|10|20|0|100|1'
+    Write-DrivText ($keys.final+'.ride') 'DRIV1|0|900|10|20|0|100|1'
     [IO.File]::SetLastWriteTimeUtc($keys.partial+'.checkpoint',[DateTime]::UtcNow.AddMinutes(-2))
     [IO.File]::SetLastWriteTimeUtc($keys.locked+'.ride',[DateTime]::UtcNow.AddMinutes(-1))
     $lock=[IO.File]::Open($keys.locked+'.ride','Open','Read','None')
@@ -375,5 +449,7 @@ try{
     Assert-LoggedOut
     Assert-DrivQA (!(Test-Path -LiteralPath "$ipc\actions.log")) 'Unexpected command log.'
     Assert-DrivQA (@(Get-ChildItem "$data\Profiles" -Directory).Count -eq 2) 'Unexpected profile folder.'
-    Write-Host 'PASS guest reset, rejected codes, duplicate claim, A/B isolation, diary, FIT, remember, logout, bad DPAPI, group lock, road/gravel/TT, bike migration, gravel preview and ride, clothes and accessories, disabled shop/chests, XP progress, preserved historical ownership/rewards.'
+    Write-Host 'PASS guest reset, rejected codes, duplicate claim, A/B isolation, diary, FIT, remember, logout, bad DPAPI, group lock, road/gravel/TT, bike migration, gravel preview and ride, clothes and accessories, disabled shop/chests, manual XP isolation, preserved historical ownership/rewards.'
+    Stop-DrivTest
+    Test-DrivLocalProfile
 }finally{Stop-DrivTest}

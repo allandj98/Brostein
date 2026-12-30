@@ -33,8 +33,10 @@ void Asphalt(int32 First,int32 End)
                 const int32 A=V.Add(At(I,Y0,-.028*FMath::Square(Y0/3.35)));
                 const FVector L=FVector::CrossProduct(T,Across[K]-Up*(.005*Y0)).GetSafeNormal();
                 N.Add(L);
-                UV.Emplace((I-Begin)*2./5.12+std::fmod(Begin*2./5.12,1.),Y0/5.12);
-                Params.Emplace(1.,.092*Wear-.04*Sand);
+                const double Spread=.11*std::sin(I*.31+Y0*.16);
+                UV.Emplace((I-Begin)*2./5.12+std::fmod(Begin*2./5.12,1.)+Spread,
+                           Y0/5.12+.094*std::cos(I*.117-Y0*.28));
+                Params.Emplace(1.,.092*Wear-.04*Sand+.147*TunnelLight-(bGravel?.095:0.));
                 C.Add(Shade(Color,1.-TunnelLight));
                 Tangents.Emplace(T,false);
                 if(I==Last||J+1==Count)continue;

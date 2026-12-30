@@ -152,6 +152,11 @@ struct Batch
 #include "TryvannTop.inl"
 #include "OsloPanorama.inl"
 
+UProceduralMeshComponent* DrivLocalVehicle(USceneComponent* Root,UMaterialInterface* Material,int32 Style,int32 Kind)
+{
+    return ValleyArt::MotorMesh(Root,Material,Style,Kind);
+}
+
 void FDrivValley::Build(USceneComponent* Root,const TArray<FVector>& Path)
 {
     using namespace ValleyArt;
@@ -277,6 +282,11 @@ void FDrivValley::Build(USceneComponent* Root,const TArray<FVector>& Path)
         if(Canopy)FoliageDetail.Submit(Root,Canopy,415.);
         if(Canopy)FarLeaves.Submit(Root,Canopy,1400.);
         Soil.Submit(Root,Ground,4200.);
+    }
+    if(!Through && !Network){
+        VergeProfile.SetNum(Path.Num());
+        for(const auto& Street:Roads)for(const auto& Row:Street)
+            VergeProfile[Row.Index]={float(Row.Width),Row.Flags};
     }
     Props.Empty();Roads.Empty();
 }
