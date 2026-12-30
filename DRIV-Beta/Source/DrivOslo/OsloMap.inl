@@ -10,7 +10,7 @@ if(!Simple && !Bike->bShowcase && Book.Map){
     // Older scenery was authored in separate local frames. The new courses
     // start at nonzero map coordinates and share a georeferenced basemap.
     const bool Surveyed=Scenic && Bike->MapPoint(0.).SizeSquared2D()>10000.;
-    const TCHAR* AreaKey=Bike->bTrack?TEXT("track"):
+    const TCHAR* AreaKey=Bike->InCalpe()?TEXT("calpe"):Bike->InFlanders()?TEXT("belgia"):Bike->bTrack?TEXT("track"):
         Bike->bHamar?(Surveyed && !Bike->bHamarLong?TEXT("gasbu"):TEXT("hamar")):
         Bike->InSpain()?(Surveyed?TEXT("torrox"):Bike->SpainMapId()):
         Bike->bKopparen?TEXT("kopparen"):Bike->bLyse?TEXT("lyse"):TEXT("oslo");
@@ -48,7 +48,7 @@ if(!Simple && !Bike->bShowcase && Book.Map){
     }
     if(!StreetAtlas)StreetAtlas=MakeShared<FStreetAtlas>();
     const bool Mapped=StreetAtlas->PaintMap(AreaKey,Canvas,Scale,Anchor,Focus,Ahead,Side,Ratio,Wide,Guide,Label);
-    const FLinearColor CourseBlue=Mapped?DrivMarine::Tint(0x075eea):Azure;
+    const FLinearColor CourseBlue=Bike->FlandersId==TEXT("rvvred")?DrivMarine::Tint(0xd92838):Bike->FlandersId==TEXT("rvvyellow")?DrivMarine::Tint(0xf2a800):Mapped?DrivMarine::Tint(0x075eea):Azure;
     const FLinearColor Ridden=Mapped?DrivMarine::Tint(0x536b8a):Ash;
     const auto& Net=Bike->Roam;
     if(Bike->bFree){
@@ -113,7 +113,7 @@ if(!Simple && !Bike->bShowcase && Book.Map){
     }else
 #endif
     if(Scenic){
-        const FString Finish=Bike->InSpain()?TEXT("El Pino"):TEXT("Vikingskipet");
+        const FString Finish=Bike->InFlanders()?TEXT("Oudenaarde"):Bike->InCalpe()?TEXT("Calp"):Bike->InSpain()?TEXT("El Pino"):TEXT("Vikingskipet");
         Label(CardX+81,CardY+212,Finish,Ash,13,105);
         Label(CardX+193,CardY+212,Decimal((End-Bike->Metres)*.001)+TEXT(" km"),Ice,13,96);
     }else if(Bike->bEnebakk){

@@ -23,14 +23,78 @@ static Front Forecast(int32 Type){
        {.72,.24,.32,.61},{.98,.49,1.,1.},{.68,.96,0.,.08},{.23,.12,0.,.96},{.85,.41,.58,.32}};
     return States[FMath::Clamp(Type,0,7)];
 }
-static double LocalHour(){
-    const FDateTime Now=FDateTime::UtcNow();
+// All included regions use CET/CEST. The solar model uses UTC directly,
+// so a daylight-saving change never jumps the sun by an hour.
+static double LocalHour(const FDateTime& Now){
     auto LastSunday=[](int Year,int Month){
         FDateTime Date(Year,Month,31,1,0);
         return Date-FTimespan::FromDays((int(Date.GetDayOfWeek())+1)%7);
     };
     const bool Summer=Now>=LastSunday(Now.GetYear(),3) && Now<LastSunday(Now.GetYear(),10);
     return std::fmod(Now.GetTimeOfDay().GetTotalHours()+(Summer?2.:1.),24.);
+}
+
+static void SunPosition(const FDateTime& Now,const ADrivPawn* Ride,double& Height,double& Azimuth){
+    double Latitude=59.92,Longitude=10.73;
+    if(Ride){
+        if(Ride->InCalpe()){Latitude=38.66;Longitude=.02;}
+        else if(Ride->InSpain()){Latitude=36.77;Longitude=-3.96;}
+        else if(Ride->InFlanders()){Latitude=50.81;Longitude=3.66;}
+        else if(Ride->bKopparen){Latitude=63.78;Longitude=9.80;}
+        else if(Ride->bHamar){Latitude=60.84;Longitude=11.11;}
+        else if(Ride->bLyse){Latitude=59.03;Longitude=6.72;}
+    }
+    const double H=Now.GetTimeOfDay().GetTotalHours();
+    const double Gamma=UE_TWO_PI*(Now.GetDayOfYear()-1.+(H-12.)/24.)/(FDateTime::IsLeapYear(Now.GetYear())?366.:365.);
+    const double A=FMath::Cos(Gamma),B=FMath::Sin(Gamma);
+    const double C=FMath::Cos(2.*Gamma),D=FMath::Sin(2.*Gamma);
+    const double Offset=229.18*(.000075+.001868*A-.032077*B-.014615*C-.040849*D);
+    const double Decl=.006918-.399912*A+.070257*B-.006758*C+.000907*D
+        -.002697*FMath::Cos(3.*Gamma)+.00148*FMath::Sin(3.*Gamma);
+    const double Angle=FMath::DegreesToRadians((H-12.)*15.+Longitude+Offset*.25);
+    const double Lat=FMath::DegreesToRadians(Latitude);
+    const double Flat=FMath::Cos(Decl)*FMath::Cos(Angle);
+    const double Up=FMath::Sin(Lat)*FMath::Sin(Decl)+FMath::Cos(Lat)*Flat;
+    const double North=FMath::Cos(Lat)*FMath::Sin(Decl)-FMath::Sin(Lat)*Flat;
+    const double East=-FMath::Cos(Decl)*FMath::Sin(Angle);
+    Height=FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Up,-1.,1.)));
+    Azimuth=FMath::RadiansToDegrees(FMath::Atan2(-East,-North));
+}
+
+// A single sky mesh follows the eye in translation only. Tops of trees,
+// roofs and ridgelines occlude its points through normal depth testing.
+static UProceduralMeshComponent* NightSky(UCameraComponent& View){
+    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour"),nullptr,LOAD_NoWarn);
+    if(!Material)return nullptr;
+    auto* Part=NewObject<UProceduralMeshComponent>(View.GetOwner());
+    Part->SetupAttachment(&View);
+    Part->SetAbsolute(false,true,true);
+    Part->SetCastShadow(false);
+    Part->SetCanEverAffectNavigation(false);
+    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Part->SetMaterial(0,Material);
+    TArray<FVector> V,N;TArray<FColor> Colours;TArray<int32> I;
+    FRandomStream Rng(1529341);
+    constexpr double Radius=680000.;
+    for(int32 J=0;J<940;++J){
+        const double Angle=Rng.FRand()*UE_TWO_PI,Pitch=.132+.863*Rng.FRand();
+        const double C=FMath::Sqrt(1.-Pitch*Pitch);
+        const FVector Axis(C*FMath::Cos(Angle),C*FMath::Sin(Angle),Pitch);
+        const FVector Centre=Axis*Radius;
+        const double Magnitude=FMath::Square(double(Rng.FRand()));
+        const double Width=Radius*(.00041+.00074*Magnitude);
+        const FVector R=FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal()*Width;
+        const FVector U=FVector::CrossProduct(Axis,R);
+        const uint8 L=uint8(178+77*Magnitude);
+        const FColor Tint=J%7?FColor(L,L,255):FColor(255,L,uint8(.81*L));
+        const int32 K=V.Num();
+        V.Append({Centre-R,Centre-U,Centre+R,Centre+U});
+        for(int32 M=0;M<4;++M){N.Add(FVector::UpVector);Colours.Add(Tint);}
+        I.Append({K,K+1,K+2,K,K+2,K+3});
+    }
+    Part->CreateMeshSection(0,V,I,N,TArray<FVector2D>(),Colours,TArray<FProcMeshTangent>(),false);
+    Part->RegisterComponent();
+    return Part;
 }
 static double Shelter(const ADrivPawn& P){
     const double D=P.Tour.Active?P.Tour.RingAt(P.Metres,P.bReturning):P.bRing3?P.Metres:-1.;
@@ -49,6 +113,9 @@ void FU3Scene::Begin(ADrivPawn& P){
     auto& S=U3::Get();
     S.Apply();
     P.CameraMode=S.Camera;
+    PrepareSky(P,P.Rider.Get());
+}
+void FU3Scene::PrepareSky(AActor& P,USceneComponent* Anchor){
     Key=P.FindComponentByClass<UDirectionalLightComponent>();
     Sky=P.FindComponentByClass<USkyAtmosphereComponent>();
     Fill=P.FindComponentByClass<USkyLightComponent>();
@@ -57,58 +124,74 @@ void FU3Scene::Begin(ADrivPawn& P){
     if(auto* C=P.FindComponentByClass<UVolumetricCloudComponent>())Cloud=Cast<UMaterialInstanceDynamic>(C->GetMaterial());
     TArray<UPointLightComponent*> Lights;
     P.GetComponents(Lights);
-    for(auto* L:Lights)if(L && L->GetAttachParent()==P.Rider && L->LightingChannels.bChannel1)
+    for(auto* L:Lights)if(L && L->GetAttachParent()==Anchor && L->LightingChannels.bChannel1)
         PortraitLights.Add(Bounce{L,L->Intensity});
     auto* Beam=NewObject<USpotLightComponent>(&P);
-    Beam->SetupAttachment(P.Rider);Beam->SetMobility(EComponentMobility::Movable);Beam->SetCastShadows(false);
+    Beam->SetupAttachment(Anchor);Beam->SetMobility(EComponentMobility::Movable);Beam->SetCastShadows(false);
     Beam->SetRelativeLocationAndRotation(FVector(66,0,89),FRotator(-8.,0.,0.));
     Beam->SetInnerConeAngle(13.f);Beam->SetOuterConeAngle(33.f);Beam->SetAttenuationRadius(2750.f);
     Beam->SetLightColor(FLinearColor(.84f,.93f,1.f));Beam->SetIntensity(0.f);Beam->RegisterComponent();Lamp=Beam;
     auto* Back=NewObject<UPointLightComponent>(&P);
-    Back->SetupAttachment(P.Rider);Back->SetMobility(EComponentMobility::Movable);
+    Back->SetupAttachment(Anchor);Back->SetMobility(EComponentMobility::Movable);
     Back->SetRelativeLocation(FVector(-63,0,73));Back->SetCastShadows(false);
     Back->SetAttenuationRadius(118.f);Back->SetLightColor(FLinearColor(1.f,.019f,.004f));
     Back->SetIntensity(0.f);Back->RegisterComponent();Tail=Back;
 }
 
 void FU3Scene::Light(ADrivPawn& P){
+    Illuminate(*P.Cam.Get(),P.Seconds,&P);
+}
+void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     auto& S=U3::Get();
-    const double T=P.Seconds;
-    const double Dt=FMath::Clamp(double(P.GetWorld()->GetDeltaSeconds()),.001,.1);
+    const bool Spain=Ride && Ride->InSpain(),Hamar=Ride && Ride->bHamar;
+    const double Dt=Ride?FMath::Clamp(double(View.GetWorld()->GetDeltaSeconds()),.001,.1):.10;
     const double RideDt=FMath::Clamp(T-Last,0.,.25);
     Last=T;
     static constexpr double Presets[]={5.85,6.47,9.1,12.45,15.8,18.,18.675,19.23,23.4};
     if(First || S.Hour!=PreviousHour || PreviousMode!=S.TimeMode)Day=Presets[S.Hour];
     if(S.TimeMode==1)Day=std::fmod(Day+RideDt*S.Multiplier()/3600.,24.);
-    if(S.TimeMode==2)Day=U3Sky::LocalHour();
+    const FDateTime UTC=FDateTime::UtcNow();
+    if(S.TimeMode==2){
+        Day=U3Sky::LocalHour(UTC);
+        S.LocalMinutes=FMath::Clamp(int32(Day*60.),0,1439);
+    }
     PreviousHour=S.Hour;PreviousMode=S.TimeMode;
     const double Alpha=First?1.:1.-std::exp(-Dt*.79);
     const double Twilight=FMath::Cos((Day-12.55)*PI/12.);
-    const double Height=(P.InSpain()?58.:46.)*Twilight+4.1;
+    double Height=(Spain?58.:46.)*Twilight+4.1;
+    double Azimuth=143.+(Day-18.)*15.+(Spain?6.:Hamar?-6.:0.);
+    if(S.TimeMode==2)U3Sky::SunPosition(UTC,Ride,Height,Azimuth);
     const double Golden=1.-FMath::SmoothStep(6.,28.,Height);
-    const double Moon=1.-FMath::SmoothStep(-9.,3.,Height);
-    const double Azimuth=143.+(Day-18.)*15.+(P.InSpain()?6.:P.bHamar?-6.:0.);
-    const bool Venue=P.bTrack;
-    const double SolarAngle=Venue?69.:FMath::Lerp(FMath::Max(2.4,Height),26.,Moon);
-    const bool SnowOK=!P.InSpain() || P.ElevationAt(P.Metres)>950.;
+    const double Moon=1.-FMath::SmoothStep(-9.,2.,Height);
+    // Reuse the single atmosphere light for a cool moon, avoiding a second
+    // shadow pass. The cycle is illustrative, not a lunar ephemeris.
+    Azimuth+=180.*FMath::SmoothStep(.23,.96,Moon);
+    const bool Venue=Ride && Ride->bTrack && S.TimeMode!=2;
+    const double LunarRise=13.+10.*FMath::SmoothStep(9.,45.,-Height);
+    const double SolarAngle=Venue?69.:FMath::Lerp(FMath::Max(.65,Height),LunarRise,Moon);
+    const bool SnowOK=!Spain || Ride->ElevationAt(Ride->Metres)>950.;
     const auto SkyState=U3Sky::Forecast(S.Weather==7 && !SnowOK?3:S.Weather);
     Cloudiness+=Alpha*(SkyState.Cover-Cloudiness);Fog+=Alpha*(SkyState.Haze-Fog);
     Precip+=Alpha*(SkyState.Precipitation-Precip);Water+=Alpha*(SkyState.Surface-Water);
     Dark+=Alpha*(Moon-Dark);
-    S.Night=float(Dark);S.Shelter=float(U3Sky::Shelter(P));
+    S.Night=float(Dark);S.Shelter=Ride?float(U3Sky::Shelter(*Ride)):0.f;
     S.Rain=float(Precip*(1.-S.Shelter));S.Wet=float(Water*(1.-S.Shelter));
     const double NightLights=FMath::Max(Dark,double(S.Shelter));
-    if(Lamp.IsValid())Lamp->SetIntensity(float(2150.*NightLights));
+    if(Lamp.IsValid())Lamp->SetIntensity(float(3650.*NightLights));
     if(Tail.IsValid())Tail->SetIntensity(float(18.*NightLights));
-    if(Water>.01 || WaterLevel>0 || Roads.Num())Paving(P,float(Water));
+    if(Ride && (Water>.01 || WaterLevel>0 || Roads.Num()))Paving(*Ride,float(Water));
     // Only animate light on weather changes, or at 10 Hz while moving.
     // Use the render clock on pause so the preview of a new setting remains live.
-    const double Now=P.GetWorld()->GetTimeSeconds();
+    const double Now=View.GetWorld()->GetTimeSeconds();
     if(!First && Now-LastLight<.083)return;
     const double Blend=First?1.:1.-std::exp(-FMath::Clamp(Now-LastLight,.001,.25)*1.3);
     LastLight=Now;
     const double MovingShade=1.-.06*Cloudiness*(1.+FMath::Sin(T*.024)+.22*FMath::Cos(T*.062));
-    const double SunPower=FMath::Lerp(57000.,31100.,Golden)*MovingShade*(1.-.858*Cloudiness)*(1.-.945*Dark);
+    const bool Starlight=Dark>.74 && Cloudiness<.55 && Fog<.5;
+    if(Starlight && !Stars.IsValid())Stars=U3Sky::NightSky(View);
+    if(Stars.IsValid() && Stars->IsVisible()!=Starlight)Stars->SetVisibility(Starlight);
+    const double DayPower=FMath::Lerp(57000.,31100.,Golden)*MovingShade*(1.-.858*Cloudiness);
+    const double SunPower=FMath::Lerp(DayPower,3600.*(1.-.45*Cloudiness),Dark);
     for(const auto& R:PortraitLights)if(auto* L=R.Light.Get())
         L->SetIntensity(R.DayLux*float((1.-.96*Dark)*(1.-.43*Cloudiness)));
     const FLinearColor Clear=FMath::Lerp(FLinearColor(1.f,.953f,.875f),FLinearColor(1.f,.657f,.352f),float(Golden));
@@ -120,7 +203,10 @@ void FU3Scene::Light(ADrivPawn& P){
         if(!Aim.Equals(Sun->GetComponentQuat(),1.e-6))Sun->SetWorldRotation(Aim);
         Sun->SetIntensity(FMath::Lerp(Sun->Intensity,float(SunPower),float(Blend)));
         Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(),LightColor,float(Blend)));
-        Sun->SetLightSourceAngle(float(.94+3.25*Cloudiness));
+        Sun->SetLightSourceAngle(float(FMath::Lerp(.94+3.25*Cloudiness,1.52,Dark)));
+        const float Disc=float((1.-.96*Cloudiness)*(1.-.85*Fog));
+        Sun->SetAtmosphereSunDiskColorScale(FMath::Lerp(FLinearColor::White,
+            FLinearColor(.019f,.017f,.012f),float(Dark))*Disc);
         Sun->SetSpecularScale(float(.68+.48*Water));
         Sun->SetDynamicShadowDistanceMovableLight(float(9200.+4100.*S.Shadows));
     }
@@ -130,22 +216,22 @@ void FU3Scene::Light(ADrivPawn& P){
         C->SetVectorParameterValue(TEXT("Layout_WindControls"),FLinearColor(1.48f,.61f,.17f,.91f));
     }
     if(auto* H=Sky.Get()){
-        H->SetSkyLuminanceFactor(FLinearColor(1.05f,1.25f,1.62f)*float(1.-.22*Dark));
+        H->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor(1.05f,1.25f,1.62f),FLinearColor(.28f,.39f,.66f),float(Dark)));
         H->SetMieScatteringScale(float(.0027+.006*Fog));
         H->SetAerialPespectiveViewDistanceScale(float(.48+.8*Fog));
     }
-    if(auto* F=Fill.Get())F->SetIntensity(float(((P.bHamar || P.InSpain())?3.22:2.69)*(1.+.37*Cloudiness)*(1.-.38*Dark)));
+    if(auto* F=Fill.Get())F->SetIntensity(float(((Hamar || Spain)?3.22:2.69)*(1.+.37*Cloudiness)*(1.-.12*Dark)));
     if(auto* F=Mist.Get()){
         F->SetFogHeightFalloff(.046f);
         F->SetFogDensity(float(InitialFog*.91+.0006+.112*Fog*Fog));
-        F->SetStartDistance(float(780.+(P.bLyse?4800.:17900.)*FMath::Pow(1.-Fog,4.)));
+        F->SetStartDistance(float(780.+(Ride && Ride->bLyse?4800.:17900.)*FMath::Pow(1.-Fog,4.)));
         F->SetFogMaxOpacity(float(.48+.514*Fog));
         F->SetFogInscatteringColor(FMath::Lerp(FLinearColor(.51f,.61f,.72f),FLinearColor(.025f,.042f,.105f),float(Dark)));
     }
-    auto& PP=P.Cam->PostProcessSettings;
+    auto& PP=View.PostProcessSettings;
     PP.MotionBlurAmount=S.Blur?.052f:0.f; PP.LensFlareIntensity=0.f; PP.BloomIntensity=.142f;
-    PP.AutoExposureSpeedUp=P.bQuickShots?9.f:2.6f;PP.AutoExposureSpeedDown=P.bQuickShots?8.f:1.45f;
-    PP.bOverride_AutoExposureMinBrightness=true;PP.AutoExposureMinBrightness=float(2.2+Dark*6.7);
+    PP.AutoExposureSpeedUp=Ride && Ride->bQuickShots?9.f:2.6f;PP.AutoExposureSpeedDown=Ride && Ride->bQuickShots?8.f:1.45f;
+    PP.bOverride_AutoExposureMinBrightness=true;PP.AutoExposureMinBrightness=float(2.2+Dark*5.7);
     PP.bOverride_AutoExposureMaxBrightness=true;PP.AutoExposureMaxBrightness=17.f;
     PP.bOverride_ColorGain=true;
     PP.ColorGain=FVector4(1.-.07*Cloudiness-.38*Dark,1.-.02*Cloudiness-.26*Dark,1.+.04*Cloudiness-.05*Dark,1.);
@@ -153,6 +239,7 @@ void FU3Scene::Light(ADrivPawn& P){
     PP.ColorGainHighlights=FVector4(1.046,1.012,.956,1.);
     PP.ColorSaturation=FVector4(1.015,1.009,1.027,1.062-.24*Cloudiness);
     PP.ColorContrast=FVector4(1.,1.,1.,1.045-.026*Fog);
+    if(!Ride)PP.AutoExposureBias=float(.26-.80*Dark);
     PP.VignetteIntensity=.152f;
     First=false;
 }
@@ -204,7 +291,7 @@ void FU3Scene::Paving(ADrivPawn& P,float Wet){
 void FU3Scene::Camera(ADrivPawn& P,const FVector& Base,const FVector& Heading,FVector& Rig,FVector& Aim,double& Field){
     auto& S=U3::Get();
     auto& PP=P.Cam->PostProcessSettings;
-    PP.AutoExposureBias=float(.26-.27*Cloudiness-1.15*Dark-(P.bHamar?.68:.20)*S.Shelter);
+    PP.AutoExposureBias=float(.26-.27*Cloudiness-.80*Dark-(P.bHamar?.68:.20)*S.Shelter);
     if(P.IsPhotoTour() || P.bSideShot || P.VistaMode || (P.bShowcase && !P.bQuickShots && !P.CaptureLimit && !P.bBench))return;
     const int View=P.CameraMode;
     const FVector Up=FVector::UpVector,Side=FVector::CrossProduct(Up,Heading).GetSafeNormal();

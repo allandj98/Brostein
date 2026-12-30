@@ -268,6 +268,7 @@ sealed partial class Course {
         }
         AddNorway(list,oslo);
         AddScenicRoads(list,oslo);
+        AddFlanders(list,oslo);
         foreach(var r in list)r.Check(dir);
         if(File.Exists(Path.Combine(root,"Online.txt"))){
             var catalog=Rutepakker.CachedCatalog();
@@ -278,12 +279,15 @@ sealed partial class Course {
     internal const string TrackId="ghettodromen";
     internal bool IsTrack {get{return Id==TrackId;}}
     internal static bool IsScenicRoad(string id){
-        return id=="hamar-gasbu" || id=="hamar-tangen" || id=="torrox-frigiliana" || id=="torrox-competa" || id=="torrox-gran-vuelta";
+        return id=="calpecosta" || id=="calpevall" || id=="calperates" || id=="hamar-gasbu" || id=="hamar-tangen" || id=="torrox-frigiliana" || id=="torrox-competa" || id=="torrox-gran-vuelta";
     }
     static void AddScenicRoads(List<Course> list,string project){
         var loops=new[]{
             new {id="hamar-gasbu",title="Hamar · Gåsbubakken",rows=16193,via="Vikingskipet · Ingeberg · Korslund · Gåsbu · Hamar"},
             new {id="hamar-tangen",title="Hamar · Tangenrunden",rows=39764,via="Vikingskipet · Stange · Tangen · Romedal · Gåsbu"},
+            new {id="calpecosta",title="Calpe · La Fustera",rows=13411,via="Calp · La Fustera · Benissa · Calp"},
+            new {id="calpevall",title="Calpe · Vall de Pop",rows=26918,via="Calp · Moraira · Teulada · Gata · Llíber · Xaló · Calp"},
+            new {id="calperates",title="Calpe · Coll de Rates",rows=37188,via="Calp · Xaló · Parcent · Coll de Rates · Tàrbena · Altea la Vella · Calp"},
             new {id="torrox-frigiliana",title="Nerja og Frigiliana",rows=15354,via="Camping El Pino · Nerja · Frigiliana · Torrox"},
             new {id="torrox-competa",title="Algarrobo og Cómpeta",rows=22977,via="Camping El Pino · Algarrobo · Sayalonga · Cómpeta"},
             new {id="torrox-gran-vuelta",title="Gran Vuelta",rows=34086,via="El Pino · Nerja · Frigiliana · Torrox · Cómpeta · Algarrobo"}
@@ -303,8 +307,29 @@ sealed partial class Course {
             list.Add(ride);
         }
     }
+    internal static bool IsFlanders(string id){
+        return id=="rvvblue" || id=="rvvyellow" || id=="rvvred";
+    }
+    static void AddFlanders(List<Course> list,string project){
+        var loops=new[]{
+            new {id="rvvblue",title="Blue Loop",rows=40201,via="Oude Kwaremont · Paterberg · Koppenberg · Taaienberg"},
+            new {id="rvvyellow",title="Yellow Loop",rows=51001,via="Wannegem-Lede · Paddestraat · Volkegemberg"},
+            new {id="rvvred",title="Red Loop",rows=57901,via="Muur van Geraardsbergen · Bosberg · Berendries · Eikenberg"}
+        };
+        foreach(var loop in loops){
+            string file=Path.Combine(project,"Content","DrivData",loop.id+".csv");
+            var points=ReadNorwayProfile(file,loop.rows,loop.rows);
+            if(points==null)continue;
+            var ride=NorwayRoad(new Course{Id=loop.id,Title=loop.title,Region="Belgia",
+                Type="Ronde van Vlaanderen",Project=project,Data=file,Photo=loop.id,Params=" -DrivNorge="+loop.id,
+                Description="Centrum Ronde van Vlaanderen · Oudenaarde · "+loop.via},points);
+            // Unreal uses X east and Y south. The route picker expects north up.
+            for(int i=0;i<ride.North.Length;i++)ride.North[i]=-ride.North[i];
+            list.Add(ride);
+        }
+    }
     internal static bool IsNorwayAddition(string id){
-        return IsScenicRoad(id) || id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
+        return IsFlanders(id) || IsScenicRoad(id) || id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
     }
     // Match the per-road station limits in the Unreal route loader.
     static double[][] ReadNorwayProfile(string path,int minRows=8000,int maxRows=35001){

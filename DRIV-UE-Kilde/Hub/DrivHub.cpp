@@ -32,6 +32,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Dom/JsonObject.h"
 #include "UnrealClient.h"
+#include "RenderingThread.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/FileManager.h"
@@ -148,8 +149,26 @@ bool StartOnce(bool Paused,bool Available,bool Handled){
     Armed=false;
     return true;
 }
+// Never tear down a world during a Slate event. Stop drawing the 3D view,
+ // let the ticker drain outstanding work, and then let the engine exit normally.
+ static int32 PendingShutdown=0;
+ static void RequestDrivExit(){
+    if(PendingShutdown==0)PendingShutdown=1;
+ }
+ static bool PumpShutdown(){
+    if(!PendingShutdown)return false;
+    if(PendingShutdown==1){
+        if(GEngine && GEngine->GameViewport)GEngine->GameViewport->bDisableWorldRendering=true;
+        ++PendingShutdown;
+    }else if(PendingShutdown==2){
+        ++PendingShutdown;
+        FlushRenderingCommands();
+        FPlatformMisc::RequestExit(false);
+    }
+    return true;
+ }
 void Leave(bool Error){
-    if(!OnRoad){FPlatformMisc::RequestExit(false);return;}
+    if(!OnRoad){RequestDrivExit();return;}
     Leaving=true;Failed|=Error;Armed=false;QATarget=0.;
     QAChoice=QAPending=0;QARate=1;QAAssisted=false;QARideSeconds=0.;
 }
@@ -231,13 +250,13 @@ static void Travel(bool Riding){
             !Parameters.Contains(TEXT("-DrivGroupPort="));
         Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
         FSlateApplication::Get().SetAllUserFocusToGameViewport();
-        GEngine->SetMaxFPS(0.f);
+        GEngine->SetMaxFPS(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))?30.f:60.f);
     }else{
         Leaving=OnRoad=Armed=Ready=false;
         U2::Coach().RestorePreset();
         Returning=true;
         Parameters.Empty();Prepared.Empty();
-        GEngine->SetMaxFPS(45.f);
+        GEngine->SetMaxFPS(FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))?30.f:45.f);
     }
     const FString Mode=Riding?WorldMode:FString(TEXT("DrivGameMode"));
     UGameplayStatics::OpenLevel(Current,FName(TEXT("/Engine/Maps/Entry")),true,TEXT("game=/Script/DrivOslo.")+Mode);

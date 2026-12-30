@@ -13,6 +13,7 @@ $icon = Join-Path $repo 'DRIV-Start\Modell\DRIV.ico'
 # Share route selection and verified lazy downloads with the native launcher.
 $sources = @("$source\Update\Trust.cs", "$source\Update\Manifest.cs", "$source\Cloud\DrivCloud.cs",
              "$launcher\Program.cs", "$launcher\Window.cs", "$launcher\Live.cs", "$launcher\Content.cs",
+             "$launcher\Garage.cs", "$launcher\Landing.cs", "$launcher\RouteLibrary.cs",
              "$PSScriptRoot\Portable.cs")
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /main:Portable `
     /r:System.Security.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll `

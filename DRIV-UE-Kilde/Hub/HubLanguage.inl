@@ -22,7 +22,10 @@ static FString LocalisePart(const FString& Source){
     { TEXT("~NORGE"), TEXT("NORWAY") },
     { TEXT("Norge"), TEXT("Norway") },
     { TEXT("~SPANIA"), TEXT("SPAIN") },
+    { TEXT("~BELGIA"), TEXT("BELGIUM") },
     { TEXT("Spania"), TEXT("Spain") },
+    { TEXT("Belgia"), TEXT("Belgium") },
+    { TEXT("Asfalt + brostein"), TEXT("Paved + cobbles") },
     { TEXT("Nerja og Frigiliana"), TEXT("Nerja and Frigiliana") },
     { TEXT("Algarrobo og Cómpeta"), TEXT("Algarrobo and Cómpeta") },
     { TEXT("~RUNDELENGDE"), TEXT("LAP LENGTH") },
@@ -705,6 +708,7 @@ static FString LocalisePart(const FString& Source){
     static const FTranslation Parts[]={
     { TEXT("NORGE"), TEXT("NORWAY") },
     { TEXT("SPANIA"), TEXT("SPAIN") },
+    { TEXT("BELGIA"), TEXT("BELGIUM") },
     { TEXT("VELODROM"), TEXT("VELODROME") },
     { TEXT("FJELL OG UTFORKJØRING"), TEXT("MOUNTAIN AND DESCENT") },
     { TEXT("FJELLOVERGANG"), TEXT("MOUNTAIN PASS") },

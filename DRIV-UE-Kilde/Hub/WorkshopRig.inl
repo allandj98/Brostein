@@ -32,7 +32,8 @@ namespace WorkshopRig
 
     static void Pose(const FDrivRiders& Model,FVector Hip,double Bend,FVector Left,
                      FVector Right,double Nod,bool Pumping,TArray<FVector> (&P)[2],
-                     TArray<FVector> (&N)[2],TArray<int32> (&Indices)[2])
+                     TArray<FVector> (&N)[2],TArray<int32> (&Indices)[2],
+                     const FVector* FittingAnkle=nullptr,double WristAngle=0.)
     {
         const FDrivMotion& Clip=Model.Clip;
         if(Clip.Verts!=23563 || Clip.Split!=118650 || Clip.Shirt!=22804 || !Clip.Faces) return;
@@ -143,23 +144,30 @@ namespace WorkshopRig
             const FVector Grip=Side?Right:Left;
             const FVector GripRest(54.,S*19.65,85.7);
             const int32 Arm=102054+10938*Side;
-            const FVector Wrist=Grip+Turn.Apply(FVector(49.5,S*19.8,90.8)-GripRest);
+            // The hand closes over the dial. Move the IK wrist pivot with
+            // the glove while the fingers roll it through a short arc.
+            const FBasis Palm(FittingAnkle && Side?WristAngle:0.);
+            const FVector Wrist=Grip+Palm.Apply(FVector(49.5,S*19.8,90.8)-GripRest);
             Limb(Arm,32,18,21,Wrist,FVector(.72*S,1.,-.13),false);
             for(int32 K=Arm+3456;K<Arm+5658;++K)
             {
                 const int32 I=Id(K);
-                P[0][I]=Grip+Turn.Apply(Source[I]-GripRest);
-                N[0][I]=Turn.Apply(Normals[I]);
+                P[0][I]=Grip+Palm.Apply(Source[I]-GripRest);
+                N[0][I]=Palm.Apply(Normals[I]);
             }
-            const FVector Ankle(Hip.X+(Pumping?12.:18.)*S,Pumping?12.:55.,
-                                (Pumping?2.25:.53)+(Side?3.20:3.45));
+            const FVector Ankle=FittingAnkle?
+                (Side?*FittingAnkle:FVector(Hip.X-14.,31.,3.98)):
+                FVector(Hip.X+(Pumping?12.:18.)*S,Pumping?12.:55.,
+                        (Pumping?2.25:.53)+(Side?3.20:3.45));
             const FVector ShoeRest=Limb(96774+10938*Side,40,22,16,Ankle,FVector(.38*S,-1.,0.),true);
             const FBasis Shoe(Side?.115:.252);
             // The first 360 corners in each shoe group belong to the pedal.
             for(int32 K=87258+3240*Side;K<90138+3240*Side;++K)
             {
                 const int32 I=Id(K);
-                P[0][I]=Ankle+Shoe.Apply(Source[I]-ShoeRest);
+                // The close-up uses a separate hollow shoe and sock. Collapse
+                // just the original right shoe, leaving the pedal on its crank.
+                P[0][I]=FittingAnkle && Side?Ankle:Ankle+Shoe.Apply(Source[I]-ShoeRest);
                 N[0][I]=Shoe.Apply(Normals[I]);
             }
         }

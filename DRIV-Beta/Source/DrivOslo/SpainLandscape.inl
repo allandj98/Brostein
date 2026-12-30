@@ -100,9 +100,85 @@ namespace Relief
         Sea.Submit(Part,0,Paint);
     }
 
-    static bool Ground(UProceduralMeshComponent* Part,UMaterialInterface* Paint,const FHeader& Info,
-                       const uint8* Samples,const uint8* Faces)
+    // Keep distant colour, exposed strata and vegetation in the same world
+    // coordinates across tile boundaries, independently of mesh submission order.
+    static uint32 SurfaceHash(int32 X,int32 Y)
     {
+        uint32 V=uint32(X)*0x9e3779b1u+uint32(Y)*0x85ebca77u;
+        V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;
+        return V^(V>>16);
+    }
+
+    static double Cover(double X,double Y)
+    {
+        const int32 A=FMath::FloorToInt(X),B=FMath::FloorToInt(Y);
+        const double U=X-A,V=Y-B;
+        auto Sample=[](int32 I,int32 J){return (SurfaceHash(I,J)&65535u)/65535.;};
+        const double T=U*U*(3.-2.*U);
+        return FMath::Lerp(FMath::Lerp(Sample(A,B),Sample(A+1,B),T),
+                           FMath::Lerp(Sample(A,B+1),Sample(A+1,B+1),T),V*V*(3.-2.*V));
+    }
+
+    static FColor BlendSierra(FColor A,FColor B,double Weight)
+    {
+        const double T=FMath::Clamp(Weight,0.,1.);
+        return FColor(uint8(A.R+(double(B.R)-A.R)*T),uint8(A.G+(double(B.G)-A.G)*T),
+                      uint8(A.B+(double(B.B)-A.B)*T));
+    }
+
+    // A cluster of overlapping crowns or flat, broken limestone blocks. All
+    // coordinates are relative to the actual DEM sample, never the road height.
+    static void Scatter(FBatch& Mesh,const FVector& P,const FVector& Normal,
+                        uint32 Seed,bool Rock,bool Tree,FColor Tint)
+    {
+        const FVector Up=FVector::UpVector;
+        const double Phase=(Seed&255u)*.0245436926;
+        const FVector U=Rock?FVector::CrossProduct(Up,Normal).GetSafeNormal():
+                             FVector(FMath::Cos(Phase),FMath::Sin(Phase),0.);
+        const FVector V=FVector::CrossProduct(Up,U);
+        const double Scale=.75+((Seed>>9)&63u)*.014;
+        const double Width=Scale*(Rock?3.15:Tree?2.8:1.19);
+        const double Rise=Scale*(Rock?2.62:Tree?4.36:1.26);
+        const int32 N=Rock?5:6;
+        const int32 Base=Mesh.Points.Num();
+        const FVector Mid=P+Up*(.62*Rise);
+        Mesh.Vertex(P+Up*Rise+U*(Width*.19),Up,Shade(Tint,1.16));
+        Mesh.Vertex(P-Up*Width,-Up,Shade(Tint,.55));
+        for(int32 J=0;J<N;++J){
+            const double Angle=J*(UE_TWO_PI/N)+Phase*.16;
+            const FVector Axis=U*FMath::Cos(Angle)+V*FMath::Sin(Angle);
+            const FVector Delta=(U*FMath::Cos(Angle)+V*(FMath::Sin(Angle)*(Rock?.61:.84)))*Width;
+            const double Var=((Seed>>(J*4))&15u)/15.;
+            const FVector Edge=Mid+Delta*(.76+.33*Var)+Up*(Rise*(.28*Var-.16));
+            Mesh.Vertex(Edge,(Axis+Up*.27).GetSafeNormal(),Shade(Tint,.84+.22*Var));
+            if(Rock){
+                const FVector Ledge=Edge+Delta*.13-Up*(Rise*.72);
+                Mesh.Vertex(Ledge,Axis,Shade(Tint,.64+.16*Var));
+            }
+            const int32 I=Base+2+J*(Rock?2:1),K=Base+2+((J+1)%N)*(Rock?2:1);
+            Mesh.Indices.Append({Base,K,I});
+            if(Rock)Mesh.Indices.Append({I,K,K+1,I,K+1,I+1,Base+1,I+1,K+1});
+            else Mesh.Indices.Append({Base+1,I,K});
+        }
+    }
+
+    static FIntPoint SierraCell(double X,double Y)
+    {
+        return FIntPoint(FMath::FloorToInt(X/16.),FMath::FloorToInt(Y/16.));
+    }
+
+    static bool Ground(UProceduralMeshComponent* Part,UMaterialInterface* Paint,const FHeader& Info,
+                       const uint8* Samples,const uint8* Faces,const TArray<FVector>& Path,bool Calpe)
+    {
+        // Protect hairpins and the return leg as well as the current road.
+        // Foliage within this corridor comes from the streamed vegetation pack.
+        TSet<FIntPoint> Clear;
+        for(int32 I=0;I<Path.Num();I+=3){
+            const auto Cell=SierraCell(Path[I].X*.01,Path[I].Y*.01);
+            for(int32 DX=-1;DX<=1;++DX)for(int32 DY=-1;DY<=1;++DY)
+                Clear.Add(FIntPoint(Cell.X+DX,Cell.Y+DY));
+        }
+        int32 Clusters=0;
         FBatch Mesh;
         TArray<int32> Map,Used;
         Map.Init(INDEX_NONE,Info.Vertices);
@@ -125,7 +201,7 @@ namespace Relief
         int32 Previous=INDEX_NONE;
         for(int32 I=0;I<Info.Triangles;++I)
         {
-            int32 Ids[3];
+            int32 Ids[3],Mapped[3];
             FMemory::Memcpy(Ids,Faces+12*I,sizeof(Ids));
             for(int32 K=0;K<3;++K)
             {
@@ -141,6 +217,7 @@ namespace Relief
                         if(Cell<Previous || ++Tiles>256) return false;
                         Draw();
                         Previous=Cell;
+                        Clusters=0;
                     }
                 }
                 int32& Local=Map[Id];
@@ -148,11 +225,45 @@ namespace Relief
                 {
                     const FVector N=FVector(Row.NX,Row.NY,Row.NZ).GetSafeNormal();
                     if(N.IsNearlyZero() || N.Z<0.) return false;
-                    Local=Mesh.Vertex(FVector(Row.X,Row.Y,.05*Row.Z-100.),N,FColor(Row.R,Row.G,Row.B));
+                    const FVector P(Row.X,Row.Y,.05*Row.Z-100.);
+                    const uint32 S=SurfaceHash(Row.X,Row.Y);
+                    FColor Base(Row.R,Row.G,Row.B);
+                    FVector Normal=N;
+                    // Keep waterways, white towns, lawns and beaches unchanged.
+                    if(P.Z>8. && Row.R<199 && Row.G>Row.B && (Row.B<113 || N.Z<.948)){
+                        const double Broad=Cover(.012*P.X+.005*P.Y,.009*P.Y-.004*P.X);
+                        const double Grain=Cover(.053*P.X,.048*P.Y);
+                        const double Slope=FMath::Sqrt(FMath::Max(0.,1.-N.Z*N.Z));
+                        const double Knobs=.64*Broad+.36*Grain;
+                        const double Limestone=FMath::SmoothStep(.265,.60,Slope+.28*(Knobs-.43));
+                        const double Bedding=FMath::Sin(P.Z*.39+.036*P.X-.061*P.Y+Broad*6.);
+                        const double Vein=FMath::SmoothStep(.44,.99,Bedding);
+                        const double Grove=FMath::SmoothStep(.25,.72,Knobs+.14*N.X-.001*FMath::Max(0.,P.Z-1140.));
+                        const FColor Foliage=Calpe?FColor(62,88,56):FColor(93,112,59);
+                        const FColor Stone=Calpe?FColor(188,166,135):FColor(175,145,115);
+                        Base=BlendSierra(Base,Foliage,Grove*.64);
+                        Base=BlendSierra(Base,Shade(Stone,.83+.29*Vein),Limestone*.81);
+                        Base=Shade(Base,.85+.22*Grain+.10*Broad-.085*Grove+.10*((S>>20)&255u)/255.);
+                        const double Flake=Limestone*(.07+.12*Vein);
+                        Normal=(N+FVector((int32(S&255u)-128)*.0078125*Flake,
+                                          (Grain-.5)*Flake*1.7,0.)).GetSafeNormal();
+                        const bool Rock=Limestone>.37 && Grain>.37;
+                        const bool Tree=!Rock && Grove>.56 && Row.R<145;
+                        const int32 Cell=((int32(Row.X)+32768)/4096)*64+(int32(Row.Y)+32768)/4096;
+                        if(Cell==Previous && Clusters<1350 && P.Z>24. && N.Z>.54 &&
+                           (S&255u)<(Rock?29u:Tree?20u:6u) && !Clear.Contains(SierraCell(P.X,P.Y))){
+                            const FColor Ink=Rock?Shade(Stone,.76+.23*Grain):
+                                Tree?FColor(55,90,52):FColor(103,114,57);
+                            Scatter(Mesh,P,N,S>>6,Rock,Tree,Shade(Ink,.86+.25*Broad));
+                            ++Clusters;
+                        }
+                    }
+                    Local=Mesh.Vertex(P,Normal,Base);
                     Used.Add(Id);
                 }
-                Mesh.Indices.Add(Local);
+                Mapped[K]=Local;
             }
+            Mesh.Indices.Append({Mapped[0],Mapped[1],Mapped[2]});
         }
         Draw();
         return true;
@@ -228,11 +339,12 @@ namespace Relief
     }
 }
 
-static bool Horizon(UProceduralMeshComponent* Part,const TArray<FVector>& Path,UMaterialInterface* Paint)
+static bool Horizon(UProceduralMeshComponent* Part,const TArray<FVector>& Path,UMaterialInterface* Paint,bool Calpe)
 {
     if(!Part || !Paint || Path.IsEmpty()) return false;
-    FString Filename=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData/torrox-relief.bin");
-    if(!FPaths::FileExists(Filename)) Filename=FPaths::ProjectContentDir()/TEXT("DrivData/torrox-relief.bin");
+    const FString ReliefFile=Calpe?TEXT("calpe-relief.bin"):TEXT("torrox-relief.bin");
+    FString Filename=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData")/ReliefFile;
+    if(!FPaths::FileExists(Filename)) Filename=FPaths::ProjectContentDir()/TEXT("DrivData")/ReliefFile;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Filename));
     if(!Reader) return false;
     const int64 Size=Reader->TotalSize();
@@ -255,9 +367,22 @@ static bool Horizon(UProceduralMeshComponent* Part,const TArray<FVector>& Path,U
     for(float Value:Details)
         if(!FMath::IsFinite(Value) || FMath::Abs(Value)>36000.f) return false;
     Part->SetCastShadow(false);
-    if(!Relief::Ground(Part,Paint,Info,Terrain.GetData(),Terrain.GetData()+12*Info.Vertices)) return false;
+    if(!Relief::Ground(Part,Paint,Info,Terrain.GetData(),Terrain.GetData()+12*Info.Vertices,Path,Calpe)) return false;
     const float* Houses=Details.GetData()+Info.Coast;
-    Relief::Mediterranean(Part,Paint,Details.GetData(),Info.Coast);
+    if(Calpe){
+        // The irregular coves at Ifac are cut into the terrain from the coastline.
+        // Keep the whole sheet at zero so islands and headlands occlude it.
+        Relief::FBatch Water;
+        for(int I=0;I<=360;++I)for(int J=0;J<=360;++J){
+            double X=I==0?-60000.:I==360?60000.:100.*(I-180);
+            double Y=J==0?-60000.:J==360?60000.:100.*(J-180);
+            const double Ripple=.05*FMath::Sin(.04*I+.41*J)+.025*FMath::Sin(1.21*I+J);
+            const double T=FMath::SmoothStep(0.,5700.,Y-X-10300.);
+            int32 Id=Water.Vertex(FVector(X,Y,0.),FVector::UpVector,Relief::Shade(FColor(38,uint8(156.-72.*T),uint8(170.-42.*T)),.97+Ripple));
+            if(I && J)Water.Indices.Append({Id-362,Id-361,Id,Id-362,Id,Id-1});
+        }
+        Water.Submit(Part,0,Paint);
+    }else Relief::Mediterranean(Part,Paint,Details.GetData(),Info.Coast);
     return Relief::Villages(Part,Paint,Houses,Info.Houses) &&
            Relief::Orchards(Part,Paint,Houses+7*Info.Houses,Info.Trees);
 }

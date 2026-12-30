@@ -140,6 +140,16 @@ struct Footprint
         Ground=Number(P+20);
         Top=Number(P+24);
         Corners=P+28;
+        // Vary limewash and ochre on pale dwellings, leaving mapped
+        // brick, brightly painted buildings and industrial materials alone.
+        if(Style==0 && Plaster.R>217 && Plaster.G>201 && Plaster.B>178){
+            const uint32 Pigment=(U32(Corners)^U32(Corners+4))%13u;
+            if(Pigment<5u){
+                constexpr uint32 Lime[]={0xF1C7A3,0xDDB795,0xECD4A8,0xD8DCCB,0xE9B991};
+                Plaster=Tone(Lime[Pigment]);
+            }
+            if(!Pitched && Pigment%3u==0u)Roof=Tone(0xB76C4D);
+        }
         return Bottom>-200. && Bottom<Ground && Ground<Top && Top<1500.;
     }
     uint32 Size() const {return 28u+8u*Count+3u*(Count-2u);}
@@ -149,7 +159,7 @@ struct Footprint
         return V(Number(Q),Number(Q+4),Height);
     }
 
-    bool Build(Geometry& G) const
+    bool Build(Geometry& G,uint64 Detailed) const
     {
         const C Shadow=Multiply(Plaster,.69);
         for(uint32 J=0;J<Count;++J)
@@ -158,6 +168,31 @@ struct Footprint
             if(!Bounded(A) || !Bounded(B)) return false;
             const V H=Z*(Top-Bottom);
             G.Quad(A,B,B+H,A+H,V::CrossProduct(B-A,Z),Shadow,Plaster);
+            // Elevations viewed across a hairpin may never face a nearby
+            // roadway. Give these blank sides a very small distant LOD,
+            // leaving every fully modelled opening to its detailed packet.
+            if(Style==0u && Floors>=2u && (Detailed&(uint64(1)<<J))==0 &&
+                (B-A).SizeSquared()>49. && Top-Ground>5.3){
+                const double Width=(B-A).Size();
+                const V Axis=(B-A)/Width,Out=V::CrossProduct(Axis,Z);
+                const V Mid=(A+B)*.5+Out*.045+Z*(Top-Bottom);
+                const C Glass=Tone(0x425B66),Sky=Tone(0x8DA8A8);
+                const double Storey=(Top-Ground)/Floors;
+                const bool High=Floors>=4;
+                const int32 Levels=High?FMath::Min(int32(Floors)-1,6):1;
+                const double Span=FMath::Min(Width*.34,High?9.:5.8);
+                for(int32 K=0;K<Levels;++K){
+                    const V Level=Mid-Z*(Storey*(K+.53));
+                    if(High){
+                        G.Panel(Level,Axis*Span,Z*.54,Out,Glass,Sky);
+                        G.Panel(Level-Z*.68+Out*.024,Axis*(Span+.3),Z*.11,Out,
+                                Multiply(Plaster,.62),Plaster);
+                    }else if((J%2)==0){
+                        for(int32 Side:{-1,1})
+                            G.Panel(Level+Axis*(Span*.59*Side),Axis*.63,Z*.66,Out,Glass,Sky);
+                    }
+                }
+            }
         }
         if(Pitched)
         {
@@ -215,7 +250,7 @@ static void Lettering(Geometry& G,V Origin,V Out,double Width,double MaxUnit,
 
 // Narrow faces keep their original widths. Balcony bays are distributed
 // between the corners instead of stamping the same shop at fixed intervals.
-static void Facade(Geometry& G,const Footprint& B,const uint8* Record)
+static void Facade(Geometry& G,const Footprint& B,const uint8* Record,bool Calpe)
 {
     const uint32 J=Record[4],Strokes=Record[5],Seed=U32(Record+8);
     const bool Entrance=Record[6]!=0,Space=Record[7]!=0;
@@ -244,12 +279,77 @@ static void Facade(Geometry& G,const Footprint& B,const uint8* Record)
     const bool Factory=B.Style==1u;
     const int32 Bays=FMath::Clamp(int32(Width/(Factory?5.2:Near?3.35:4.1)),1,Near?24:16);
     const double Step=Width/Bays;
+    // Continuous apartment terraces replace the denser individual iron balconies.
+    // Project only where the surveyed footprint leaves room along the street.
+    const bool Residence=Near && B.Style==0u && Width>3.6 && G.P.Num()<135000;
+    const bool Tower=Residence && Rows>=4 && Width>=6. && Width<82. && !B.Pitched;
+    const bool Terrace=Tower && Space && Step>=2.6;
+    const bool Village=Residence && Close && Rows<=3 && Width<27.;
+    const C Trim=(Seed%3u==0u)?Tone(Calpe?0x197675:0x276EB0):
+        Seed%3u==1u?Tone(Calpe?0x365878:0x286556):Tone(Calpe?0xBF5842:0x9B4935);
+    const C Stone=Tone(0xD9C2A2),Recess=Tone(0x4A565C);
     if(Near)
     {
         Pane(0.,.024,.015,Width,.94,Multiply(B.Plaster,.52),Multiply(B.Plaster,.69));
         Pane(0.,.028,Height-.16,Width,.26,Light,B.Plaster);
         Pane(0.,.04,Height-.026,Width+.04,.092,B.Roof,B.Roof);
         G.Panel(Pt(0.,.081,Height+.022),Right*(Width*.5),Out*.09,Z,B.Roof,B.Roof);
+    }
+    if(Residence && !B.Pitched){
+        // Capped parapet and a recessed rooftop stairwell with louvres.
+        const double Cap=Tower?.68:.32;
+        Pane(0.,.032,Height+Cap*.5,Width,Cap,Light,B.Plaster);
+        Pane(0.,.065,Height+Cap,Width,.095,Stone,Frame);
+        G.Panel(Pt(0.,-.05,Height+Cap+.047),Right*(Width*.5),Out*.118,Z,Frame,Frame);
+        if(Entrance && Tower && Width>9. && B.Count==4u){
+            const V Back=B.At((J+1u)%B.Count,0.)-P1;
+            if(V::DotProduct(Back,Out)<-5. && FMath::Abs(V::DotProduct(Back,Right))<2.){
+                const double Offset=(Seed&1u)?.16*Width:-.16*Width;
+                const V RoofBase=Pt(Offset,-1.94,Height);
+                G.Box(RoofBase+Z*1.08,Right*1.65,Out*1.12,Z*1.08,B.Plaster);
+                G.Box(RoofBase+Z*2.19,Right*1.79,Out*1.26,Z*.072,Frame);
+                Pane(Offset,-.802,Height+1.44,1.72,.64,Recess,Iron);
+                for(int32 Sl=0;Sl<4;++Sl)
+                    Pane(Offset,-.788,Height+1.2+.16*Sl,1.72,.043,Stone,Frame);
+            }
+        }
+    }
+    if(Village){
+        if(Space && G.P.Num()<108000){
+            // Curved terracotta cap tiles, alternating lips and mortar seams.
+            const double Eave=Height+(B.Pitched?.03:.33);
+            const V Along=Right*(Width*.5);
+            const V Lip=Pt(0.,.255,Eave);
+            G.Panel(Lip-Z*.116,Along,Out*.235,-Z,Multiply(Terra,.56),Terra);
+            G.Panel(Lip-Z*.048,Along,Z*.076,Out,Multiply(Terra,.63),Terra);
+            const int32 Tiles=FMath::Clamp(int32(Width/.28),5,72);
+            for(int32 Index=0;Index<Tiles;++Index){
+                const double X=Width*((Index+.5)/Tiles-.5);
+                const V A=Pt(X,.268,Eave),Tip=A+Z*.067;
+                const V Half=Right*(Width*.49/Tiles);
+                const C Tile=Multiply(Terra,.88+.066*((Index*7+Seed)%5u));
+                G.Tri(A-Half,A+Half,Tip,Tile,Out);
+                const V Run=Z*.09-Out*.325;
+                G.Quad(A-Half,Tip,Tip+Run,A-Half+Run,Z,Tile,Multiply(Tile,1.08));
+                G.Quad(Tip,A+Half,A+Half+Run,Tip+Run,Z,Multiply(Tile,.79),Tile);
+            }
+            if(Entrance && !B.Pitched && B.Count==4u && Width>6.){
+                const double Side=(Seed&1u)?.27:-.27;
+                const V Vent=Pt(Width*Side,-1.,Height);
+                G.Box(Vent+Z*.594,Right*.29,Out*.285,Z*.61,B.Plaster);
+                G.Box(Vent+Z*1.28,Right*.25,Out*.23,Z*.10,Dark);
+                G.Box(Vent+Z*1.41,Right*.37,Out*.36,Z*.058,Terra);
+            }
+        }
+        // Warm stone plinth with a glazed ceramic border and a bracketed downpipe.
+        Pane(0.,.039,.28,Width,.54,Multiply(Stone,.66),Stone);
+        Pane(0.,.045,.56,Width,.066,Trim,Trim);
+        if(Entrance && !Shop && Space && Width>4.8){
+            const double EdgeX=((Seed&1u)!=0u?1.:-1.)*(Width*.5-.24);
+            G.Box(Pt(EdgeX,.13,1.45),Right*.053,Out*.046,Z*1.46,Multiply(B.Roof,.72));
+            for(double ClampH:{.62,2.32})
+                Pane(EdgeX,.183,ClampH,.145,.046,Iron,Iron);
+        }
     }
     if(B.Style==3u && Entrance && Width>4.)
     {
@@ -268,12 +368,26 @@ static void Facade(Geometry& G,const Footprint& B,const uint8* Record)
     {
         const double H=Floor*K;
         if(K && Near && !Factory) Pane(0.,.018,H,Width,.115,Light,B.Plaster);
+        if(K && Terrace){
+            const double Span=Width*.5-.16;
+            const V Mid=Pt(0.,.425,H);
+            G.Panel(Mid,Right*Span,Out*.425,Z,Light,Frame);
+            G.Panel(Mid-Z*.126,Right*Span,Out*.425,-Z,Multiply(B.Plaster,.58),Light);
+            Pane(0.,.85,H-.061,Span*2.,.135,Stone,Frame);
+            Pane(0.,.835,H+.447,Span*2.,.874,Tone(0x335866),Tone(0x84B5BA));
+            Pane(0.,.852,H+.91,Span*2.,.064,Iron,Frame);
+            for(int32 EndSign:{-1,1}){
+                const V Edge=Mid+Right*(Span*EndSign);
+                G.Panel(Edge+Z*.45,Out*.425,Z*.46,Right*EndSign,Trim,Frame);
+                G.Panel(Edge-Z*.06,Out*.425,Z*.071,Right*EndSign,Stone,Frame);
+            }
+        }
         for(int32 L=0;L<Bays;++L)
         {
             const uint32 Mix=Seed+uint32(L)*9733u+uint32(K)*577u;
             const double X=(L+.5-Bays*.5)*Step;
             const bool Entry=K==0 && (Shop || (Entrance && L==Door));
-            const bool Balcony=K>0 && Near && !Factory && (L+Seed+K)%3!=0 && Step>2.3;
+            const bool Balcony=K>0 && Near && !Factory && (Terrace || (L+Seed+K)%3!=0) && Step>2.3;
             const double W=FMath::Min(Entry && Shop ? 3.3 : Factory?2.68:1.49,
                                        Step*(Entry?.84:Balcony?.65:.50));
             const double Sill=Entry?-.27:Balcony?.12:Factory?Floor*.58:.81;
@@ -285,6 +399,13 @@ static void Facade(Geometry& G,const Footprint& B,const uint8* Record)
             if(Near) Pane(X,.036,Y,W+.17,GlassHeight+.16,Multiply(B.Plaster,.65),Frame);
             Pane(X,.052,Y,W,GlassHeight,Opaque,Entry && !Shop?Wood:Glass);
             if(!Near) continue;
+            if(Close && !Entry && !Factory && G.P.Num()<135000){
+                Pane(X,.066,Y+GlassHeight*.37,W*.976,GlassHeight*.18,Glass,Multiply(Glass,1.27));
+                Pane(X,.078,Y+GlassHeight*.239,W,.038,Frame,Light);
+                Pane(X,.092,Y-GlassHeight*.503,W+.115,.059,Stone,Frame);
+                // Sky reflections break the uniform tint across a block.
+                if(Mix%4u==0u)Pane(X-W*.31,.071,Y,W*.135,GlassHeight*.86,Glass,Multiply(Glass,1.38));
+            }
             if(Close && !Entry && Mix%5==0)
                 Pane(X,.069,Y+GlassHeight*.33,W,GlassHeight*.34,Light,Frame);
             if(W>1.11 && (!Entry || Shop))
@@ -301,6 +422,81 @@ static void Facade(Geometry& G,const Footprint& B,const uint8* Record)
             }
             if(!Entry && !Factory)
                 Pane(X,.084,H+Sill-.04,W+.24,.105,Multiply(B.Plaster,.62),Frame);
+            if(K && Terrace){
+                Pane(X,.848,H+.46,.045,.9,Light,Frame);
+                if(L>0){
+                    const double Joint=X-Step*.5;
+                    Pane(Joint,.853,H+.455,.079,.926,Iron,Frame);
+                    if((L+Seed)%2u==0u){
+                        const double Fin=FMath::Min(Floor-.16,Height-H);
+                        G.Panel(Pt(Joint,.427,H+Fin*.5),Out*.416,Z*(Fin*.5),Right,Light,Frame);
+                        G.Panel(Pt(Joint-.065,.427,H+Fin*.5),Out*.416,Z*(Fin*.5),-Right,Light,Frame);
+                        Pane(Joint-.0325,.85,H+Fin*.5,.075,Fin,Light,Frame);
+                    }
+                }
+                if(Close && Mix%5u==1u){
+                    const V Hip=Pt(X,.086,H+Sill+GlassHeight+.085);
+                    const V Lip=Hip+Out*.74-Z*.32;
+                    const V Wing=Right*FMath::Min(1.18,Step*.41);
+                    G.Quad(Hip-Wing,Hip+Wing,Lip+Wing,Lip-Wing,Z,Trim,Multiply(Trim,1.15));
+                    G.Panel(Lip-Z*.078,Wing,Z*.08,Out,Multiply(Trim,.78),Trim);
+                }
+                continue;
+            }
+            if(Village && Entry && !Shop && Step>2.7){
+                if(Space && Floor>2.96 && G.P.Num()<142000){
+                    // Shallow segmented stone arch over a timber entrance.
+                    const double Radius=W*.5+.06;
+                    const double Head=FMath::Min(Floor-.61,Sill+GlassHeight+.09);
+                    auto Voussoir=[&](int32 I,double R){
+                        const double A=I*UE_PI/10.;
+                        return Pt(X+R*FMath::Cos(A),.092,Head+R*.44*FMath::Sin(A));
+                    };
+                    for(int32 I=0;I<10;++I){
+                        G.Tri(Pt(X,.092,Head),Voussoir(I,Radius),Voussoir(I+1,Radius),Wood,Out);
+                        const C Key=Multiply(Stone,.89+.07*((Seed+I)%3u));
+                        G.Quad(Voussoir(I,Radius),Voussoir(I+1,Radius),Voussoir(I+1,Radius+.15),
+                               Voussoir(I,Radius+.15),Out,Key,Frame);
+                    }
+                    for(int32 Dir:{-1,1}){
+                        Pane(X+Dir*(Radius+.068),.093,Head*.5,.14,Head,Multiply(Stone,.85),Frame);
+                        Pane(X+Dir*W*.204,.087,.59,W*.334,.64,Multiply(Wood,.53),Wood);
+                        Pane(X+Dir*W*.204,.087,1.55,W*.334,.82,Multiply(Wood,.49),Wood);
+                    }
+                    Pane(X,.091,1.07,.036,2.07,Dark,Multiply(Wood,.84));
+                    if(Step>3.15){
+                        const V Pot=Pt(X-W*.5-.38,.37,.14);
+                        G.Box(Pot,Right*.18,Out*.16,Z*.26,Terra);
+                        G.Box(Pot+Z*.22,Right*.213,Out*.192,Z*.052,Multiply(Terra,1.18));
+                        for(int32 I=-3;I<=3;++I){
+                            const V Root=Pot+Z*.24;
+                            const V Tip=Root+Right*(.104*I)+Z*(.56-.125*FMath::Abs(I))+Out*(.085*(I%3));
+                            G.Tri(Root-Right*.083,Root+Right*.083,Tip,Tone(I%2?0x49694B:0x718343),Out);
+                        }
+                    }
+                }
+                // Recessed door surround, enamel inset and wall-mounted carriage light.
+                const double SideX=X+W*.5+.22;
+                Pane(SideX,.079,1.54,.236,.25,Frame,Frame);
+                Pane(SideX,.091,1.54,.179,.178,Trim,Trim);
+                Pane(SideX,.101,1.54,.07,.07,Stone,Frame);
+                if(Space && Floor>2.72){
+                    G.Box(Pt(SideX,.19,2.18),Right*.088,Out*.086,Z*.148,Tone(0xF8CE83));
+                    G.Box(Pt(SideX,.17,2.36),Right*.136,Out*.17,Z*.037,Iron);
+                    G.Box(Pt(SideX,.19,2.03),Right*.096,Out*.094,Z*.022,Iron);
+                }
+            }
+            if(Village && Balcony && Space && Mix%5u==0u && G.P.Num()<145000){
+                const double Span=FMath::Min(Step*.428,W*.83);
+                const V Ridge=Pt(X,.115,H+Sill+GlassHeight+.132);
+                const V Rim=Ridge+Out*.943-Z*.338;
+                for(int32 Strip=0;Strip<9;++Strip){
+                    const V StripeLeft=Right*(Span*(2.*Strip/9.-1.)),StripeRight=StripeLeft+Right*(2.*Span/9.);
+                    const C Stripe=Strip%2?Frame:Trim;
+                    G.Quad(Ridge+StripeLeft,Ridge+StripeRight,Rim+StripeRight,Rim+StripeLeft,Z,Stripe,Multiply(Stripe,1.07));
+                    G.Quad(Rim+StripeLeft,Rim+StripeRight,Rim+StripeRight-Z*.123,Rim+StripeLeft-Z*.123,Out,Stripe,Multiply(Stripe,.87));
+                }
+            }
             if(Balcony)
             {
                 if(Close && Mix%5==2 && Step>2.7){
@@ -323,12 +519,12 @@ static void Facade(Geometry& G,const Footprint& B,const uint8* Record)
                     Pane(X+Half*U/3.,D,H+.446,.038,.84,Iron,Iron);
                 for(int32 S:{-1,1})
                     G.Panel(A+Z*.86-Out*(D*.5)+Right*(S*Half),Out*(D*.5),Z*.03,Right*S,Iron,Iron);
-                if(Close && Mix%4==1)
+                if(Close && (Mix%4==1 || (Village && Mix%3u==0u)))
                 {
                     Pane(X,D+.044,H+.77,.69,.23,Tone(0x9D5135),Terra);
                     Pane(X,D+.06,H+.94,.79,.15,Tone(0x355C38),Tone(0x63904C));
                     for(int32 N=-1;N<=1;++N)
-                        Pane(X+.26*N,D+.08,H+1.03,.13,.117,Tone(0xB62946),Tone(0xFB6380));
+                        Pane(X+.26*N,D+.08,H+1.03,.13,.117,Tone(Seed%3u?0xA42057:0x7C388E),Tone(Seed%3u?0xF35A86:0xDA80CB));
                 }
             }
         }
@@ -529,6 +725,28 @@ static bool LoadPlaces(const FString& Course,TArray<uint8>& Bytes,int32 Tiles,bo
         if(B>uint32(Size) || A>=B || B-A<12u) return false;
     }
 
+    // The permanent shell mesh also covers facades seen from other
+    // switchbacks. Index packet wall IDs once, without altering the data.
+    TMap<uint32,uint64> Modelled;
+    if(!Split){
+        for(int32 Tile=0;Tile<Tiles;++Tile){
+            const uint32 Start=U32(Data+16+4*Tile),End=U32(Data+20+4*Tile);
+            const uint32 SurfaceBytes=U32(Data+Start);
+            if(SurfaceBytes>End-Start-12u)return false;
+            uint32 Offset=Start+SurfaceBytes+4u;
+            const uint32 FaceBytes=U32(Data+Offset);
+            Offset+=4u;
+            if(FaceBytes>End-Offset-4u)return false;
+            const uint32 Last=Offset+FaceBytes;
+            while(Offset<Last){
+                if(Last-Offset<20u || Data[Offset+4]>=56u)return false;
+                const uint32 Step=20u+4u*uint32(Data[Offset+5]);
+                if(Step>Last-Offset)return false;
+                Modelled.FindOrAdd(U32(Data+Offset))|=uint64(1)<<Data[Offset+4];
+                Offset+=Step;
+            }
+        }
+    }
     Geometry G;
     int32 Sector=INDEX_NONE;
     const auto SubmitBlock=[&]()
@@ -554,7 +772,7 @@ static bool LoadPlaces(const FString& Course,TArray<uint8>& Bytes,int32 Tiles,bo
         const int32 Region=int32(U32(Data+Header+Pos+4)>>17);
         if(Sector!=Region || G.P.Num()>125000) SubmitBlock();
         Sector=Region;
-        if(!F.Build(G)) return false;
+        if(!F.Build(G,Split?~uint64(0):Modelled.FindRef(Pos))) return false;
         Pos+=F.Size();
     }
     if(Pos!=ShellBytes) return false;
@@ -572,6 +790,8 @@ static bool Places(const TArray<uint8>& Bytes,int32 TileIndex,UProceduralMeshCom
     const uint8* Data=Detail?Detail->Faces.GetData():Base;
     uint32 Pos=Detail?0u:U32(Base+16+4*TileIndex);
     const uint32 Limit=Detail?uint32(Detail->Faces.Num()):U32(Base+20+4*TileIndex);
+    const auto* Rider=Cast<ADrivPawn>(Destination->GetOwner());
+    const bool Calpe=Rider && Rider->InCalpe();
     Geometry G;
     for(int32 Pass=0;Pass<3;++Pass)
     {
@@ -601,7 +821,7 @@ static bool Places(const TArray<uint8>& Bytes,int32 TileIndex,UProceduralMeshCom
                    Q[4]>=F.Count || !(Number(Q+12)>=0. && Number(Q+12)<66.) ||
                    !(Number(Q+16)>-200. && Number(Q+16)<1500.) ||
                    !Bounded(F.At(Q[4],F.Top)) || !Bounded(F.At((Q[4]+F.Count-1u)%F.Count,F.Top))) return false;
-                Facade(G,F,Q);
+                Facade(G,F,Q,Calpe);
                 Pos+=RecordSize;
             }
             else

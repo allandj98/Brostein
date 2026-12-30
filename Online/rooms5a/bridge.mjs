@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { cli, courses, OFFLINE, readSample, receive, send, STALE_MS, toGame,
-  validCode, validName, validRoute } from './protocol.mjs';
+  readRates, ratesFrame, validCode, validName, validRoute } from './protocol.mjs';
 
 export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code, name,
   route='tryvann', ca, onStatus=()=>{}}) {
@@ -17,7 +17,7 @@ export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code,
   const token = randomBytes(24).toString('hex');
   let sender = null, socket = null, sample = null, joined = false, stopped = false;
   let lastClient = -Infinity, lastSend = -Infinity, lastConnect = -Infinity;
-  let lastReply = -Infinity;
+  let lastReply = -Infinity, splitMs = -1;
   let lastFailure = '', lastCount;
   const reply = text => {
     if (sender && !stopped) local.send(text, sender, '127.0.0.1', () => {});
@@ -33,7 +33,7 @@ export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code,
   function transmit() {
     if (!joined || !sample || performance.now() - lastSend < 115) return;
     lastSend = performance.now();
-    send(socket, {p:sample});
+    send(socket, route==='calperates' ? {p:sample,ms:splitMs} : {p:sample});
   }
   function connect(now) {
     if (socket || stopped || now - lastConnect < 1200) return;
@@ -72,12 +72,20 @@ export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code,
         onStatus('Tilkoblet. Deltakere i rommet: ' + lastCount);
       }
       reply(frame);
+      if(route==='calperates'){
+        const board=ratesFrame(data.rates);
+        if(board===null)return disconnect();
+        reply(board);
+      }
     });
   }
   local.on('message', (bytes, remote) => {
     if (remote.address !== '127.0.0.1' || stopped || bytes.length > 128 ||
         (sender && remote.port !== sender)) return;
-    const p = readSample(bytes.toString('utf8'), route);
+    const text = bytes.toString('utf8');
+    const report = route==='calperates' ? readRates(text) : null;
+    const p = route==='calperates' ? report?.p : readSample(text,route);
+    splitMs=report?.ms ?? -1;
     if (!p) {
       if (sender) {
         sample = null;

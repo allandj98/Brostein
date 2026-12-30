@@ -27,12 +27,15 @@ partial class Driv {
         if((c.Id=="tryvann"||c.Id=="sorkedalen") &&
             (c.Length!=(c.Id=="tryvann"?6012:28848) ||
              !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\tryvann-tarn.csv"))))return false;
+        if(Course.IsFlanders(c.Id) &&
+            !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData",c.Id+".be")))return false;
         if(Course.IsScenicRoad(c.Id)){
             var scenes=Path.Combine(root,@"Content\Rides\Norge\DrivData");
             if(!File.Exists(Path.Combine(scenes,c.Id+".bin")) &&
                 !(c.Id.StartsWith("hamar-",StringComparison.Ordinal) && File.Exists(Path.Combine(scenes,c.Id+".base"))))return false;
-            if(c.Id.StartsWith("torrox-",StringComparison.Ordinal)){
-                foreach(string model in new[]{"torrox-relief",c.Id+"-places",c.Id+"-green"})
+            bool calpe=c.Id.StartsWith("calpe",StringComparison.Ordinal);
+            if(calpe || c.Id.StartsWith("torrox-",StringComparison.Ordinal)){
+                foreach(string model in new[]{calpe?"calpe-relief":"torrox-relief",c.Id+"-places",c.Id+"-green"})
                     if(!File.Exists(Path.Combine(scenes,model+".bin")) && !File.Exists(Path.Combine(scenes,model+".base")))return false;
             }
             if(c.Id=="hamar-gasbu" && !File.Exists(Path.Combine(scenes,"gasbu-arena.bin")))return false;
@@ -60,8 +63,8 @@ partial class Driv {
     }
     object RouteDto(Course c){
         var curve=c.Curve();
-        int count=Math.Min(96,curve.Length);
-        int mapCount=Math.Min(240,curve.Length);
+        int count=Math.Min(Course.IsFlanders(c.Id)?480:96,curve.Length);
+        int mapCount=Math.Min(Course.IsFlanders(c.Id)?620:240,curve.Length);
         var routeMap=Enumerable.Range(0,mapCount).Select(i=>{
             int j=(int)Math.Round(i*(curve.Length-1d)/Math.Max(1,mapCount-1));
             return new[]{(int)Math.Round(c.East[j]),(int)Math.Round(c.North[j])};
@@ -86,7 +89,7 @@ partial class Driv {
         if(route==null)throw new InvalidDataException("Ukjent rute.");
         if(route.Id=="oslo-free")throw new InvalidOperationException("Oslo Free Ride kommer snart.");
         // Keep each fixed or mixed surface independent of the previous gravel selection.
-        if(Course.IsScenicRoad(route.Id)||route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
+        if(Course.IsFlanders(route.Id)||Course.IsScenicRoad(route.Id)||route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
         if(gravel&&route.IsTrack)throw new InvalidDataException("Velodromen har fast dekke.");
         if(!tour)CheckMode();
         if(probe&&sensor)throw new InvalidOperationException("Testen krever manuell modus.");
@@ -108,6 +111,10 @@ partial class Driv {
                 start.Arguments+=" -DrivGroupPort="+bridge.Port;
             }
             start.Arguments+=GearArgs();
+#if STANDALONE
+            if(!tour)start.Arguments+=RatesArguments(integrated && !probe);
+            else ratesAuthorized=false;
+#endif
             if(gravel){
                 start.Arguments+=" -DrivGravel";
                 // Preserve the surface on a recovered receipt after a restart.
@@ -198,11 +205,17 @@ partial class Driv {
                     if(complete)Notify("Hurtigspoling brukt. Turen gir ingen XP eller rekorder og lagres ikke.");
                     return;
                 }
+#if STANDALONE
+                bool submitted=complete && !probeRun && File.Exists(session+".ride");
+#endif
                 if(!File.Exists(session+".ride")&&File.Exists(session+".checkpoint"))
                     File.Move(session+".checkpoint",session+".ride");
                 ImportRide(selected,session,sensor);
                 string key=Path.GetFileName(session);
                 if(File.Exists(Path.Combine(DiaryHome,key+".tour"))){
+#if STANDALONE
+                    SaveRatesResult(submitted);
+#endif
                     File.Delete(session+".resume");File.Delete(session+".reconnect");
                     if(!lastSwitch){finished=key;ExtraAction("stats",finished);}
                 }else if(complete)Notify("Ingen tur lagret. Du hadde ikke begynt å sykle.");

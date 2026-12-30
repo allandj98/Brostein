@@ -53,6 +53,7 @@ public static class DrivCloud
             return status;}
     }
     public static string Profile {get{try{return Active().nickname;}catch{return "Gjest";}}}
+    public static bool HasProfile {get{try{return Valid(Active().profile);}catch{return false;}}}
     static void Check(string path){
         if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
     }

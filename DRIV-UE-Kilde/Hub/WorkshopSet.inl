@@ -5,6 +5,17 @@ void garage(){
  box({0,0,0.25},{316,110,.5},0x222936,5);
  for(int i:{-1,1}){box({0,51.*i,.516},{308,.64,.05},0x445665);box({154.*i,0,.516},{.64,102,.05},0x445665);}
  for(int j=0;j<6;j++)box({-145.+j*5,-46,.54},{3,4,.04},j<2?orange:0x757a81);
+ // Soft contact patches at the tyres, pads and wheel stand.
+ for(double x:{-51.4,51.4}){
+  box({x,0,.545},{18.,4.9,.02},0x1b2029);
+  box({x,0,.566},{12.,3.2,.02},0x11151a);
+ }
+ // Split clamp on the seat tube. Its hex socket is the tool pivot.
+ const V C(-27.,0.,85.5),U=V(-.29,0.,1.).GetSafeNormal();
+ rod(C-U*1.05,C+U*1.05,2.56,0x27313b,32);
+ rod(C+U*.92,C+U*1.12,2.59,steel,32);
+ rod(C-Y*2.9,C-Y*1.85,1.28,steel,22);
+ rod(C-Y*3.01,C-Y*2.85,.8,rubber,6);
  box({-142,210,154},{590,9,308},0x26333f);
  box({322,210,24},{338,9,48},0x52545a);
  for(int k=0;k<17;++k){box({156.+k*20,208,49},{19.25,7,8.0},0x8f6c56,6);}
@@ -129,9 +140,16 @@ void pump(V p,double h,double pressure){
  for(double sign:{-1.,1.})for(int i=0;i<6;++i)box(p+X*(7.+i*1.5)*sign+Z*1.63,{.63,8,.3},black);
  cylinder(1.4,5.2,3.5,black);cylinder(5,52,2.58,orange);cylinder(6,8,2.63,black);
  cylinder(50,54,2.72,black);cylinder(54,h,1.34,steel,1);cylinder(h-2,h+.8,2.1,black);
+ cylinder(49.4,50.2,2.74,steel);cylinder(53.3,54.3,1.81,0x414b52);
+ for(int stripe=0;stripe<3;++stripe)cylinder(12.+stripe*1.9,13.+stripe*1.9,2.63,black);
+ rod(p+Z*54.2-Y*1.21,p+Z*(h-2.)-Y*1.21,.17,white,6);
  rod(p+Z*h-X*18,p+Z*h+X*18,1.54,black,24);
  for(int s:{-1,1}){rod(p+Z*h+X*4*s,p+Z*h+X*17.8*s,1.89,rubber,24);
  rod(p+Z*h+X*17.8*s,p+Z*h+X*18.45*s,1.87,orange,24);}
+ for(int s:{-1,1})for(int i=0;i<16;i++){
+   const V rib=p+Z*h+X*(s*(5.5+i*.73));
+   rod(rib-X*.09,rib+X*.09,1.94,0x202733,16);
+ }
  V g=p-Y*4+Z*46;
  rod(g+Y*3,g-Y*1.5,5.65,black,48);rod(g-Y*1.5,g-Y*2,5.4,steel,48,1);rod(g-Y*2,g-Y*2.5,4.99,white,48);
  for(int i=0;i<41;++i){
@@ -139,8 +157,109 @@ void pump(V p,double h,double pressure){
  rod(g-Y*2.55+d*4.6,g-Y*2.55+d*(i%5==0?3.2:3.92),i%5==0?.11:.056,i>31?orange:navy,6);}
  double a=(pressure-.5)*4.7;rod(g-Y*2.7,g-Y*2.7+(-X*sin(a)+Z*cos(a))*4.1,.175,orange,8);
  rod(g-Y*2.62,g-Y*2.92,.55,black,12);
+ rod(g-Y*2.91,g-Y*3.04,.31,steel,16);
+ for(int i=0;i<3;++i)rod(g-Y*2.55-X*(.35+i*.52)-Z*2.,g-Y*2.55-X*(-.01+i*.52)-Z*1.21,.115,navy,6);
  V valve(75,0,34);
  hose(p+Z*3,p-X*13-Y*21,valve+X*5-Y*39,valve-Y*4,.63,black);
  rod(valve-Y*5,valve+X*1.5,.94,black);rod(valve+X*.5,valve+X*4.5,.58,steel,12,1);
  rod(valve-Y*3.8,valve-Y*4.6,.75,orange);rod(valve-Y*2,valve-Y*2+Z*3.4,.51,orange);
+}
+
+// Macro prop. The heel cup and foot are separate, with toes already tucked
+// into the toe box. All dimensions are centimetres from the heel centre.
+void shoe(V o,V ankle,double turn,double pull){
+ const int Pearl=0xeeeae1,Ice=0xc0cccf,Carbon=0x172330,Thread=0x394b5a;
+ // Footrest and a low shop stool.
+ box(o+V(0,-7.,-8.5),{24,41,16},0x784829);
+ box(o+V(0,-7.,-.46),{25,42,.86},0x161c25);
+ box(o+V(12.,-7.,-3.),{.1,40,.36},0xce8a55);
+ for(double y:{-24.,10.})rod(o+V(11.9,y,-5.),o+V(12.2,y,-5.),.52,steel,10);
+ for(int j=0;j<17;++j)box(o+V(0,-26.2+j*2.4,.03),{24.5,.67,.12},0x2a333a);
+ rod({129,66,1},{129,66,46},3.9,navy,18);
+ rod({129,66,45},{129,66,49},19.,black,32);
+ // Rounded cross sections: longitudinal station, width, welt and instep
+ // heights, and opening half-angle for the slip-on portion of the shoe.
+ struct FRow{ double y,r,b,h,a; };
+ const FRow profile[]={
+  {-22.1,.01,2.8,3.4,0.},{-21.6,2.47,2.4,4.3,0.},{-20.2,4.21,1.98,5.06,0.},
+  {-18.2,5.03,1.54,5.74,0.},{-15.3,5.34,1.21,6.54,0.},{-12.3,5.06,1.22,7.86,0.},
+  {-9.,4.65,1.38,9.3,0.},{-6.5,4.37,1.7,10.5,0.},{-5.6,4.28,1.8,10.9,.38},
+  {-4.,4.15,1.86,10.68,.92},{-2.,4.08,1.8,11.25,1.06},{.5,4.13,1.58,11.54,1.04},
+  {2.9,4.05,1.37,11.91,.89},{4.8,3.45,1.37,12.26,.65},{6.,2.4,1.48,12.12,.28},
+  {6.8,1.21,1.93,11.9,0.},{7.05,.10,3.,11.1,0.}};
+ auto face=[&](const V& a,const V& b,const V& c,const V& d,const V& norm,int col){
+   tri(a,b,c,norm,norm,norm,col);tri(a,c,d,norm,norm,norm,col);
+ };
+ auto upper=[&](FRow r,double k,double s){
+   double a=r.a+(1.95-r.a)*k;
+   return o+V(s*r.r*sin(a),r.y,r.b+(r.h-r.b)*(cos(a)+.37)/1.37);
+ };
+ for(double s:{-1.,1.})for(int j=1;j<17;++j){
+   FRow p=profile[j-1],q=profile[j];
+   for(int i=0;i<12;++i){
+     V a=upper(p,i/12.,s),b=upper(q,i/12.,s),c=upper(q,(i+1)/12.,s),d=upper(p,(i+1)/12.,s);
+     V norm=V::CrossProduct(b-a,d-a).GetSafeNormal()*s;
+     if(norm.X*s<0.) norm=-norm;
+     face(a,b,c,d,norm,i==11?Ice:(j>13?0xd3d8d6:Pearl));
+   }
+   V a=upper(p,1.,s),b=upper(q,1.,s);
+   face(a,b,b-Z*.88,a-Z*.88,X*s,Carbon);
+   face(a-Z*.87,b-Z*.87,b-Z*1.05,a-Z*1.05,X*s,j>10?orange:rubber);
+   if(j>=8 && j<=15){
+     V e=upper(p,0.,s),f=upper(q,0.,s);
+     rod(e,f,.28,Thread,9);
+     face(e,f,f-Z*3.,e-Z*3.,-s*X,0x24313c);
+   }
+   if(j>=3 && j<=13)rod(upper(p,.79,s)+X*(s*.035),upper(q,.79,s)+X*(s*.035),.046,Ice,6);
+ }
+ box(o+V(0,-14.,.56),{6.36,5.72,.85},rubber);
+ box(o+V(0,3.2,.36),{4.95,4.42,.59},black);
+ // The heel follows the ankle; the forefoot remains inside the shoe.
+ auto soft=[&](V centre,V size,int col){
+   auto sample=[&](int i,int j){
+     const double a=i*pi/12.,b=j*pi/12.;
+     return V(sin(a)*cos(b),sin(a)*sin(b),cos(a));
+   };
+   for(int i=0;i<12;++i)for(int j=0;j<24;++j){
+     V a=sample(i,j),b=sample(i+1,j),c=sample(i+1,j+1),d=sample(i,j+1);
+     tri(centre+a*size,centre+b*size,centre+c*size,a,b,c,col);
+     tri(centre+a*size,centre+c*size,centre+d*size,a,c,d,col);
+   }
+ };
+ const V heel=ankle+V(0,.7,-1.92),toe=o+V(0,-6.8,5.9);
+ soft(heel,{3.14,3.49,3.45},0xd3dce2);
+ soft(ankle,{2.77,3.29,2.52},0xe8ecee);
+ rod(heel,toe,2.93,0xe0e7e8,24);
+ for(int i=0;i<3;++i){
+   V p=o+V(4.24,2.86-i*.96,3.56);
+   rod(p,p+V(.02,-1.82,3.12),.28,i==2?orange:Carbon,10);
+ }
+ // Toe ventilation, two tension wheels and crossed closure cables.
+ for(int j=0;j<3;++j)for(int i=-3;i<=3;++i){
+   double x=i*.82+.18*(j%2);
+   const V p=o+V(x,-18.15+j*.89,5.82+j*.231-.057*x*x);
+   rod(p-Z*.42,p,.119,Thread,8);
+ }
+ for(int j=0;j<2;++j){
+   const V m=o+(j?V(4.55,-12.,5.6):V(3.96,-6.32,7.64));
+   const V axis=V(.81,0,.586).GetSafeNormal(),cross=V::CrossProduct(axis,Y);
+   const double a=j?.47:turn;
+   rod(m-axis*.61,m+axis*.41,1.63,Carbon,24);
+   rod(m+axis*.4,m+axis*.55,1.54,orange,24);
+   rod(m+axis*.53,m+axis*1.07,1.39,black,32);
+   for(int k=0;k<16;++k){
+     double b=a+pi*k/8.;
+     V p=m+(Y*cos(b)+cross*sin(b))*1.36;
+     rod(p+axis*.55,p+axis*1.08,.098,Thread,6);
+   }
+   V v=m+axis*1.08;
+   rod(v,v+(Y*cos(a)+cross*sin(a))*1.1,.12,white,7);
+   for(double s:{-1.,1.}){
+     V anchor=m+V(-6.87+s*.22+pull*.28,s*1.47,1.13+.41*s);
+     rod(anchor,anchor+V(.34,0,-2.22),.235,Carbon,8);
+     rod(anchor-Y*.4,anchor+Y*.4,.32,Carbon,8);
+     hose(m+axis*.26-Y*(s*.88),m+V(-1.6,-s,3.26+pull*.71),
+          anchor+V(1.32,-s*.44,2.28+pull*.54),anchor,.089,Thread);
+   }
+ }
 }

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([Parameter(Mandatory)][string]$QaRoot,[string]$ReleasePackage='')
 $ErrorActionPreference='Stop'
 $ipc=Join-Path $QaRoot 'session'
@@ -33,9 +33,13 @@ function Wait-DrivState([int]$PreviousVersion=-1) {
     }
     throw "Test timeout in $ipc"
 }
-function Start-DrivTest {
+function Start-DrivTest([string]$LaunchMode='') {
     [IO.File]::Delete("$ipc\state.json")
-    $script:proc=Start-Process -WindowStyle Hidden -PassThru -FilePath $exe -ArgumentList ('"'+$ipc+'"')
+    $oldMode=$env:DRIV_LAUNCH_MODE
+    try {
+        $env:DRIV_LAUNCH_MODE=$LaunchMode
+        $script:proc=Start-Process -WindowStyle Hidden -PassThru -FilePath $exe -ArgumentList ('"'+$ipc+'"')
+    }finally{$env:DRIV_LAUNCH_MODE=$oldMode}
     Wait-DrivState
     Assert-DrivQA ($state.ready -and $state.standalone) 'Wrong service mode.'
 }
@@ -122,7 +126,7 @@ function Test-DrivLocalProfile {
     $sec=ConvertTo-SecureString -String $password -AsPlainText -Force
     try{& "$PSScriptRoot\New-LocalProfile.ps1" -Path $path -Username 'TestRider' -Password $sec -Kg 90}
     finally{$sec.Dispose()}
-    Start-DrivTest
+    Start-DrivTest 'profile'
     Assert-LoggedOut
     Assert-DrivQA ($state.localAvailable -and $state.localUser -ceq 'TestRider') 'Local login unavailable.'
     Send-DrivLocalLogin ($password+'x') 1 -Rejected
@@ -136,7 +140,18 @@ function Test-DrivLocalProfile {
         $bytes=[IO.File]::ReadAllBytes($file.FullName)
         Assert-DrivQA (!$utf.GetString($bytes).Contains($password) -and ![Text.Encoding]::Unicode.GetString($bytes).Contains($password)) 'Plaintext password on disk.'
     }
-    Start-DrivTest
+    $saved=(Get-FileHash -LiteralPath "$data\profile.dat").Hash
+    Start-DrivTest 'guest'
+    Assert-NewProfile
+    Assert-DrivQA ($state.guest -and !$state.remember -and $state.name -eq 'Gjest') 'Launcher guest used a remembered profile.'
+    Send-DrivAction logout
+    Assert-DrivQA (!$state.login -and !$state.name -and !$state.diary.Count) 'Guest logout retained identity.'
+    Send-DrivAction guest
+    Assert-NewProfile
+    Stop-DrivTest
+    Assert-DrivQA (!(Get-ChildItem "$data\Guests" -Force)) 'Launcher guest data survived shutdown.'
+    Assert-DrivQA ((Get-FileHash -LiteralPath "$data\profile.dat").Hash -eq $saved) 'Guest changed the saved profile.'
+    Start-DrivTest 'profile'
     Assert-DrivQA ($state.login -and $state.remember -and $state.name -eq 'TestRider' -and $state.diary.Count -eq 1) 'Remembered local ride missing.'
     Send-DrivAction logout
     Assert-LoggedOut
@@ -147,12 +162,12 @@ function Test-DrivLocalProfile {
     Stop-DrivTest
     Start-DrivTest
     Assert-LoggedOut
-    Write-Host 'PASS local credentials, rejection, saved ride, FIT, remember, logout, re-login and private session.'
+    Write-Host 'PASS local credentials, rejection, saved ride, FIT, launcher guest isolation, profile handoff, logout, re-login and private session.'
 }
 function Test-AssistedRide([string]$Route,[switch]$SwitchRoute){
     $before=($state.career.value -join '|')
     $profile=($state.routes | Where-Object id -eq $Route)
-    $request=if($Route -in 'kopparen','maridalen','ring3','dawn-patrol','enebakk','kongsveien','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta'){"$Route|gravel"}else{$Route}
+    $request=if($Route -in 'kopparen','maridalen','ring3','dawn-patrol','enebakk','kongsveien','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','calpecosta','calpevall','calperates','rvvblue','rvvyellow','rvvred'){"$Route|gravel"}else{$Route}
     Send-DrivAction ride $request
     Assert-DrivQA (($state.rideArgs.Split(' ') -contains '-DrivGravel') -eq ($Route -eq 'kongsveien')) 'Incorrect automatic road selection.'
     $key=[IO.File]::ReadAllText("$ipc\last-session.txt",$utf)
@@ -190,9 +205,16 @@ try{
     Assert-DrivQA ($norway.Count -eq 17 -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
     Assert-DrivQA ($norway[5].id -eq 'oslo-3-kings' -and $norway[5].length -eq 36074 -and $norway[5].ascent -eq 940 -and
         $norway[6].id -eq 'oslo-spesial' -and $norway[6].length -eq 56096 -and $norway[6].ascent -eq 1407) 'Wrong Oslo profiles.'
-    $areas=@('hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta')
-    $expectedLength=32384,79526,30706,45952,68170
-    $expectedAscent=509,705,700,834,1332
+    $belgium=@('rvvblue','rvvyellow','rvvred')
+    $lengths=80400,102000,115800
+    for($i=0;$i -lt $belgium.Count;$i++){
+        $r=$state.routes | Where-Object id -eq $belgium[$i]
+        Assert-DrivQA ($r.region -eq 'Belgia' -and $r.length -eq $lengths[$i] -and $r.ascent -gt 0 -and
+            $r.profile.Count -eq 480 -and $r.routeMap.Count -eq 620 -and !$r.free) "Invalid Flanders route $($belgium[$i])"
+    }
+    $areas=@('hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','calpecosta','calpevall','calperates')
+    $expectedLength=32384,79526,30706,45952,68170,26820,53834,74374
+    $expectedAscent=509,705,700,834,1332,464,779,1418
     for($i=0;$i -lt $areas.Count;$i++){
         $row=$state.routes | Where-Object id -eq $areas[$i]
         $region=if($i -lt 2){'Norge'}else{'Spania'}
@@ -230,17 +252,23 @@ try{
             Send-DrivAction preview $id -Rejected
             Write-DrivText "$($roads.FullName)\$id-scene.csv" 'IPC fixture'
         }
+        foreach($id in $belgium){
+            Copy-Item -LiteralPath "$QaRoot\Service\DRIV-Beta\Content\DrivData\$id.csv" -Destination $roads.FullName
+            Send-DrivAction preview $id -Rejected
+            Write-DrivText "$($roads.FullName)\$id.be" 'IPC fixture'
+        }
         foreach($id in $areas){
             Copy-Item -LiteralPath "$QaRoot\Service\DRIV-Beta\Content\DrivData\$id.csv" -Destination $roads.FullName
             Send-DrivAction preview $id -Rejected
             Write-DrivText "$($roads.FullName)\$id.bin" 'IPC fixture'
-            if($id -like 'torrox-*'){
+            if($id -like 'torrox-*' -or $id -like 'calpe*'){
                 Send-DrivAction preview $id -Rejected
                 foreach($suffix in 'places','green'){
                     Write-DrivText "$($roads.FullName)\$id-$suffix.bin" 'IPC fixture'
                 }
             }
         }
+        Write-DrivText "$($roads.FullName)\calpe-relief.bin" 'IPC fixture'
         Write-DrivText "$($roads.FullName)\torrox-relief.bin" 'IPC fixture'
         Send-DrivAction preview 'hamar-gasbu' -Rejected
         Write-DrivText "$($roads.FullName)\gasbu-arena.bin" 'IPC fixture'
@@ -254,7 +282,7 @@ try{
             $null=New-Item -ItemType Directory -Path "$QaRoot\Worlds\DRIV-Beta\DrivOslo\Content\Rides\$world\DrivData"
         }
     }
-    foreach($id in ($areas+@('maridalen','ring3','dawn-patrol','enebakk'))){
+    foreach($id in ($areas+$belgium+@('maridalen','ring3','dawn-patrol','enebakk'))){
         Send-DrivAction preview "$id|gravel"
         $rideArgs=$state.rideArgs.Split(' ')
         Assert-DrivQA ($state.preview -and $state.world -eq 'DRIV-Beta' -and $rideArgs -contains "-DrivNorge=$id" -and
@@ -284,12 +312,12 @@ try{
     Complete-DrivRide
     Test-AssistedRide kopparen -SwitchRoute
     Test-AssistedRide enebakk
-    foreach($area in $areas){Test-AssistedRide $area}
+    foreach($area in ($areas+$belgium)){Test-AssistedRide $area}
     Test-AssistedRide dawn-patrol
     Test-AssistedRide maridalen
     Test-AssistedRide ring3
     Test-AssistedRide kongsveien
-    Assert-DrivQA ($state.routes.Count -eq 20) 'Fictional world in active catalogue.'
+    Assert-DrivQA ($state.routes.Count -eq 26) 'Fictional world in active catalogue.'
     Send-DrivAction preview s10 -Rejected
     Send-DrivAction preview solerna-11 -Rejected
     Test-AssistedRide oslo-3-kings
@@ -445,6 +473,9 @@ try{
     Stop-DrivTest
     Write-Host 'PASS checkpoint recovery, final precedence, exclusions, retry and replay.'
     Write-DrivText "$data\profile.dat" 'invalid-data'
+    Start-DrivTest 'profile'
+    Assert-DrivQA (!$state.login -and !$state.guest -and $state.error -and !$state.diary.Count) 'Invalid handoff opened a profile.'
+    Stop-DrivTest
     Start-DrivTest
     Assert-LoggedOut
     Assert-DrivQA (!(Test-Path -LiteralPath "$ipc\actions.log")) 'Unexpected command log.'

@@ -89,6 +89,34 @@ static class LiveTests {
         fresh.prefs.auto.Add("hamar-gasbu");
         fresh.AutoUpdate();
         Assert(seen.Count==7 && seen.Contains(files[2].sha256),"only explicitly subscribed pinned course auto-updates");
+        // Old shared data cannot remove a new, signed local circuit.
+        string[] additions={"rvvblue","rvvyellow","rvvred","calpecosta","calpevall","calperates"};
+        var added=additions.SelectMany(id=>new[]{".csv",id.StartsWith("rvv")?".be":".bin"}.Select(ext=>{
+            var path="Norge/DrivData/"+id+ext;
+            var value=Encoding.UTF8.GetBytes(path);
+            var hash=SharedFeed.Hash(value);
+            var dir=Directory.CreateDirectory(Path.Combine(s.slot,"Seed"));
+            File.WriteAllBytes(Path.Combine(dir.FullName,hash),value);
+            return new Part{id=path.Replace('/','.').ToLowerInvariant(),path=path,sha256=hash,size=value.Length};
+        })).ToArray();
+        var extraCards=additions.Select(id=>new CourseCard{id=id,title=id,
+            country=id.StartsWith("rvv")?"Belgia":"Spania",region=id.StartsWith("rvv")?"Vlaanderen":"Calpe",
+            depends=added.Where(f=>f.path.Contains("/"+id+".")).Select(f=>f.id).ToArray()});
+        var merged=new Catalog{sequence=2,packages=parts.Concat(added).ToArray(),routes=cards.Concat(extraCards).ToArray()};
+        var combined=new Store(root,merged);
+        combined.ApplyLatest(()=>Json(doc),transfer);
+        Assert(combined.current.routes.Length==cards.Length+additions.Length && combined.current.sequence<0,"retain Flanders and Calpe alongside a previous live channel");
+        var streaming=combined.Prepare("hamar-gasbu",true,false);
+        try{
+            var active=combined.MountRide(streaming,"hamar-gasbu",true).Split(',');
+            Assert(active.Length==1+additions.Length && additions.All(id=>active.Contains(id)) &&
+                   added.All(f=>File.Exists(Path.Combine(combined.view,f.path))) && seen.Count==7,"local Flanders and Calpe circuits mounted even from another region");
+        }finally{combined.Unmount();}
+        Assert(!added.Any(f=>File.Exists(Path.Combine(combined.view,f.path))),"unmount Flanders and Calpe profiles and scenery");
+        foreach(var id in additions){
+            var local=combined.Prepare(id,false,false);
+            Assert(combined.Available(local,id,true) && seen.Count==7,id+" prepared offline");
+        }
     }
     static void Assert(bool ok,string name){
         if(!ok)throw new Exception("Failed: "+name);

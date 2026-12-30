@@ -15,3 +15,18 @@ https://www.vegvesen.no/fag/teknologi/nasjonal-vegdatabank/
 
 Lysebotn, velodromen, Tangen og eldre Hamar- og Spania-ruter
 Minikartene følger de modellerte veiene og omgivelsene i DRIV.
+
+Belgia - Ronde van Vlaanderen
+Rutene er bearbeidet fra Routen / Toerisme Oost-Vlaanderen
+https://www.routen.be/route/4193/download/gpx
+https://www.routen.be/route/4194/download/gpx
+https://www.routen.be/route/4195/download/gpx
+Kart, underlag og bygninger © OpenStreetMap-bidragsytere, ODbL 1.0
+https://www.openstreetmap.org/copyright
+https://download.openstreetmap.fr/extracts/europe/belgium/flanders/
+Bearbeidede terrengdata fra Copernicus DEM GLO-30, N50 E003
+© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014
+provided under COPERNICUS Programme by the European Union and ESA.
+All rights reserved.
+
+Calpe / Marina Alta - roads, buildings, land use, schools and coast: (c) OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright. Contains modified Copernicus DEM GLO-30 data. Details and vegetation are stylized and partially procedural.

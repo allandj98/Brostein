@@ -3,7 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
-#include "DrivSegment.h"
+#include "CalpeRatesBoard.h"
 #include "Kopparen.h"
 #include "DrivValley.h"
 #include "OsloTour.h"
@@ -87,8 +87,19 @@ public:
  void UpdateHamar();
  FDrivValley::Marker ScenicTarget() const;
  const double* SpainViews() const;
+ FString FlandersId;
+ TSharedPtr<struct FFlandersCourse> Ronde;
+ bool InFlanders() const {return !FlandersId.IsEmpty();}
+ bool OnCobbles() const;
+ double CobblesMotion() const;
+ double FlandersCrowd() const;
+ const double* RondeViews() const;
+ bool LoadFlanders();
+ void BuildFlanders(int32 Tile, UProceduralMeshComponent* Dest);
+ FString CalpeId;
+ bool InCalpe() const {return !CalpeId.IsEmpty();}
  bool InSpain() const {return !AxarquiaId.IsEmpty();}
- bool IsOsloLoop() const {return InSpain() || bMaridalen || bDawn;}
+ bool IsOsloLoop() const {return InFlanders() || InSpain() || bMaridalen || bDawn;}
  bool bPanoramaReady=false;
  int32 VistaMode=0;
  // The short climb uses Gressbanen as its height datum. Other Oslo routes use sea level.
@@ -105,7 +116,7 @@ public:
  FVector HamarTag=FVector::ZeroVector;
  bool bValley=false, bKopparen=false, bTrack=false, bLyse=false, bReverse=false, bLyseOpp=false;
  double LastLapTime=0., LapStartTime=0., BestLapTime=0., AltMin=0., AltMax=0.;
- bool IsTryvann() const { return !bHamar && !InSpain() && !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
+ bool IsTryvann() const { return !InFlanders() && !bHamar && !InSpain() && !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
  bool OnGravel() const { return bKopparen ? Kopparen::IsGravel(Metres) : Session.bGravel; }
  double RouteLength() const { return (Path.Num()-1)*2.; }
  double Metres = 0, Seconds = 0, Climbing = 0, Power = 300, Speed = 0, Grade = 0;
@@ -123,6 +134,9 @@ public:
  void MakePacer();
  void TrainingFrame();
  void PoseRival();
+ void PoseCalpeCamp();
+ bool SpainTeamOnRoad() const;
+ TSharedPtr<struct FCalpeCamp> CalpeCamp;
  bool ResumeRide();
  bool WriteSnapshot();
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> RivalMesh;
@@ -130,6 +144,8 @@ public:
  FDrivGroupRide GroupRide;
  FDrivDock Dock;
  FDrivSegment ClimbTimer;
+ FCalpeBoard Rates;
+ bool OnRates() const {return CalpeId==TEXT("calperates");}
  int32 Style=0;
  bool bSensorCheck=false, bSensorOnly=false;
  int32 SensorPhase=0;

@@ -6,11 +6,22 @@ Vanlig oppstart fra DRIV-Unreal.exe gir solotur. Følg oppskriften under for å 
 
 Kjør `node start.mjs` fra undermappen med romfilene for å lage eller bli med i et privat rom. Velg samme rute i spillet. Lar du dette vinduet stå åpent, er broen tilgjengelig til du lukker spillet. Vertens rom lukkes når verten går ut. Velg 1 eller 2 for lokal test. Valg 3 og 4 er for to PC-er på et privat nett med TLS-sertifikater som beskrevet under. Vanlig oppstart krever ingen server.
 
+## Coll de Rates
+
+Velg rute **3** i romvinduet og velg runden med Coll de Rates i spillet. Du kan også bruke `calperates` i stedet for `tryvann` i kommandoene under. Begge deltakerne må ha en versjon med Calpe.
+
+Fra Parcent måles 6,50 km fra 29,726 til 36,226 km i løypa. Rytterens distanseteller kan avvike litt i svingene. Segmentpanelet vises automatisk 500 meter før start og under klatringen. **K** fester panelet. Tiden, avstanden til toppen og snittwatten gjelder bare bakken.
+
+- Logg inn, koble til rulla og kjør hele bakken uten pause eller signalbrudd. Gjester og manuelle tester kan se tidtakingen uten å komme på listen. Gjenopprettede økter, hopping, spoling og demoer gir heller ingen plassering.
+- Ved vanlig oppstart vises de fire beste tidene som er registrert av ulike profiler under den samme Windows-brukeren. Andre vises anonymt med et fast rytternummer. Din tid blir med etter at du avslutter og lagrer turen på vanlig måte. Bare beste godkjente tid per profil beholdes. Listen lagres separat fra dagboken.
+- I et privat rom vises de fire beste tidene med rytternes valgte kallenavn. Hver tilkoblet spiller får én plass, med sin beste tid. Rommet sjekker løpende posisjon, effekt, tidsbruk og sammenhengende tilkobling gjennom bakken. Ved avbrudd kan turen fortsatt lagres lokalt. Romlisten tømmes når verten lukker rommet. Et nytt rom starter uten tider.
+- Det finnes ingen offentlig eller global rangering. Serveren kontrollerer spillets tids- og posisjonsmeldinger. Deltakerne stoler på hverandres utstyr og klienter.
+
 ## Før du starter
 
-- Bruk en installasjon med 5A-koden i både hovedmenyen og spillet. Eldre bygg mangler denne koblingen. Velg enten **Tryvann** eller **Kongsveien** som egen rute.
+- Bruk en installasjon med 5A-koden i både hovedmenyen og spillet. Eldre bygg mangler denne koblingen. Velg **Tryvann**, **Kongsveien** eller Calpe-runden med **Coll de Rates** som egen rute.
 - Serveren og hver bro trenger Node.js 24. Kjør `node --version` i PowerShell for å kontrollere tilgangen. Alle nødvendige moduler følger med Node.
-- I eksemplene ligger `server.mjs`, `bridge.mjs` og `protocol.mjs` i `C:\DRIV\App\DRIV-Spill\U4\Online\rooms5a`. Bytt til din egen mappe ved behov. Start spillet fra DRIV-Unreal.exe i installasjonsmappen.
+- I eksemplene ligger `server.mjs`, `bridge.mjs`, `rates.mjs` og `protocol.mjs` i `C:\DRIV\App\DRIV-Spill\U4\Online\rooms5a`. Bytt til din egen mappe ved behov. Start spillet fra DRIV-Unreal.exe i installasjonsmappen.
 - Bruk separate PowerShell-vinduer. Sett variablene bare i vinduet som er angitt. Ikke lagre dem som permanente Windows-innstillinger. Avslutt en eventuell pågående tur først.
 
 ## Lokal prøve på én PC
@@ -107,14 +118,14 @@ Deretter bruker begge trinn 3 på hver sin PC. Bruk samme serveradresse og TCP-p
 
 ## Teknisk kontroll
 
-Menyen bruker `DRIV_5A_ROUTE` og `DRIV_5A_UDP` ved turstart. Den legger selv til `-DrivGroupPort` og `-DrivPrivate5A`. Én server håndterer én ruteversjon med opptil 100 plasser. Tryvann går til tårnet ved 6 012 m. Kongsveien bruker rundeposisjoner fra 0 til 8 964 m.
+Menyen bruker `DRIV_5A_ROUTE` og `DRIV_5A_UDP` ved turstart. Den legger selv til `-DrivGroupPort` og `-DrivPrivate5A`. Én server håndterer én ruteversjon med opptil 100 plasser. Tryvann går til tårnet ved 6 012 m. Kongsveien bruker rundeposisjoner fra 0 til 8 964 m. Calpe-runden med Coll de Rates bruker 0 til 74 374 m.
 
-Spillet sender `D2|route|m|speed|dir|rpm|w` omtrent fem ganger per sekund. Broen sender kallenavn, posisjon i meter, fart, retning, kadens og watt. Ruteversjonen i `protocol.mjs` skal følge spillets løypegeometri. Serveren lagrer ingen tur på disk. Den returnerer opptil åtte nærmeste andre ryttere. Etter 1,5 sekunder uten gyldig posisjon vises ikke rytteren lenger. Samme bro får beholde sin plass i opptil 30 sekunder ved kort brudd.
+Spillet sender `D2|route|m|speed|dir|rpm|w` omtrent fem ganger per sekund. Calpe-runden med Coll de Rates bruker D3 med ett ekstra felt for millisekunder i bakken eller -1 ved kjøring utenfor rangeringen. Broen sender kallenavn, posisjon i meter, fart, retning, kadens og watt. Ruteversjonen i `protocol.mjs` skal følge spillets løypegeometri. Serveren lagrer ingen tur på disk. Den returnerer opptil åtte nærmeste andre ryttere. Etter 1,5 sekunder uten gyldig posisjon vises ikke rytteren lenger. Samme bro får beholde sin plass i opptil 30 sekunder ved kort brudd.
 
 Kjør denne kontrollen fra mappen med 5A-filene.
 
 ~~~powershell
-node --test .\rooms.test.mjs
+node --test .\rooms.test.mjs .\rates.test.mjs
 ~~~
 
-Kun testfilen lager syntetiske datapunkter i egne, midlertidige rom. Den dekker rutegrenser, feil romkode og versjon, rundeskille, gamle posisjoner, gjenopptakelse, to separate UDP-broer, omstart av serveren og 100 lokale klientforbindelser ved 5 Hz. Dette er en protokolltest. Unreal, fysisk rulle og to PC-er må prøves separat.
+Bare testfilene lager syntetiske datapunkter i egne, midlertidige rom. De dekker tidtaking og rangering for Coll de Rates, rutegrenser, feil romkode og versjon, rundeskille, gamle posisjoner, gjenopptakelse, to separate UDP-broer, omstart av serveren og 100 lokale klientforbindelser ved 5 Hz. Dette er en protokolltest. Unreal, fysisk rulle og to PC-er må prøves separat.

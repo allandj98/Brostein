@@ -106,7 +106,7 @@ void ADrivPawn::UpdateForest()
     C.Standing=Effort.Stance(0);
     C.Load=FU3Mix::Unit(Power/490.);
     C.Bike=Session.Bike.AeroPct>=19.?2:Session.Bike.Kg>8.5?1:0;
-    C.Track=bTrack; C.Gravel=OnGravel(); C.Spanish=InSpain();
+    C.Track=bTrack; C.Gravel=OnGravel() || OnCobbles(); C.Spanish=InSpain();
     C.Rain=Settings.Rain;C.Wet=Settings.Wet;C.Night=Settings.Night;
     C.Wind=FMath::Abs(Atmos.Headwind);
     const double S=Metres,End=RouteLength(),Nearest=FMath::Min(S,End-S);
@@ -164,7 +164,7 @@ void ADrivPawn::UpdateForest()
     for(const auto& Fan:Region.Fans)Hearing.Cheer(Fan.Get());
     C.Pack=Hearing.Pack;
     C.Car=Hearing.Car;
-    C.Crowd=bTrack?.28:Hearing.Fans.Level;
+    C.Crowd=InFlanders()?FlandersCrowd():bTrack?.28:Hearing.Fans.Level;
     C.CrowdPan=Hearing.Fans.Pan;
     const double Dt=Seconds-Mix.LastTime;
     const bool Joined=Mix.Started && Dt>0. && Dt<.34 && FMath::Abs(S-Mix.LastDistance)<16.;
