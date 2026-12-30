@@ -86,6 +86,46 @@ function discard(group){
   });
 }
 
+test('Kongsveien keeps the school lamps clear of the road and hides both tram resets',
+  {skip:!canvas},()=>{
+    const game=simulation(),i=game.routes.findIndex(r=>r.id==='kongsveien');
+    const scene=new T.Scene(),cam=new T.PerspectiveCamera();
+    const api=game.select(i,game.routes[i],scene,cam,new T.Vector3(0,1,0),2);
+    const places=game.makeDrivPlaces(T,api);
+    const school=new T.Group();
+    scene.add(school);
+    places.build(school,2140,2430);
+    const lamps=api.geo.art.kongsveien.filter(([s,,kind])=>kind===15&&s>=2140&&s<2430);
+    assert.equal(lamps.length,6);
+    for(const [s,l] of lamps){
+      const side=Math.sign(l),p=api.sample(s,0);
+      const ray=new T.Raycaster(new T.Vector3(p.x,p.y+3,p.z),
+        new T.Vector3(side*Math.cos(p.yaw),0,-side*Math.sin(p.yaw)),0,7);
+      const hit=ray.intersectObject(school,true)[0];
+      assert.ok(hit&&hit.distance>api.width(s)+1,'clear lamp at '+s);
+    }
+    discard(school);
+    for(const at of [1960,2730]){
+      const group=new T.Group();
+      scene.add(group);
+      places.build(group,at-1,at+1);
+      const cars=group.children.filter(o=>o.userData.dynamic);
+      assert.equal(cars.length,3);
+      const reset=40-at*.01;
+      places.update(reset-1,at);
+      const before=cars[1].position.clone();
+      places.update(reset-.4,at);
+      assert.ok(before.distanceTo(cars[1].position)>1);
+      for(const car of cars)assert.ok(Math.abs(car.children[0].material.opacity-.5)<.001);
+      places.update(reset,at);
+      assert.ok(cars.every(car=>!car.visible));
+      places.update(reset+1,at);
+      assert.ok(cars.every(car=>car.visible&&car.children[0].material.opacity===1));
+      discard(group);
+    }
+    places.dispose();
+  });
+
 test('Three clickable destination arches with nameplates stand beyond the right shoulder',
   {skip:!canvas},()=>{
     const game=simulation();

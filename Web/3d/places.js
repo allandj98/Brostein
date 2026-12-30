@@ -420,7 +420,20 @@ function makeDrivPlaces(T,api){
     box(0x144d7b,0,2.65,0,2.02,.58,.09);
     plate(mark.label,0,2.65,.052,2.02,.58,'#104c7f','#fff','bus')
   }
-  function carriage(tram){
+  // Kind 15 uses the same mast height and outreach as the lightweight client.
+  function schoolLamp(B,s,l){
+    const side=Math.sign(l),offset=side*Math.max(Math.abs(l),api.width(s)+1.35);
+    const p=sample(s,offset);
+    if(api.portalVerge(s,offset,.4,p))return;
+    B.frame(p);
+    B.box(steel,0,2.75,0,.115,6.9,.115);
+    B.box(iron,0,.14,0,.18,.72,.18);
+    B.rod(steel,[0,6.16,0],[-side*1.24,6.63,0],.054);
+    B.box(iron,-side*1.38,6.62,0,.82,.15,.31);
+    B.box(0xfff4ce,-side*1.38,6.53,0,.65,.045,.24);
+  }
+  function carriage(tram,section){
+    const localTram=tram&&id==='kongsveien';
     const car=new T.Group(),B=builder(car),{box,panel}=B;
     car.userData.dynamic=true;
     const cap=tram?0x248bc0:0xf2f1e8;
@@ -439,7 +452,16 @@ function makeDrivPlaces(T,api){
       }
       box(ink,0,2.26,7.29*k,2.75,1.82,.085);
       box(glass,0,2.22,7.34*k,2.47,1.08,.034);
-      for(const p of [-1,1])box(0xffefa3,p*1.03,1.06,7.33*k,.38,.24,.08)
+      if(localTram){
+        // Local +Z is the trailing end. Keep lamps off the internal couplings.
+        if(section===-k){
+          box(ink,0,1.05,k*7.295,2.75,.43,.08);
+          for(const side of [-1,1])box(k>0?0xff3030:0xffefa3,side*1.03,1.06,7.35*k,.32,.15,.08);
+          box(steel,0,2.22,7.37*k,.055,1.1,.04);
+        }
+        box(0x7cc6da,k*1.47,.81,0,.045,.10,14.31);
+        for(const z of [-4.83,4.83])box(iron,k*1.4,.3,z,.15,.43,2.48);
+      }else for(const p of [-1,1])box(0xffefa3,p*1.03,1.06,7.33*k,.38,.24,.08)
     }
     if(tram){
       B.rod(iron,[0,3.67,0],[0,4.54,1.32],.066);
@@ -509,7 +531,7 @@ function makeDrivPlaces(T,api){
     const cars=[];
     for(let j=0;j<tracks.length;j++){
       for(let k=-1;k<=1;k++){
-        const car=carriage(tram);
+        const car=carriage(tram,k);
         group.add(car);cars.push({car,line:tracks[j],dir:j===0?1:-1,k})
       }
     }
@@ -523,7 +545,9 @@ function makeDrivPlaces(T,api){
         car.position.set((A.x+C.x)*.5,(A.y+C.y)*.5,(A.z+C.z)*.5);
         car.rotation.order='YXZ';car.rotation.y=Math.atan2(A.x-C.x,A.z-C.z);
         car.rotation.x=Math.atan2(C.y-A.y,Math.hypot(C.x-A.x,C.z-A.z));
-        const fade=clamp((halfLen-Math.abs(center)-5)/21,0,1);
+        // All three sections wrap together. Hide the jump without moving the train.
+        const fade=tram&&id==='kongsveien'?clamp((phase*.5-Math.abs(elapsed))/.8,0,1):
+          clamp((halfLen-Math.abs(center)-5)/21,0,1);
         car.visible=fade>.01;
         const material=car.children[0].material;
         if(material.transparent!==(fade<1)){material.transparent=fade<1;material.needsUpdate=true}
@@ -1342,7 +1366,11 @@ function makeDrivPlaces(T,api){
     for(let i=portion(art,lo);i<art.length&&art[i][0]<=hi;i++){
       const [at,offset,kind,arg,b,c]=art[i];
       const s=dirs<0?m-at:at,l=dirs*offset,a=Math.abs(l);
-      if(!within(s)||kind<=3||kind===15||underground(s))continue;
+      if(!within(s)||kind<=3||underground(s))continue;
+      if(kind===15){
+        if(id==='kongsveien'&&s>=2140&&s<=2430&&!api.zone(s).urban)schoolLamp(B,s,l);
+        continue
+      }
       if(race&&kind===24)continue;
       if(kind===10||kind===13||kind===24){
         if(a<13)sign(B,s,l,arg,kind);continue
