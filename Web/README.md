@@ -2,7 +2,7 @@
 
 ## Treningsdata og FIT
 
-Etter en lagret tur kan innloggede spillere velge **Last ned FIT** i dagboken. Last ned før neste lagrede tur eller før du forlater spillet. Filen blir på enheten etter utlogging. Se [treningsdata og dashboard](../docs/Treningsdata.md) for innhold, begrensninger og testkommandoer.
+Etter en lagret tur kan innloggede spillere velge **Last ned FIT** med pauser eller **Last ned FIT for Strava** med bare aktiv tid i dagboken. Velg én fil per tur for manuell import. Last ned før neste lagrede tur eller før du forlater spillet. Filen blir på enheten etter utlogging. Se [treningsdata og dashboard](../docs/Treningsdata.md) for innhold, begrensninger og testkommandoer.
 
 ## 3D i nettleseren
 

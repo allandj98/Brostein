@@ -2,14 +2,16 @@
 
 ## Hva kan spilleren gjøre?
 
-Etter at en innlogget spiller har lagret en tur, vises **Last ned FIT** ved turen i dagboken. Last ned før neste lagrede tur, omlasting, lukking eller bytte av profil. Nedlastingen er frivillig. Filen ligger på enheten også etter utlogging eller sletting av konto.
+Etter at en innlogget spiller har lagret en tur, vises **Last ned FIT** og **Last ned FIT for Strava** ved turen i dagboken. Velg én fil per tur. Spillet laster ingen av filene opp automatisk. Last ned før neste lagrede tur, omlasting, lukking eller bytte av profil. Nedlastingen er frivillig. Filen ligger på enheten også etter utlogging eller sletting av konto.
 
 Nettspillet beholder målepunkter for den aktive turen og siste lagrede tur i minnet i samme fane. Det lagres ingen ekstra tidsserie i nettleserens dagbok eller på serveren. En forkastet tur gir ingen fil. Ved lagringsfeil kan spilleren prøve å lagre igjen. Gjester får ingen FIT-eksport i nettspillet. Windows-filer håndteres separat.
 
+**Last ned FIT for Strava** gir en egen `DRIV-Strava-*.fit` med bare aktiv tid. Filen starter med et punkt ved tid null. Aktiv tid avrundes til nærmeste hele sekund (minst ett) for antall intervaller. Intervallene fordeles jevnt over den faktiske aktive tiden. Hvert punkt etter start viser gjennomsnittseffekt beregnet fra utført arbeid i intervallet. Korte spurter kan derfor bli jevnet ut. Øktsammendraget beholder nøyaktig aktiv tid.
+
 | Data i FIT | Betydning |
 | --- | --- |
-| Tid | UTC-start, aktiv spilletid og totaltid inkludert pauser som avsluttes med Fortsett. FIT viser stopp og start med sekundoppløsning. Tiden i den siste pausemenyen før lagring teller ikke med. Siste intervall kan være kortere enn ett sekund. |
-| Effekt | Siste effekt i hvert aktivt sekund. Produktnavnet viser DRIV Manual, DRIV Trainer eller DRIV Mixed. Snittet er samlet arbeid delt på aktiv tid. |
+| Tid i standardfilen | UTC-start, aktiv spilletid og totaltid inkludert pauser som avsluttes med Fortsett. FIT viser stopp og start med sekundoppløsning. Tiden i den siste pausemenyen før lagring teller ikke med. Siste intervall kan være kortere enn ett sekund. |
+| Effekt | Standardfilen bruker siste effekt i hvert aktivt sekund. Strava-filen bruker intervallsnitt. Produktnavnet viser DRIV Manual, DRIV Trainer eller DRIV Mixed. Snittet er samlet arbeid delt på aktiv tid. |
 | Fart, distanse, høyde | Simulerte verdier fra spillet. Et portalhopp legger ikke til den hoppede distansen. |
 | Økt | Én virtuell sykkeløkt og én samlet runde, også ved flere etapper. Inkluderer samlet stigning, arbeid, snitt og maksimum for fart og effekt. |
 
@@ -46,4 +48,4 @@ Legg først til et valgfritt sammendrag på samme melding. Avtal feltene med All
 
 ## Verifikasjon
 
-Kjør `node --test Web/web.test.mjs` og `python Web/test_ride.py -v` fra roten. Chrome-testen bruker en isolert testprofil og kontrollerer nedlastingen før spillet åpnes på nytt. Kontroller også et ferskt 3D-bygg med en uavhengig FIT-leser, eksempelvis Garmin FIT SDK. For en test med konstant 251 W skal økten være virtuell sykling, snittet 251 W og siste distanse lik øktens distanse.
+Kjør `node --test Web/web.test.mjs` og `python Web/test_ride.py -v` fra roten. Chrome-testen bruker en isolert testprofil og kontrollerer begge nedlastingene før spillet åpnes på nytt. Kontroller også et ferskt 3D-bygg med en uavhengig FIT-leser, eksempelvis Garmin FIT SDK. For en test med konstant 251 W skal økten være virtuell sykling, snittet 251 W og siste distanse lik øktens distanse.
