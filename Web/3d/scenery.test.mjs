@@ -86,6 +86,34 @@ function discard(group){
   });
 }
 
+test('Kongshavn platform follows the grade and leaves room for the tram in both quality modes',
+  {skip:!canvas},()=>{
+    const game=simulation(),i=game.routes.findIndex(r=>r.id==='kongsveien');
+    for(const quality of [1,2]){
+      const scene=new T.Scene(),cam=new T.PerspectiveCamera();
+      const api=game.select(i,game.routes[i],scene,cam,new T.Vector3(0,1,0),quality);
+      const places=game.makeDrivPlaces(T,api),group=new T.Group();
+      scene.add(group);
+      const {stopAt,offset}=api.tram;
+      places.build(group,2080,2240);
+      group.updateMatrixWorld(true);
+      assert.ok(api.occupied(stopAt,offset-4));
+      for(const delta of [-9,0,9]){
+        const s=stopAt+delta,y=api.sample(s).y;
+        for(const lateral of [-2.5,-1.6,0,1.6]){
+          const p=api.sample(s,offset+lateral);
+          const ray=new T.Raycaster(new T.Vector3(p.x,y+5,p.z),new T.Vector3(0,-1,0),0,7);
+          const hit=ray.intersectObject(group,true)[0];
+          assert.ok(hit,'surface at '+s);
+          const height=hit.point.y-y;
+          if(lateral===-2.5)assert.ok(Math.abs(height-.89)<.1,'platform at '+s);
+          else assert.ok(height<.63,'clear track at '+s);
+        }
+      }
+      discard(group);places.dispose();
+    }
+  });
+
 test('Kongsveien keeps the school lamps clear of the road and runs one continuous tram',
   {skip:!canvas},()=>{
     const game=simulation(),i=game.routes.findIndex(r=>r.id==='kongsveien');

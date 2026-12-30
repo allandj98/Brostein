@@ -20,7 +20,7 @@ function makeDrivPlaces(T,api){
     if(!c){c=new T.Color(value);colours.set(value,c)}
     return c
   }
-  // One mipmapped sheet for every street. The first tile stays white for props.
+  // One mipmapped sheet for every street. Reserve a white corner for untextured props.
   let sheet;
   function surfaces(){
     if(sheet)return sheet;
@@ -32,6 +32,13 @@ function makeDrivPlaces(T,api){
       rect(t,x,y,w,h)
     }
     rect('#fff',0,0,1024,512);
+    if(api.tram){
+      // Gravel in tile zero, leaving a white strip for plain faces.
+      for(let i=0;i<4700;i++){
+        const v=92+Math.floor(155*hash(i+19));
+        rect('rgb('+v+','+v+','+v+')',32+217*hash(i*3),250*hash(i*7),2+4*hash(i),3);
+      }
+    }
     for(let i=1;i<8;i++){
       g.save();g.translate(i%4*256,i>3?256:0);
       g.beginPath();g.rect(0,0,256,256);g.clip();
@@ -95,7 +102,11 @@ function makeDrivPlaces(T,api){
     }
     function face(col,a,b,e,f,shade=1,tile=0){
       const k=colour(col),i=vertices.length/3;
-      if(full){
+      if(full&&api.tram&&tile===0){
+        for(let j=0;j<(f?4:3);j++)uv.push(.012,.75);
+      }else if(full&&tile===8){
+        uv.push(.034,.51,.242,.51,.242,.98,.034,.98);
+      }else if(full){
         const x=tile%4*.25+.004,y=tile<4?.508:.008;
         uv.push(x,y,x+.242,y,x+(f?.242:.121),y+.484);
         if(f)uv.push(x,y+.484)
@@ -140,7 +151,15 @@ function makeDrivPlaces(T,api){
         g.fillStyle=color;g.font='900 '+size+'px Arial, sans-serif';
         g.textAlign='center';g.textBaseline='middle';g.fillText(String(s),X,Y,width)
       };
-      if(detail==='speed'){
+      if(detail==='tramMap'){
+        g.fillStyle=bg;g.fillRect(0,0,W,H);
+        g.fillStyle='#007ba8';g.fillRect(0,0,W,24);g.fillRect(10,36,3,47);
+        line(text,15,12,17,25,'#fff');line('TRIKK',60,12,12,54,'#fff');
+        for(const [i,name] of ['Øraker','Kongshavn','Ljabru'].entries()){
+          g.fillStyle=i===1?'#e55730':fg;g.beginPath();g.arc(11,36+23*i,4,0,2*pi);g.fill();
+          line(name,55,36+23*i,11,72,fg);
+        }
+      }else if(detail==='speed'){
         g.fillStyle='#c71f28';g.beginPath();g.arc(48,48,47,0,2*pi);g.fill();
         g.fillStyle='#fff';g.beginPath();g.arc(48,48,38,0,2*pi);g.fill();
         line(text,48,50,48,65,'#121b24')
@@ -508,7 +527,7 @@ function makeDrivPlaces(T,api){
     B.finish();return car
   }
   // One shuttle per route, independent of the 160 m scenery chunks.
-  function tramLine({start,end,offset}){
+  function tramLine({start,end,offset,stopAt}){
     const path=[],step=2;
     let length=0;
     for(let s=start;s<=end;s+=step){
@@ -525,27 +544,81 @@ function makeDrivPlaces(T,api){
       const a=path[Math.max(i-1,0)].p,b=path[Math.min(i+1,path.length-1)].p;
       path[i].yaw=Math.atan2(a.x-b.x,a.z-b.z);
     }
+    const point=({p,yaw},x,y)=>[p.x+x*Math.cos(yaw),p.y+y,p.z-x*Math.sin(yaw)];
+    function shoulder(q,side){
+      const x=side*(2.82+.25*hash(q.s));
+      return point(q,x,Math.min(-.31,sample(q.s,offset+x).y-q.p.y-.12));
+    }
+    function deck(q,x){
+      const ramp=clamp((Math.abs(q.s-stopAt)-12)/4,0,1);
+      return point(q,x,.34-.46*ramp);
+    }
+    function shelter(B){
+      const {p,yaw}=path[(stopAt-start)/step],{box,plate}=B;
+      B.frame({x:p.x,y:p.y+.34,z:p.z,yaw},half);
+      // Local +Z faces across the rails. Keep the platform edge unobstructed.
+      const frame=0x253c43,trim=0x1592bb;
+      for(const x of [-2.5,0,2.5]){
+        box(frame,x,1.21,-4.56,.095,3.02,.1);
+        if(x)box(frame,x,1.21,-3.17,.09,3.02,.09);
+      }
+      box(frame,0,2.72,-3.85,5.48,.14,1.95);
+      box(trim,0,2.64,-2.86,5.48,.09,.06);
+      box(frame,0,2.4,-3.1,5.16,.42,.12);
+      plate('Kongshavn skole',0,2.4,-3.02,3.18,.36,'#20363c');
+      plate('13',-2.21,2.4,-3.02,.49,.36,'#008ebc');
+      for(const x of [-1.26,1.26]){
+        box(0x527681,x,1.24,-4.6,2.42,2.24,.045);
+        box(0x98b6b8,x,1.12,-4.56,2.42,.07,.04);
+      }
+      for(const x of [-1.88,-.16])box(frame,x,.19,-4.01,.11,.61,.43);
+      for(let j=0;j<3;j++){
+        box(wood,-1.02,.51,-4.21+j*.17,2.49,.08,.146);
+        box(wood,-1.02,.73+j*.135,-4.29,2.49,.106,.074);
+      }
+      box(frame,1.23,1.36,-4.45,1.55,1.74,.13);
+      plate('13',1.23,1.36,-4.36,1.43,1.61,'#f0f2e9','#163948','tramMap');
+    }
     function build(B,from,to){
       // Adjacent chunks share the exact same cross section at their seam.
       B.frame({x:0,y:0,z:0,yaw:0});
-      const point=({p,yaw},x,y)=>[p.x+x*Math.cos(yaw),p.y+y,p.z-x*Math.sin(yaw)];
       for(let i=Math.max(0,Math.ceil((from-start)/step));i<path.length-1&&path[i].s<to;i++){
         const a=path[i],b=path[i+1];
-        const strip=(c,x,y,u,v)=>B.face(c,point(a,x,y),point(a,u,v),point(b,u,v),point(b,x,y));
-        strip(0x827d73,-1.88,-.18,1.88,-.18);
+        const strip=(c,x,y,u,v,tile=0)=>B.face(c,point(a,x,y),point(a,u,v),point(b,u,v),point(b,x,y),1,tile);
+        const gravel=0xa49b90;
+        strip(gravel,-1.53,-.17,1.53,-.17,8);
         for(const side of [-1,1]){
-          strip(0x68665f,side*1.88,-.18,side*2.14,-2.1);
+          const l=shoulder(a,side),r=shoulder(b,side);
+          B.face(0x8e8576,point(a,side*1.53,-.17),l,r,point(b,side*1.53,-.17),1,8);
+          B.face(0x736553,l,[l[0],l[1]-2,l[2]],[r[0],r[1]-2,r[2]],r);
           const x=side*.733;
           strip(steel,x-.065,0,x+.065,0);
-          strip(iron,x+.065,-.18,x+.065,0);
+          for(const edge of [x-.055,x+.055])strip(iron,edge,-.17,edge,0);
         }
-        if(full)B.rod(0x514437,point(a,-1.24,-.13),point(a,1.24,-.13),.09);
+        if(full)for(let j=0;j<3;j++){
+          const tie=x=>{
+            const left=point(a,x,-.108),right=point(b,x,-.108);
+            return left.map((v,k)=>v+(right[k]-v)*j/3);
+          };
+          B.rod(0x594d43,tie(-1.24),tie(1.24),.079);
+        }
+        if(a.s>=stopAt-16&&a.s<stopAt+16){
+          for(const q of [a,b])if(Math.abs(q.s-stopAt)===16){
+            B.face(0x797971,deck(q,-5.12),deck(q,-1.88),point(q,-1.88,-1.6),point(q,-5.12,-1.6));
+          }
+          for(const [x,u,c] of [[-5.12,-2.21,0x99988c],[-2.21,-2.07,0xf6cd59],[-2.07,-1.88,0xd5d3c7]]){
+            B.face(c,deck(a,x),deck(a,u),deck(b,u),deck(b,x));
+          }
+          for(const x of [-5.12,-1.88])B.face(0x797971,deck(a,x),point(a,x,-1.6),point(b,x,-1.6),deck(b,x));
+        }
         B.rod(iron,point(a,0,5.28),point(b,0,5.28),.029);
         if(i%12===0){
-          B.rod(steel,point(a,-2.18,-1.3),point(a,-2.18,5.64),.09);
-          B.rod(iron,point(a,-2.18,5.36),point(a,.22,5.36),.06);
+          const mast=Math.abs(a.s-stopAt)<=16?-4.9:-2.18;
+          B.rod(steel,point(a,mast,-1.3),point(a,mast,5.64),.09);
+          B.rod(iron,point(a,mast,5.36),point(a,.22,5.36),.06);
         }
       }
+      if(stopAt>=from&&stopAt<to)shelter(B);
     }
     function locate(metres){
       let lo=0,hi=path.length-1;
