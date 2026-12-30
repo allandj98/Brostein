@@ -25,6 +25,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s Live -p "test_publish.py"
+          python3 Ruter/bygg.py
           python3 Ruter/bygg.py --check
           python3 Ruter/pakk.py "$RUNNER_TEMP/feed" --sequence "$GITHUB_RUN_NUMBER"
           python3 Ruter/bygg.py --check --feed "$RUNNER_TEMP/feed"

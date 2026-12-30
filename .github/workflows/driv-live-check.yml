@@ -1,0 +1,44 @@
+name: DRIV launchers
+on:
+  push:
+    branches: [driv-live]
+    paths:
+      - 'Mac/**'
+      - 'DRIV-UE-Kilde/Launcher/**'
+      - '.github/workflows/driv-live-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build both architectures and test simulated game and network
+        run: bash Mac/Bygg-DRIV.command "$RUNNER_TEMP/launcher"
+      - name: Fetch published routes into an empty test profile
+        run: '"$RUNNER_TEMP"/launcher/DRIV-Mac.*/DRIV.app/Contents/MacOS/DRIV --check-live'
+      - name: Developer build for the private Mac project
+        uses: actions/upload-artifact@v7
+        with:
+          name: DRIV-Mac-Live
+          path: ${{ runner.temp }}/launcher/DRIV-Mac.*/DRIV-Mac-test.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build Windows launcher and test the real GitHub channel
+        shell: powershell
+        run: |
+          $work = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\live"
+          .\DRIV-UE-Kilde\Launcher\Build.ps1 -Slot $work.FullName
+          .\DRIV-UE-Kilde\Launcher\Test-Live.ps1 -Work $work.FullName -Online

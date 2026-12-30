@@ -34,12 +34,12 @@ for route in catalog["routes"]:
 PY
 
 echo "Tester rutevalg og oppstart med simulert Unreal …"
-xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library Runtime.swift Tests.swift -o "$work/test"
+xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library Runtime.swift Live.swift Tests.swift LiveTests.swift -o "$work/test"
 "$work/test"
 echo "Bygger for Apple Silicon og Intel …"
 for arch in arm64 x86_64; do
     xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macosx13.0" \
-        Runtime.swift Launcher.swift -o "$work/driv-$arch"
+        Runtime.swift Live.swift Launcher.swift -o "$work/driv-$arch"
 done
 xcrun lipo -create "$work/driv-arm64" "$work/driv-x86_64" -output "$bin"
 xcrun lipo "$bin" -verify_arch arm64 x86_64

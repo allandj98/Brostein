@@ -48,7 +48,7 @@ struct RideRuntime {
     }
 
     /// Validate only the selected project. Having a catalog entry or a preview image is insufficient.
-    func unavailable(_ id: String) -> String? {
+    func unavailable(_ id: String, live: LiveSnapshot? = nil) -> String? {
         let module = Self.module
         var required = [Self.projectName, "Source/DrivOsloEditor.Target.cs", module + "DrivOslo.Build.cs",
                         module + "DrivGameMode.cpp", module + "DrivManual.h",
@@ -91,7 +91,10 @@ struct RideRuntime {
         default:
             return "Denne ruten er ikke tilgjengelig i Mac-prosjektet."
         }
-        func exists(_ path: String) -> Bool { Self.present(project.appendingPathComponent(path)) }
+        func exists(_ path: String) -> Bool {
+            if let live = live, live.assets.values.contains(where: { $0.destination == path }) { return true }
+            return Self.present(project.appendingPathComponent(path))
+        }
         if let missing = required.first(where: { !exists($0) }) {
             return "Mac-prosjektet mangler \(missing)."
         }

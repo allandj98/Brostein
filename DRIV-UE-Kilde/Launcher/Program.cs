@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.4.3.0")]
 [assembly: AssemblyProduct("DRIV")]
 [assembly: AssemblyTitle("DRIV Launcher")]
 static class Program {
@@ -81,7 +81,7 @@ static class Program {
                     (store.prefs.direct && Arg("--menu")=="" && (Control.ModifierKeys&Keys.Shift)==0);
                 if(auto){
                     Ready();
-                    try{store.Refresh();}catch(Exception err){store.Trace("catalog\t"+err.Message);}
+                    try{store.RefreshForLaunch();}catch(Exception err){store.Trace("catalog\t"+err.Message);}
                     if(Arg("--all")!="")foreach(var card in store.current.routes)store.Prepare(card.id,false,true);
                     store.Reset();
                     if(Arg("--pin-only")!=""||Arg("--fetch-only")!=""){

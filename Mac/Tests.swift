@@ -118,6 +118,7 @@ struct RuntimeTests {
         }
         try script(engine, editor, "exit 3")
         mustFail("tryvann", 251, "kode 3")
+        try LiveTests.run(root)
         print("PASS: 14 legacy routes, 5 conditional routes, build and direct ride arguments, failure paths")
     }
 }

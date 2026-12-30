@@ -11,8 +11,18 @@ Denne launcheren bruker samme [ruteoversikt](../Ruter/) som Windows. Du velger r
 
 Appen husker prosjekt, motor, rute og watt lokalt. Trykk på oppdateringspilen for å sjekke prosjektmappen på nytt. Den tidligere Mac-pakken har 14 av 19 ruter. De to Hamar-rutene og tre Torrox-rutene krever både ny spillkode og utpakkede kartfiler. Manglende ruter har en egen markering. Trollstigen og Dalsnibba tilhører foreløpig nettversjonen.
 
+## Oppdatering ved oppstart
+
+**Hent ruter fra GitHub** er på som standard. Appen ser etter en verifisert GitHub Actions-oppdatering på `driv-feed` ved oppstart, ved bytte av prosjekt og når du trykker på oppdateringspilen. Det må finnes en fullført publisering før endringer blir synlige. Appen viser de første sju tegnene av kildeversjonen. Filene kontrolleres med SHA-256, og en eldre versjon får ikke erstatte en nyere lagret katalog for samme prosjekttype.
+
+Appen gjenbruker identiske data fra Mac-prosjektet og appen. Resten hentes fra GitHub Releases. Bilder og profiler kan oppdateres før du velger prosjekt. Når prosjektet er valgt, oppdateres også de løse veiene, kartene og landskapsfilene for den utgaven. OsloPluss har 14 spillbare ruter. Denne eldre utgaven hopper over kartformatet `.dmap` fordi den mangler kartleseren. Hamar og Torrox trenger en nyere Mac-modul med støtte for disse områdene. En helt ny rute-ID, C++-kode og endringer i selve launcheren krever fortsatt et nytt bygg.
+
+Ved nettfeil brukes siste komplette datasett fra `~/Library/Application Support/no.driv.mac.launcher/Live-1` eller lokale filer ved første oppstart. Under synkroniserte turer bruker Unreal en midlertidig kopi av prosjektets kode, konfigurasjon og innhold. Kopien får de kontrollerte rutefilene, uten gamle profiler eller byggemapper. Den fjernes ved normal avslutning. Bruk en komplett prosjektmappe uten symbolske lenker. Ved byggefeil kan du slå av **Hent ruter fra GitHub** og starte igjen for å prøve lokale redigeringer direkte i originalprosjektet. Unreal oppretter da vanlige byggemapper og logger der.
+
+Byggeskriptet tester en simulert utgivelse uten nett, blant annet ugyldig signaturstatus, skadde filer, nedgradering og frakoblet start. Etter første publisering kan du kjøre `DRIV.app/Contents/MacOS/DRIV --check-live` fra mappen som inneholder appen. Kontrollen henter og validerer alle Mac-data i en egen testmappe. Den starter ikke Unreal.
+
 ## Før deling
 
 Kontroller på en fysisk Mac at Tryvann starter uten ruteparameter, at Kongsveien åpner riktig spillmodus og at Kopparen laster grusdelen. Sjekk at en avbrutt bygging ikke starter spillet og at du kan starte en ny tur etterpå. Test på nytt etter endringer i spillprosjektet.
 
-Denne versjonen er for utvikling med manuell watt. Start fra en ferdigpakket Mac-klient, rullestyring, pålogging, garasjefilm og automatisk nedlasting krever videre integrasjon. Git-endringer i katalogen blir med ved neste bygg. Den lokale ad hoc-signaturen brukes til test. Offentlig nedlasting gjenstår til spillet er pakket, signert med Developer ID, notarisert og testet.
+Denne versjonen er for utvikling med manuell watt. Start fra en ferdigpakket Mac-klient, rullestyring, pålogging og garasjefilm krever videre integrasjon. Den lokale ad hoc-signaturen brukes til test. Offentlig nedlasting gjenstår til spillet er pakket, signert med Developer ID, notarisert og testet.
