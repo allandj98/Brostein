@@ -36,7 +36,7 @@ Windows-koden for **0.4.9.3** samler rutevalg etter land og område, Naturlig og
 
 ## Kom i gang
 
-**3D i nettleseren** har 16 spillbare ruter. På Trollstigen og Dalsnibba får du oppvarming i dalen og egen klatretid. Ved toppen av Tryvann kan du velge en av tre steinportaler eller sykle rett forbi. Velger du et nytt fjell, samler dagboken etappene i én tur.
+Den eldre nettklienten har en egen lenke for å [spille i nettleseren](https://driv-allan.lovable.app/spill). **3D i nettleseren** har 16 spillbare ruter. På Trollstigen og Dalsnibba får du oppvarming i dalen og egen klatretid. Ved toppen av Tryvann kan du velge en av tre steinportaler eller sykle rett forbi. Velger du et nytt fjell, samler dagboken etappene i én tur.
 
 For å bygge [3D-versjonen](Web/README.md) lokalt, kjør disse kommandoene fra prosjektroten og åpne [spillet på den lokale serveren](http://127.0.0.1:8000/DRIV-Nett.html).
 
