@@ -12,8 +12,11 @@ using System.Web.Script.Serialization;
 // local profile. Neither the returned identifier nor a remembered profile
 // grants access to the website, and no journal data is sent.
 partial class Driv {
+    // Endpoint generated from settings/site.json by scripts/site-urls.mjs.
     const string ClaimUrl="https://driv-allan.lovable.app/api/driv/claim";
-    static readonly byte[] Purpose=Encoding.UTF8.GetBytes("DRIV/Windows/v1/"+ClaimUrl);
+    // Fixed storage identifier shared with DrivCloud.cs, independent of DNS.
+    const string ProfileScope="DRIV/Windows/v1/https://driv-allan.lovable.app/api/driv/claim";
+    static readonly byte[] Purpose=Encoding.UTF8.GetBytes(ProfileScope);
     bool guest;
     string localName="";
     string Remembered {get{return Path.Combine(profileHome,"profile.dat");}}

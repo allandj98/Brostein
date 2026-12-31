@@ -172,6 +172,8 @@ Se også [kartkilder og trasé i Sørkedalen](DRIV-Beta/Route/Sorkedalen) og [gr
 
 Her i DRIV utvikler vi Mac- og Windows-klientene og [nettspillet](Web/README.md), inkludert ruter, grafikk, sensorer og turdagbok. [driv-allan](https://github.com/allandj98/driv-allan) inneholder Lovable-nettstedet, kontoer, statistikk, Supabase og integrasjonen på `/spill`.
 
+Ved domenebytte eller endrede offentlige nedlastinger bruker vi [felles nettinnstillinger](settings/README.md).
+
 En merge her oppdaterer ikke nettstedet. Bygg og test en bestemt commit med [byggeveiledningen](Web/README.md). Lever hele `Web/dist/` i en egen PR til [driv-allan](https://github.com/allandj98/driv-allan#oppdatere-nettspillet). Oppgi kildecommit og `GAME_VERSION` fra bygget. Avtal endringer i meldinger, turdata eller lagringsnøkler på tvers av repoene før utrulling.
 
 ## Samarbeid
