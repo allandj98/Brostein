@@ -1,4 +1,10 @@
-# Bygg DRIV for Windows
+# Bygg Brostein for Windows
+
+For 0.4.9.3 følger du [rutepakkingen med `--network49`](../Ruter/BIDRA.md#bygg-rutepakker-uten-unreal) for å kontrollere alle 50 hovedrutene og 17 varianter. Rutedataene har minste spillversjon 0.4.9.0. Versjonen på det kjørbare spillet følger Windows-bygget. Behold `DRIV-Unreal.exe`, `Start-DRIV.cmd` og de eksisterende profilnavnene.
+
+For å prøve Tryvann bruker du en separat spillinstallasjon og en tom testmappe. Kjør `DRIV-UE-Kilde/Test-TryvannLand.ps1 -Place <spillmappe> -Work <testmappe>` for 52 kontrollpunkter eller `Test-TryvannTarn.ps1` for 12 kontrollpunkter rundt toppen. Begge bruker en gjest med 350 W. Bruk `-CheckExisting -Work <testmappe> -Take <opptak>` for å kontrollere et lagret opptak uten å starte spillet.
+
+## Eldre bygg
 
 For versjon 0.4.0 følger du [Oppdatering 4](Oppdatering4.md) og bruker `U4` som versjonsmappe. Kjør `Expand-HamarSpania.ps1` før Unreal-byggingen. Den setter også sammen kartdelene fra en ren Git-kopi. Eldre eksempler med `OsloPluss` gjelder den komplette mellomversjonen før pakkingen av launcheren.
 

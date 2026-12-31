@@ -1,0 +1,19 @@
+{
+  "id": "fr-bedoin",
+  "description": "Mazan → Bédoin → Mont Ventoux",
+  "course": "DRIV-Beta/Route/Network49/data/fr-bedoin.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-bedoin-retour",
+      "title": "Ventoux – Bédoin · retour",
+      "description": "Mazan → Bédoin → Mont Ventoux → Bédoin",
+      "distance_m": 53624,
+      "course": "DRIV-Beta/Route/Network49/data/fr-bedoin-retour.csv.gz"
+    }
+  ]
+}

@@ -20,9 +20,23 @@
 
 namespace DrivAutumn
 {
-constexpr int32 MaxFaces = 296000;
+constexpr int32 MaxFaces = 449000;
 constexpr double Circle = 6.283185307179586;
 static const FVector ZAxis(0.,0.,1.);
+
+// Signed offsets in metres on the shared Tryvann road frame. Test the prop
+// footprint, so stones and branches cannot protrude into the parking areas.
+// Keep the random draws for suppressed geometry in the surrounding forest.
+static bool ArenaPaving50(double D,double Y,double Radius)
+{
+    if(Y<0.){
+        if(D+Radius>=2920. && D-Radius<=2999. && Y-Radius<=-7. && Y+Radius>=-46.)return true;
+        if(D+Radius>=2847. && D-Radius<=2869. && Y-Radius<=-5.5 && Y+Radius>=-54.)return true;
+        return D+Radius>=2620. && D-Radius<=2800. && Y-Radius<=-5. && Y+Radius>=-60.;
+    }
+    if(D+Radius>=2928. && D-Radius<=2990. && Y+Radius>=5.7 && Y-Radius<=28.)return true;
+    return D+Radius>=2570. && D-Radius<=2610. && Y+Radius>=8. && Y-Radius<=60.;
+}
 
 static FVector Direction(double Angle)
 {
@@ -164,6 +178,7 @@ struct FAutumn
 
 #include "DrivCanopy.inl"
 #include "DrivUnderstory.inl"
+#include "Try50BowlPlanting.inl"
 
 // The large lower stones merge into the bank, the smaller ones sit at its edge.
 void FAutumn::Granite(const FVector& Base,double Radius,double H,double Angle)
@@ -188,7 +203,7 @@ void FAutumn::Outcrops()
             const double A=std::atan2(Forward.Y,Forward.X);
             const double Radius=Size*(81.+Random()*50.);
             if (!Bank.Fits(U,Offset,Radius*.011)) continue;
-            if (FDrivJunctions::Blocks(Bank.Start+U,Offset,Radius*.011)) { Random(); continue; }
+            if (FDrivJunctions::Blocks(Bank.Start+U,Offset,Radius*.011) || ArenaPaving50(Bank.Start+U,Offset,Radius*.012)) { Random(); continue; }
             Granite(Bank.Ground(U,Offset),Radius,H,A);
         }
     }
@@ -228,7 +243,7 @@ void FAutumn::Understorey()
         if (D<3460. && Side>0.) continue;
         const double Offset=4.84+Random()*1.43;
         if (!Bank.Fits(D,Offset*Side,.85)) continue;
-        bOmit=FDrivJunctions::Blocks(Bank.Start+D,Offset*Side,.5) || Sites.Occupied(D,Offset*Side,.50) || FDrivRoadFrame::InRockCut(D,Side);
+        bOmit=ArenaPaving50(Bank.Start+D,Offset*Side,.50) || FDrivJunctions::Blocks(Bank.Start+D,Offset*Side,.5) || Sites.Occupied(D,Offset*Side,.50) || FDrivRoadFrame::InRockCut(D,Side);
         Fern(Bank.Ground(D,Offset*Side)-ZAxis*4.,27.+Random()*32.);
         bOmit=false;
     }
@@ -247,7 +262,7 @@ void FAutumn::Meadow()
         const double A=Random(), Offset=Side*(3.83+1.79*A*A);
         if (!Bank.Fits(D,Offset,.33)) continue;
         const FVector P=Bank.Ground(D,Offset)-ZAxis*4.;
-        bOmit=FDrivJunctions::Blocks(Bank.Start+D,Offset,.23) || Sites.Occupied(D,Offset,.3) || (FDrivRoadFrame::InRockCut(D,Side) && std::abs(Offset)>3.90);
+        bOmit=ArenaPaving50(Bank.Start+D,Offset,.23) || FDrivJunctions::Blocks(Bank.Start+D,Offset,.23) || Sites.Occupied(D,Offset,.3) || (FDrivRoadFrame::InRockCut(D,Side) && std::abs(Offset)>3.90);
         const double Phase=Random()*Circle;
         const bool bOat=Random()<.17;
         const FColor ColourTip=Colour(bOat?0xba9e63:(std::sin(.078*D+Side)>.17?0x8d963d:0x728c42));
@@ -311,6 +326,7 @@ void BuildDrivAutumn(UProceduralMeshComponent* Mesh,const TArray<FVector>& Path,
     Grove.Understorey();
     Grove.Meadow();
     Grove.Litter();
+    DrivAutumn::ArenaWestFlora50(Grove,Mesh);
     TArray<FVector2D> UV;
     UV.Reserve(Grove.Positions.Num());
     for (int32 I=0; I<Grove.Positions.Num(); ++I)

@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
+#include "DrivStreet.inl"
 namespace U3Sky
 {
 struct Front{double Cover,Haze,Precipitation,Surface;};
@@ -214,6 +215,7 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     if(!First && Now-LastLight<.083)return;
     const double Blend=First?1.:1.-std::exp(-FMath::Clamp(Now-LastLight,.001,.25)*1.3);
     LastLight=Now;
+    if(Ride && Streets)Streets->Update(*Ride,Ride->VisualAt(Ride->Metres),Dark);
     const double MovingShade=1.-.06*Cloudiness*(1.+FMath::Sin(T*.024)+.22*FMath::Cos(T*.062));
     const bool Starlight=Dark>.74 && Cloudiness<.55 && Fog<.5;
     if(Starlight && !Stars.IsValid())Stars=U3Sky::NightSky(View);
@@ -238,21 +240,35 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
         Sun->SetSpecularScale(float(.68+.48*Water));
         Sun->SetDynamicShadowDistanceMovableLight(float(9200.+4100.*S.Shadows));
     }
+    // Retain the world-space sun, time and heading. Build the muted
+    // overcast sky from optical scattering, including on cooked clients
+    // that do not have the engine volumetric cloud instance.
+    double HillLight=0.;
+    if(Ride && (Ride->IsTryvann() || Ride->bValley || Ride->Tour.Active)){
+        double Local=Ride->Metres-(Ride->Tour.Active?Ride->Tour.Climb():Ride->bValley?Ride->Valley.Climb:0.);
+        if((Ride->Tour.Active || Ride->bValley) && Local>6012.)Local=5590.+6640.-Local;
+        HillLight=FMath::SmoothStep(1700.,2110.,Local)*(1.-Dark);
+    }
     if(auto* C=Cloud.Get()){
-        C->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"),float(-.171+.54*Cloudiness));
+        C->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"),float(-.171+.54*Cloudiness+HillLight*(.085+.043*Cloudiness)));
         C->SetScalarParameterValue(TEXT("Cloud_GlobalDensity"),float(.0096+.032*Cloudiness));
         C->SetVectorParameterValue(TEXT("Layout_WindControls"),FLinearColor(1.48f,.61f,.17f,.91f));
     }
     if(auto* H=Sky.Get()){
         H->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor(1.05f,1.25f,1.62f),FLinearColor(.28f,.39f,.66f),float(Dark)));
-        H->SetMieScatteringScale(float(.0027+.006*Fog));
-        H->SetAerialPespectiveViewDistanceScale(float(.48+.8*Fog));
+        H->SetMieScatteringScale(float(.0027+.006*Fog+HillLight*(.0017+.034*Cloudiness*Cloudiness)));
+        if(Ride && (Ride->IsTryvann() || Ride->bValley || Ride->Tour.Active)){
+            H->SetRayleighScatteringScale(float(.0331*(1.-HillLight*.72*Cloudiness)));
+            if(HillLight>.001)H->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor(1.05f,1.25f,1.62f),
+                FLinearColor(1.21f,1.30f,1.37f),float(HillLight*(.35+.62*Cloudiness)))*(1.f-.68f*float(Dark)));
+        }
+        H->SetAerialPespectiveViewDistanceScale(float(.48+.8*Fog+.39*HillLight));
     }
     if(auto* F=Fill.Get())F->SetIntensity(float(((Hamar || Spain)?3.22:2.69)*(1.+.37*Cloudiness)*(1.-.12*Dark)));
     if(auto* F=Mist.Get()){
         F->SetFogHeightFalloff(.046f);
-        F->SetFogDensity(float(InitialFog*.91+.0006+.112*Fog*Fog));
-        F->SetStartDistance(float(780.+(Ride && Ride->bLyse?4800.:17900.)*FMath::Pow(1.-Fog,4.)));
+        F->SetFogDensity(float(InitialFog*.91+.0006+.112*Fog*Fog+.0036*HillLight));
+        F->SetStartDistance(float(780.+(Ride && Ride->bLyse?4800.:17900.-9700.*HillLight)*FMath::Pow(1.-Fog,4.)));
         F->SetFogMaxOpacity(float(.48+.514*Fog));
         F->SetFogInscatteringColor(FMath::Lerp(FLinearColor(.51f,.61f,.72f),FLinearColor(.025f,.042f,.105f),float(Dark)));
     }
@@ -266,7 +282,20 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     PP.ColorGainShadows=FVector4(.962,1.018,1.102,1.034);
     PP.ColorGainHighlights=FVector4(1.046,1.012,.956,1.);
     PP.ColorSaturation=FVector4(1.015,1.009,1.027,1.062-.24*Cloudiness);
+    if(Ride && (Ride->IsTryvann() || Ride->bValley || Ride->Tour.Active)){
+        double S50=Ride->Metres-(Ride->Tour.Active?Ride->Tour.Climb():Ride->bValley?Ride->Valley.Climb:0.);
+        if(Ride->Tour.Active && S50>6012.)S50=5590.+6640.-S50;
+        const double W50=FMath::SmoothStep(1780.,2140.,S50);
+        PP.ColorSaturation=FVector4(1.015-.022*W50,1.009-.018*W50,1.027-.048*W50,1.062-.24*Cloudiness-W50*(.139-.081*Cloudiness));
+        PP.ColorGainShadows=FVector4(.987+.016*W50,1.019-.012*W50,1.083-.073*W50,1.05-.031*W50);
+    }
     PP.ColorContrast=FVector4(1.,1.,1.,1.045-.026*Fog);
+    if(Ride && (Ride->IsTryvann() || Ride->bValley || Ride->Tour.Active)){
+        PP.bOverride_AmbientOcclusionQuality=true;
+        PP.AmbientOcclusionQuality=float(50.+30.*HillLight);
+        PP.AmbientOcclusionIntensity=float(.91+.17*HillLight);
+        PP.AmbientOcclusionRadius=float(72.+21.*HillLight);
+    }
     if(!Ride)PP.AutoExposureBias=float(.26-.80*Dark);
     PP.VignetteIntensity=.152f;
     First=false;

@@ -50,6 +50,372 @@
       ]
     },
     {
+      "id": "fr-huez",
+      "country": "Frankrike",
+      "region": "Alpe d’Huez et Oisans",
+      "platform": "windows",
+      "title": "Alpe d’Huez – 21 virages",
+      "distance_m": 22268,
+      "ascent_m": 1145,
+      "variants": [],
+      "description": "Rochetaillée → Le Bourg-d’Oisans → Alpe d’Huez",
+      "folder": "Frankrike/Oisans/fr-huez",
+      "course": "DRIV-Beta/Route/Network49/data/fr-huez.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-huez-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-huez-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-balcons",
+      "country": "Frankrike",
+      "region": "Alpe d’Huez et Oisans",
+      "platform": "windows",
+      "title": "Balcons de l’Oisans",
+      "distance_m": 44804,
+      "ascent_m": 1240,
+      "variants": [],
+      "description": "Bourg-d’Oisans → Villard-Reculas → Huez → Bourg-d’Oisans",
+      "folder": "Frankrike/Oisans/fr-balcons",
+      "course": "DRIV-Beta/Route/Network49/data/fr-balcons.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-balcons-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-balcons-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-malaucene",
+      "country": "Frankrike",
+      "region": "Mont Ventoux",
+      "platform": "windows",
+      "title": "Ventoux – Malaucène",
+      "distance_m": 27348,
+      "ascent_m": 1673,
+      "variants": [
+        {
+          "id": "fr-malaucene-retour",
+          "title": "Ventoux – Malaucène · retour",
+          "description": "Route de Vaison-la-Romaine → Malaucène → Mont Ventoux → Malaucène",
+          "distance_m": 48564,
+          "course": "DRIV-Beta/Route/Network49/data/fr-malaucene-retour.csv.gz"
+        }
+      ],
+      "description": "Route de Vaison-la-Romaine → Malaucène → Mont Ventoux",
+      "folder": "Frankrike/Ventoux/fr-malaucene",
+      "course": "DRIV-Beta/Route/Network49/data/fr-malaucene.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-malaucene-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-malaucene-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-bedoin",
+      "country": "Frankrike",
+      "region": "Mont Ventoux",
+      "platform": "windows",
+      "title": "Ventoux – Bédoin",
+      "distance_m": 31554,
+      "ascent_m": 1752,
+      "variants": [
+        {
+          "id": "fr-bedoin-retour",
+          "title": "Ventoux – Bédoin · retour",
+          "description": "Mazan → Bédoin → Mont Ventoux → Bédoin",
+          "distance_m": 53624,
+          "course": "DRIV-Beta/Route/Network49/data/fr-bedoin-retour.csv.gz"
+        }
+      ],
+      "description": "Mazan → Bédoin → Mont Ventoux",
+      "folder": "Frankrike/Ventoux/fr-bedoin",
+      "course": "DRIV-Beta/Route/Network49/data/fr-bedoin.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-bedoin-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-bedoin-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-sault",
+      "country": "Frankrike",
+      "region": "Mont Ventoux",
+      "platform": "windows",
+      "title": "Ventoux – Sault",
+      "distance_m": 32228,
+      "ascent_m": 1335,
+      "variants": [
+        {
+          "id": "fr-sault-retour",
+          "title": "Ventoux – Sault · retour",
+          "description": "Monieux → Sault → Mont Ventoux → Sault",
+          "distance_m": 58154,
+          "course": "DRIV-Beta/Route/Network49/data/fr-sault-retour.csv.gz"
+        }
+      ],
+      "description": "Monieux → Sault → Mont Ventoux",
+      "folder": "Frankrike/Ventoux/fr-sault",
+      "course": "DRIV-Beta/Route/Network49/data/fr-sault.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-sault-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-sault-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-riviera",
+      "country": "Frankrike",
+      "region": "Nice, Monaco et Menton",
+      "platform": "windows",
+      "title": "Riviera Express",
+      "distance_m": 32520,
+      "ascent_m": 314,
+      "variants": [
+        {
+          "id": "fr-riviera-retour",
+          "title": "Riviera Express · Nice ↔ Menton",
+          "description": "Nice → Monaco → Menton → Nice",
+          "distance_m": 65126,
+          "course": "DRIV-Beta/Route/Network49/data/fr-riviera-retour.csv.gz"
+        }
+      ],
+      "description": "Nice → Monaco → Menton",
+      "folder": "Frankrike/Riviera/fr-riviera",
+      "course": "DRIV-Beta/Route/Network49/data/fr-riviera.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-riviera-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-riviera-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-madone",
+      "country": "Frankrike",
+      "region": "Nice, Monaco et Menton",
+      "platform": "windows",
+      "title": "Col de la Madone",
+      "distance_m": 47236,
+      "ascent_m": 1235,
+      "variants": [
+        {
+          "id": "fr-madone-monaco",
+          "title": "Monaco → Col de la Madone",
+          "description": "Port Hercule → Menton → Col de la Madone",
+          "distance_m": 25592,
+          "course": "DRIV-Beta/Route/Network49/data/fr-madone-monaco.csv.gz"
+        }
+      ],
+      "description": "Nice → Monaco → Menton → Col de la Madone",
+      "folder": "Frankrike/Riviera/fr-madone",
+      "course": "DRIV-Beta/Route/Network49/data/fr-madone.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-madone-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-madone-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-corniches",
+      "country": "Frankrike",
+      "region": "Nice, Monaco et Menton",
+      "platform": "windows",
+      "title": "Tour des Corniches",
+      "distance_m": 62718,
+      "ascent_m": 839,
+      "variants": [],
+      "description": "Nice → Menton → La Turbie → Col d’Èze → Nice",
+      "folder": "Frankrike/Riviera/fr-corniches",
+      "course": "DRIV-Beta/Route/Network49/data/fr-corniches.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-corniches-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-corniches-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-champs",
+      "country": "Frankrike",
+      "region": "Paris et Montmartre",
+      "platform": "windows",
+      "title": "Champs-Élysées Sprint",
+      "distance_m": 36372,
+      "ascent_m": 145,
+      "variants": [
+        {
+          "id": "fr-champs-4",
+          "title": "Champs-Élysées · 4×",
+          "description": "4 × Champs-Élysées",
+          "distance_m": 29098,
+          "course": "DRIV-Beta/Route/Network49/data/fr-champs-4.csv.gz"
+        }
+      ],
+      "description": "5 × Champs-Élysées",
+      "folder": "Frankrike/Paris/fr-champs",
+      "course": "DRIV-Beta/Route/Network49/data/fr-champs.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-champs-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-champs-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-montmartre",
+      "country": "Frankrike",
+      "region": "Paris et Montmartre",
+      "platform": "windows",
+      "title": "Montmartre Classique",
+      "distance_m": 50916,
+      "ascent_m": 368,
+      "variants": [],
+      "description": "3 × Montmartre",
+      "folder": "Frankrike/Paris/fr-montmartre",
+      "course": "DRIV-Beta/Route/Network49/data/fr-montmartre.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-montmartre-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-montmartre-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-grand-final",
+      "country": "Frankrike",
+      "region": "Paris et Montmartre",
+      "platform": "windows",
+      "title": "Paris Grand Final",
+      "distance_m": 72740,
+      "ascent_m": 454,
+      "variants": [
+        {
+          "id": "fr-grand-seine",
+          "title": "Paris Grand Final · Seine",
+          "description": "Tour Eiffel → 3 × Champs-Élysées + 3 × Montmartre",
+          "distance_m": 78678,
+          "course": "DRIV-Beta/Route/Network49/data/fr-grand-seine.csv.gz"
+        }
+      ],
+      "description": "3 × Champs-Élysées + 3 × Montmartre",
+      "folder": "Frankrike/Paris/fr-grand-final",
+      "course": "DRIV-Beta/Route/Network49/data/fr-grand-final.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-grand-final-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-grand-final-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-roubaix",
+      "country": "Frankrike",
+      "region": "Roubaix et Arenberg",
+      "platform": "windows",
+      "title": "Roubaix Finale",
+      "distance_m": 34876,
+      "ascent_m": 111,
+      "variants": [],
+      "description": "Templeuve-en-Pévèle → Roubaix",
+      "folder": "Frankrike/Roubaix/fr-roubaix",
+      "course": "DRIV-Beta/Route/Network49/data/fr-roubaix.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-roubaix-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-roubaix-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-mons",
+      "country": "Frankrike",
+      "region": "Roubaix et Arenberg",
+      "platform": "windows",
+      "title": "Mons-en-Pévèle Classic",
+      "distance_m": 50688,
+      "ascent_m": 157,
+      "variants": [],
+      "description": "Bersée → Roubaix",
+      "folder": "Frankrike/Roubaix/fr-mons",
+      "course": "DRIV-Beta/Route/Network49/data/fr-mons.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-mons-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-mons-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-enfer",
+      "country": "Frankrike",
+      "region": "Roubaix et Arenberg",
+      "platform": "windows",
+      "title": "L’Enfer du Nord",
+      "distance_m": 75572,
+      "ascent_m": 227,
+      "variants": [
+        {
+          "id": "fr-arenberg",
+          "title": "L’Enfer du Nord · Arenberg",
+          "description": "Avenue Michel Rondet → Roubaix",
+          "distance_m": 97080,
+          "course": "DRIV-Beta/Route/Network49/data/fr-arenberg.csv.gz"
+        }
+      ],
+      "description": "Warlaing → Roubaix",
+      "folder": "Frankrike/Roubaix/fr-enfer",
+      "course": "DRIV-Beta/Route/Network49/data/fr-enfer.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-enfer-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-enfer-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-telegraphe",
+      "country": "Frankrike",
+      "region": "Télégraphe et Galibier",
+      "platform": "windows",
+      "title": "Col du Télégraphe",
+      "distance_m": 21114,
+      "ascent_m": 979,
+      "variants": [
+        {
+          "id": "fr-telegraphe-valloire",
+          "title": "Télégraphe → Valloire",
+          "description": "Saint-Julien → Télégraphe → Valloire",
+          "distance_m": 26112,
+          "course": "DRIV-Beta/Route/Network49/data/fr-telegraphe-valloire.csv.gz"
+        },
+        {
+          "id": "fr-telegraphe-galibier",
+          "title": "Saint-Julien → Galibier",
+          "description": "Saint-Julien → Télégraphe → Galibier",
+          "distance_m": 44076,
+          "course": "DRIV-Beta/Route/Network49/data/fr-telegraphe-galibier.csv.gz"
+        }
+      ],
+      "description": "Saint-Julien-Mont-Denis → Télégraphe",
+      "folder": "Frankrike/Galibier/fr-telegraphe",
+      "course": "DRIV-Beta/Route/Network49/data/fr-telegraphe.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-telegraphe-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-telegraphe-2.jpg"
+      ]
+    },
+    {
+      "id": "fr-galibier",
+      "country": "Frankrike",
+      "region": "Télégraphe et Galibier",
+      "platform": "windows",
+      "title": "Galibier – Haute Montagne",
+      "distance_m": 22962,
+      "ascent_m": 1233,
+      "variants": [
+        {
+          "id": "fr-galibier-valloire",
+          "title": "Valloire → Galibier",
+          "description": "Valloire → Plan Lachat → Galibier",
+          "distance_m": 17966,
+          "course": "DRIV-Beta/Route/Network49/data/fr-galibier-valloire.csv.gz"
+        },
+        {
+          "id": "fr-galibier-double",
+          "title": "Télégraphe + Galibier",
+          "description": "Saint-Michel → Télégraphe → Galibier",
+          "distance_m": 35032,
+          "course": "DRIV-Beta/Route/Network49/data/fr-galibier-double.csv.gz"
+        }
+      ],
+      "description": "Télégraphe ↘ Valloire → Galibier",
+      "folder": "Frankrike/Galibier/fr-galibier",
+      "course": "DRIV-Beta/Route/Network49/data/fr-galibier.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/fr-galibier-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/fr-galibier-2.jpg"
+      ]
+    },
+    {
       "id": "ghettodromen",
       "country": "Norge",
       "region": "Oslo",
@@ -210,6 +576,81 @@
       ]
     },
     {
+      "id": "city-crit",
+      "country": "Norge",
+      "region": "Oslo og omegn",
+      "platform": "windows",
+      "title": "Oslo City Crit",
+      "distance_m": 30784,
+      "ascent_m": 281,
+      "variants": [
+        {
+          "id": "city-crit-extra",
+          "title": "Oslo City Crit + 1 byrunde",
+          "description": "3 byrunder + 3 finalerunder",
+          "distance_m": 43578,
+          "course": "DRIV-Beta/Route/Network49/data/city-crit-extra.csv.gz"
+        }
+      ],
+      "description": "2 byrunder + 3 finalerunder",
+      "folder": "Norge/Oslo/city-crit",
+      "course": "DRIV-Beta/Route/Network49/data/city-crit.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/city-crit-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/city-crit-2.jpg"
+      ]
+    },
+    {
+      "id": "city-gp",
+      "country": "Norge",
+      "region": "Oslo og omegn",
+      "platform": "windows",
+      "title": "Oslo Grand Prix",
+      "distance_m": 52538,
+      "ascent_m": 557,
+      "variants": [
+        {
+          "id": "city-gp-extra",
+          "title": "Oslo Grand Prix + 1 byrunde",
+          "description": "4 byrunder + 3 finalerunder · Kongsveien på runde 2",
+          "distance_m": 65332,
+          "course": "DRIV-Beta/Route/Network49/data/city-gp-extra.csv.gz"
+        }
+      ],
+      "description": "3 byrunder + 3 finalerunder · Kongsveien på runde 2",
+      "folder": "Norge/Oslo/city-gp",
+      "course": "DRIV-Beta/Route/Network49/data/city-gp.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/city-gp-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/city-gp-2.jpg"
+      ]
+    },
+    {
+      "id": "city-monument",
+      "country": "Norge",
+      "region": "Oslo og omegn",
+      "platform": "windows",
+      "title": "Oslo Monument",
+      "distance_m": 74292,
+      "ascent_m": 833,
+      "variants": [
+        {
+          "id": "city-monument-extra",
+          "title": "Oslo Monument + 1 byrunde",
+          "description": "5 byrunder + 3 finalerunder · Kongsveien på runde 2 og 4",
+          "distance_m": 87086,
+          "course": "DRIV-Beta/Route/Network49/data/city-monument-extra.csv.gz"
+        }
+      ],
+      "description": "4 byrunder + 3 finalerunder · Kongsveien på runde 2 og 4",
+      "folder": "Norge/Oslo/city-monument",
+      "course": "DRIV-Beta/Route/Network49/data/city-monument.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/city-monument-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/city-monument-2.jpg"
+      ]
+    },
+    {
       "id": "kopparen",
       "country": "Norge",
       "region": "Fosen",
@@ -223,6 +664,65 @@
       "photos": [
         "DRIV-UE-Kilde/RoutePhotos/kopparen-1.jpg",
         "DRIV-UE-Kilde/RoutePhotos/kopparen-2.jpg"
+      ]
+    },
+    {
+      "id": "geir-orne",
+      "country": "Norge",
+      "region": "Geiranger og Dalsnibba",
+      "platform": "windows",
+      "title": "Geiranger – Ørnesvingen",
+      "distance_m": 21728,
+      "ascent_m": 629,
+      "variants": [],
+      "description": "Varm opp via havna og Homlong, ta de elleve hårnålene opp Ørnevegen og avslutt ved fjorden.",
+      "folder": "Norge/Geiranger/geir-orne",
+      "course": "DRIV-Beta/Route/Network49/data/geir-orne.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/geir-orne-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/geir-orne-2.jpg"
+      ]
+    },
+    {
+      "id": "geir-sky",
+      "country": "Norge",
+      "region": "Geiranger og Dalsnibba",
+      "platform": "windows",
+      "title": "Dalsnibba Skywalk",
+      "distance_m": 29504,
+      "ascent_m": 1603,
+      "variants": [
+        {
+          "id": "geir-return",
+          "title": "Retur til havna",
+          "description": "Samme topptid. Snu ved Skywalk og kjør hele veien ned til Geiranger.",
+          "distance_m": 50354,
+          "course": "DRIV-Beta/Route/Network49/data/geir-return.csv.gz"
+        }
+      ],
+      "description": "Varm opp langs fjorden. Klatringen fra havna går via Flydalsjuvet og Djupvatnet til Skywalk.",
+      "folder": "Norge/Geiranger/geir-sky",
+      "course": "DRIV-Beta/Route/Network49/data/geir-sky.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/geir-sky-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/geir-sky-2.jpg"
+      ]
+    },
+    {
+      "id": "geir-double",
+      "country": "Norge",
+      "region": "Geiranger og Dalsnibba",
+      "platform": "windows",
+      "title": "Geiranger Double Trouble",
+      "distance_m": 29550,
+      "ascent_m": 931,
+      "variants": [],
+      "description": "Begge sider av fjorden. Ørnesvingen først, så Flydalsjuvet før mål ved cruisekaia.",
+      "folder": "Norge/Geiranger/geir-double",
+      "course": "DRIV-Beta/Route/Network49/data/geir-double.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/geir-double-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/geir-double-2.jpg"
       ]
     },
     {
@@ -303,6 +803,65 @@
       "photos": [
         "DRIV-UE-Kilde/RoutePhotos/sirdal-lysebotn-1.jpg",
         "DRIV-UE-Kilde/RoutePhotos/sirdal-lysebotn-2.jpg"
+      ]
+    },
+    {
+      "id": "troll-classic",
+      "country": "Norge",
+      "region": "Trollstigen og Valldal",
+      "platform": "windows",
+      "title": "Trollstigen Classic",
+      "distance_m": 20856,
+      "ascent_m": 818,
+      "variants": [
+        {
+          "id": "troll-short",
+          "title": "Kortere oppvarming",
+          "description": "Start ved Rauma, like før Sogge bru. Samme klatresegment fra Isterdalen.",
+          "distance_m": 16258,
+          "course": "DRIV-Beta/Route/Network49/data/troll-short.csv.gz"
+        }
+      ],
+      "description": "Fra jernbanestasjonen over Sogge bru til elleve hårnåler og mål på platået.",
+      "folder": "Norge/Trollstigen/troll-classic",
+      "course": "DRIV-Beta/Route/Network49/data/troll-classic.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/troll-classic-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/troll-classic-2.jpg"
+      ]
+    },
+    {
+      "id": "troll-fjord",
+      "country": "Norge",
+      "region": "Trollstigen og Valldal",
+      "platform": "windows",
+      "title": "Trollstigen – Fjord to Fjord",
+      "distance_m": 53956,
+      "ascent_m": 991,
+      "variants": [],
+      "description": "Over Trollstigplatået og Alnesreset, forbi Gudbrandsjuvet til fjorden på Sylte.",
+      "folder": "Norge/Trollstigen/troll-fjord",
+      "course": "DRIV-Beta/Route/Network49/data/troll-fjord.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/troll-fjord-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/troll-fjord-2.jpg"
+      ]
+    },
+    {
+      "id": "troll-grand",
+      "country": "Norge",
+      "region": "Trollstigen og Valldal",
+      "platform": "windows",
+      "title": "Trollveggen Grand Tour",
+      "distance_m": 69862,
+      "ascent_m": 1088,
+      "variants": [],
+      "description": "Vend under Trollveggen. Klatre fra Isterdalen og kjør via Valldal til Linge.",
+      "folder": "Norge/Trollstigen/troll-grand",
+      "course": "DRIV-Beta/Route/Network49/data/troll-grand.csv.gz",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/troll-grand-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/troll-grand-2.jpg"
       ]
     },
     {

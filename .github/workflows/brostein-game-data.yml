@@ -1,5 +1,14 @@
 name: Verify Brostein game data
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/brostein-game-data.yml'
+      - 'DRIV-Beta/Route/Network49/**'
+      - 'DRIV-Beta/Content/DrivData/**'
+      - 'DRIV-UE-Kilde/Launcher/**'
+      - 'DRIV-UE-Kilde/Test-RouteData.py'
+      - 'DRIV-UE-Kilde/RoutePhotos/**'
+      - 'Ruter/**'
   push:
     branches: [feature/brostein-049-frankrike]
     paths:
@@ -30,7 +39,9 @@ jobs:
       - name: Verify previous route data and catalog images
         run: python3 DRIV-UE-Kilde/Test-RouteData.py
       - name: Assemble and check the full desktop feed with 50 main routes
-        run: python3 Ruter/pakk.py "$RUNNER_TEMP/routes49" --sequence 1 --network49
+        run: |
+          python3 Ruter/pakk.py "$RUNNER_TEMP/routes49" --sequence 1 --network49
+          python3 Ruter/bygg.py --check --feed "$RUNNER_TEMP/routes49"
       - name: Build and test the route editor
         working-directory: DRIV-Beta/Route/Network49/editor
         run: |

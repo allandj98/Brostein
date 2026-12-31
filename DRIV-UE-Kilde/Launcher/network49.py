@@ -45,6 +45,9 @@ def extend(meta=None,out=None,feed=None):
         check(len(meta["routes"])==25 and not keys.intersection(p["id"] for p in meta["packages"]),"unexpected base")
         service=out/"Service/DRIV-Beta/Content/DrivData"
         save(service/"network47.json",controller)
+        for area in ("Norge", "Frankrike", "Tryvann"):
+            notice = f"{area}-kartdata.md"
+            save(out/notice, (NET/notice).read_bytes())
     for item in lib["packages"]:
         data=decode(item)
         if meta is None: continue

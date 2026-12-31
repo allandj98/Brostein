@@ -27,7 +27,7 @@ void ADrivPawn::UpdateLeaves(bool bInitial)
             + FVector::UpVector*std::sin(Leaf.Tilt);
         const FVector Normal=FVector::CrossProduct(Axis,Wing);
         const int32 J=I*4;
-        const double R=50.*Leaf.Length;
+        const double R=50.*Leaf.Length*(1.-FMath::SmoothStep(1780.,1910.,Metres));
         LeafPoints[J]=P-Axis*R;
         LeafPoints[J+1]=P+Wing*(.52*R);
         LeafPoints[J+2]=P+Axis*R;

@@ -290,20 +290,54 @@ void SDrivLobby::Act(FString Id){
 }
 // Offscreen regression tests enter by the same actions as the visible widgets.
 void SDrivLobby::Test(double Now){
-    if(Now-StartTime>900){Write(QA/TEXT("timeout.txt"),I(Step)); RequestDrivExit();return;}
-    if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))return;
+    if(Now-StartTime>2400){Write(QA/TEXT("timeout.txt"),I(Step)); RequestDrivExit();return;}
+    if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || (Output50!=Step && (Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))))return;
     if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));RequestDrivExit();return;}
     const FString A=QAPlan[Step];
+    if(A==TEXT("lock50"))Hold50=true;
+    if(A==TEXT("free50")){Hold50=false;QATarget=0.;}
+    if(A.StartsWith(TEXT("clip50 "))){
+        if(!OnRoad || !Ready || IsPaused)return;
+        const int32 Total=FMath::Clamp(FCString::Atoi(*A.Mid(7)),1,2700);
+        if(Output50!=Step){
+            Output50=Step;Frame50=0;Frames50.Reset();
+            FApp::SetFixedDeltaTime(1./30.);FApp::SetUseFixedTimeStep(true);
+            IFileManager::Get().MakeDirectory(*(QA/(TEXT("video-")+I(Step))),true);return;
+        }
+        if(Frame50<Total){
+            Frames50+=FString::Printf(TEXT("%d,%.4f,%.2f,%.3f\n"),Frame50,RideMetres,RidePower,QARideSeconds);
+            FScreenshotRequest::RequestScreenshot(QA/(TEXT("video-")+I(Step))/FString::Printf(TEXT("DRIV-Clip-%04d.png"),Frame50),true,false);
+            ++Frame50;return;
+        }
+        FApp::SetUseFixedTimeStep(false);
+        Write(QA/(TEXT("frames-")+I(Step)+TEXT(".csv")),Frames50);
+        Frames50.Reset();
+    }
+    if(A==TEXT("coast50")){Coasting50=true;QATarget=0.;}
+    if(A==TEXT("drive50"))Coasting50=false;
+    if(A.StartsWith(TEXT("sky50 "))){
+        TArray<FString> P; A.ParseIntoArrayWS(P);
+        if(P.Num()==4){
+            auto& V=U3::Get();V.Hour=FCString::Atoi(*P[1]);V.TimeMode=0; V.Weather=FCString::Atoi(*P[2]);V.Camera=FCString::Atoi(*P[3]);
+        }
+    }
     if(A.StartsWith(TEXT("sample "))){
         if(!OnRoad || !Ready || IsPaused)return;
         const double Time=FPlatformTime::Seconds();
         if(Sample47==0.){
             GEngine->SetMaxFPS(60.f);
+            Frames50.Reset();
             Sample47=Time;Count47=Miss47=0;Previous47=Slow47=0.;
             return;
         }
         if(Time-Sample47<FCString::Atod(*A.Mid(7)))return;
         Write(QA/(TEXT("fps-")+I(Step)+TEXT(".txt")),FString::Printf(TEXT("%s|%.1f|%d|%.3f|%.2f|%.2f|%d"),*Route,RideMetres,Count47,Time-Sample47,Count47/(Time-Sample47),Slow47*1000.,Miss47));
+        Write(QA/(TEXT("times-")+I(Step)+TEXT(".csv")),Frames50);
+        const auto Val50=[](const TCHAR* Name) {auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetFloat():-1.f;};
+        const FIntPoint Size50=GEngine->GameViewport->Viewport->GetSizeXY();
+        const auto& Style50=U3::Get();
+        Write(QA/(TEXT("device-")+I(Step)+TEXT(".txt")),FString::Printf(TEXT("%s %s SM6=%d %dx%d screen=%.2f AA=%.0f cap=%.0f dynamic=%.0f GI=%.0f VSM=%.0f hour=%d sky=%d camera=%d"),
+            *GRHIAdapterName,GDynamicRHI->GetName(),int32(GMaxRHIFeatureLevel>=ERHIFeatureLevel::SM6),Size50.X,Size50.Y,Val50(TEXT("r.ScreenPercentage")),Val50(TEXT("r.AntiAliasingMethod")),Val50(TEXT("t.MaxFPS")),Val50(TEXT("r.DynamicRes.OperationMode")),Val50(TEXT("r.DynamicGlobalIlluminationMethod")),Val50(TEXT("r.Shadow.Virtual.Enable")),Style50.Hour,Style50.Weather,Style50.Camera));
         Sample47=0.;GEngine->SetMaxFPS(30.f);
     }
     if(A.StartsWith(TEXT("take "))){

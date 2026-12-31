@@ -79,6 +79,21 @@ bool FDrivValley::Panorama(USceneComponent* Root,const TArray<FVector>& Path,boo
                         const bool Pine=Kind==1 && Rng.FRand()<.72;
                         const V Width=Dir(6.*Rng.FRand())*(Size*(Pine?.39:.55));
                         const uint32 Hue=Pine?0x325742:0x607844;
+                        // The main track used to clip the 60 m backdrop only as far
+                        // as the car park entry. The actual return lane extends beyond it.
+                        // Local summit vegetation owns this patch. Preserve the two tint
+                        // draws so other hillside cells produce identical silhouettes.
+                        // The 60 m Oslo cell also spans the Holmenkollen grandstand.
+                        // Project roots onto DrivStands' landing axis (300.87 degrees
+                        // facing uphill). Allow for the seat rows and crown width.
+                        const double DX50=P.X-1318.3, DY50=P.Y+430.;
+                        const double Landing50=-.5130919*DX50+.8583337*DY50;
+                        const double Lateral50=.8583337*DX50+.5130919*DY50;
+                        const bool Bowl50=Landing50>=-12. && Landing50<=265. &&
+                            FMath::Abs(Lateral50)<=64.+.55*Size;
+                        if(HasTower && (Bowl50 || (P.X>3605. && P.X<4050. && P.Y> -505. && P.Y< -240.))){
+                            (void)Rng.FRand(); (void)Rng.FRand(); continue;
+                        }
                         for(V Side:{Width,V::CrossProduct(Z,Width)})
                             OsloTuft(Groves,P,Side,Z*Size,Pine?1:5,Hue,.93+.34*Rng.FRand(),.04);
                     }

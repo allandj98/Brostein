@@ -1,0 +1,11 @@
+{
+  "id": "troll-grand",
+  "description": "Vend under Trollveggen. Klatre fra Isterdalen og kjør via Valldal til Linge.",
+  "course": "DRIV-Beta/Route/Network49/data/troll-grand.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": []
+}

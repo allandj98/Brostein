@@ -25,6 +25,7 @@ struct FU3Scene
     TWeakObjectPtr<UPointLightComponent> Tail;
     struct Bounce { TWeakObjectPtr<UPointLightComponent> Light; float DayLux; };
     TArray<Bounce> PortraitLights;
+    TSharedPtr<struct FDrivStreetGrid> Streets;
     double Day=18.,Last=0.,Cloudiness=0.,Fog=0.,Precip=0.,Water=0.,LastLight=-1.,Dark=0.;
     int PreviousHour=-1,PreviousMode=-1;
     bool First=true;

@@ -448,6 +448,7 @@ static void Wood(FAutumn& G,FLeafLayer& Leaves,FLeafLayer& Detail,double First,d
                 const double D=S+Stride[Band]*G.Random();
                 const double Left=G.Bank.Length-D;
                 const double Offset=Side*(Inner[Band]+(Outer[Band]-Inner[Band])*G.Random());
+                if(D>4260. && D<4520. && Side>0 && Band==0 && std::sin(.075*D)>.4)continue;
                 if (D>Last || (Left<120. && std::abs(Offset)<29.)) continue;
                 if (Left<0. && Side<0 && Offset>-171.) continue;
                 if (D<2010. && std::abs(Offset)<29. && (Band!=0 || G.Random()<.80)) continue;
@@ -468,8 +469,8 @@ static void Wood(FAutumn& G,FLeafLayer& Leaves,FLeafLayer& Detail,double First,d
                 const double Growth=Left<370.?1.28+.29*Stand:1.01+.18*Stand;
                 const double Spread=Band<2?1.57+.34*Stand:(Left<470.?1.57+.33*Stand:1.19+.21*Stand);
                 const double Wide=FMath::Min(Desired*Spread,Limit);
-                const double Width=G.Bank.Fits(D,Offset,Wide*.011)?Wide:OriginalW;
-                const double H=OriginalH*FMath::Min(Growth,Width/OriginalW);
+                const double Width=(G.Bank.Fits(D,Offset,Wide*.011)?Wide:OriginalW)*(D>1940.?(bLeaf?.82:.69):1.);
+                const double H=OriginalH*FMath::Min(Growth,(D>1940.?1.33:1.)*Width/OriginalW);
                 const FVector Ground=G.Bank.Ground(D,Offset);
                 if (G.Bank.bHasLake && G.Bank.LakeRadiusSquared(Ground)<1.11) continue;
                 const FVector Base=Ground-ZAxis*(Band==0?19.:(Band==1?55.:149.));
@@ -478,11 +479,11 @@ static void Wood(FAutumn& G,FLeafLayer& Leaves,FLeafLayer& Detail,double First,d
                 // Keep two stream draws but mix the palette with position.
                 // This avoids repeated same-colour stands on regular rows.
                 const int32 Choice=G.Stream.RandRange(0,bLeaf?7:4);
-                const double Gain=.86+.23*G.Random();
+                const double Gain=(D>=1890.?.75:.86)+.23*G.Random();
                 const double Patch=.5+.29*std::sin(D*.019+Side)+.21*std::cos(.041*D+Offset*.13);
                 const int32 Index=(Choice+int32(Heading*2.3))%(bLeaf?8:5);
                 const FColor Hue=Colour(bLeaf?Leaf[Index]:Needle[Index]);
-                const double Warm=bLeaf ? FMath::Clamp((Patch-.46)*1.05,0.,.41) : 0.;
+                const double Warm=D>=1890. ? .025 : bLeaf ? FMath::Clamp((Patch-.46)*1.05,0.,.41) : 0.;
                 const FColor Autumn=Colour(Kind==4?0xc69e4e:0xad6633);
                 const FColor Paint=Tone(FColor(Byte(Hue.R+(Autumn.R-Hue.R)*Warm),
                     Byte(Hue.G+(Autumn.G-Hue.G)*Warm),Byte(Hue.B+(Autumn.B-Hue.B)*Warm),255),Gain);
@@ -493,7 +494,7 @@ static void Wood(FAutumn& G,FLeafLayer& Leaves,FLeafLayer& Detail,double First,d
                 const double Opening=.54*std::sin(.037*D+Side*1.6)+.29*std::sin(.112*D+Offset*.21)
                                       +.17*std::cos(.193*D-Side);
                 const bool Glade=D>2020. && (Band==0 ? Opening>.52 : (Band==1 && Opening>.75));
-                G.bOmit=Leaves.bOmit=Detail.bOmit=Glade || G.Sites.Occupied(D,Offset,.65+Width*.004) ||
+                G.bOmit=Leaves.bOmit=Detail.bOmit=Glade || ArenaPaving50(D+G.Bank.Start,Offset,Width*.012) || G.Sites.Occupied(D,Offset,.65+Width*.004) ||
                     FDrivJunctions::Blocks(D+G.Bank.Start,Offset,.52+Width*.005);
                 // Preserve the procedural random sequence for all subsequent
                 // trees even when a local model replaces the geometry here.
@@ -598,6 +599,7 @@ static void Verge(FAutumn& G,FLeafLayer& Layer,double First,double Last)
                 const double H=(44.+Local.FRand()*86.)*(1.-.18*std::abs(J-2));
                 const double A=Local.FRand()*Circle;
                 const FColor Shade=Tone(Colour(Side*std::sin(.17*S)>.3?0x789546:0x506f3c),.74+.32*Local.FRand());
+                if(ArenaPaving50(Station+G.Bank.Start,Offset,.012*H))continue;
                 Layer.Foliage(Floor-ZAxis*(.26*H),H*.95,H,A,7,Shade,2,.32);
             }
         }
@@ -622,6 +624,7 @@ static void Verge(FAutumn& G,FLeafLayer& Layer,double First,double Last)
                 const double A=Hummocks.FRand()*Circle;
                 const double U=H*.011*std::cos(A), V=H*.011*std::sin(A);
                 const bool Dry=std::sin(S*.19+.6*Dist)>.33;
+                if(ArenaPaving50(G.Bank.Start+D,Off,H*.012))continue;
                 Layer.Fan(G.Bank.Ground(D-U,Off-V)-ZAxis*7.,G.Bank.Ground(D+U,Off+V)-ZAxis*8.,
                     ZAxis*H+G.Bank.ForwardAt(D)*(H*.15),Dry?10:8,Colour(Dry?0xb4af99:0x9fa694),.31);
             }
@@ -630,8 +633,8 @@ static void Verge(FAutumn& G,FLeafLayer& Layer,double First,double Last)
         {
             const double D=S+.32*G.Random();
             if (D<0. || D>G.Bank.Length-10.) continue;
-            const bool bFootpath=D<3460. && Side>0;
-            const double Inner=bFootpath?5.96:3.72;
+            const bool bFootpath=(D<3460. && Side>0) || (Side<0 && D>=2458. && D<=2914.);
+            const double Inner=bFootpath?6.08:FDrivRoadFrame::TryWidth(D)+.39;
             const bool Rail=Side<0 && G.Bank.NearRail(D);
             const double Patch=.46*std::sin(.21*D+Side)+.29*std::cos(.36*D+Side*3.)+
                                .25*std::cos(.047*D);
@@ -663,7 +666,7 @@ static void Verge(FAutumn& G,FLeafLayer& Layer,double First,double Last)
                 const FVector RootA=G.Bank.Ground(D-Reach,Offset-Diagonal)-ZAxis*(4.9+J);
                 const FVector RootB=G.Bank.Ground(D+Reach,Offset+Diagonal)-ZAxis*(5.2+J);
                 const FColor Tint=Tone(Colour(0xb3b897),.82+G.Random()*.16);
-                Layer.bOmit=G.Sites.Occupied(D,Offset,Half+.12) || FDrivJunctions::Blocks(D+G.Bank.Start,Offset,Half) ||
+                Layer.bOmit=ArenaPaving50(G.Bank.Start+D,Offset,Half+.24) || G.Sites.Occupied(D,Offset,Half+.12) || FDrivJunctions::Blocks(D+G.Bank.Start,Offset,Half) ||
                     (FDrivRoadFrame::InRockCut(D,Side) && std::abs(Offset)>4.12);
                 const FVector Breeze=G.Bank.ForwardAt(D)*(H*(.082+.065*std::sin(.69*D+Offset)));
                 Layer.Fan(RootA,RootB,ZAxis*H+Breeze,Kind,Tint,.22);
@@ -716,7 +719,7 @@ static void Verge(FAutumn& G,FLeafLayer& Layer,double First,double Last)
             if (Z<-.32) continue;
             const int32 Tile=Z>.97?12:(Z>.84?15:(Z>.73?13:(Z<.18?10:9)));
             const double H=43.+G.Random()*53.;
-            if (FDrivJunctions::Blocks(D+G.Bank.Start,Y,.78)) continue;
+            if (ArenaPaving50(D+G.Bank.Start,Y,.90) || FDrivJunctions::Blocks(D+G.Bank.Start,Y,.78)) continue;
             const double Phi=Dist*3.27+D*.037;
             const double A=.85*std::cos(Phi), B=.85*std::sin(Phi);
             Layer.Fan(G.Bank.Ground(D-A,Y-B)-ZAxis*8.,G.Bank.Ground(D+A,Y+B)-ZAxis*8.,
@@ -733,7 +736,7 @@ static void Verge(FAutumn& G,FLeafLayer& Layer,double First,double Last)
             const double H=37.+G.Random()*77.;
             const double Pad=Side<0 && G.Bank.NearRail(S)?FMath::Min(Y,-4.4-H*.014):Y;
             const FVector P=G.Bank.Ground(S,Pad)-ZAxis*(.21*H);
-            Layer.bOmit=FDrivJunctions::Blocks(S+G.Bank.Start,Pad,H*.008) || G.Sites.Occupied(S,Y,H*.011) || FDrivRoadFrame::InRockCut(S,Side) || (Pad!=Y && !G.Bank.Fits(S,Pad,1.27));
+            Layer.bOmit=ArenaPaving50(S+G.Bank.Start,Pad,H*.012) || FDrivJunctions::Blocks(S+G.Bank.Start,Pad,H*.008) || G.Sites.Occupied(S,Y,H*.011) || FDrivRoadFrame::InRockCut(S,Side) || (Pad!=Y && !G.Bank.Fits(S,Pad,1.27));
             Layer.Foliage(P,H*(.58+G.Random()*.54),H,Circle*G.Random(),7,
                 Tone(Colour(G.Random()<.69?0x6a8a35:0x85913e),.72+.29*G.Random()),3,.40);
             Layer.bOmit=false;
@@ -754,6 +757,7 @@ static void GeometricWood(FAutumn& G)
         const FVector Root=G.Bank.Ground(D,Y)-ZAxis*55.;
         const double H=790.+G.Random()*1050., A=G.Random()*Circle;
         const FColor Tint=Tone(Colour(0x47683e),.76+G.Random()*.46);
+        G.bOmit=ArenaPaving50(G.Bank.Start+D,Y,H*.002);
         G.Limb(Root,Root+ZAxis*H,H*.011,H*.0008,Colour(0x59453d),5);
         for (int32 I=0; I<38; ++I)
         {
@@ -768,6 +772,7 @@ static void GeometricWood(FAutumn& G)
             G.Tri(O,Tip,M-U,C,Tone(C,1.09));
             G.Tri(O,Tip,M-ZAxis*(Reach*.45),C,Tone(C,.68));
         }
+        G.bOmit=false;
     }
 }
 
@@ -833,6 +838,7 @@ static void SummitStands(FAutumn& G,FLeafLayer& Leaves,double First,double Last)
     G.Stream=Prior;
 }
 
+#include "Try50Woods.inl"
 static void Plant(FAutumn& G,UProceduralMeshComponent* Parent)
 {
     UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,
@@ -848,6 +854,7 @@ static void Plant(FAutumn& G,UProceduralMeshComponent* Parent)
         Wood(G,Branches,S<G.Bank.Length?Grass:Branches,S,S+112.);
         DrivGrove(G,Branches,S,S+112.);
         SummitStands(G,Branches,S,S+112.);
+        if(S+112.>=2010.) Nordmarka50(G,Branches,Grass,S,S+112.);
         if (S<G.Bank.Length) DrivJunctionGrove(G,Branches,Grass,S,S+112.);
         Branches.Draw(Parent,Mat,92000.f);
         if (S<G.Bank.Length)

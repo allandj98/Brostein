@@ -1,0 +1,19 @@
+{
+  "id": "fr-riviera",
+  "description": "Nice → Monaco → Menton",
+  "course": "DRIV-Beta/Route/Network49/data/fr-riviera.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-riviera-retour",
+      "title": "Riviera Express · Nice ↔ Menton",
+      "description": "Nice → Monaco → Menton → Nice",
+      "distance_m": 65126,
+      "course": "DRIV-Beta/Route/Network49/data/fr-riviera-retour.csv.gz"
+    }
+  ]
+}

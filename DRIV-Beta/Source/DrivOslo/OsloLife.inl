@@ -347,6 +347,14 @@ void FOsloWeather::Street(ADrivPawn& P,double Time)
     if(P.bEnebakk)return; // Closed course with its own marshals, animals and supporters.
     const double Ring=RingStation(P,S);
     const int Edge=P.bFree?P.Roam.Current:-1;
+    // Keep optional encounters out of a clean ride. Do not alter the rider,
+    // multiplayer, recording or route timing.
+    const double Hill50=S-(P.Tour.Active?P.Tour.Climb():P.bValley?P.Valley.Climb:0.);
+    if(!U3::Get().Crowd && (P.IsTryvann() || Edge==28 || (P.bValley && Hill50>0.) ||
+       (P.Tour.Active && Hill50>=0. && Hill50<=12230.))){
+        for(int K=0;K<Extras.Num();K++)Hide(K);
+        return;
+    }
     const bool GreenEdge=Edge==6 || Edge==10 || Edge==18 || (Edge>=20 && Edge<=26) || Edge==28;
     const bool CoastEdge=Edge==6 || Edge==10;
     if((Ring>6070. && Ring<6094.) || (Ring>9672. && Ring<9698.))Toot(2);

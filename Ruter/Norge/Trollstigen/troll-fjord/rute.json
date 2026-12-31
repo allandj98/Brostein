@@ -1,0 +1,11 @@
+{
+  "id": "troll-fjord",
+  "description": "Over Trollstigplatået og Alnesreset, forbi Gudbrandsjuvet til fjorden på Sylte.",
+  "course": "DRIV-Beta/Route/Network49/data/troll-fjord.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": []
+}

@@ -1,19 +1,18 @@
-// The playable summit is compressed into 422 metres. Model the upper
-// reaches and a return wheel on each service clearing, not the full valley.
-// Tryvann ekspress and Hyttli are both four-seat chairlifts. In summer
-// the line is stopped, with unloaded chairs hanging vertically from the haul rope.
+// The bicycle circuit ends before the two upper chairlift stations.
+// W30790451 and W45897795 run north and north-west off the crest. In
+// summer park detachable chairs on their hanger rail. The fixed-grip
+// Hyttli chairs remain on the line and hang vertically at rest.
 static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
 {
-    const V East(0.,1.,0.),North(1.,0.,0.);
     const Tint Ink=Col(0x172638),Steel=Col(0x82959e),Silver=Col(0xc3d1d3),Rubber=Col(0x1d2528);
-    const Tint Red=Col(0xc43a2b),White=Col(0xe9eddf),Glass=Col(0x335c72),Concrete=Col(0x92918a);
-    auto Soil=[&](double A,double E){return Origin+V(A,E,TopRise(A)-.23);};
+    const Tint Red=Col(0xab4135),White=Col(0xe9eddf),Glass=Col(0x335c72),Concrete=Col(0x92918a);
+    auto Soil=[&](double A,double E){return Origin+V(A,E,Try50AnchorHeight(A,E));};
     auto BaseOf=[&](V P){return Soil(P.X-Origin.X,P.Y-Origin.Y);};
     auto BuildSummerLift=[&](V Start,V End,const TCHAR* Name,bool Express){
         const V D=(End-Start).GetSafeNormal2D(),S=V::CrossProduct(Z,D);
         const double Span=V::Dist2D(Start,End);
         const double Rail=2.65;
-        const Tint Accent=Express?Red:Col(0x197db4);
+        const Tint Accent=Express?Red:Col(0x586b73);
         auto GroundAt=[&](double T,double U=0.){return BaseOf(Start+D*T+S*U);};
         // Mown summer corridor. Sample the same grade as the arrival area.
         const int Rows=FMath::CeilToInt(Span/4.);
@@ -23,19 +22,19 @@ static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
                 const double U=K*2.45;
                 const V Lift=Z*.052;
                 Ground.Quad(GroundAt(A,U)+Lift,GroundAt(C,U)+Lift,
-                    GroundAt(C,U+2.45)+Lift,GroundAt(A,U+2.45)+Lift,Col(K&1?0x758c49:0x7d9651,1.+.017*std::sin(.55*I)));
+                    GroundAt(C,U+2.45)+Lift,GroundAt(A,U+2.45)+Lift,Col(K&1?0x77854e:0x7a894e,1.+.017*std::sin(.55*I)));
             }
         }
         // A detachable terminal with a rounded machinery hood, service
         // windows, a concrete plinth and the exposed horizontal bullwheel.
         auto Terminal=[&](V Centre,V F,V R,bool Upper){
             const double Height=Upper?5.36:5.15;
-            const double Half=Upper?5.65:2.65;
+            const double Half=Express?5.65:2.65;
             const V Pad=Centre+Z*(Upper?.82:.72);
             auto Box=[&](double A,double H,double L,double U,double W,double T,Tint C){
                 B.Box(Pad+F*A+R*H+Z*L,F*U,R*W,Z*T,C);
             };
-            Box(0.,0.,-.94,Half+3.7,5.34,.94,Concrete);
+            Box(0.,0.,-1.82,Half+3.7,5.34,1.82,Concrete);
             Box(0.,0.,.015,Half+3.72,5.36,.025,Col(0x747f81));
             for(double Side:{-1.,1.}){
                 Box(0.,Side*4.55,.058,Half+3.48,.1,.02,Col(0xf5ce3a));
@@ -82,7 +81,7 @@ static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
             // Gate rails and a timber operator booth on the outside apron.
             const double Side=Express?-1.:1.;
             const V Booth=BaseOf(Centre+R*(Side*7.08));
-            B.Box(Booth+Z*.9,F*2.22,R*1.52,Z*1.15,Col(0x854735));
+            B.Box(Booth+Z*.1,F*2.22,R*1.52,Z*1.94,Col(0x594a40));
             B.Box(Booth+Z*2.47,F*2.18,R*1.5,Z*.56,Glass);
             B.Box(Booth+Z*3.04,F*2.57,R*1.85,Z*.15,Ink);
             for(int K=-2;K<=2;++K)for(double W:{-1.,1.}){
@@ -96,7 +95,7 @@ static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
             }
         };
         Terminal(Start,D,S,true);
-        Terminal(End,-D,-S,false);
+        // The real return is in the valley, out of this scene.
         // Cable and chairs share the same parabolic span interpolation.
         auto Chair=[&](V Grip,double Direction){
             const V F=D*Direction,R=S*Direction;
@@ -129,13 +128,26 @@ static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
                 B.Pole(A-Z*.89-R*.42,A-Z*.89+R*.42,.048,.048,Rubber);
             }
         };
-        const int Sections=Express?6:3;
+        if(Express)
+        {
+            const V Storage=BaseOf(Start-D*6.+S*7.33);
+            const V Beam=Storage+Z*4.63;
+            B.Box(Beam,D*6.4,S*.13,Z*.12,Steel);
+            B.Box(Beam+Z*.67,D*7.25,S*2.27,Z*.17,Ink);
+            for(double A:{-6.16,6.16})for(double K:{-1.88,1.88})
+            {
+                const V Head=Beam+D*A+S*K+Z*.55;
+                B.Pole(Head-Z*7.61,Head,.13,.12,Steel,7);
+            }
+            for(int K=-3;K<=3;++K)Chair(Beam+D*(K*1.63),1.);
+        }
+        constexpr int Sections=3;
         auto Support=[&](int I){
-            const double T=I==0?0.:I==Sections?Span:Span*(I-.29)/(Sections-.52);
+            const double T=I==0?0.:I==Sections?Span:I==1?(Express?23.23:15.02):(Express?130.51:150.83);
             const V Base=GroundAt(T);
-            const double H=I==0?5.36:I==Sections?5.15:10.55+1.35*std::sin(I*1.71);
+            const double H=I==0?5.36:I==1?7.31:I==2?13.19:11.87;
             const V Top=Base+Z*H;
-            if(I>0 && I<Sections){
+            if(I>0){
                 B.Box(Base,D*1.08,S*1.08,Z*.53,Concrete);
                 B.Pole(Base+Z*.37,Top+Z*.39,.51,.32,Steel,12);
                 B.Pole(Base+Z*.43,Base+Z*2.4,.565,.55,Accent,10);
@@ -169,11 +181,12 @@ static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
         V From=Support(0);
         for(int I=1;I<=Sections;++I){
             const V To=Support(I);
-            const double Sag=(I==1 || I==Sections)?.25:1.02;
+            const double Sag=I==1?.18:1.71;
             for(double Side:{-1.,1.}){
                 auto Point=[&](double T){return From+(To-From)*T+S*(Rail*Side)-Z*(4.*Sag*T*(1.-T));};
                 for(int K=0;K<16;++K)B.Pole(Point(K/16.),Point((K+1)/16.),.055,.055,Ink,5);
-                for(int K:{4,8,12}){
+                if(Express || I==1)continue;
+                for(int K:{2,5,8,11,14}){
                     const double U=(K+(Side>0.?1:-1))/16.;
                     if((I==1 && U*V::Dist2D(From,To)<12.) || (I==Sections && (1.-U)*V::Dist2D(From,To)<8.))continue;
                     Chair(Point(U),Side);
@@ -182,62 +195,99 @@ static void SummerLifts(Batch& B,Batch& Ground,const V& Origin)
             From=To;
         }
     };
-    BuildSummerLift(Soil(360.,-4.),Soil(89.,-8.),TEXT("TRYVANN EKSPRESS"),true);
-    BuildSummerLift(Soil(316.,-56.),Soil(289.,-165.),TEXT("HYTTLIHEISEN"),false);
-    // Short surface tow beside the parking loop. The hangers, spring
-    // drums and platters are stowed above head height for the summer.
-    const V Tow=Soil(106.,-159.);
-    for(int J=0;J<=4;++J){
-        const V C=Tow+North*(30.*J);
-        const bool Wheel=J==0 || J==4;
-        B.Box(C,North*.71,East*.71,Z*.43,Concrete);
-        B.Pole(C,C+Z*5.38,.27,.21,Steel,9);
-        B.Pole(C+Z*.42,C+Z*1.99,.32,.31,Red,9);
-        B.Box(C+Z*5.15,North*(Wheel?1.47:.39),East*1.44,Z*(Wheel?.32:.16),Wheel?Red:Ink);
-        const V Hub=C+Z*4.72;
-        if(Wheel){
-            B.Pole(Hub-Z*.12,Hub+Z*.12,1.08,1.08,Rubber,24);
-            for(int K=0;K<5;++K){
-                const double H=K*UE_TWO_PI/5.;
-                B.Pole(Hub,Hub+North*std::cos(H)+East*std::sin(H),.075,.075,Silver);
+    BuildSummerLift(Soil(486.34,-6.06),Soil(713.8,-32.34),TEXT("TRYVANN EKSPRESS"),true);
+    BuildSummerLift(Soil(453.27,-58.61),Soil(614.3,-279.6),TEXT("HYTTLIHEISEN"),false);
+    // Platter lifts at W129560981 and W129560983. The exposed upper
+    // wheels sit at the eastern edge of the road, facing downhill.
+    auto SurfaceTow=[&](V Top,V Bottom){
+        const V F=(Bottom-Top).GetSafeNormal2D(),R=V::CrossProduct(Z,F);
+        const double Span=V::Dist2D(Top,Bottom);
+        const auto Foot=[&](int K){return BaseOf(Top+F*(Span*K*.25));};
+        const auto Axis=[&](int K){return Foot(K)+Z*(K==0?4.64:K==4?4.35:5.93);};
+        for(int I=0;I<=4;++I)
+        {
+            const V C=Foot(I),Hub=Axis(I);
+            const double Sign=I==0?1.:-1.;
+            const bool End=I==0 || I==4;
+            const V Brace=End?F*(Sign*1.27):V::ZeroVector;
+            const V Hinge=Hub+Brace+Z*.33;
+            B.Box(C+Brace-Z*.35,F*.81,R*.68,Z*.84,Concrete);
+            B.Pole(C+Brace,Hinge,.274,.218,Steel,9);
+            B.Pole(C+Brace+Z*.46,C+Brace+Z*1.96,.307,.285,Silver,9);
+            B.Box(Hinge,F*.42,R*1.47,Z*.14,Steel);
+            B.Box(Hinge+Z*.27,F*.51,R*1.46,Z*.084,Ink);
+            for(double Side:{-1.,1.})
+            {
+                B.Pole(C+Brace+Z*2.82,Hinge+R*(Side*1.36),.084,.084,Steel);
+                const V Wheel=Hinge+R*(Side*1.08)-Z*.185;
+                for(double T:{-.26,.28})
+                    B.Pole(Wheel+F*T-R*.066,Wheel+F*T+R*.066,.174,.174,Rubber,10);
+                B.Pole(C+Brace+R*(Side*.21)-F*.29,Hinge+R*(Side*.21)-F*.29+Z*.72,.034,.034,Steel,5);
+            }
+            for(double J=.63;J<Hinge.Z-C.Z+.71;J+=.34)
+            {
+                const V A=C+Brace-F*.29+Z*J;
+                B.Pole(A-R*.21,A+R*.21,.029,.029,Silver,4);
+            }
+            if(End)
+            {
+                B.Box(Hinge-Brace*.55,F*.96,R*.419,Z*.19,Steel);
+                B.Pole(Hub-Z*.08,Hub+Z*.55,.24,.24,Steel,12);
+                for(int J=0;J<24;++J)
+                {
+                    auto Rim=[&](int K){return Hub+(F*std::cos(K*UE_TWO_PI/24.)+R*std::sin(K*UE_TWO_PI/24.))*1.08;};
+                    B.Pole(Rim(J),Rim(J+1),.108,.108,Rubber,6);
+                    B.Pole(Rim(J)+Z*.079,Rim(J+1)+Z*.079,.055,.055,Silver,5);
+                    if(J%4==0)B.Pole(Hub,Rim(J),.061,.061,Steel,5);
+                }
+            }
+            if(I==4)continue;
+            for(double Side:{-1.,1.})
+            {
+                const V Q=Hub+R*(Side*1.08);
+                auto Rope=[&](double T){return Q+(Axis(I+1)-Hub)*T-Z*(T*(1.-T)*.56);};
+                for(int K=0;K<5;++K)B.Pole(Rope(K*.2),Rope((K+1)*.2),.031,.031,Ink,5);
+                for(double T:{.32,.74})
+                {
+                    const V Grip=Rope(T+Side*.073),Tip=Grip-Z*2.03+F*(Side*.23);
+                    B.Pole(Grip-R*.084-Z*.11,Grip+R*.084-Z*.11,.184,.184,Ink,9);
+                    B.Pole(Grip,Tip,.037,.044,Steel);
+                    B.Pole(Tip-Z*.05,Tip+Z*.05,.212,.212,Red,10);
+                    B.Panel(Tip-Z*.055,R*.15,F*.15,Red);
+                }
             }
         }
-        for(double Side:{-1.,1.}){
-            const V Q=Hub+East*(Side*1.08);
-            B.Pole(Q,Q+Z*.45,.072,.072,Steel);
-            if(J==4)continue;
-            B.Pole(Q,Q+North*30.,.042,.042,Ink,5);
-            for(double A:{5.,15.,25.}){
-                const V Grip=Q+North*(A+Side*1.8),Tip=Grip-Z*2.03+North*(Side*.23);
-                B.Pole(Grip-East*.12-Z*.11,Grip+East*.12-Z*.11,.21,.21,Ink,9);
-                B.Pole(Grip,Tip,.04,.047,Silver);
-                B.Pole(Tip-Z*.05,Tip+Z*.05,.234,.234,Red,10);
-                B.Panel(Tip-Z*.055,East*.17,North*.17,Red);
+        const V Cabinet=BaseOf(Top-F*.84+R*2.75);
+        B.Box(Cabinet+Z*.41,F*.64,R*.45,Z*.67,White);
+        B.Box(Cabinet+Z*1.1,F*.67,R*.49,Z*.079,Steel);
+    };
+    SurfaceTow(Soil(280.5,-25.5),Soil(269.9,88.6));
+    SurfaceTow(Soil(239.9,-16.2),Soil(201.7,68.6));
+    // Dry belt lifts in the nursery area. Bend each handrail and box
+    // skirt with the terrain instead of hanging them over a falling slope.
+    auto Belt=[&](V A,V C)
+    {
+        const V F=(C-A).GetSafeNormal2D(),R=V::CrossProduct(Z,F);
+        const int Count=FMath::CeilToInt(V::Dist2D(A,C)/2.43);
+        for(int K=0;K<Count;++K)
+        {
+            const V U=BaseOf(A+(C-A)*(double(K)/Count))+Z*.37;
+            const V T=BaseOf(A+(C-A)*(double(K+1)/Count))+Z*.37;
+            B.Quad(U-R*.53,T-R*.53,T+R*.53,U+R*.53,Rubber);
+            for(double Side:{-1.,1.})
+            {
+                const V L=U+R*(Side*.53),H=T+R*(Side*.53);
+                B.Pole(L,H,.075,.075,Steel,5);
+                B.Pole(L+Z*.45,H+Z*.45,.031,.031,Silver,4);
+                B.Pole(L-Z*1.14,L+Z*.47,.051,.051,Steel,4);
+                B.Quad(L,H,H-Z*.71,L-Z*.71,Concrete);
+                B.Quad(L-Z*.71,H-Z*.71,H,L,Concrete);
             }
         }
-    }
-    Sign(B,{25,Tow+North*120.+East*1.5,-.5*UE_PI,0.,5.15,0.,TEXT("ELGETREKKET")});
-    // Direction signs and summer trail boards on both approaches.
-    Sign(B,{24,Soil(110.,-23.),0.,0.,2.31,0.,TEXT("TRYVANN EKSPRESS")});
-    Sign(B,{24,Soil(320.,-47.),UE_PI,0.,2.31,0.,TEXT("HYTTLIHEISEN")});
-    for(int J=0;J<2;++J){
-        const V C=J?Soil(302.,-46.):Soil(335.,-13.);
-        const V D=North*(J?-1.:1.),S=East*(J?-1.:1.);
-        const Tint Oak=Col(0x7b5336);
-        for(double A:{-1.,1.})B.Box(C+S*(1.66*A)+Z*1.35,D*.105,S*.11,Z*1.59,Oak);
-        B.Box(C+Z*1.85,D*.083,S*1.57,Z*.95,Ink);
-        B.Box(C+Z*2.91,D*.44,S*1.9,Z*.081,Oak);
-        Sign(B,{25,C-D*.1,J?UE_PI:0.,0.,2.43,0.,TEXT("SKIMORE")});
-        for(int K=0;K<3;++K){
-            const V R=C-D*.09+S*(K*.86-.86)+Z*1.48;
-            B.Box(R,D*.022,S*.35,Z*.44,Col(0xc5d4bc));
-            const Tint Colour=K==0?Col(0x258a4e):K==1?Col(0x176ca2):Red;
-            V Last=R-D*.05+Z*.36;
-            for(int I=1;I<8;++I){
-                const V Next=R-D*.05+Z*(.36-I*.106)+S*(.19*std::sin(I*1.6+K));
-                B.Pole(Last,Next,.03,.03,Colour,5);
-                Last=Next;
-            }
-        }
-    }
+    };
+    Belt(Soil(350.8,-89.6),Soil(432.7,-61.4));
+    Belt(Soil(345.9,-87.5),Soil(296.9,-44.1));
+    Belt(Soil(154.,29.6),Soil(161.7,1.2));
 }
+
+

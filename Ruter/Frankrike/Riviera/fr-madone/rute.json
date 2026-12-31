@@ -1,0 +1,19 @@
+{
+  "id": "fr-madone",
+  "description": "Nice → Monaco → Menton → Col de la Madone",
+  "course": "DRIV-Beta/Route/Network49/data/fr-madone.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-madone-monaco",
+      "title": "Monaco → Col de la Madone",
+      "description": "Port Hercule → Menton → Col de la Madone",
+      "distance_m": 25592,
+      "course": "DRIV-Beta/Route/Network49/data/fr-madone-monaco.csv.gz"
+    }
+  ]
+}

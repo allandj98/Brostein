@@ -1,0 +1,19 @@
+{
+  "id": "fr-enfer",
+  "description": "Warlaing → Roubaix",
+  "course": "DRIV-Beta/Route/Network49/data/fr-enfer.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-arenberg",
+      "title": "L’Enfer du Nord · Arenberg",
+      "description": "Avenue Michel Rondet → Roubaix",
+      "distance_m": 97080,
+      "course": "DRIV-Beta/Route/Network49/data/fr-arenberg.csv.gz"
+    }
+  ]
+}

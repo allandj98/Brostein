@@ -1,0 +1,19 @@
+{
+  "id": "city-crit",
+  "description": "2 byrunder + 3 finalerunder",
+  "course": "DRIV-Beta/Route/Network49/data/city-crit.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "city-crit-extra",
+      "title": "Oslo City Crit + 1 byrunde",
+      "description": "3 byrunder + 3 finalerunder",
+      "distance_m": 43578,
+      "course": "DRIV-Beta/Route/Network49/data/city-crit-extra.csv.gz"
+    }
+  ]
+}

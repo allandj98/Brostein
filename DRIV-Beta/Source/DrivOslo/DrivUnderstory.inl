@@ -78,7 +78,7 @@ static void PlantUnderstory(const FAutumn& Grove,UProceduralMeshComponent* Paren
         const double XY=FMath::Min(H/Species.Height,Spread/Species.Radius);
         const double Z=FMath::Min(H/Species.Height,XY*(Stone?1.12:1.45));
         const double Margin=(XY*Species.Radius+.25*Z*Species.Height)*.01;
-        if (A-Margin<3.77 || !Bank.Fits(S,Offset,Margin) ||
+        if (A-Margin<3.77 || ArenaPaving50(D,Offset,Margin) || !Bank.Fits(S,Offset,Margin) ||
             FDrivJunctions::Blocks(D,Offset,Margin) || Grove.Sites.Occupied(S,Offset,Margin)) return;
         const FVector P=Bank.Ground(S,Offset);
         if (Bank.bHasLake && D>4860. && D<5450. && Bank.LakeRadiusSquared(P)<1.14) return;

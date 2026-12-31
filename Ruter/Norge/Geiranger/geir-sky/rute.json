@@ -1,0 +1,19 @@
+{
+  "id": "geir-sky",
+  "description": "Varm opp langs fjorden. Klatringen fra havna går via Flydalsjuvet og Djupvatnet til Skywalk.",
+  "course": "DRIV-Beta/Route/Network49/data/geir-sky.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "geir-return",
+      "title": "Retur til havna",
+      "description": "Samme topptid. Snu ved Skywalk og kjør hele veien ned til Geiranger.",
+      "distance_m": 50354,
+      "course": "DRIV-Beta/Route/Network49/data/geir-return.csv.gz"
+    }
+  ]
+}

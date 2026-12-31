@@ -65,6 +65,7 @@ function Update-RideSource([string]$Name,[string]$s,[string]$World){
             $s=$s.Replace('Label(48,Y,Peer.Name.Len()', 'Paint.RawCaption(48,Y,Peer.Name.Len()')
         }
         'DrivManual.h' {
+            if($World -eq 'DRIV-Beta'){$s="#include `"DrivHub.h`"`n#define BROSTEIN_TRY50_QA 1`n"+$s}
             $s=Patch-Source $s 'static const int32 Initial=' 'const int32 Initial='
         }
         'DrivSession.h' {

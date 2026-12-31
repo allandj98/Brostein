@@ -11,14 +11,14 @@ ROAD = 'Norge/DrivData/'
 KONG = 'DRIV-Kongsveien/DrivData/'
 FLANDERS = {'rvvblue':'Blue Loop','rvvyellow':'Yellow Loop','rvvred':'Red Loop'}
 CALPE = {'calpecosta':'Calpe · La Fustera','calpevall':'Calpe · Vall de Pop','calperates':'Calpe · Coll de Rates'}
-TITLES = {**CALPE,
+TITLES = {
  'ghettodromen':'Ghettodromen','tryvann':'Tryvann','kongsveien':'Kongsveien',
  'hamar-gasbu':'Gåsbubakken','hamar-tangen':'Tangenrunden','torrox-frigiliana':'Nerja og Frigiliana',
  'torrox-competa':'Algarrobo og Cómpeta','torrox-gran-vuelta':'Gran Vuelta',
  'sorkedalen':'Sørkedalen – Tryvann','maridalen':'Maridalen','ring3':'Gressbanen – Maridalen',
  'oslo-3-kings':'Oslo 3 kings','oslo-spesial':'Oslo spesial','dawn-patrol':'Oslo Dawn Patrol',
  'enebakk':'Enebakk Rundt','kopparen':'Kopparen','lysebotn-opp':'Lysebotn Opp',
- 'lysebotn-sirdal':'Lysebotn – Sirdal','sirdal-lysebotn':'Sirdal – Lysebotn', **FLANDERS
+ 'lysebotn-sirdal':'Lysebotn – Sirdal','sirdal-lysebotn':'Sirdal – Lysebotn', **FLANDERS, **CALPE
 }
 
 def geometry(route,service):
@@ -85,15 +85,21 @@ def build(src,out,feed,temp,sequence,*,include_network=True):
     shutil.copyfile(roads/'Oslo.wav',out/RIDE/ROAD/'Oslo.wav')
     (out/'Seed').mkdir()
     (out/'routes.txt').write_text('\\n',encoding='utf-8')
+    # These six Windows tracks were originally signed with CRLF. Normalize in
+    # memory, so a Linux checkout produces the same downloadable objects.
+    windows_tracks = {ROAD + key + '.csv' for key in (*FLANDERS, *CALPE)}
     entries={}; routes=[]
     def asset(rel,source=None):
         if rel not in entries:
             f=source or rides/rel
-            sha=hashlib.sha256(f.read_bytes()).hexdigest()
+            data=f.read_bytes()
+            if rel in windows_tracks:
+                data=data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+            sha=hashlib.sha256(data).hexdigest()
             dest=feed/sha
             if not dest.exists() or hashlib.sha256(dest.read_bytes()).hexdigest()!=sha:
-                shutil.copyfile(f,dest)
-            entries[rel]=dict(id=rel.lower().replace('/','.'),version=sha[:16],size=f.stat().st_size,path=rel,sha256=sha)
+                dest.write_bytes(data)
+            entries[rel]=dict(id=rel.lower().replace('/','.'),version=sha[:16],size=len(data),path=rel,sha256=sha)
         return entries[rel]['id']
     for route,title in TITLES.items():
         files=[]

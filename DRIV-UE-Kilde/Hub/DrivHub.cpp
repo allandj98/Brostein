@@ -1,4 +1,8 @@
 #include "DrivHub.h"
+#include "RHI.h"
+#include "DynamicRHI.h"
+#include "Misc/App.h"
+#include "HAL/IConsoleManager.h"
 #include "U2Metrics.h"
 #include "U2Trainer.h"
 #include "U2Plan.h"
@@ -142,10 +146,16 @@ void ReportRace(int32 Count){RaceCount=Count;}
 // Offscreen QA measurement counts real frames, never the accelerated physics steps.
 static double Sample47=0.,Previous47=0.,Slow47=0.;
 static int Count47=0,Miss47=0;
+static FString Frames50;
+static int32 Output50=-1,Frame50=0;
+static bool Coasting50=false,Hold50=false;
+bool HoldStation(){return Hold50 && QATarget>0.;}
+bool CoastTest(){return Coasting50;}
 void RideFrame(bool IsReady,bool Paused,double Metres,double Power){
     if(Sample47>0. && IsReady && !Paused){
         const double T=FPlatformTime::Seconds();
         if(Previous47>0.){
+            Frames50+=FString::Printf(TEXT("%.4f,%.3f,%.1f\n"),(T-Previous47)*1000.,Metres,Power);
             Slow47=FMath::Max(Slow47,T-Previous47);
             if(T-Previous47>.025)++Miss47;
         }

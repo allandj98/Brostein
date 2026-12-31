@@ -53,7 +53,7 @@ Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'docs\Oppdatering1.
 foreach($guide in 'Oppdatering2.md','U2-trening.md','U2-rulle-og-styre.md','U2-analyse.md'){
     Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) "docs\$guide") -Destination $assets -Force
 }
-[IO.File]::WriteAllText("$assets\Versjon.txt","DRIV for Windows · Unreal Engine 5.9 · Oppdatering 1, 2 og 3`r`nTrening, SIM og ERG, Ghost Rider, minikart, dagbok, rytter, grafikk og lyd.`r`nSe Oppdatering2.md for taster og Kartkilder.txt for kartkilder.`r`n",[Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText("$assets\Versjon.txt","Brostein for Windows · Unreal Engine 5.9`r`nTrening, SIM og ERG, Ghost Rider, minikart, dagbok, rytter, grafikk og lyd.`r`nSe Oppdatering2.md for taster og Kartkilder.txt for kartkilder.`r`n",[Text.UTF8Encoding]::new($false))
 $photos=Join-Path $assets 'Worlds\DRIV-Beta\DrivOslo\Content\Rides\RoutePhotos'
 $null=New-Item -ItemType Directory -Force -Path $photos
 Copy-Item "$PSScriptRoot\RoutePhotos\*.jpg" -Destination $photos -Force

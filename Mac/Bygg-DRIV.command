@@ -17,11 +17,12 @@ cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 python3 - "$res" <<'PY'
 from pathlib import Path
-import json, shutil, re, sys
+import json, shutil, re, runpy, sys
 root = Path.cwd().parent
 output = Path(sys.argv[1])
 catalog = json.loads((root / "Ruter/katalog.json").read_bytes())
-catalog["routes"] = [r for r in catalog["routes"] if r["platform"] == "windows"]
+# Keep this older launcher on the same 25 IDs as its live channel.
+catalog["routes"] = runpy.run_path(str(root / "Ruter/legacy.py"))["base_routes"](catalog)
 for route in catalog["routes"]:
     key, folder = route["id"], route["folder"]
     if not re.fullmatch(r"[a-z0-9-]+", key) or folder != f'{route["country"]}/{route["region"]}/{key}' or not re.fullmatch(r"[A-Za-z-]+/[A-Za-z-]+/[a-z0-9-]+", folder):

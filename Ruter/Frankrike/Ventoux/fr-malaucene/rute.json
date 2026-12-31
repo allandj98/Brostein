@@ -1,0 +1,19 @@
+{
+  "id": "fr-malaucene",
+  "description": "Route de Vaison-la-Romaine → Malaucène → Mont Ventoux",
+  "course": "DRIV-Beta/Route/Network49/data/fr-malaucene.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-malaucene-retour",
+      "title": "Ventoux – Malaucène · retour",
+      "description": "Route de Vaison-la-Romaine → Malaucène → Mont Ventoux → Malaucène",
+      "distance_m": 48564,
+      "course": "DRIV-Beta/Route/Network49/data/fr-malaucene-retour.csv.gz"
+    }
+  ]
+}

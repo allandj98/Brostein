@@ -94,12 +94,23 @@ def main():
         prepare(src, pack)
         pack["build"](src, tmp / "slot", feed, tmp / "chunks", args.sequence,
                       include_network=args.network49)
-        # The shared catalog still describes the 25 original desktop routes.
+        # A base-only feed remains available for older clients.
         titles = list(pack["TITLES"])
         if args.network49:
             extra = ROOT / "DRIV-Beta/Route/Network49/catalog49.json"
             titles.extend(r["id"] for r in json.loads(extra.read_bytes())["routes"])
         routes, objects = check(feed, titles)
+        if args.network49:
+            catalog = json.loads((feed / "catalog.json").read_bytes())
+            variants = [v for r in catalog["routes"] for v in r.get("variants", [])]
+            if len(variants) != len(set(variants)) or set(variants).intersection(titles):
+                raise ValueError("Duplisert variant eller rute-ID")
+            for route in catalog["routes"]:
+                for variant in route.get("variants", []):
+                    required = {f"norge.drivdata.{variant}.{ext}" for ext in ("csv", "bin")}
+                    if not required.issubset(route["depends"]):
+                        raise ValueError(f"Mangler filer for {variant}")
+            print(f"{len(variants)} varianter kontrollert")
         feed.rename(output)
     print(f"Usignert katalog med {routes} ruter og {objects} objekter i {output}")
 

@@ -15,5 +15,8 @@ inline int32 DrivManualWatts()
             Watts >= 0 && Watts <= 1800) return Watts;
         return -1;
     }();
+#if defined(BROSTEIN_TRY50_QA)
+    if(Initial>=0 && DrivHub::CoastTest())return 0;
+#endif
     return Initial;
 }

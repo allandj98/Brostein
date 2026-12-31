@@ -321,7 +321,7 @@ void FDrivTraffic::UpdateVerge(ADrivPawn& P,int32 Vegetation,int32 Cars,int32 Cr
                 for(int32 Sign:{1,-1}){
                     if(Row && Row[Sign<0?1:2]!=0)continue;
                     if(!Row && City && (!Try || Sign>0))continue;
-                    if(Try && FDrivJunctions::Blocks(Hill,Sign*3.9,2.2))continue;
+                    if(Try && (FDrivJunctions::Blocks(Hill,Sign*3.9,2.2) || (Hill>4578. && Hill<4980.)))continue;
                     // Leave exits clear. Each side has its own stream and
                     // changing density never relocates the existing tufts.
                     FRandomStream Flora(13781+I*13007+Sign*913);

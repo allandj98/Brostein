@@ -64,6 +64,7 @@
     inline double PlaybackSeconds(const ADrivPawn& P,float Delta)
     {
         const auto& S=P.Session;
+        if(DrivHub::HoldStation())return 0.;
         if(S.PlaybackRate==1 || !S.bAssisted || !CanPlayFast(P))
             return FMath::Clamp(double(Delta),0.,2.);
         // Cap long stalls after minimisation. At 64x a 30 Hz frame is
