@@ -243,7 +243,14 @@
         const auto List=RouteList();
         const int32 Limit=RoutesPerPage(),Selected=SelectionIndex(List);
         if(Reset || Selected<0)Offset=0;
-        if(Selected>=0 && (Selected<Offset || Selected>=Offset+Limit))Offset=Selected;
+        if(Selected>=0 && (Selected<Offset || Selected>=Offset+Limit)){
+            Offset=Selected;
+            // Opening a route directly should show its neighbours in the same area.
+            if(Reset && Collection!=TEXT("recent")){
+                const FString Key=AreaOf(List[Selected]);
+                while(Offset>0 && Selected-Offset+1<Limit && AreaOf(List[Offset-1])==Key)--Offset;
+            }
+        }
         Offset=FMath::Clamp(Offset,0,FMath::Max(0,List.Num()-Limit));
     }
     void StepRoute(int32 Delta){

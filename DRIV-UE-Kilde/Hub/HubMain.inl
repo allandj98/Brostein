@@ -223,8 +223,8 @@ void SDrivLobby::PaintHome(FInk& D)const{
     }else{
         D.RawLabel(60,586,Mode?(En?TEXT("TEST MODE"):TEXT("TESTMODUS")):(En?TEXT("RESISTANCE"):TEXT("MOTSTAND")),15,Muted,1,119);
         D.RawButton(185,565,195,42,FString(En?TEXT("Natural   "):TEXT("Naturlig   "))+I(TrainerMode.Difficulty)+TEXT(" %"),
-            TEXT("ucpick:0"),TrainerMode.Erg?0:2,18);
-        D.RawButton(390,565,184,42,TEXT("ERG   ")+I(TrainerMode.Target)+TEXT(" W"),TEXT("ucpick:1"),TrainerMode.Erg?2:0,18);
+            TEXT("ucpick:0"),TrainerMode.Erg?0:1,18);
+        D.RawButton(390,565,184,42,TEXT("ERG   ")+I(TrainerMode.Target)+TEXT(" W"),TEXT("ucpick:1"),TrainerMode.Erg?1:0,18);
     }
     D.RawButton(60,733,251,47,En?TEXT("F4   Trainer settings"):TEXT("F4   Bakker, watt og styre"),TEXT("u2control"),2,17);
     D.RawButton(323,733,251,47,En?TEXT("Zones and display"):TEXT("Soner og visning"),TEXT("u2profile"),2,17);
