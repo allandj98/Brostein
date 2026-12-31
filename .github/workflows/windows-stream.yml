@@ -1,7 +1,7 @@
-name: DRIV Windows route delivery
+name: Brostein Windows launcher · Beta 4
 on:
   push:
-    branches: [feature/route-stream-3]
+    branches: [release/brostein-windows-beta-4]
     paths: ['DRIV-UE-Kilde/Launcher/**', 'Downloads/Windows/**', '.github/workflows/windows-stream.yml']
 permissions:
   contents: read
@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            DRIV-UE-Kilde/Brand
             DRIV-UE-Kilde/Launcher
             DRIV-UE-Kilde/Update
             DRIV-UE-Kilde/Cloud
@@ -26,6 +27,7 @@ jobs:
           $out = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\out"
           .\DRIV-UE-Kilde\Launcher\Build.ps1 -Slot $out.FullName
           .\Downloads\Windows\Build.ps1 -OutDir $out.FullName
+          Rename-Item -LiteralPath (Join-Path $out.FullName 'Brostein-Launcher-Windows.exe') -NewName 'DRIV-Launcher-Windows.exe'
           $exe = Join-Path $out.FullName 'DRIV-Launcher-Windows.exe'
           $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
           if ($test.ExitCode -ne 0) { throw 'Portable self-test failed' }
@@ -39,7 +41,7 @@ jobs:
           retention-days: 3
   publish:
     needs: windows
-    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/feature/route-stream-3' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-windows]')
+    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/release/brostein-windows-beta-4' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-windows]')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -47,7 +49,7 @@ jobs:
       contents: write
     env:
       GH_REPO: ${{ github.repository }}
-      TAG: windows-stream-beta-3
+      TAG: windows-stream-beta-4
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -58,12 +60,16 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum DRIV-Launcher-Windows.exe | tee SHA256SUMS.txt
-          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title 'DRIV Windows · Beta 3 · Ruter ved behov' \
-            --notes 'Krever en eksisterende DRIV 0.4-installasjon. På 0.4.0–0.4.2 henter den portable launcheren rutedata ved valg og strømmer detaljer i Hamar og Torrox som standard. Fra 0.4.3 brukes den signerte launcheren i spillinstallasjonen med dens egne innstillinger. Dette er en testutgave uten Windows-utgiversignatur.' \
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title 'Brostein Windows · Beta 4 · Launcher' \
+            --notes 'Brostein for Windows x64. Krever en eksisterende installasjon av spillet i 0.4-serien. Fra 0.4.3 åpnes den installerte versjonen. 50 hovedruter inkludert Frankrike krever spillversjon 0.4.9.0. Denne filen installerer ikke spillet eller nye ruter. Testutgave uten Windows-utgiversignatur.' \
             DRIV-Launcher-Windows.exe SHA256SUMS.txt
       - name: Verify public download
         run: |
           set -euo pipefail
           mkdir verify && cd verify
           curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors -fsSL --max-time 90 "https://github.com/$GH_REPO/releases/download/$TAG/DRIV-Launcher-Windows.exe" -o DRIV-Launcher-Windows.exe
-          sha256sum -c ../SHA256SUMS.txt
+          curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors -fsSL --max-time 90 "https://github.com/$GH_REPO/releases/download/$TAG/SHA256SUMS.txt" -o SHA256SUMS.txt
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          sha256sum DRIV-Launcher-Windows.exe SHA256SUMS.txt
+          wc -c DRIV-Launcher-Windows.exe SHA256SUMS.txt
