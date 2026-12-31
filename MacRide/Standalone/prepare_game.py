@@ -31,7 +31,9 @@ for path in (dest / "Source/DrivOslo").rglob("*"):
 # macOS replaces TMPDIR when starting a sandboxed helper. Keep the canonical
 # parent, owner, mode and no-follow checks in the seed's bridge.
 bridge = dest / "Source/DrivOslo/DrivMacBridge.h"
-text = bridge.read_text()
+# The release seed predates the atomic replacement fix. Use the tested
+# bridge from this checkout for the packaged game.
+text = (Path(__file__).resolve().parents[1] / "Bridge/DrivMacBridge.h").read_text()
 old_root = 'const char* Root = std::getenv("TMPDIR");'
 fallback = 'if (!Root || !*Root) Root = "/tmp";'
 if text.count(old_root) != 1 or text.count(fallback) != 1:

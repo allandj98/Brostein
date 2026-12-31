@@ -43,6 +43,22 @@ inline int OpenSession(const char* Path)
     return Directory;
 }
 
+// An atomic rename can unlink the previous input after openat and before
+// fstat. Its pinned descriptor still refers to a complete sample. Reject
+// shared hard links, and apply the same owner, size and freshness checks.
+inline Frame ReadOpenedSample(int Input)
+{
+    char Bytes[65];
+    struct stat Info = {};
+    const bool Regular = ::fstat(Input, &Info) == 0 && S_ISREG(Info.st_mode) &&
+        Info.st_uid == ::geteuid() && Info.st_nlink <= 1 && Info.st_size > 0 && Info.st_size < 65;
+    const auto Count = Regular ? ::read(Input, Bytes, sizeof(Bytes)) : -1;
+    if (Count <= 0 || Count != Info.st_size) return {};
+    const auto Stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    return Parse(Bytes, static_cast<std::size_t>(Count), Stamp);
+}
+
 class Bridge
 {
     int Directory;
@@ -55,16 +71,9 @@ class Bridge
         if (Directory < 0) return {};
         const int Input = ::openat(Directory, "input.csv", O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
         if (Input < 0) return {};
-        char Bytes[65];
-        struct stat Info = {};
-        const bool Regular = ::fstat(Input, &Info) == 0 && S_ISREG(Info.st_mode) &&
-            Info.st_uid == ::geteuid() && Info.st_nlink == 1 && Info.st_size > 0 && Info.st_size < 65;
-        const auto Count = Regular ? ::read(Input, Bytes, sizeof(Bytes)) : -1;
+        const Frame Sample = ReadOpenedSample(Input);
         ::close(Input);
-        if (Count <= 0 || Count != Info.st_size) return {};
-        const auto Stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count();
-        return Parse(Bytes, static_cast<std::size_t>(Count), Stamp);
+        return Sample;
     }
 
 public:

@@ -46,6 +46,17 @@ int main()
         const auto Stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
         std::ofstream(Input) << Stamp << ",250,88,120,1";
+        // Reproduce the launcher replacing input between openat and fstat.
+        const int Previous = ::open(Input.c_str(), O_RDONLY | O_NOFOLLOW);
+        assert(Previous >= 0);
+        const std::string Next = Dir + "/next";
+        std::ofstream(Next) << Stamp << ",250,88,120,1";
+        assert(::rename(Next.c_str(), Input.c_str()) == 0);
+        assert(ReadOpenedSample(Previous).Watts == 250);
+        assert(::close(Previous) == 0);
+        assert(::link(Input.c_str(), Next.c_str()) == 0);
+        assert(!Link.Poll(0., true) && !Link.Latest().Live);
+        assert(::unlink(Next.c_str()) == 0);
         assert(Link.Poll(1., true));
         Link.Save(1., 14.532, 48.004, false);
         std::string Summary;
