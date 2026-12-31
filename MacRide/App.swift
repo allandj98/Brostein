@@ -249,6 +249,23 @@ private struct SetupView: View {
         session = nil
     }
 
+    private func routeButton(_ r:Route) -> some View {
+        let summary = "\(r.region)   ·   \(distance(r))   ·   \(r.ascent_m) hm"
+        return Button { selected = r.id } label: {
+            VStack(alignment:.leading,spacing:4) {
+                HStack {
+                    Text(r.title).font(.headline).lineLimit(1)
+#if BROSTEIN_PACKAGED
+                    if saved.contains(r.id) { Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint) }
+#endif
+                }
+                Text(verbatim: summary)
+                    .font(.caption).opacity(0.8)
+            }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
+                .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
+                .foregroundStyle(r.id == selected ? mint : Color.white)
+        }.buttonStyle(.plain).disabled(busy || loading)
+    }
     private var list: some View {
         VStack(alignment:.leading,spacing:14) {
 #if BROSTEIN_PACKAGED
@@ -276,20 +293,7 @@ private struct SetupView: View {
             ScrollView {
                 LazyVStack(spacing:4) {
                     ForEach(filtered) { r in
-                        Button { selected = r.id } label: {
-                            VStack(alignment:.leading,spacing:4) {
-                                HStack {
-                                    Text(r.title).font(.headline).lineLimit(1)
-#if BROSTEIN_PACKAGED
-                                    if saved.contains(r.id) { Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint) }
-#endif
-                                }
-                                Text(r.region+"   ·   "+distance(r)+"   ·   "+String(r.ascent_m)+" hm")
-                                    .font(.caption).opacity(0.8)
-                            }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
-                                .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
-                                .foregroundStyle(r.id == selected ? mint : Color.white)
-                        }.buttonStyle(.plain).disabled(busy || loading)
+                        routeButton(r)
                     }
                 }
             }
@@ -323,7 +327,7 @@ private struct SetupView: View {
             }
             LinearGradient(colors:[.clear,.black.opacity(0.87)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:5) {
-                Text(route.region.uppercased()+"   /   "+distance(route)+"   /   \(route.ascent_m) hm")
+                Text(verbatim:"\(route.region.uppercased())   /   \(distance(route))   /   \(route.ascent_m) hm")
                     .font(.caption.bold()).tracking(1.2).foregroundStyle(mint)
                 Text(route.title).font(.system(size:30,weight:.bold))
             }.padding(20)
