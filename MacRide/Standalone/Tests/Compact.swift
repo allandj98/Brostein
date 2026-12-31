@@ -29,8 +29,33 @@ import Foundation
             try broken.prepare { _ in }
             fatalError("Corrupt response accepted")
         } catch { broken.finish() }
+        let cancelled = CourseTransfer(install:app,files:plan,fetch:offline)
+        cancelled.pauseOffline(true)
+        cancelled.finish()
+        do {
+            try cancelled.keepOffline(true) { _ in }
+            fatalError("Cancelled transfer accepted")
+        } catch {}
+        let cancelledIDs = try CourseTransfer.savedIDs(app)
+        precondition(cancelledIDs.isEmpty)
         let offlineCopy = CourseTransfer(install:app,files:plan,fetch:mirror)
+        try offlineCopy.setBudgetMB(128)
+        precondition(CourseTransfer.budgetMB(app) == 128)
+        offlineCopy.pauseOffline(true)
+        DispatchQueue.global().asyncAfter(deadline:.now() + 0.05) { offlineCopy.pauseOffline(false) }
         try offlineCopy.keepOffline(true) { _ in }
+        precondition(CourseTransfer.usageMB(app) <= 128)
+        do {
+            try offlineCopy.setBudgetMB(0)
+            fatalError("Zero budget accepted")
+        } catch {}
+        let brokenObject = plan.start.first { app.remote.contains($0.sha256) }!
+        try Data([0]).write(to:app.project.appendingPathComponent(brokenObject.destination),options:.atomic)
+        let repaired = CourseTransfer(install:app,files:plan,fetch:mirror)
+        try repaired.prepare { _ in }
+        try brokenObject.verify(Data(contentsOf:app.project.appendingPathComponent(brokenObject.destination)))
+        try repaired.setBudgetMB(1024)
+        repaired.finish()
         offlineCopy.finish()
         let saved = try CourseTransfer.savedIDs(app)
         precondition(saved.contains(plan.id))
@@ -68,6 +93,13 @@ import Foundation
                 let info: [String:Any] = ["verification":["verified":verified],"message":"DRIV live 42 " + liveDigest(body)]
                 return try JSONSerialization.data(withJSONObject:["sha":sha,"author":["login":"github-actions[bot]"],"commit":info])
             }
+        }
+        // A cached manifest older than the bundled catalog must never replace it.
+        if app.snapshot.manifest.sequence > 1 {
+            let stale = try JSONSerialization.data(withJSONObject:["schema":1,"sequence":1,"source":sha,"routes":[route],"files":files])
+            let cached = root.appendingPathComponent("catalog-v1.json")
+            try (Data(liveDigest(stale).utf8) + stale).write(to:cached,options:.atomic)
+            precondition(app.refreshed(fetch:offline).snapshot.manifest.sequence == app.snapshot.manifest.sequence)
         }
         precondition(refresh(false).snapshot.manifest.sequence == app.snapshot.manifest.sequence)
         let next = refresh(true)

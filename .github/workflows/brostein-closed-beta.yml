@@ -37,7 +37,11 @@ jobs:
           ./Online/rooms5a/Test-Client.ps1
           node --test Online/rooms5a/rooms.test.mjs Online/rooms5a/rates.test.mjs Online/rooms5a/crossroads.test.mjs
   mac:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -62,3 +66,9 @@ jobs:
           python3 scripts/closed_beta.py verify "$work/feed" "$work/full" --test-inventory "$work/mirror.json"
           python3 MacRide/Standalone/compact.py "$work/full" "$work/compact-data" "$work/mirror.json"
           "$work/compact" "$work/full" "$work/compact-data"
+          xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/{Trainer,SensorSession,Streaming}.swift MacRide/Standalone/{Library,Tests/Update}.swift -o "$work/update"
+          python3 MacRide/Standalone/library.py "$work/feed" "$work/seed" "$work/legacy"
+          mkdir -p "$work"/{old,new}.app/Contents/Resources
+          ln -s "$work/legacy" "$work/old.app/Contents/Resources/Routes"
+          ln -s "$work/full" "$work/new.app/Contents/Resources/Routes"
+          "$work/update" "$work/old.app" "$work/new.app"
