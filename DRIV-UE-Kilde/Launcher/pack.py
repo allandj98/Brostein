@@ -46,7 +46,7 @@ def geometry(route,service):
         line.append([round(x),round(y),round(z,1)])
     return dict(km=.25 if route=='ghettodromen' else (len(pts)-1)*.002,ascent=gain,line=line)
 
-def build(src,out,feed,temp,sequence):
+def build(src,out,feed,temp,sequence,*,include_network=True):
     rides=src/RIDE
     roads=rides/ROAD
     feed.mkdir(parents=True,exist_ok=True)
@@ -150,13 +150,17 @@ def build(src,out,feed,temp,sequence):
                  region=region,depends=files,step=step,updated=str(date.today()),**geometry(route,src/'Service'))
         routes.append(obj)
         print(route, obj['km'], obj['ascent'], len(files))
-    meta=dict(schema=1,platform='windows-x64',version='0.4.9.0',sequence=sequence,minGame='0.4.9.0',maxGame='0.4.99.99',
+    version='0.4.9.0' if include_network else '0.4.6.1'
+    meta=dict(schema=1,platform='windows-x64',version=version,sequence=sequence,minGame=version,maxGame='0.4.99.99',
               packages=list(entries.values()),routes=routes)
-    from network49 import extend
-    extend(meta,out,feed)
+    if include_network:
+        # Ruter/pakk.py invokes this module via runpy outside the launcher folder.
+        import runpy
+        network=runpy.run_path(str(Path(__file__).resolve().with_name("network49.py")))
+        network["extend"](meta,out,feed)
     (out/'catalog.json').write_text(json.dumps(meta,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     shutil.copyfile(out/'catalog.json',feed/'catalog.json')
-    (out/'Versjon.txt').write_text('Brostein 0.4.9.0 · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
+    (out/'Versjon.txt').write_text(f'Brostein {version} · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)

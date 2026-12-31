@@ -6,6 +6,7 @@ on:
       - '.github/workflows/brostein-game-data.yml'
       - 'DRIV-UE-Kilde/Launcher/**'
       - 'DRIV-Beta/Route/Network49/**'
+      - 'Ruter/pakk.py'
       - 'DRIV-UE-Kilde/Test-RouteData.py'
 permissions:
   contents: read
@@ -24,6 +25,8 @@ jobs:
           cat DRIV-UE-Kilde/Launcher/Media/Garage.drv.part0{1..8} | sha256sum -c <(echo 'ec9e52e47f9d5f10f4a3033f9da1800e713cc1c2b64187f541314d58a1057841  -')
       - name: Verify previous route data and catalog images
         run: python3 DRIV-UE-Kilde/Test-RouteData.py
+      - name: Assemble and check the full desktop feed with 50 main routes
+        run: python3 Ruter/pakk.py "$RUNNER_TEMP/routes49" --sequence 1 --network49
       - name: Build and test the route editor
         working-directory: DRIV-Beta/Route/Network49/editor
         run: |
