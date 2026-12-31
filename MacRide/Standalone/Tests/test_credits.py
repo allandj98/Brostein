@@ -1,3 +1,5 @@
+import os
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -25,6 +27,10 @@ class CreditsTests(unittest.TestCase):
             belgian = credits(repo, game, flanders=True)
             self.assertIn("Ronde van Vlaanderen", belgian)
             self.assertNotIn("Calpe", belgian)
+            with patch.dict(os.environ, {"BROSTEIN_FULL_CATALOG": "1"}):
+                full = credits(repo, game)
+                for label in ("Calpe", "Vlaanderen", "Oslo i DRIV", "Geodata og veivalg i DRIV Frankrike"):
+                    self.assertIn(label, full)
             notices.write_text("", encoding="utf-8")
             with self.assertRaises(ValueError):
                 credits(repo, game)

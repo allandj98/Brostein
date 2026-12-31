@@ -6,6 +6,9 @@ if [[ $# != 3 || "$1" != /* || "$2" != /* || "$3" != /* ]]; then
 fi
 cd "$(dirname "$0")/.."
 bash Standalone/DMG/package.sh --check-tools
+if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
+    export BROSTEIN_FLANDERS=1 BROSTEIN_FRANCE=1
+fi
 game=$1
 out=$2
 content="$game/Contents/UE/DrivOslo/Content"
@@ -19,6 +22,10 @@ if b"BROSTEIN_SENSOR_ROOT" not in binary or not any(
     "BROSTEIN_CONTENT".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")
 ):
     raise SystemExit("Rebuild the game using prepare_game.py")
+if os.getenv("BROSTEIN_FULL_CATALOG") == "1":
+    for marker in ("calpecosta", "calpevall", "calperates", "city-", "geir-", "troll-"):
+        if not any(marker.encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")):
+            raise SystemExit(f"Rebuild the Mac game with the complete catalog (missing {marker})")
 if os.getenv("BROSTEIN_FLANDERS") == "1":
     for marker in ("rvvblue", "rvvyellow", "rvvred", "belgia", ".be"):
         if not any(marker.encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")):
