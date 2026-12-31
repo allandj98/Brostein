@@ -19,7 +19,7 @@ jobs:
       - name: Reuse the exact public Unreal seed and prepare local Xcode sources
         run: |
           set -euo pipefail
-          parent=https://github.com/allandj98/DRIV/releases/download/mac-ride-beta-2
+          parent=https://github.com/allandj98/Brostein/releases/download/mac-ride-beta-2
           mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/pkg"
           for file in DRIV-Launcher-Mac.zip DRIV-Mac-Project.zip; do
             curl --proto '=https' --proto-redir '=https' --retry 4 --retry-all-errors -fsSL --max-time 180 "$parent/$file" -o "$RUNNER_TEMP/pkg/$file"
@@ -45,14 +45,14 @@ jobs:
           retention-days: 3
   publish:
     needs: mac
-    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/feature/route-stream-3' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-mac]')
+    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/feature/route-stream-3' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-mac]')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
       actions: read
       contents: write
     env:
-      GH_REPO: allandj98/DRIV
+      GH_REPO: ${{ github.repository }}
       TAG: mac-stream-beta-3
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
