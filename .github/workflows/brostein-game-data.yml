@@ -30,4 +30,5 @@ jobs:
           set -euo pipefail
           python3 build.py
           node test.cjs
+          python3 -m pip install --only-binary=:all: numpy==2.2.6
           python3 verify.py

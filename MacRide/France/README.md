@@ -1,5 +1,9 @@
 # Brostein på Mac – Frankrike
 
+Hvis du vil sykle, [last ned Mac-appen fra Brostein](https://driv-allan.lovable.app/). Åpne `Brostein.app`, velg Frankrike og start en tur. Appen henter Frankrike fra GitHub og kontrollerer filene automatisk. Unreal Engine 5.9, Xcode og Metal Toolchain må være installert. Du trenger ingen ekstra nedlasting fra denne mappen.
+
+## Valgfri kildetest for utviklere
+
 Utviklerversjonen bruker Unreal Engine 5.9 i spillmodus. Den har 16 franske ruter og 12 varianter i seks områder. Du velger manuell watt ved start. Den setter ikke opp rulle, innlogging eller synkronisering. Den eksisterende Mac-appen og rutekatalogen beholdes.
 
 ## Start fra et ferdig generert prosjekt
