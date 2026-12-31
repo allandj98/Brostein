@@ -513,7 +513,7 @@ void SDrivLobby::PaintDevices(FInk& D)const{
     else if(!Txt(Data,TEXT("gradeStatus")).IsEmpty())D.Label(771,470,Txt(Data,TEXT("gradeStatus")),15,Muted,0,578);
     else D.RawLabel(771,470,ReadOnly?(En?TEXT("Power readings only."):TEXT("Rulla sender bare målinger.")):
         T.Erg?(En?TEXT("ERG keeps your power steady."):TEXT("ERG holder målwatten.")):
-        (En?TEXT("100% follows the real slope in gear 12, within trainer limits."):TEXT("100 % gir faktisk stigning i gir 12, innenfor rullas grenser.")),15,Muted,0,578);
+        (En?TEXT("100% follows the real grade in gear 12, from −2% to +16% where supported."):TEXT("100 % følger bakken i gir 12, fra −2 til +16 % hvis rulla støtter det.")),15,Muted,0,578);
     D.Label(771,518,TEXT("Gir  ")+I(int(Num(Data,TEXT("gear")))),20,Paper,1);
     D.Button(911,495,56,44,TEXT("−"),TEXT("gear:-1"));
     D.Button(978,495,56,44,TEXT("+"),TEXT("gear:1"));

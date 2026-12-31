@@ -237,10 +237,10 @@ void SDrivLobby::PaintControls(FInk& D)const{
             D.RawButton(82+104*J,438,94,39,I(Pct)+TEXT(" %"),Pct==100?FString(TEXT("ucgrade:100")):TEXT("uclevel:")+I(Pct),
                 T.Difficulty==Pct?1:0,17);
         }
-        D.RawLabel(82,503,En?TEXT("100% simulates the real slope in gear 12, within trainer limits."):
-            TEXT("100 % gir faktisk stigning i gir 12, innenfor rullas grenser."),16,Blue,1,510);
-        D.RawLabel(82,531,En?TEXT("50% halves the slope you feel. 0% feels flat."):
-            TEXT("50 % halverer stigningen du kjenner. 0 % føles flatt."),16,Muted,0,510);
+        D.RawLabel(82,503,En?TEXT("In gear 12, 100% gives the real grade, 50% half and 0% flat."):
+            TEXT("Gir 12   ·   100 % er faktisk stigning, 50 % er halv, 0 % er flatt."),16,Blue,1,510);
+        D.RawLabel(82,531,En?TEXT("The game supports −2% to +16%. Some trainers have a smaller range."):
+            TEXT("Spillet støtter −2 til +16 %. Enkelte ruller har mindre spenn."),16,Muted,0,510);
         D.Seg(82,555,592,555,Line);
         D.RawLabel(82,592,En?TEXT("Downhill multiplier"):TEXT("Andel utfor"),18,Paper,1,191);
         D.Button(287,571,50,42,TEXT("−"),TEXT("ucdown:-5"),0,22);

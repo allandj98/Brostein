@@ -89,8 +89,8 @@ if(!Bike->bShowcase && Bike->Session.IsOpen() && !AudioPopup){
         Label(LX+15,YGuide2+13,Heading2,State2,18,608,true,true);
         const FString Meaning2=NoControl2?(English?TEXT("Check trainer control under Bluetooth."):TEXT("Sjekk rullemotstand under Bluetooth.")):
             T2.Erg?(English?TEXT("The trainer holds your target. Press W to follow the road."):TEXT("Rulla holder målwatten. Trykk W for å følge terrenget.")):
-            (English?TEXT("100% uses the real grade in gear 12, within trainer limits. W selects ERG."):
-                TEXT("100 % gir faktisk stigning i gir 12, innenfor rullas grenser. W velger ERG."));
+            (English?TEXT("100% in gear 12 follows the grade from −2% to +16% where supported. W for ERG."):
+                TEXT("100 % følger bakken i gir 12, fra −2 til +16 % hvis rulla støtter det. W for ERG."));
         Label(LX+15,YGuide2+45,Meaning2,Ice,15,608,true,true);
     }
 }
