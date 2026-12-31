@@ -54,6 +54,7 @@ namespace DrivMarine
         UTexture2D* Sheet;
         UFont* Typeface;
         float Scale;
+        bool RideShadow=false;
 
         void Brand(float X,float Y,float W) const
         {
@@ -104,6 +105,7 @@ namespace DrivMarine
             Item.Scale=FVector2D(Fit,Fit);
             Item.Position=FVector2D(FMath::RoundToFloat(X*Scale+(Centre?(Width*Scale-Extent.X*Fit)*.5:0.)),
                 FMath::RoundToFloat((Y+Size*.5f)*Scale-Extent.Y*Fit*.5));
+            if(RideShadow)Item.EnableShadow(FLinearColor(0.f,0.f,0.f,.65f*Colour.A),FVector2D(1.,1.));
             Canvas->DrawItem(Item);
         }
     };

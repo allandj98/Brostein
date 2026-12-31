@@ -1,5 +1,5 @@
 // Project actual world XY in a local tangent plane with the travel heading up.
-// Tab alternates a street-level view, a wider view and no map.
+// Tab toggles the map. Shift+Tab changes scale.
 const FLinearColor Azure(.038f,.72f,1.f,1.f), Mint(.19f,1.f,.54f,1.f);
 const float CardY=240.f, CardX=W-332;
 if(Bike->StreetMapMode && !Bike->bShowcase){
@@ -24,7 +24,7 @@ if(Bike->StreetMapMode && !Bike->bShowcase){
     Box(CardX,CardY,304,236,Ink,15);
     Label(CardX+16,CardY+10,Wide?TEXT("OVERSIKT"):TEXT("MINIKART"),Ice,14.f,136,false,true);
     const TCHAR* Zoom=Indoor?(Wide?TEXT("600 m"):TEXT("150 m")):(Wide?TEXT("5 km"):TEXT("600 m"));
-    Label(CardX+182,CardY+11,FString(TEXT("TAB   \u00b7   "))+Zoom,Ash,13.f,118);
+    Label(CardX+143,CardY+11,FString(TEXT("Shift+Tab   \u00b7   "))+Zoom,Ash,13.f,161,true);
     // Render the casing below all coloured segments, including tight bends.
     TArray<FVector2D,TInlineAllocator<288>> Guide;
     int32 Behind=0;

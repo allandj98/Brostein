@@ -24,11 +24,58 @@ private struct SetupView: View {
     @State private var installation: Installation?
     @State private var loading = false
     @State private var selected = "tryvann"
+#if BROSTEIN_PACKAGED
+    @AppStorage("brostein.lastCourse") private var lastCourse = "tryvann"
+    @State private var saved = Set<String>()
+    @State private var country = ""
+    private var countries:[String] {
+        let order = ["Norge","Frankrike","Spania","Belgia"]
+        return Set(routes.map(\.country)).sorted { a,b in
+            let i = order.firstIndex(of:a) ?? 99, j = order.firstIndex(of:b) ?? 99
+            return i == j ? a < b : i < j
+        }
+    }
+    private func pinRoute() {
+        guard !busy, !loading, let app = installation, let entry = route else { return }
+        let enable = !saved.contains(entry.id)
+        loading = true
+        message = enable ? "Laster ned \(entry.title) …" : "Oppdaterer nedlastinger …"
+        DispatchQueue.global(qos:.userInitiated).async {
+            do {
+                let transfer = try app.transfer(entry.id)
+                defer { transfer.finish() }
+                try transfer.keepOffline(enable) { line in DispatchQueue.main.async { message = line } }
+                let ids = try CourseTransfer.savedIDs(app)
+                DispatchQueue.main.async {
+                    saved = ids
+                    loading = false
+                    message = enable ? "\(entry.title) er lagret for bruk uten nett." : "Ruten følger vanlig opprydding."
+                }
+            } catch {
+                DispatchQueue.main.async { loading = false; message = error.localizedDescription }
+            }
+        }
+    }
+#endif
     @State private var search = ""
     private var routes:[Route] { installation?.snapshot.manifest.routes ?? [] }
     private var route: Route? { routes.first(where: { $0.id == selected }) }
     private var filtered:[Route] {
-        routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
+        let matches = routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
+#if BROSTEIN_PACKAGED
+        let order = countries
+        return matches.filter { country.isEmpty || $0.country == country }.sorted { a,b in
+            if a.country != b.country { return (order.firstIndex(of:a.country) ?? 99) < (order.firstIndex(of:b.country) ?? 99) }
+            if a.region != b.region {
+                if a.region == "Oslo" || b.region == "Oslo" { return a.region == "Oslo" }
+                return a.region.localizedStandardCompare(b.region) == .orderedAscending
+            }
+            if a.distance_m != b.distance_m { return a.distance_m > b.distance_m }
+            return a.id < b.id
+        }
+#else
+        return matches
+#endif
     }
 #if BROSTEIN_PACKAGED
     private var ready: Bool { !busy && !loading && route != nil && (trainer.active || manual) }
@@ -56,6 +103,10 @@ private struct SetupView: View {
                 let app = try Installation.prepare { line in DispatchQueue.main.async { message = line } }
                 DispatchQueue.main.async {
                     installation = app
+#if BROSTEIN_PACKAGED
+                    saved = (try? CourseTransfer.savedIDs(app)) ?? []
+                    if app.plans[lastCourse] != nil { selected = lastCourse }
+#endif
                     loading = false
 #if BROSTEIN_PACKAGED
                     message = app.remote.isEmpty ? "\(routes.count) ruter · tilgjengelig uten nett." : "Tryvann er inkludert. Andre kart hentes ved start. De to siste rutene beholdes."
@@ -101,6 +152,7 @@ private struct SetupView: View {
                             content.finish()
                             finish(ride,issue)
                         }
+                        lastCourse = chosen.id
                         message = title + " · Beveg musen eller trykk Esc for å avslutte turen."
                     } catch {
                         content.finish()
@@ -143,7 +195,18 @@ private struct SetupView: View {
     private var list: some View {
         VStack(alignment:.leading,spacing:14) {
 #if BROSTEIN_PACKAGED
-            Text("BROSTEIN").font(.largeTitle.bold().italic())
+            HStack {
+                Text("BROSTEIN").font(.largeTitle.bold().italic())
+                Spacer()
+                Text("0.5.0").font(.caption.monospaced()).foregroundStyle(mint)
+            }
+            Picker("Land", selection:$country) {
+                Text("Alle land").tag("")
+                ForEach(countries,id:\.self) { name in Text(name).tag(name) }
+            }.disabled(busy || loading).onChange(of:country) { _ in
+                search = ""
+                if let first = filtered.first { selected = first.id }
+            }
 #else
             HStack {
                 Text("DRIV").font(.system(size:34,weight:.black,design:.rounded).italic()).tracking(1)
@@ -158,13 +221,18 @@ private struct SetupView: View {
                     ForEach(filtered) { r in
                         Button { selected = r.id } label: {
                             VStack(alignment:.leading,spacing:4) {
-                                Text(r.title).font(.headline).lineLimit(1)
+                                HStack {
+                                    Text(r.title).font(.headline).lineLimit(1)
+#if BROSTEIN_PACKAGED
+                                    if saved.contains(r.id) { Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint) }
+#endif
+                                }
                                 Text(r.region+"   ·   "+distance(r)+"   ·   "+String(r.ascent_m)+" hm")
                                     .font(.caption).opacity(0.8)
                             }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
                                 .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
                                 .foregroundStyle(r.id == selected ? mint : Color.white)
-                        }.buttonStyle(.plain).disabled(busy)
+                        }.buttonStyle(.plain).disabled(busy || loading)
                     }
                 }
             }
@@ -246,7 +314,7 @@ private struct SetupView: View {
                         if trainer.heartRate > 0 { Text("\(trainer.heartRate) bpm") }
                     }.font(.title2.bold().monospacedDigit())
                 }
-                Text("FTMS og Cycling Power · DRIV leser watt. Juster motstanden separat.")
+                Text("FTMS og Cycling Power · Brostein leser watt. Juster motstanden separat.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.padding(16).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
@@ -270,6 +338,12 @@ private struct SetupView: View {
                 }
 #endif
                 Spacer()
+#if BROSTEIN_PACKAGED
+                if let app = installation, !app.remote.isEmpty {
+                    Button(saved.contains(selected) ? "Fjern fra offline" : "Last ned for offline bruk",action:pinRoute)
+                        .disabled(loading || busy || route == nil)
+                }
+#endif
                 Button(action:launch) {
                     Label(busy ? "Tur aktiv" : "Start tur",systemImage:"play.fill").font(.headline)
                         .padding(.vertical,12).padding(.horizontal,28).foregroundStyle(night)

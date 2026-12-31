@@ -1,0 +1,64 @@
+name: Brostein closed beta
+on:
+  pull_request:
+    paths:
+      - 'DRIV-*/**'
+      - 'Online/rooms5a/**'
+      - 'MacRide/**'
+      - 'Mac/**'
+      - 'scripts/closed_beta.py'
+      - '.github/workflows/brostein-closed-beta.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - name: Build Windows launcher, service and room client in temporary directories
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work=Join-Path $env:RUNNER_TEMP 'Brostein'
+          $null=New-Item -ItemType Directory -Path $work
+          ./DRIV-UE-Kilde/Launcher/Build.ps1 -Slot $work
+          ./DRIV-UE-Kilde/Launcher/Test-Entry.ps1 -Work $work
+          ./DRIV-UE-Kilde/Service/Build.ps1 -Standalone -RunStandaloneTests -BuildRoot "$work/Build" -Destination "$work/Service"
+          ./DRIV-UE-Kilde/Build-Hub.ps1 -GenerateOnly -Work "$work/UE"
+          ./Online/rooms5a/Test-Client.ps1
+          node --test Online/rooms5a/rooms.test.mjs Online/rooms5a/rates.test.mjs Online/rooms5a/crossroads.test.mjs
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Compile the standalone launcher and test private transfers for all 67 rides
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/brostein"
+          mkdir "$work"
+          xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/{App,Account,Trainer,SensorSession,Streaming}.swift MacRide/Standalone/{Game,Library}.swift -o "$work/Brostein"
+          xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Library,Tests/Compact}.swift -o "$work/compact"
+          python3 MacRide/Project/make_project.py "$work/seed"
+          python3 MacRide/Bridge/patch.py "$work/seed"
+          python3 MacRide/Standalone/prepare_game.py "$work/seed" "$work/Project"
+          python3 Ruter/pakk.py "$work/feed" --sequence 8 --network49
+          BROSTEIN_FULL_CATALOG=1 python3 MacRide/Standalone/library.py "$work/feed" "$work/seed" "$work/full"
+          python3 scripts/closed_beta.py verify "$work/feed" "$work/full" --test-inventory "$work/mirror.json"
+          python3 MacRide/Standalone/compact.py "$work/full" "$work/compact-data" "$work/mirror.json"
+          "$work/compact" "$work/full" "$work/compact-data"

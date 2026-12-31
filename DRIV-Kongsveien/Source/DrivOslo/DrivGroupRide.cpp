@@ -94,7 +94,8 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
     FPeer Next[MaxPeers];
     for (int32 I=1;I<Lines.Num();++I)
     {
-        if (Lines[I].ParseIntoArray(Fields,TEXT("|"),false)!=7 ||
+        const int32 Columns=Lines[I].ParseIntoArray(Fields,TEXT("|"),false);
+        if ((Columns!=7 && !(bPrivate5A && Columns==10)) ||
             !Digits(Fields[0],20) || Fields[1].IsEmpty() || Fields[1].Len()>18 ||
             (Fields[4]!=TEXT("1") && (bLoop || Fields[4]!=TEXT("-1")))) continue;
         bool Bad=false;
@@ -106,6 +107,15 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
         P.Sign=Fields[4]==TEXT("1")?1:-1;
         if (!Number(Fields[2],End,P.Station) || !Number(Fields[3],40.,P.Speed) ||
             !Number(Fields[5],260.,P.Rpm) || !Number(Fields[6],3500.,P.Watts)) continue;
+        if(Columns==10){
+            if(Fields[7]!=TEXT("-")){
+                if(Fields[7].Len()!=2 || Fields[7][0]<'A' || Fields[7][0]>'Z' || Fields[7][1]<'A' || Fields[7][1]>'Z')continue;
+                P.Country=Fields[7];
+            }
+            if(Fields[8]!=TEXT("-") && !Number(Fields[8],175.,P.WattsPerKg))continue;
+            if(Fields[9]!=TEXT("0") && Fields[9]!=TEXT("1"))continue;
+            P.bFriend=Fields[9]==TEXT("1");
+        }
         P.Display=P.Station;
         for (const FPeer& Old:Peers)
         {

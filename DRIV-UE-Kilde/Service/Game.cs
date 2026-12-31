@@ -84,7 +84,7 @@ partial class Driv {
     }
     void CheckMode(){
         if(!chosen)throw new InvalidOperationException("Velg Bluetooth eller manuelt wattnivå først.");
-        if(sensor&&!DrivSensor.Live)throw new InvalidOperationException("Vent på watt fra rulla, eller velg manuelt.");
+        if(sensor&&!PowerReady)throw new InvalidOperationException("Vent på watt fra rulla, eller velg manuelt.");
     }
     void StartGame(string id,bool tour,Nett.Event ev,bool probe){
         const string gravelSuffix="|gravel";
@@ -125,9 +125,12 @@ partial class Driv {
                 // Preserve the surface on a recovered receipt after a restart.
                 if(!tour)File.WriteAllText(session+".gravel","1",dutf);
             }
+            // Keep the source independent of the Unreal receipt, including across a crash.
+            if(!tour && !sensor)WriteDiaryFile(session+".manual","1");
             if(testing)File.WriteAllText(Path.Combine(ipc,"last-session.txt"),session,dutf);
-            DrivSensor.BeginForward(start,sensor&&!tour,rider.Kg,rider.Bike,gravel);
-            trainerAddress=sensor&&!tour?DrivSensor.SelectedAddress:0;
+            StartTelemetry(start,sensor&&!tour,gravel);
+            trainerAddress=sensor&&!tour&&meterOnly==null?DrivSensor.SelectedAddress:0;
+            nextAutoRetry=DateTime.MinValue;autoRetries=0;
             trainerKey=DrivSensor.ForwardKey;cyclingGravel=gravel;retry=false;
             if(integrated){
                 // BeginForward may have added this ride's trainer control ID.
@@ -162,12 +165,12 @@ partial class Driv {
     void EndForwarding(){
         retry=false;trainerAddress=0;trainerKey=null;DrivSensor.CancelRetry();
         if(bridge!=null){bridge.Dispose();bridge=null;}
-        DrivSensor.EndForward();RideBars.ResetGear();Veistemme.Stop();
+        StopTelemetry();RideBars.ResetGear();Veistemme.Stop();
         if(session!=null)try{File.Delete(session+".speak");}catch(IOException){}
     }
     void TickRide(){
         if(InProcess||!game.HasExited){
-            if(!preview&&!probeRun){RetryTrainer();Veistemme.Tick(session); }
+            if(!preview&&!probeRun){PumpMeter();RetryTrainer();Veistemme.Tick(session); }
             if(!InProcess&&!playing&&(preview||Course.ReadText(session+".ready")=="ready")){
                 playing=true;
                 Publish(false);
@@ -204,7 +207,7 @@ partial class Driv {
                     finished=lastRideGain="";
                     ResetExtras();
                     try{
-                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".resume",".reconnect",".assisted"})
+                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".resume",".reconnect",".manual",".assisted"})
                             File.Delete(session+suffix);
                     }catch(IOException){}catch(UnauthorizedAccessException){}
                     if(complete)Notify("Hurtigspoling brukt. Turen gir ingen XP eller rekorder og lagres ikke.");
@@ -216,6 +219,7 @@ partial class Driv {
                 if(!File.Exists(session+".ride")&&File.Exists(session+".checkpoint"))
                     File.Move(session+".checkpoint",session+".ride");
                 ImportRide(selected,session,sensor);
+                selected.Check(dir);
                 string key=Path.GetFileName(session);
                 if(File.Exists(Path.Combine(DiaryHome,key+".tour"))){
 #if STANDALONE
@@ -227,6 +231,7 @@ partial class Driv {
             }
             if(!File.Exists(session+".ride")){
                 File.Delete(session+".gravel");
+                if(!File.Exists(session+".checkpoint")&&!File.Exists(session+".resume"))File.Delete(session+".manual");
                 if((probeRun||!File.Exists(session+".done"))&&ready)File.Delete(session+".ready");
             }
             if(testing&&probeRun&&complete)Notify("UE Ready");

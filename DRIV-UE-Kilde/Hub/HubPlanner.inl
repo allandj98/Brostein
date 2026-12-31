@@ -194,7 +194,7 @@ void SDrivLobby::PaintRival(FInk& D)const{
         D.RawLabel(345,561,En?TEXT("Pacer power"):TEXT("Effekt for fartsholder"),17,Paper,1);
         D.RawButton(586,537,125,48,I(RivalW)+TEXT(" W"),TEXT("rivalwatts"),GhostMode()==5?1:0,20);
     }
-    D.RawLabel(345,627,En?TEXT("Trainer and manual records are kept separate."):TEXT("Rulle og manuell test har egne rekorder."),16,Muted,0,472);
+    D.RawLabel(345,627,En?TEXT("Manual tests do not count as records."):TEXT("Manuell test gir ingen rekorder."),16,Muted,0,472);
     D.RawLabel(345,654,En?TEXT("Complete one effort to record a ghost."):TEXT("Fullfør ett drag for å spille det av på neste."),16,Muted,0,472);
     D.RawButton(850,607,245,57,En?TEXT("Done"):TEXT("Ferdig"),TEXT("rivaldone"),1,21);
 }

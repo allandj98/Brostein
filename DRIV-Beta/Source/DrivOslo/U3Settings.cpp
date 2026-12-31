@@ -7,12 +7,13 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/IConsoleManager.h"
+#include "RHI.h"
 
 namespace U3
 {
 namespace
 {
-const TCHAR* const Profiles[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra"),TEXT("Cinematic")};
+const TCHAR* const Profiles[]={TEXT("Lav"),TEXT("Medium"),TEXT("Høy"),TEXT("Ultra"),TEXT("Cinematic"),TEXT("Automatisk")};
 const TCHAR* const Hours[]={TEXT("Tidlig morgen"),TEXT("Soloppgang"),TEXT("Formiddag"),TEXT("Midt på dagen"),TEXT("Ettermiddag"),TEXT("Golden Hour"),TEXT("Solnedgang"),TEXT("Skumring"),TEXT("Natt")};
 const TCHAR* const Skies[]={TEXT("Sol"),TEXT("Lett skyet"),TEXT("Overskyet"),TEXT("Lett regn"),TEXT("Kraftig regn"),TEXT("Tåke"),TEXT("Etter regn"),TEXT("Lett snø")};
 const TCHAR* const Clocks[]={TEXT("Fast"),TEXT("Dynamisk"),TEXT("Lokal tid")};
@@ -28,7 +29,7 @@ const Option Options[]={
  {TEXT("Kamera"),&Settings::Camera,0,8,1},{TEXT("Avstand (%)"),&Settings::Distance,65,155,5},
  {TEXT("Høyde (cm)"),&Settings::Height,-40,110,5},{TEXT("Synsvinkel (grader)"),&Settings::Fov,-15,20,1},
  {TEXT("Myke bevegelser"),&Settings::Motion,0,1,1},{TEXT("Fartsfølelse"),&Settings::SpeedFeel,0,1,1},
- {TEXT("Grafikkprofil"),&Settings::Profile,0,4,1},{TEXT("Oppløsning"),&Settings::Resolution,0,7,1},
+ {TEXT("Grafikkprofil"),&Settings::Profile,0,5,1},{TEXT("Oppløsning"),&Settings::Resolution,0,7,1},
  {TEXT("Fullskjerm"),&Settings::Fullscreen,0,1,1},{TEXT("V-Sync"),&Settings::Vsync,0,1,1},
  {TEXT("FPS-grense"),&Settings::Cap,0,9,1},{TEXT("Intern oppløsning (%)"),&Settings::Screen,50,120,5},
  {TEXT("Kantutjevning"),&Settings::AA,0,3,1},{TEXT("Bevegelsesuskarphet"),&Settings::Blur,0,1,1},
@@ -46,10 +47,22 @@ void SetVariable(const TCHAR* Name,int Value){
 }
 Settings& Get(){static Settings S; static const bool Loaded=(S.Load(),true);(void)Loaded;return S;}
 void Settings::Preset(int32 Index){
-    Profile=FMath::Clamp(Index,0,4);
-    Texture=Shadows=Plants=Range=Reflection=GI=Air=Cars=Crowd=Profile;
+    // Profile 5 is a selection, never an Unreal scalability index.
+    Profile=FMath::Clamp(Index,0,5);
+    int32 Tier=Profile;
+    if(Profile==5){
+        const uint64 Vram=GRHIGlobals.GpuInfo.DedicatedVideoMemory/(1024ull*1024ull);
+        const uint64 Ram=FPlatformMemory::GetConstants().TotalPhysical/(1024ull*1024ull);
+        Tier=Vram>=7600?3:Vram>=3800?2:Vram>=1900?1:0;
+#if PLATFORM_MAC
+        if(!Vram)Tier=Ram>=22528?3:Ram>=14336?2:1;
+#endif
+        if(Ram && Ram<11000)Tier=FMath::Min(1,Tier);
+        if(FPlatformMisc::NumberOfCores()<4)Tier=0;
+    }
+    Texture=Shadows=Plants=Range=Reflection=GI=Air=Cars=Crowd=Tier;
     const int32 Levels[]={60,70,85,100,110};
-    Screen=Levels[Profile]; AA=Profile==0?1:Profile==1?2:3; Blur=0;
+    Screen=Levels[Tier]; AA=Tier==0?1:Tier==1?2:3; Blur=0;
 }
 void Settings::Save(){
     FString Data;
@@ -70,8 +83,9 @@ void Settings::Load(){
         if(Hour==5 && Rate==0 && Data[2]==TEXT("0"))TimeMode=2;
         for(float& Level:Volume)Level=FMath::Clamp(FCString::Atoi(*Data[I++]),0,100)*.01f;
     }
-    // Default to full internal resolution. Preserve explicit saved preferences.
-    if(Data.Num()!=Starts[5]){Cap=3;Screen=100;}
+    // Re-evaluate only the automatic profile. Keep existing custom values intact.
+    if(Data.Num()!=Starts[5]){Cap=3;Preset(5);}
+    else if(Profile==5)Preset(5);
     int32 Index=2;
     const TCHAR* Args=DrivHub::Args();
     if(FParse::Value(Args,TEXT("U3Profile="),Index))Preset(Index);
@@ -86,8 +100,8 @@ void Settings::Apply(bool Display){
     if(auto* S=GEngine?GEngine->GetGameUserSettings():nullptr){
         S->SetTextureQuality(Texture);S->SetShadowQuality(Shadows);S->SetViewDistanceQuality(Range);
         S->SetGlobalIlluminationQuality(GI);S->SetReflectionQuality(Reflection);
-        S->SetFoliageQuality(Plants);S->SetVisualEffectQuality(Air);S->SetPostProcessingQuality(FMath::Max(1,Profile));
-        S->SetAntiAliasingQuality(Profile);S->SetVSyncEnabled(Vsync!=0);
+        S->SetFoliageQuality(Plants);S->SetVisualEffectQuality(Air);S->SetPostProcessingQuality(FMath::Max(1,Profile==5?Texture:Profile));
+        S->SetAntiAliasingQuality(Profile==5?Texture:Profile);S->SetVSyncEnabled(Vsync!=0);
         const bool Offscreen=FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
         const float Limit=Offscreen?30.f:float(Caps[Cap]);
         S->SetFrameRateLimit(Limit);S->SetResolutionScaleValueEx(float(FMath::Min(100,Screen)));
@@ -143,6 +157,7 @@ void Settings::Input(TFunctionRef<bool(const FKey&)> Pressed){
         if(V<O.Min)V=O.Max;else if(V>O.Max)V=O.Min;
         if(K==0 && TimeMode==2)TimeMode=0;
         if(K==10)Preset(V);
+        else if(Profile==5 && K>=15)Profile=K==18?Shadows:Texture;
         if(K>=10)Apply(K==11 || K==12);
     }
     Save();

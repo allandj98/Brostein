@@ -22,11 +22,29 @@ sealed partial class Window {
             default:return rows.OrderByDescending(r=>r.km).ToArray();
         }
     }
-    CourseCard[] VisibleRoutes(){return Ordered(s.current.routes,country,s.prefs.routeOrder);}
+    internal static CourseCard[] ByArea(CourseCard[] all,string folder,string order){
+        var sorted=Ordered(all,folder,order);
+        if(String.IsNullOrEmpty(folder))return sorted;
+        // LINQ's stable sort keeps the selected ordering within each area.
+        return sorted.OrderBy(c=>c.region=="Oslo"?0:c.region=="Oslo og omegn"?1:2)
+            .ThenBy(c=>c.region,ByName).ToArray();
+    }
+    CourseCard[] VisibleRoutes(){return ByArea(s.current.routes,country,s.prefs.routeOrder);}
+    string Country(string name){
+        switch(name){
+            case "Norge":return L(name,"Norway");
+            case "Frankrike":return L(name,"France");
+            case "Spania":return L(name,"Spain");
+            case "Belgia":return L(name,"Belgium");
+            case "":return L("Alle","All");
+            default:return name;
+        }
+    }
     void Page(int n){
         if(busy)return;
+        if(n==1 && page==0){country=R.country;offset=0;}
         page=n;msg="";
-        if(n==1)ScrollList(0);
+        if(n==1){ScrollList(0);SelectRoute(R);}
         Invalidate();
     }
     void OpenFolder(string folder){
@@ -43,7 +61,7 @@ sealed partial class Window {
         try{s.Save();}
         catch(IOException){msg="Kunne ikke lagre sorteringen.";}
         catch(UnauthorizedAccessException){msg="Kunne ikke lagre sorteringen.";}
-        Invalidate();
+        SelectRoute(R);Invalidate();
     }
     void ScrollList(int n){
         offset=Math.Max(0,Math.Min(VisibleRoutes().Length-PageSize,offset+n));
@@ -82,7 +100,7 @@ sealed partial class Window {
             g.DrawLine(pen,l,t+5,l+19,t+5);
         }
         int pad=roomy?40:8;
-        TextAt(name==""?"Alle":name,x+pad,91,w-pad-26,48,roomy?16:15,paper,true);
+        TextAt(Country(name),x+pad,91,w-pad-26,48,roomy?16:15,paper,true);
         TextAt(count.ToString(),x+w-28,92,22,46,13,tone,true,2);
     }
     void SortChoice(int x,int w,string label,string ascending,string descending,bool startDown){
@@ -113,17 +131,17 @@ sealed partial class Window {
             int left=576*j/lands.Length,right=576*(j+1)/lands.Length;
             Folder(32+left,right-left-5,lands[j]);
         }
-        SortChoice(32,108,"Lengde","shortest","longest",true);
-        SortChoice(146,110,"Stigning","leastClimb","climb",false);
-        SortChoice(262,91,"Navn","name","nameReverse",false);
+        SortChoice(32,108,L("Lengde","Length"),"shortest","longest",true);
+        SortChoice(146,110,L("Stigning","Climb"),"leastClimb","climb",false);
+        SortChoice(262,91,L("Navn","Name"),"name","nameReverse",false);
         var list=VisibleRoutes();
         if(list.Length==0){
-            TextAt("Ingen ruter i "+country+" ennå",32,281,1056,55,27,paper,true,1);
-            TextAt("Nye ruter vises her når de er tilgjengelige.",32,336,1056,36,17,fog,false,1);
-            Button("Vis alle ruter",450,396,220,48,()=>OpenFolder(""),2,16);
+            TextAt(L("Ingen ruter i "+country+" ennå","No routes in "+Country(country)+" yet"),32,281,1056,55,27,paper,true,1);
+            TextAt(L("Nye ruter vises her når de er tilgjengelige.","New routes will appear here once available."),32,336,1056,36,17,fog,false,1);
+            Button(L("Vis alle ruter","Show all routes"),450,396,220,48,()=>OpenFolder(""),2,16);
             return;
         }
-        TextAt((offset+1)+"–"+Math.Min(offset+PageSize,list.Length)+" av "+list.Length,364,150,135,37,15,fog,false,2);
+        TextAt((offset+1)+"–"+Math.Min(offset+PageSize,list.Length)+L(" av "," of ")+list.Length,364,150,135,37,15,fog,false,2);
         if(offset>0)Button("↑",519,150,39,37,()=>ScrollList(-PageSize),0,20);
         if(offset+PageSize<list.Length)Button("↓",564,150,39,37,()=>ScrollList(PageSize),0,20);
         int y=198;
@@ -135,9 +153,9 @@ sealed partial class Window {
             Photo(row,42,y+7,93,52);
             if(sel)Rect(32,y,4,66,paper);
             TextAt(row.title,148,y+4,293,30,18,paper,true);
-            TextAt((country==""?row.country:row.region)+"  ·  "+row.km.ToString("0.##")+" km  ·  "+row.ascent+" hm",148,y+32,290,26,14,fog);
+            TextAt((country==""?Country(row.country):row.region)+"  ·  "+row.km.ToString("0.##")+" km  ·  "+row.ascent+" hm",148,y+32,290,26,14,fog);
             var state=Status(row);
-            TextAt(state,440,y+6,151,26,14,state=="Hentes ved start"?fog:positive,true,2);
+            TextAt(state,440,y+6,151,26,14,state==L("Hentes ved start","On demand")?fog:positive,true,2);
             TextAt(SizeOf(row),440,y+33,151,26,13,fog,false,2);
             y+=73;
         }

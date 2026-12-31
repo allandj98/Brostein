@@ -37,7 +37,12 @@ struct CourseFiles {
             index[key] = file
             total += file.size
         }
+        #if BROSTEIN_PACKAGED
+        // The 67-ride library already uses 649 MB. Allow updates within a fixed bound.
+        guard total <= 1_024_000_000 else { throw issue }
+#else
         guard total <= 650_000_000 else { throw issue }
+#endif
         var plans = [String:Self]()
         let bundled = Set(["forest.pcm","numbers.bgra","oslo.json","peloton.drv","rider.drv"].map { "driv-kongsveien.drivdata." + $0 })
         for r in manifest.routes {
@@ -144,12 +149,47 @@ final class CourseTransfer: @unchecked Sendable {
         }
         ready.insert(file.path)
     }
-    private func remember() throws {
+#if BROSTEIN_PACKAGED
+    // Keep only identifiers here. Every destination still comes from a verified plan.
+    static func savedIDs(_ app: Installation) throws -> Set<String> {
+        let file = app.root.appendingPathComponent("offline-v1.json")
+        guard FileManager.default.fileExists(atPath:file.path) else { return [] }
+        let ids = try JSONDecoder().decode(Set<String>.self, from:Data(contentsOf:file))
+        return ids.intersection(Set(app.plans.keys))
+    }
+    func keepOffline(_ enabled:Bool, status:(String)->Void) throws {
+        var pinned = try Self.savedIDs(install)
+        if enabled {
+            let items = files.all
+            let bytes = items.reduce(0) { $0 + $1.size }
+            let started = ProcessInfo.processInfo.systemUptime
+            var done = 0
+            for file in items {
+                try obtain(file)
+                done += file.size
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                let eta = done > 0 ? Int(elapsed * Double(bytes - done) / Double(done)) : 0
+                status("\(done * 100 / max(1,bytes)) %  ·  \(done / 1000000) / \(bytes / 1000000) MB  ·  ca. \(eta) s")
+            }
+            pinned.insert(files.id)
+        } else { pinned.remove(files.id) }
+        try JSONEncoder().encode(pinned.sorted()).write(to:install.root.appendingPathComponent("offline-v1.json"),options:.atomic)
+        // Add this ID to the eviction candidates when unpinning an older course.
+        try remember(released:enabled ? [] : [files.id], riding:false)
+    }
+#endif
+    private func remember(released:[String] = [], riding:Bool = true) throws {
         let list = work.appendingPathComponent("recent-routes.json")
         let past = (try? JSONDecoder().decode([String].self,from:Data(contentsOf:list))) ?? []
-        let keep = [files.id] + Array(past.filter { $0 != files.id && install.plans[$0] != nil }.prefix(1))
-        let protected = Set(keep.compactMap { install.plans[$0] }.flatMap { $0.all.map(\.destination) })
-        for id in past where !keep.contains(id) {
+        let keep = riding ? [files.id] + Array(past.filter { $0 != files.id && install.plans[$0] != nil }.prefix(1)) : Array(past.prefix(2))
+        var retained = Set(keep)
+#if BROSTEIN_PACKAGED
+        // Fail closed on a damaged preferences file: never evict an unknown pin.
+        guard let pinned = try? Self.savedIDs(install) else { return }
+        retained.formUnion(pinned)
+#endif
+        let protected = Set(retained.compactMap { install.plans[$0] }.flatMap { $0.all.map(\.destination) })
+        for id in past + released where !retained.contains(id) {
             for file in install.plans[id]?.all ?? [] where !protected.contains(file.destination) {
                 let url = install.project.appendingPathComponent(file.destination)
                 if valid(file,url) != nil { try? fm.removeItem(at:url) }

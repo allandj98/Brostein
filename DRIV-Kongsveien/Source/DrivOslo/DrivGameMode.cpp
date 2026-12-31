@@ -344,6 +344,7 @@ void ADrivPawn::Pose()
     FRotator Lean = Tangent.Rotation();
     Lean.Roll=DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Phase,Rise,LoadBlend);
     Rider->SetWorldLocationAndRotation(Base,Lean);
+    UpdateHeadlamp(Base,Lean);
     PoseRival();
     if (GroupRide.Active()) PoseGroup();
     Rider->SetHiddenInGame(CameraMode==1);

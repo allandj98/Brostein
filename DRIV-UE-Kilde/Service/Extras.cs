@@ -26,12 +26,10 @@ partial class Driv {
         };
         var records=new List<object>();
         foreach(var course in routes.Where(r=>!r.IsFree)){
-            foreach(var trainer in new[]{true,false}){
-                var best=career.Board(course.Id,trainer).FirstOrDefault();
-                if(best==null)continue;
-                records.Add(new{name=course.Title,meta=ClockText(best.Seconds),
-                    detail=(trainer?"Rulle":"Manuell")+" · "+best.Utc.ToLocalTime().ToString("dd.MM.yy",nb)});
-            }
+            var best=career.Board(course.Id,true).FirstOrDefault();
+            if(best==null)continue;
+            records.Add(new{name=course.Title,meta=ClockText(best.Seconds),
+                detail="Rulle · "+best.Utc.ToLocalTime().ToString("dd.MM.yy",nb)});
         }
         state["records"]=records;
         EquipmentState(state);

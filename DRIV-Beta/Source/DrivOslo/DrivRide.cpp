@@ -1,4 +1,5 @@
 #include "DrivGameMode.h"
+#include "DrivHeadlamp.inl"
 #include "U2Coach.h"
 #include "U3Settings.h"
 #include "U3Scene.h"
@@ -858,7 +859,14 @@ void ADrivPawn::Tick(float DeltaTime)
             if (DrivManualWatts()<0) ReadDevice();
         }
         if(OnRates() && Pressed(EKeys::K))Rates.Pinned=!Rates.Pinned;
-        if(Pressed(EKeys::Tab))Journal.Map=(Journal.Map+1)%3;
+        if(Pressed(EKeys::L)) bHeadlamp=!bHeadlamp;
+        // The replay driver sends a chord as one key name.
+        const bool ReplayZoom=!ConsumeKeys && TestKey==TEXT("Shift+Tab");
+        if(Pressed(EKeys::Tab) || ReplayZoom){
+            const bool ZoomMap=ReplayZoom || PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+            int32& MapMode=Journal.Map;
+            MapMode=ZoomMap?(MapMode==2?1:2):(MapMode?0:1);
+        }
         if(InOslo()){
             if(!bPausedRide)Journal.Coffee=false;
             if(Pressed(EKeys::N))Journal.Drone=!Journal.Drone;

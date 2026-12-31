@@ -273,7 +273,7 @@ class SDrivLobby final : public SLeafWidget {
                 // The local 5A bridge is opt-in for exactly one course and process.
                 const FString RoomRoute=FPlatformMisc::GetEnvironmentVariable(TEXT("DRIV_5A_ROUTE"));
                 const FString PortText=FPlatformMisc::GetEnvironmentVariable(TEXT("DRIV_5A_UDP"));
-                if(!Yes(Data,TEXT("preview")) && (Course==TEXT("tryvann") || Course==TEXT("kongsveien") || Course==TEXT("calperates")) &&
+                if(!Yes(Data,TEXT("preview")) && Course!=TEXT("oslo-free") && !Course.StartsWith(TEXT("custom-")) &&
                    RoomRoute==Course && !Parameters.Contains(TEXT("-DrivResume")) && PortText.IsNumeric() && PortText.Len()<=5 && !Parameters.Contains(TEXT("-DrivGroupPort="))){
                     const int32 GroupPort=FCString::Atoi(*PortText);
                     if(GroupPort>=1024 && GroupPort<=65535)

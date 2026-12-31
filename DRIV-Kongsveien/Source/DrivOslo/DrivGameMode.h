@@ -58,6 +58,10 @@ public:
  bool bPausedRide = true, bLive = false, bDropped = false, bDataReady = false;
  double Distance = 0, NPower = 0, HeartSeconds = 0, HeartSum = 0, Difficulty = 1;
  bool bReturning = false, bHideHUD = false, bMaterialReady = false, bMuted = false;
+ bool MapIsVisible() const {return StreetMapMode!=0;}
+ bool bHeadlamp = false;
+ TWeakObjectPtr<class USpotLightComponent> HelmetBeam;
+ void UpdateHeadlamp(const FVector& Base,const FRotator& Lean);
  friend struct FDrivTraffic;
  FDrivTraffic Traffic;
  int32 StreetFrame=0;
@@ -90,7 +94,7 @@ public:
  FDrivGroupCycle GroupCycle;
  FDrivEffort Effort;
  int32 PanelMode = 0, Lap = 1;
- int32 StreetMapMode = 1;
+ int32 StreetMapMode = 0;
  FVector MapPoint(double D) const { return LaneAt(D); }
  bool IsPhotoTour() const { return PhotoIndex >= 0; }
  double TargetGrade() const { return Grade * Difficulty; }

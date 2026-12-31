@@ -6,8 +6,8 @@ param(
  [Parameter(Mandatory)][string]$PublicKey,
  [Parameter(Mandatory)][string]$PrivateKey,
  [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$Sequence,
- [string]$RouteUrl='', [string]$ReleaseUrl='',
- [ValidateSet('stable','beta')][string]$Channel='beta',
+ [string]$RouteUrl='', [string]$WebOutput='', [string]$ReleaseUrl='',
+ [ValidateSet('stable','beta','development')][string]$Channel='beta',
  [string]$Python='python'
 )
 $ErrorActionPreference='Stop'
@@ -20,6 +20,7 @@ foreach($dir in @($repo,$source,$root)){
     if($key.StartsWith($dir.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){ throw 'Keep the private signing key outside the project, input and output.' }
 }
 if(Test-Path $root){throw 'Supply a new staging directory.'}
+if(!$ReleaseUrl){$ReleaseUrl="https://github.com/allandj98/Brostein/releases/download/brostein-windows-$Channel"}
 foreach($url in $RouteUrl,$ReleaseUrl){
     if(!$url){continue}
     $u=[uri]$url
@@ -36,8 +37,18 @@ Copy-Item "$slot\catalog.json.sig" "$root\Feed"
 Copy-Item "$ue\Installer\DRIV.txt" $portable -Force
 $rooms="$slot\Online\rooms5a"
 $null=[IO.Directory]::CreateDirectory($rooms)
-foreach($file in 'README.md','bridge.mjs','protocol.mjs','rates.mjs','server.mjs','start.mjs'){Copy-Item "$repo\Online\rooms5a\$file" $rooms -Force}
+foreach($file in 'README.md','bridge.mjs','protocol.mjs','rates.mjs','roads.mjs','courses.mjs','server.mjs','start.mjs'){Copy-Item "$repo\Online\rooms5a\$file" $rooms -Force}
+& "$repo\Online\rooms5a\Build-Client.ps1" -Output $rooms
 & "$PSScriptRoot\Build.ps1" -Slot $slot
-[IO.File]::WriteAllText("$slot\Versjon.txt","Brostein 0.4.9.3 - Windows x64 - Unreal Engine 5.9"+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
-& "$ue\Update\Build.ps1" -Output $portable -PublicKey $PublicKey -Version 0.4.9.3 -Channel $Channel -Feed $ReleaseUrl
-& "$ue\Installer\Build.ps1" -Source $portable -Output "$root\Setup" -WorkRoot "$root\Installer" -Version 0.4.9.3
+[IO.File]::WriteAllText("$slot\Versjon.txt","Brostein 0.5.0.0 - Windows x64 - Unreal Engine 5.9"+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
+# Add redistributables before signing. The final bootstrap embeds this exact manifest.
+$bin="$slot\Worlds\DRIV-Beta\DrivOslo\Binaries\Win64"
+$runtime=(Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+if($runtime){Copy-Item -Path "$runtime\*.dll" -Destination $bin -Force}
+& "$ue\Update\New-Release.ps1" -Source $slot -Output "$root\Release" -PrivateKey $key -Version 0.5.0.0 -Minimum 0.4.9.0 -Maximum 0.5.0.0 -Channel $Channel -Notes 'Brostein 0.5.0 - Private group rides, offline routes and signed updates.'
+& "$ue\Update\Build.ps1" -Output $portable -PublicKey $PublicKey -Version 0.5.0.0 -Channel $Channel -Feed $ReleaseUrl -BaseManifest "$root\Release\$Channel.json"
+& "$ue\Installer\Build.ps1" -Source $portable -Output "$root\Setup" -WorkRoot "$root\Installer" -Version 0.5.0.0
+
+if($WebOutput){
+    & "$ue\Installer\Build.ps1" -Source $portable -Output $WebOutput -WorkRoot "$root\Installer" -Version 0.5.0.0 -WebManifest "$root\Release\$Channel.json" -ReleaseUrl $ReleaseUrl
+}

@@ -85,9 +85,18 @@ partial class DrivSensor {
             Watts=w;Rpm=r;trainerPulse=h;wattAt=tw;rpmAt=tr;pulseAt=th;
             if(redraw)Changed();
         }));
+#if BROSTEIN_SERVICE
+        if(Forward && ExternalPower){
+            w=CyclingSensor.Power.ReadNext();
+            if(w<0)return null;
+        }
+        int rpm=CyclingSensor.CurrentRpm(now-tr<2400?r:-1);
+#else
+        int rpm=now-tr<2400?r:-1;
+#endif
         int bpm=Puls.Bpm;
         return string.Format(CultureInfo.InvariantCulture,"DRIV,{0},{1},{2}",
-            w,now-tr<2400?r:-1,bpm>0?bpm:(now-th<3000?h:0));
+            w,rpm,bpm>0?bpm:(now-th<3000?h:0));
     }
     internal static void Disconnect(){
         Stop=true;EndForward();Paired=false;wattAt=rpmAt=pulseAt=-10000;Name="";Devices=new string[0];if(chosen!=null)chosen.TrySetResult(0);
@@ -237,8 +246,21 @@ sealed partial class Course {
         (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Online.txt"))&&Published.Contains(World=="Norge"?Id:"solara")));}}
     internal string Km {get{return (Length/1000d).ToString(IsTrack?"0.00":"0.0",CultureInfo.GetCultureInfo("nb-NO"));}}
     internal string NewSession(string dir){return Path.Combine(dir,Id+"_"+Guid.NewGuid().ToString("N"));}
+    static bool EarnedFinish(string dir,string path){
+        if(File.Exists(Path.ChangeExtension(path,".manual")))return false;
+        // Keep legacy badges with no diary. If the source was recorded, respect it.
+        var archive=Path.Combine(dir,"Treningsdagbok",Path.GetFileNameWithoutExtension(path)+".tour");
+        var file=File.Exists(archive)?archive:Path.ChangeExtension(path,".ride");
+        if(!File.Exists(file))return true;
+        try{
+            if(new FileInfo(file).Length>2048)return false;
+            var f=ReadText(file).Split('|');
+            return f.Length>=8 && f[0]=="DRIV1" && f[7]=="1";
+        }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+    }
     internal void Check(string dir){
         Done=!IsFree&&Directory.EnumerateFiles(dir,Id+"_*.done").Any(path=>
+            EarnedFinish(dir,path)&&
             !File.Exists(Path.ChangeExtension(path,".assisted"))&&ReadText(path)=="done"&&ReadText(Path.ChangeExtension(path,".ready"))=="ready");
     }
     internal static string ReadText(string p){try{return File.ReadAllText(p,Encoding.UTF8).Trim();}catch(IOException){return "";}}

@@ -290,7 +290,7 @@ void SDrivLobby::Act(FString Id){
 }
 // Offscreen regression tests enter by the same actions as the visible widgets.
 void SDrivLobby::Test(double Now){
-    if(Now-StartTime>2400){Write(QA/TEXT("timeout.txt"),I(Step)); RequestDrivExit();return;}
+    if(Now-StartTime>(QAPlan.Contains(TEXT("endurance"))?5400.:2400.)){Write(QA/TEXT("timeout.txt"),I(Step)); RequestDrivExit();return;}
     if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || (Output50!=Step && (Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))))return;
     if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));RequestDrivExit();return;}
     const FString A=QAPlan[Step];
@@ -338,6 +338,7 @@ void SDrivLobby::Test(double Now){
         const auto& Style50=U3::Get();
         Write(QA/(TEXT("device-")+I(Step)+TEXT(".txt")),FString::Printf(TEXT("%s %s SM6=%d %dx%d screen=%.2f AA=%.0f cap=%.0f dynamic=%.0f GI=%.0f VSM=%.0f hour=%d sky=%d camera=%d"),
             *GRHIAdapterName,GDynamicRHI->GetName(),int32(GMaxRHIFeatureLevel>=ERHIFeatureLevel::SM6),Size50.X,Size50.Y,Val50(TEXT("r.ScreenPercentage")),Val50(TEXT("r.AntiAliasingMethod")),Val50(TEXT("t.MaxFPS")),Val50(TEXT("r.DynamicRes.OperationMode")),Val50(TEXT("r.DynamicGlobalIlluminationMethod")),Val50(TEXT("r.Shadow.Virtual.Enable")),Style50.Hour,Style50.Weather,Style50.Camera));
+        Write(QA/(TEXT("quality-")+I(Step)+TEXT(".txt")),FString::Printf(TEXT("%d|%d|%d|%llu"),Style50.Profile,Style50.Texture,Style50.Screen,(unsigned long long)(GRHIGlobals.GpuInfo.DedicatedVideoMemory/(1024ull*1024ull))));
         Sample47=0.;GEngine->SetMaxFPS(30.f);
     }
     if(A.StartsWith(TEXT("take "))){

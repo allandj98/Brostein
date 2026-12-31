@@ -13,7 +13,46 @@ En commit eller sammenslåing publiserer ingen spillfiler gjennom denne løsning
 | Launcher, tjeneste eller nye ruteillustrasjoner inkludert i grunnspillet | Bygg den berørte komponenten og signer en ny Windows-utgivelse. |
 | Ny tillitsnøkkel, selve startfilen eller installasjonsprogrammet | Bygg, kontroller og signer en ny installasjonsfil for Windows. |
 
-## Lukket testbygg
+## Lukket beta 0.5.0 for Windows
+
+Windows-kandidaten inneholder startprogram, Unreal, lokale kjøretidsfiler for Visual C++, treningstjenesten og klient for private fellesturer. En vert må kjøre en kompatibel server. Rytteren trenger ingen Node-installasjon for å bli med i et eksisterende rom. Manglende rutefiler hentes via SHA-256 fra den konfigurerte rutetjeneren eller GitHub-utgivelsen `driv-data-1` i `allandj98/Brostein`. Spilleren kan hente et helt område og feste det for bruk uten nett under **Ruter**. **Innstillinger** lar spilleren flytte lageret og begrense hurtigbufferen. Grensen gjelder utenom aktiv rute, faste ruter og grunninstallasjon.
+
+Bygg i en ny privat arbeidsmappe. `FullSlot` må inneholde ferdig Windows-spill og tjeneste. `Sequence` skal være høyere enn forrige signerte rutekatalog. Nøklene må holdes utenfor både prosjekt og arbeidsmappe. Stier og byggeparametere er vist som variabler. Ingen av kommandoene laster opp eller publiserer noe.
+
+~~~powershell
+.\Launcher\Build-Windows4.ps1 -FullSlot $full -Work $work -PublicKey $public -PrivateKey $private -Sequence $number -Channel beta -Python $python
+~~~
+
+For en allerede signert kandidat kan installasjonsprogrammet bygges direkte uten en ny signering. Angi en egen arbeidsmappe og ny målmappe. Bruk en kilde uten monterte ruter eller spillprosesser.
+
+~~~powershell
+.\Installer\Build-FromRelease.ps1 -Source $signedSlot -Manifest $manifest -PublicKey $public -Work $work -Output $output -WebOutput $webOutput
+~~~
+
+`-WebOutput` er valgfritt. Det egne nettinstallasjonsprogrammet inneholder oppstarteren og et fast signert manifest. Kjør det mot denne utgivelsens lokale objektlager før publisering.
+
+~~~powershell
+& $python .\Installer\test_web.py "$webOutput\Brostein-WebSetup.exe" $manifest $emptyTestPath
+~~~
+
+Testen bruker en privat lokal HTTP-tjener og en egen mappe. Den kutter en overføring, prøver feil kontrollsum og undersøker at omstart fortsetter fra samme byte. Feil under reparasjon skal beholde eksisterende installasjon. En ny reparasjon skal hente bare den skadde filen. Nettinstallasjon uten lokal tjener krever tilgjengelige objekter med nøyaktig samme SHA-256 som i manifestet. Behold disse objektene mens filen tilbys for nedlasting.
+
+Fra 0.5.0 bygger `Update\Build.ps1` inn manifestet med `-BaseManifest` og verifiserer alle filer i grunnversjonen før pakking. Signaturen på manifestet og katalogen er adskilt fra Windows-utgiversignaturen. Testnøkler og installasjonsfiler uten godkjent utgiversignatur er kun beregnet for privat test.
+
+Kanalene `development`, `beta` og `stable` har hver sin signerte JSON og tilhørende `.sig`. En egen `-ReleaseUrl` bruker strukturen `$releaseUrl/beta.json`, `$releaseUrl/beta.json.sig` og `$releaseUrl/objects/<sha256>`. Standardplasseringen for nye installasjonsprogrammer i 0.5 er den reserverte GitHub-utgivelsen `brostein-windows-<kanal>` i `allandj98/Brostein`. Der ligger objektene flatt med SHA-256 som filnavn. Bare GitHubs to tillatte HTTPS-domener for utgivelsesfiler kan motta en videresending. En manglende utgivelse gir lokal oppstart. Vanlig Git-push publiserer ingen av disse filene. Publisering krever godkjenning av den konkrete kandidaten, kontroll av redistribusjonsrettigheter og egne produksjonsnøkler.
+
+Kjør disse testene i private engangsmapper før utrulling. Lagringstesten krever et umontert eksemplar av den aktuelle klienten med egen offentlig nøkkel samt en lokal kopi av rutepakkene i `$work\Feed`.
+
+~~~powershell
+.\Launcher\Test-Entry.ps1 -Work $work
+.\Launcher\Test-Live.ps1 -Work $work -Demand
+.\Launcher\Test-Storage.ps1 -Work $work -Slot $disposableSlot -Python $python
+.\Update\Test-Update.ps1 -WorkRoot $work -Python $python
+~~~
+
+Oppdateringstesten kontrollerer kanal, kontrollsummer, signatur og atomisk tilbakeføring mot en lokal tjener. Adressetesten prøver URL-reglene uten å laste opp filer. Etter godkjenning og publisering må nedlasting fra den virkelige utgivelsen prøves på en annen PC. Testen av grunnprogrammet verifiserer ingen ekstern tilgjengelighet.
+
+## Eldre testbygg 0.4
 
 Kjør fra `DRIV-UE-Kilde` i Windows PowerShell med .NET Framework 4.8. Sett `$work` til en tom, kort arbeidsmappe utenfor Git. Bruk `$keys` i en annen privat, lokal mappe utenfor Git, nettserveren og installasjonen. Eksemplet bruker egne, midlertidige testnøkler. Opprett nye produksjonsnøkler i en sikret signeringstjeneste før en eventuell offentlig utgivelse. Den private XML-filen fra testskriptet er ukryptert og må behandles som en hemmelighet.
 

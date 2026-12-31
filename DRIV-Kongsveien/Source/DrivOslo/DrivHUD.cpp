@@ -44,9 +44,10 @@ void ADrivHUD::DrawHUD()
     if (!Canvas || !Bike || !GEngine) return;
     const float Scale=DrivWindow::ScaleFor(Canvas->ClipX,Canvas->ClipY);
     const float W=Canvas->ClipX/Scale, H=Canvas->ClipY/Scale;
-    const FLinearColor Ink=DrivMarine::Ink, Rose=DrivMarine::Pulse, Gold=DrivMarine::Accent,
-        Ice=DrivMarine::White, Ash=DrivMarine::Secondary, Green=DrivMarine::Positive;
-    const DrivMarine::FPainter Paint{*this,Canvas,Numerals.Get(),GEngine->GetLargeFont(),Scale};
+    const bool RideGlass=Bike->bDataReady && !Bike->bPausedRide && !Bike->bShowcase;
+    const FLinearColor Ink=RideGlass?DrivMarine::Ink.CopyWithNewOpacity(.56f):DrivMarine::Ink, Rose=DrivMarine::Pulse, Gold=DrivMarine::Accent,
+        Ice=DrivMarine::White, Ash=RideGlass?DrivMarine::Tint(0xe0dfda):DrivMarine::Secondary, Green=DrivMarine::Positive;
+    const DrivMarine::FPainter Paint{*this,Canvas,Numerals.Get(),GEngine->GetLargeFont(),Scale,RideGlass};
     const auto Box = [&](float X,float Y,float Width,float Height,FLinearColor C,float Radius=-1.f)
     { Paint.Rect(X,Y,Width,Height,C,Radius); };
     const auto Label = [&](float X,float Y,const FString& Text,FLinearColor C,float Size=14.f,
@@ -204,7 +205,7 @@ void ADrivHUD::DrawHUD()
     }
     }
     const auto& Group=Bike->GroupRide;
-    if(!Simple && !Bike->bPausedRide){
+    if(!Bike->bPausedRide){
         #include "KongsveienMap.inl"
     }
     if (!Simple && Group.Active())
@@ -212,7 +213,7 @@ void ADrivHUD::DrawHUD()
         const FLinearColor Lime=DrivMarine::Accent;
         int32 Rows=0;
         for (const auto& Peer:Group.Peers) if (Peer.Present()) ++Rows;
-        Box(28,260,292,43+29*Rows+(Group.Draft>.005?24:0),Ink);
+        Box(28,260,334,43+29*Rows+(Group.Draft>.005?24:0),Ink);
         Box(36,271,3,21+29*Rows,Group.Connected()?Lime:Rose,1.5f);
         Label(48,273,TEXT("FELLESTUR"),Ice,15.f);
         Label(165,274,Group.Connected()? FString::Printf(TEXT("%d PÅ NETT"),Group.Online):
@@ -223,9 +224,11 @@ void ADrivHUD::DrawHUD()
             if (!Peer.Present()) continue;
             const bool Opposing=Peer.Sign!=(Bike->bReturning?-1:1);
             const FString Apart=Opposing?TEXT("Møtes"):FString::Printf(TEXT("%+.0f m"),Peer.Gap);
-            Label(48,Y,Peer.Name.Len()>14?Peer.Name.Left(13)+TEXT("…"):Peer.Name,Ice,14.f,128.f);
-            Label(180,Y,Apart,Green,14.f,67.f);
-            Label(251,Y,Whole(Peer.Watts)+TEXT(" W"),Ash,14.f);
+            Label(48,Y,Peer.Name.Len()>14?Peer.Name.Left(13)+TEXT("…"):Peer.Name,Peer.bFriend?Lime:Ice,14.f,110.f);
+            Label(161,Y,Peer.Country,Ash,13.f,26.f);
+            Label(192,Y,Apart,Green,14.f,70.f);
+            Label(264,Y,Peer.WattsPerKg<0.?Whole(Peer.Watts)+TEXT(" W"):
+                FString::Printf(TEXT("%.2f W/kg"),Peer.WattsPerKg),Ash,14.f,89.f);
             Y+=29;
         }
         if(Group.Draft>.005) Label(48,Y,FString::Printf(TEXT("Dragsug   −%.0f %% luftmotstand"),Group.Draft*100.),Lime,14.f,258.f);
@@ -233,8 +236,9 @@ void ADrivHUD::DrawHUD()
         {
             const int32 N=Group.SecondsLeft;
             Box(W*.5f-141,79,282,90,Ink);
-            Label(W*.5f-104,90,TEXT("FELLES START OM"),Lime,15.f);
-            Digits(W*.5f-105,111,FString::Printf(TEXT("%02d:%02d:%02d"),N/3600,N/60%60,N%60),Ice,42);
+            Label(W*.5f-104,90,N>=86395?(English?TEXT("GROUP START"):TEXT("FELLES START")):TEXT("FELLES START OM"),Lime,15.f);
+            if(N>=86395)Label(W*.5f-122,120,English?TEXT("Waiting for riders"):TEXT("Venter på ryttere"),Ice,23.f,244.f,true,true);
+            else Digits(W*.5f-105,111,FString::Printf(TEXT("%02d:%02d:%02d"),N/3600,N/60%60,N%60),Ice,42);
         }
     }
     if (Bike->bPausedRide && DrivWindow::InRide(*Bike))

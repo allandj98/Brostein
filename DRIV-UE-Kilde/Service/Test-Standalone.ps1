@@ -103,6 +103,7 @@ function Complete-DrivRide([int]$Expected=1,[int]$Bike=0,[switch]$Gravel,[string
     Write-DrivText "$key.ride" $receipt
     Send-DrivAction returned
     Assert-DrivQA ($state.diary.Count -eq $Expected -and $state.finished -and $state.records.Count -eq 0) 'Missing manual ride or leaderboard leak.'
+    Assert-DrivQA (!($state.routes | Where-Object id -eq 'tryvann').done) 'Manual ride granted route completion.'
     Assert-DrivBaseBike $Bike
     Assert-DrivQA (($state.stats | Where-Object name -eq 'Sykkel').value -eq $label) 'Incorrect bike in diary.'
     Assert-DrivQA (!(Test-Path -LiteralPath "$key.gravel")) 'Surface marker not cleaned up.'

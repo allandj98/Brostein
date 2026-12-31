@@ -12,7 +12,9 @@ struct FDrivGroupRide
     static constexpr int32 MaxPeers=8;
     struct FPeer
     {
-        FString Id, Name;
+        FString Id, Name, Country;
+        double WattsPerKg=-1.;
+        bool bFriend=false;
         double Station=0., Speed=0., Rpm=0., Watts=0.;
         int32 Sign=1;
         // Local interpolation and animation never feed back into ride totals.

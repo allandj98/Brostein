@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.4.9.3")]
+[assembly: AssemblyVersion("0.5.0.0")]
 [assembly: AssemblyProduct("Brostein")]
 [assembly: AssemblyTitle("Brostein")]
 static class Program {
@@ -29,7 +29,7 @@ static class Program {
         if(!String.IsNullOrEmpty(file))File.WriteAllText(file,"ready");
     }
     internal static bool Preview {get{return qa && Arg("-RenderOffscreen")!="" && Arg("--gate-test")!="";}}
-    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action<int> started,string ticket=null,string mode=null,bool fromList=false){
+    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action<int> started,string ticket=null,string mode=null,bool fromList=false,int groupPort=0,string groupCourse=null){
         var cat=s.Prepare(id,stream,pin);
         string exe=Path.Combine(s.slot,@"Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe");
         string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -d3d11 -preferAMD -gpupreference=1 -windowed -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
@@ -38,7 +38,7 @@ static class Program {
         if(Arg("--integrated")=="" && Environment.GetEnvironmentVariable("BROSTEIN_COMPAT")!="1")
             flags=flags.Replace("-preferAMD -gpupreference=1","-preferNvidia -gpupreference=2");
         if(qa && test && Arg("--probe12")!="")flags=flags.Replace("-d3d11","-d3d12 -sm6");
-        if(fromList || (test ? Value("--select")!="" : (Value("--route")!="" || Arg("-Driv")!="" || quick || Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null)))flags+=" -DrivSelect="+id;
+        if(groupPort!=0 || fromList || (test ? Value("--select")!="" : (Value("--route")!="" || Arg("-Driv")!="" || quick || Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null)))flags+=" -DrivSelect="+(groupCourse??id);
         if(quick)flags+=" -DrivQuick";
         if(test){
             if(!qa || String.IsNullOrWhiteSpace(Value("-DrivHubTest")) || String.IsNullOrWhiteSpace(Value("-UserDir")))
@@ -55,6 +55,10 @@ static class Program {
         if(ticket!=null && (mode=="profile" || mode=="guest")){
             info.EnvironmentVariables["DRIV_MENU_TICKET"]=ticket;
             info.EnvironmentVariables["DRIV_LAUNCH_MODE"]=mode;
+        }
+        if(groupPort!=0){
+            info.EnvironmentVariables["DRIV_5A_UDP"]=groupPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            info.EnvironmentVariables["DRIV_5A_ROUTE"]=groupCourse;
         }
         info.EnvironmentVariables["DRIV_ROUTE_ORDER"]=s.prefs.routeOrder;
         info.EnvironmentVariables["DRIV_ACTIVE_ROUTES"]=s.MountRide(cat,id,stream);
@@ -118,6 +122,7 @@ static class Program {
                 var store=new Store(AppDomain.CurrentDomain.BaseDirectory,home);
                 string route=Route(store);
                 if(Arg("--check")!=""){Ready();return 0;}
+                DrivCloud.EndTemporaryLogin();
                 store.Unmount();
                 bool auto=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null || Arg("-RenderOffscreen")!="" || Arg("--play")!="" || Arg("--pin-only")!="" || Arg("--fetch-only")!="";
                 if(auto && !Preview){
@@ -134,10 +139,12 @@ static class Program {
                     return code;
                 }
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-                // Choose the first sorted ride for a fresh menu only. Preserve quick start and deep links.
+                // A new player must be able to start immediately, even without a network.
                 if(String.IsNullOrEmpty(store.prefs.last) && Value("--route")=="" && Arg("-Driv")=="" && !Preview)
-                    route=Window.Ordered(store.current.routes,"",store.prefs.routeOrder).First().id;
-                Application.Run(new Window(store,route));
+                    route=store.current.routes.FirstOrDefault(c=>c.id=="ghettodromen"&&store.Included(c))!=null
+                        ?"ghettodromen":store.current.routes.First().id;
+                try{Application.Run(new Window(store,route));}
+                finally{DrivCloud.EndTemporaryLogin();}
                 return 0;
             }
         }catch(Exception ex){

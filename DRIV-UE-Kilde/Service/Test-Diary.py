@@ -128,7 +128,10 @@ def exercise(exe, folder):
         assert rows["session"][0]["avg_heart_rate"] == 164
         print("PASS five efforts, timed returns, comparison, source-specific best, FTP, duration and FIT timer events")
         state = call("stats", manual)
-        assert state["powerCurve"][1]["best"] == 999
+        assert state["powerCurve"][1]["watts"] == 999
+        assert all(p["best"] == -1 and not p["pb"] for p in state["powerCurve"])
+        assert not (diary / (manual + ".curve1")).exists()
+        assert not state["records"]
         assert len(state["comparison"]) == 1 and not state["statsTrainer"]
         rows = verify_fit(call("fit", manual)["fitPath"])
         assert all(x["heart_rate"] is None and x["cadence"] is None for x in rows["record"])

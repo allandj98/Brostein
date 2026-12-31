@@ -32,7 +32,7 @@ public sealed class Catalog {
     public static Catalog Read(byte[] data,string signature,string key){
         if(data.Length>4194304 || !Trust.Verify(data,signature,key))throw new InvalidDataException("Ugyldig signatur på rutekatalogen.");
         var c=Store.Json().Deserialize<Catalog>(Encoding.UTF8.GetString(data));
-        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.4.9.0");
+        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.0.0");
         if(c.schema!=1 || c.sequence<1 || c.platform!="windows-x64" || new Version(c.minGame)>game || new Version(c.maxGame)<game)
             throw new InvalidDataException("Rutekatalogen krever en annen spillversjon.");
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -50,6 +50,10 @@ public sealed class Catalog {
                r.step<0 || !(r.km>0) || (r.step>0 && !c.Parts(r).Any(p=>p.Group==0)))
                 throw new InvalidDataException("Ufullstendig rutekatalog.");
         }
+        foreach(var r in c.routes)
+            foreach(var extra in r.variants??new string[0])
+                if(!Regex.IsMatch(extra,@"\A[a-z0-9-]{1,64}\z") || !paths.Add(extra))
+                    throw new InvalidDataException("Ugyldig rutevariant.");
         if(c.routes.Length==0)throw new InvalidDataException("Tom katalog.");
         return c;
     }
@@ -60,7 +64,7 @@ public sealed class Choices {
     public int limit=1024;
     public List<string> pinned=new List<string>(),auto=new List<string>();
     public Dictionary<string,int> versions=new Dictionary<string,int>();
-    public bool direct;
+    public bool direct,english;
 }
 public sealed partial class Store {
     public static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=4194304};}
@@ -69,6 +73,12 @@ public sealed partial class Store {
     public Catalog current;
     // Set only after the signed catalog has been loaded and the shared channel selected.
     Func<Part,string,bool> fetchLive;
+    // The immutable release mirror serves only exact hashes in the signed catalogue.
+    internal Func<Part,long,HttpWebResponse> openObject;
+    public bool Included(CourseCard c){
+        return current.Parts(c).All(p=>File.Exists(Path.Combine(slot,"Seed",p.sha256)) ||
+            File.Exists(Mirror(p.sha256)));
+    }
     internal static bool IsIncludedLoop(string id){
         return id.StartsWith("fr-") || id.StartsWith("city-") || id.StartsWith("troll-") || id.StartsWith("geir-") || id.StartsWith("custom-") || id=="calpecosta" || id=="calpevall" || id=="calperates" || id=="rvvblue" || id=="rvvyellow" || id=="rvvred";
     }
@@ -85,7 +95,7 @@ public sealed partial class Store {
     readonly object logLock=new object();
     public string notice="";
     public readonly Stopwatch clock=Stopwatch.StartNew();
-    public long goal,downloaded,reused,local,pre,first=-1,peak;
+    public long goal,downloaded,reused,local,pre,first=-1,peak,resumed;
     public volatile bool cancel,paused;
     public volatile string stage="";
     public Stopwatch transfer=new Stopwatch();
@@ -114,6 +124,7 @@ public sealed partial class Store {
         key=File.ReadAllText(Path.Combine(slot,@"..\..\DRIV-Release.pub"));
         string config=Path.Combine(home,"choices.json");
         prefs=File.Exists(config)?Json().Deserialize<Choices>(File.ReadAllText(config)):new Choices();
+        prefs.limit=Math.Max(64,Math.Min(500000,prefs.limit));
         if(!new[]{"longest","shortest","climb","leastClimb","name","nameReverse"}.Contains(prefs.routeOrder))
             prefs.routeOrder="longest";
         if(string.IsNullOrWhiteSpace(prefs.location))prefs.location=home;
@@ -200,18 +211,27 @@ public sealed partial class Store {
         CheckFree(Free(),p.size-offset);
         string seed=Path.Combine(slot,"Seed",p.sha256);
         var src=File.Exists(seed)?seed:Feed==""?Mirror(p.sha256):null;
+        bool fromRelease=src!=null && !File.Exists(src) && openObject!=null;
+        if(fromRelease)src=null;
         if(src!=null && !File.Exists(src) && fetchLive!=null && fetchLive(p,target))return;
         HttpWebResponse response=null;
+        long received=0;
         try{
             if(src==null){
-                var req=Request(p.sha256);
-                if(offset>0)req.AddRange(offset);
-                response=(HttpWebResponse)req.GetResponse();
+                if(fromRelease)response=openObject(p,offset);
+                else{
+                    var req=Request(p.sha256);
+                    if(offset>0)req.AddRange(offset);
+                    response=(HttpWebResponse)req.GetResponse();
+                }
                 if(response.StatusCode==HttpStatusCode.OK)offset=0;
                 else if(response.StatusCode!=HttpStatusCode.PartialContent ||
                     response.Headers["Content-Range"]!="bytes "+offset+"-"+(p.size-1)+"/"+p.size)
                     throw new IOException("Serveren støtter ikke korrekt gjenopptakelse.");
             }else if(!File.Exists(src))throw new IOException("Rutefilen mangler. Velg filserver i Innstillinger.");
+            if(response!=null && response.ContentLength>=0 && response.ContentLength!=p.size-offset)
+                throw new InvalidDataException("Feil størrelse på rutefil.");
+            // Count a resumed prefix only once the full file verifies.
             Trace("begin\t"+p.path+"\t"+offset);
             using(var input=src!=null?File.OpenRead(src):response.GetResponseStream())
             using(var output=new FileStream(tmp,offset>0?FileMode.Append:FileMode.Create,FileAccess.Write,FileShare.None)){
@@ -222,13 +242,18 @@ public sealed partial class Store {
                     Check();
                     int n=input.Read(buf,0,(int)Math.Min(buf.Length,p.size-total));
                     if(n<=0)throw new EndOfStreamException("Avbrutt nedlasting.");
-                    output.Write(buf,0,n);total+=n;
+                    output.Write(buf,0,n);total+=n;received+=n;
                     if(src==null)Interlocked.Add(ref downloaded,n);else Interlocked.Add(ref local,n);
                 }
             }
             if(Trust.Hash(tmp)!=p.sha256){File.Delete(tmp);throw new InvalidDataException("Kontrollsum stemmer ikke. Prøv reparasjon.");}
             if(File.Exists(target))File.Replace(tmp,target,null);else File.Move(tmp,target);
+            Interlocked.Add(ref resumed,offset);
             Trace((src==null?"http":"local")+"\t"+p.path+"\t"+(p.size-offset));
+        }catch{
+            if(src==null)Interlocked.Add(ref downloaded,-received);
+            else Interlocked.Add(ref local,-received);
+            throw;
         }finally{if(response!=null)response.Dispose();}
     }
     void Obtain(Part p){
@@ -240,13 +265,13 @@ public sealed partial class Store {
         }
         for(int attempt=0;;attempt++){
             try{Transfer(p,f);return;}
-            catch(WebException){if(attempt>=1)throw;}
+            catch(WebException ex){if(ex.Response!=null)ex.Response.Dispose();if(attempt>=1)throw;}
             catch(EndOfStreamException){if(attempt>=1)throw;}
             Thread.Sleep(180);
         }
     }
     public void Reset(){
-        paused=cancel=false;downloaded=goal=local=reused=pre=peak=0;first=-1;
+        paused=cancel=false;downloaded=goal=local=reused=resumed=pre=peak=0;first=-1;
         transfer.Restart();
     }
     public Catalog Prepare(string id,bool stream,bool pin,bool repair=false){

@@ -53,6 +53,8 @@ static class RideBars {
     static Dispatcher dispatcher;
     internal static string[] Devices=new string[0];
     internal static int Offset;
+    internal static ulong[] Addresses=new ulong[0];
+    internal static ulong Selected;
     internal static string Name="",Problem="",Status="";
     internal static bool Busy {get{return current!=null;}}
     internal static bool Paired {get{return pad!=null;}}
@@ -75,7 +77,7 @@ static class RideBars {
     internal static void ResetGear(){lock(gearLock)gear=12;}
     internal static void Select(int index){
         if(choice==null || index<0 || index>=Devices.Length)return;
-        Name=Devices[index];Devices=new string[0];choice.TrySetResult(index);Notify();
+        Selected=Addresses[index];Name=Devices[index];Devices=new string[0];choice.TrySetResult(index);Notify();
     }
     internal static void Disconnect(){
         var c=current;current=null;pad=null;ClearKeys();
@@ -300,10 +302,24 @@ static class RideBars {
             var found=await Search(session.Token);session.Token.ThrowIfCancellationRequested();
             if(found.Length==0)throw new InvalidOperationException("Ingen styrer funnet. Vekk begge sider og lukk andre apper.");
             choice=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Addresses=found.Select(x=>x.Address).ToArray();
             Devices=found.Select(x=>x.Title).ToArray();Status="";Notify();
             int index=await choice.Task;
             session.Token.ThrowIfCancellationRequested();
-            await Connect(found[index],session);
+            // Retain the exact selected peer after a transient link drop.
+            // Cancellation on manual disconnect/logout always wins.
+            for(int attempt=0;;attempt++){
+                try{
+                    await Connect(found[index],session);
+                    break;
+                }catch(OperationCanceledException){throw;}
+                catch(Exception){
+                    if(!DrivSensor.Forward || attempt>=3)throw;
+                    session.Token.ThrowIfCancellationRequested();
+                    session.CancelAfter(Timeout.Infinite);
+                }
+                await Task.Delay(1000<<attempt,session.Token);
+            }
         }catch(OperationCanceledException){error="Tilkoblingen tok for lang tid. Prøv igjen.";}
         catch(InvalidOperationException e){error=e.Message;}
         catch(Exception){error="Kunne ikke koble til styret. Bruk piltastene.";}

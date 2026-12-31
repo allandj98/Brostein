@@ -1,13 +1,18 @@
-BROSTEIN    /    WINDOWS x64    /    BETA 0.4.9
+BROSTEIN    /    WINDOWS x64    /    LUKKET BETA / CLOSED BETA 0.5.0
 
 NORSK
 
 Åpne Brostein i Start-menyen eller start DRIV-Unreal.exe.
-Trykk Start Brostein og velg rute. Ghettodromen følger med installasjonen.
-Spill nå henter alle delene av valgt rute før start. Velg nedlasting
-for offline bruk for å beholde hele ruten. Strøm underveis henter
-detaljer mens du sykler på ruter som støtter dette. Nye ruter krever
-tilgang til en konfigurert rutetjener eller et lokalt rutelager.
+Trykk Start Brostein for å åpne spillet. Ghettodromen ligger på PC-en
+fra første start. Under Ruter kan du velge blant 50 hovedruter i Norge,
+Spania, Belgia og Frankrike. Spillet tilbyr også 17 varianter.
+Velg Last ned for offline bruk før en økt uten nett. Du kan også lagre
+hele områder. Strøm nå henter detaljer underveis på støttede ruter.
+Innstillinger lar deg styre lagringsplass og reparere spillfiler.
+
+For å sykle sammen velger du Fellestur i startprogrammet. Du trenger
+en tilgjengelig romtjener og en invitasjon. Hold romvinduet åpent.
+Vanlig Start Brostein starter en solotur.
 
 Velg en lokal profil hvis du vil beholde turene. Gjesteturer forsvinner
 når du logger ut eller avslutter. Eksporter FIT før du går. Hvis du har
@@ -22,7 +27,7 @@ Bruk Dagbok for å se turer og eksportere FIT.
 
 Under Norge finner du begge Hamar-rundene fra Vikingskipet. På den korte
 runden kan du trykke E de siste 350 meterne før Gåsbu for å gjenta bakken.
-Under Spania starter alle tre rundene ved Camping El Pino i Torrox.
+Under Spania finner du tre runder fra Camping El Pino og tre i Calpe.
 Oslo Free Ride er merket
 Kommer snart og kan ikke velges. Klikk på bildene for å se dem større.
 Oslo Dawn Patrol går fra Dildonissen via Svartskog og tilbake (35,56 km).
@@ -38,8 +43,7 @@ Velg Enebakk Rundt i rutebiblioteket.
 Den bilfrie rittløypa går fra Skullerud via Rælingen, Flateby og Ytre
 Enebakk. Du stopper ved mål i Olaf Helsets vei på Skullerud.
 Løypa er 83,48 km med 833 høydemeter.
-Du sykler alene uten andre ryttere eller Ghost. I Oslo Live kan du
-velge vær og årstid. Trykk Tab for å veksle mellom kartvisningene.
+I Oslo Live kan du velge vær og årstid.
 
 Ved manuell watt kan du hoppe til seks steder med 1–6. Trykk J for
 10 km igjen eller T for de siste 300 meterne. Fortsett med mellomrom
@@ -51,8 +55,8 @@ OSLO LIVE
 Oslo Live finnes også på Tryvann, Sørkedalen, Maridalen, Gressbanen –
 Maridalen, Oslo 3 kings, Oslo spesial og Oslo Dawn Patrol. Velg årstid
 og opphold, regn, tåke eller skiftende vær. Vind og le påvirker farten.
-Rytterne er simulert lokalt. Denne utgaven har ingen flerspiller.
-Du kan starte alle fire arrangementene når du vil.
+Vanlige ryttere i private rom er andre deltakere. Spesielle hendelser
+kan inneholde animerte figurer.
 
 Dawn Patrol starter kl. 05.40 i spillet. Det er fri fart fra Svartskog
 til Ingierstrand. Feltet samles igjen og tar kaffepause etter én runde.
@@ -60,8 +64,8 @@ Onsdagstempoen er enkeltstart i Maridalen uten dragsug.
 I Tryvann Grand Prix vinner førstemann opp til tårnet.
 På Søndagsturen bytter dere på å dra gjennom Sørkedalen.
 
-Tab        Minikart, oversikt eller av. Også på Kongsveien-runden.
-G / L      Slå feltet av eller på. Ta en føring i 25 sekunder.
+Tab        Vis eller skjul minikartet. Shift+Tab endrer målestokk.
+L          Slå hodelykten av eller på.
 K          Se beste snittwatt og framdrift mot ukesmålet på 100 km.
 C / N      Bytt kamera. Slå automatiske dronebilder av eller på.
 I / O      Drikk eller juster brillene.
@@ -72,8 +76,7 @@ M / F8     M slår all lyd av eller på. F8 styrer musikken separat.
 Spillet husker musikkvalget i rutemenyen. Høydepunkter kan ses under
 turen og lagres ikke som video. Med Ghost kan du se din egen beste
 tur på utvalgte Oslo Live-ruter. Dagens KOM gjelder den lokale profilen.
-Rulle og manuell watt har egne rekorder. I nettleseren viser Y neste
-sted på ruten. Der lagres turene separat.
+Manuell watt er testmodus og gir ingen offisielle rekorder.
 
 Velg Sykler i garasjen. Landeveissykkelen (8 kg) ruller lettest på
 asfalt. Grussykkelen (8,7 kg) ruller lettest på grus. Temposykkelen
@@ -89,7 +92,6 @@ Hele turen blir en testtur uten lagring, XP og rekorder når du spoler.
 Start en ny tur for å lagre igjen. Spoling er av ved bruk av rulle.
 
 Profilen og treningsdagboka ligger i %LOCALAPPDATA%\DRIV-Unreal.
-Lokale og synkroniserte turer i Windows er atskilt fra nettspillet.
 Lukk spillet før du oppdaterer eller avinstallerer. Velg Brostein i
 Installerte apper i Windows eller åpne Avinstaller.exe i spillmappen.
 Profil, treningsdagbok, eksporterte turer og rutelager beholdes.
@@ -97,11 +99,16 @@ Profil, treningsdagbok, eksporterte turer og rutelager beholdes.
 ENGLISH
 
 Open Brostein from the Start menu or run DRIV-Unreal.exe.
-Click Start Brostein and select a route. The installer includes Ghettodromen.
-Spill nå fetches the full route before launch. Choose offline download
-to keep a route or Strøm underveis to fetch scenery as you ride on
-supported routes. Additional routes need a configured route server or
-a local package library.
+Select Start Brostein to open the game. Ghettodromen is available
+offline from the first launch. Routes lists 50 main rides in Norway,
+Spain, Belgium and France. The game includes 17 additional variants.
+Select Save for offline use before riding without a connection. You can
+also save whole areas. Stream now loads details as you ride on supported
+routes. Settings lets you manage disk space and repair game files.
+
+Choose Group ride in the launcher for a private ride. You need a reachable
+room server and an invitation. Keep the room window open. Choose
+Start Brostein for a solo ride.
 
 Choose a local profile to keep your rides. Guest rides are temporary.
 Export FIT files before signing out or closing the game. If cloud service
@@ -114,7 +121,7 @@ Press Esc to save a ride. Customize your rider in the garage.
 
 Both Hamar rides start at Vikingskipet. On the shorter course, press E
 in the last 350 metres before the Gåsbu summit to repeat the climb.
-All three Spain loops begin at Camping El Pino in Torrox.
+Spain offers three loops from Camping El Pino and three from Calpe.
 Oslo Free Ride
 is marked Coming soon. Click a route picture to enlarge it.
 Oslo Dawn Patrol runs from Dildonissen via Svartskog and back (35.56 km).
@@ -130,8 +137,7 @@ Choose Enebakk Rundt in the route library.
 The traffic-free race runs from Skullerud via Rælingen, Flateby and
 Ytre Enebakk. You stop at the finish on Olaf Helsets vei in Skullerud.
 The course covers 83.48 km with 833 m of climbing.
-You ride solo without other riders or a ghost. Set the weather and
-season in Oslo Live. Press Tab to cycle through the map views.
+Set the weather and season in Oslo Live.
 
 With manual watts, press 1–6 to jump to six locations. Press J for
 10 km to go or T for the last 300 metres. Press Space to resume.
@@ -143,8 +149,8 @@ OSLO LIVE
 Oslo Live is also available on Tryvann, Sørkedalen, Maridalen,
 Gressbanen – Maridalen, Oslo 3 kings, Oslo spesial and Oslo Dawn Patrol.
 Choose a season and dry, rainy, foggy or changing weather. Wind and
-drafting affect speed. This edition uses simulated riders offline.
-Online multiplayer is disabled. All four events are available anytime.
+drafting affect speed. Other riders in a private room are real participants.
+Special events may include animated characters.
 
 Dawn Patrol starts at 05:40 in the game. Ride at your own pace from
 Svartskog to Ingierstrand, regroup and stop for coffee after one lap.
@@ -152,8 +158,8 @@ Onsdagstempoen is an individual time trial in Maridalen without drafting.
 In Tryvann Grand Prix, the first rider to the tower wins.
 On Søndagsturen, take turns leading the group through Sørkedalen.
 
-Tab        Local map, overview or off. Also works on the Kongsveien loop.
-G / L      Toggle the bunch. Take a 25-second pull.
+Tab        Show or hide the minimap. Shift+Tab changes the scale.
+L          Toggle the headlight.
 K          View peak average power and the weekly 100 km goal.
 C / N      Change camera. Toggle automatic drone shots.
 I / O      Take a drink or adjust your glasses.
@@ -164,8 +170,7 @@ M / F8     M toggles all sound. F8 toggles music separately.
 The game remembers the music setting on the route screen. Highlights
 are available during your ride only. No video file is saved. On selected
 Oslo Live courses, Ghost shows your own best ride. Daily KOM results
-are local to your profile. Trainer and manual records are separate.
-In the browser game Y shows the next landmark. Rides are saved separately.
+are local to your profile. Manual watts do not count for official records.
 
 Open Bikes in the garage. The road bike (8 kg) has the lowest rolling
 resistance on asphalt. The gravel bike (8.7 kg) rolls best on gravel.
@@ -182,8 +187,7 @@ ride a test without saving, XP or records. Start a new ride to save again.
 Fast-forward is unavailable with a trainer.
 
 Local profiles and rides stay in %LOCALAPPDATA%\DRIV-Unreal.
-Close Brostein before
-updating or removing it. Use Installed apps in Windows or launch
+Close Brostein before updating or removing it. Use Installed apps in Windows or launch
 Avinstaller.exe inside the game directory. Profiles, training history,
 exported rides and downloaded routes stay on the PC.
 

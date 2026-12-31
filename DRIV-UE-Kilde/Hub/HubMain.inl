@@ -32,7 +32,7 @@ void SDrivLobby::Paint(FInk& D)const{
     D.Fade(-D.X0,-D.Y0,1440+2*D.X0,154+D.Y0,Op(Ink,.86f),Op(Ink,0),false);
     D.Brand(39,52,Signing?191.f:158.f);
     if(Signing){
-        D.Label(250,53,TEXT("INNENDØRSSYKLING"),14,Paper,1);
+        D.Label(250,53,English()?TEXT("CLOSED BETA    /    0.5.0"):TEXT("LUKKET BETA    /    0.5.0"),14,Paper,1);
 
         D.RawButton(1160,30,105,44,English()?TEXT("Norsk"):TEXT("English"),TEXT("language"),2,16);
         const bool Standalone=!Yes(Data,TEXT("ready"))||Yes(Data,TEXT("standalone"));
@@ -56,7 +56,7 @@ void SDrivLobby::Paint(FInk& D)const{
                 LoginBox(392,TEXT("password"),English()?TEXT("Password"):TEXT("Passord"),
                     FString::ChrN(FMath::Min(SecretLength,32),TCHAR(0x2022)));
             }else{
-                D.Label(74,305,English()?TEXT("Get a one-time code from My account."):TEXT("Hent en engangskode fra Min konto."),20,Paper);
+                D.Label(74,305,English()?TEXT("Create an account or get a sign-in code."):TEXT("Opprett konto eller hent en engangskode."),20,Paper);
                 D.Button(74,337,290,49,English()?TEXT("Open My account"):TEXT("Åpne Min konto"),TEXT("website"),2,17);
                 D.Button(374,337,162,49,English()?TEXT("Paste code"):TEXT("Lim inn kode"),TEXT("paste"),0,17);
                 D.Box(74,401,462,65,Op(Panel,.94f),15);

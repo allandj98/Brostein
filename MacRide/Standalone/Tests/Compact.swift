@@ -29,6 +29,11 @@ import Foundation
             try broken.prepare { _ in }
             fatalError("Corrupt response accepted")
         } catch { broken.finish() }
+        let offlineCopy = CourseTransfer(install:app,files:plan,fetch:mirror)
+        try offlineCopy.keepOffline(true) { _ in }
+        offlineCopy.finish()
+        let saved = try CourseTransfer.savedIDs(app)
+        precondition(saved.contains(plan.id))
         for route in app.plans.values {
             let transfer = CourseTransfer(install:app,files:route,fetch:mirror)
             try transfer.prepare { _ in }
@@ -41,6 +46,12 @@ import Foundation
             cached.finish()
         }
         precondition(fetched == app.remote)
+        let replay = CourseTransfer(install:app,files:plan,fetch:offline)
+        try replay.prepare { _ in }
+        try replay.keepOffline(false) { _ in }
+        replay.finish()
+        let released = try CourseTransfer.savedIDs(app)
+        precondition(!released.contains(plan.id))
         // A signed data-only course should appear only on a compatible engine.
         let deps = ["maps.paris48.dmap","norge.drivdata.paris48.bin","norge.drivdata.fr-demo.csv","norge.drivdata.fr-demo.bin"]
         let inputs = ["Maps/paris48.dmap","Norge/DrivData/paris48.bin","Norge/DrivData/fr-demo.csv",

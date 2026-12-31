@@ -69,6 +69,9 @@ internal static class Setup
                         Check(output.Length==entry.Length, "En spillfil ble ikke pakket ut riktig.");
                     }
                 }
+#if WEB
+                written+=WebPayload.Materialize(stage,required);
+#endif
                 Check(required.Count == 0 && written==Build.Bytes, "Installasjonen mangler filer.");
             }
         }
@@ -368,7 +371,7 @@ internal static class Setup
             var browse=new Button {Left=438,Top=114,Width=94,Height=31,FlatStyle=FlatStyle.Flat,Text="Bla …"};
             var space=new Label {Left=26,Top=153,Width=506,Height=31};
             var ok=new Button {Left=351,Top=192,Width=181,Height=41,Text="Installer",
-                BackColor=System.Drawing.Color.FromArgb(240,239,236),ForeColor=dialog.BackColor,
+                BackColor=System.Drawing.Color.FromArgb(188,245,119),ForeColor=dialog.BackColor,
                 FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.OK};
             var cancel=new Button {Left=223,Top=192,Width=114,Height=41,Text="Avbryt",FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
             EventHandler changed=delegate {
@@ -434,6 +437,10 @@ internal static class Setup
                 {
                     RequireStopped(root);
                     if(silent){Install(root);return 0;}
+#if WEB
+                    // The verified downloader owns its own pause, cancel and ETA window.
+                    exe=Install(root);
+#else
                     using(var bar=new ProgressBar { Left=22, Top=50, Width=360, Height=12 })
                     using(var cancel=new Button { Text="Avbryt", Left=290, Width=92, Top=80, Height=30 })
                     using(var label=new Label { Text="Kontrollerer spillfilene …", Left=20, Top=20, Width=365, AutoSize=false })
@@ -445,17 +452,23 @@ internal static class Setup
                         cancel.Click+=delegate { stop=true; };
                         dialog.Controls.AddRange(new Control[]{label,bar,cancel});
                         dialog.Show();
+                        var watch=Stopwatch.StartNew();
                         int last=-1;
                         exe=Install(root,delegate(int n){
                             if(n!=last){
                                 last=n;bar.Value=n;
                                 if(n>0)label.Text=(n==100?"Fullfører installasjonen …":"Pakker ut Brostein   "+n+" %");
+                                if(n>1 && n<100 && watch.ElapsedMilliseconds>750){
+                                    int eta=(int)Math.Ceiling((100-n)*watch.Elapsed.TotalSeconds/n);
+                                    label.Text+="   ·   ca. "+eta+" s igjen";
+                                }
                                 if(n==100)cancel.Enabled=false;
                             }
                             Application.DoEvents();
                             if(stop)throw new OperationCanceledException();
                         });
                     }
+#endif
                     Register(root);
                     try { Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.Programs), exe); }
                     catch (Exception ex) { MessageBox.Show("Brostein er installert. Kunne ikke lage snarvei.\n"+ex.Message+"\n\nStart fra "+exe,"Brostein"); }

@@ -18,7 +18,7 @@ if(!Bike->bShowcase && Bike->Session.IsOpen() && !AudioPopup){
         T2.Bars?T2.Name(U2Trainer::Plus)+TEXT(" / ")+T2.Name(U2Trainer::Minus)+(T2.Erg?TEXT("   Watt"):English?TEXT("   Gears"):TEXT("   Gir"))+TEXT("    W  ")+(T2.Erg?(English?TEXT("Natural"):TEXT("Naturlig")):TEXT("ERG"))+(English?TEXT("    F4  Help"):TEXT("    F4  Hjelp")):
         R2.Active()?FString(English?TEXT("W  Natural / ERG    Pg↑↓  ±1 %    Home  +30 s    End  Next    F4  Help"):TEXT("W  Naturlig / ERG    Pg↑↓  ±1 %    Home  +30 s    End  Neste    F4  Hjelp")):
         T2.Erg?(English?FString::Printf(TEXT("↑↓  ±%d W    W  Natural    F4  Help    F3  Data"),T2.Step):FString::Printf(TEXT("↑↓  ±%d W    W  Naturlig    F4  Hjelp    F3  Data"),T2.Step)):
-        FString(English?TEXT("W  ERG     , / .  Slope feel     F4  Help     F3  Data"):TEXT("W  ERG     , / .  Bakkefølelse     F4  Hjelp     F3  Data"));
+        FString(English?TEXT("W  ERG    , / .  Slope feel    F4  Help    F3  Data"):TEXT("W  ERG    , / .  Bakkefølelse    F4  Hjelp    F3  Data"));
     const auto State2=Bike->bDropped || NoControl2?Rose:T2.Relief?Gold:T2.Erg?Accent2:Sky2;
     if(!R2.Active() || Simple){
         if(!Simple || T2.Erg || R2.Structured() || Test2 || Guide2 || Bike->bSensorOnly){
@@ -28,8 +28,13 @@ if(!Bike->bShowcase && Bike->Session.IsOpen() && !AudioPopup){
             if(R2.DoneAll())Summary2=FString::Printf(TEXT("Økt ferdig    ·    %.0f %% gjennomført     /     Fri sykling"),R2.Percent());
             else if(R2.Active())Summary2=R2.Step().Label()+TEXT("   /   ")+(R2.Goal>0?FString::FromInt(R2.Goal)+TEXT(" W"):FString(TEXT("Fri")))+TEXT("    ·    ")+FString::FromInt(FMath::CeilToInt(R2.Remain))+(R2.Step().Unit && !R2.Arrived?TEXT(" m"):TEXT(" s"));
             else if(T2.Erg && !NoControl2 && !Bike->bDropped)Summary2=FString::FromInt(T2.Target)+TEXT(" W   /   ")+Hint2;
-            else if(Test2)Summary2=TEXT("TEST   ·   ")+Hint2;
-            Label(LX+134,TY+10,Summary2,Ice,15,492,true,true);
+            else if(Test2 && Simple)Summary2=TEXT("TEST   ·   ")+Hint2;
+            const bool RideKeys=!Bike->bPausedRide && !R2.Active() && !R2.DoneAll() && !Bike->bDropped && !NoControl2;
+            if(RideKeys){
+                Label(LX+134,TY+10,Summary2,Ice,15,326,true,true);
+                Label(LX+471,TY+10,English?TEXT("Tab  Map"):TEXT("Tab  Kart"),Bike->MapIsVisible()?Accent2:Ice,15,76,true,true);
+                Label(LX+551,TY+10,English?TEXT("L  Light"):TEXT("L  Lykt"),Bike->bHeadlamp?Accent2:Ice,15,73,true,true);
+            }else Label(LX+134,TY+10,Summary2,Ice,15,492,true,true);
         }
     }else{
         const auto& S2=R2.Step();
