@@ -13,7 +13,9 @@ python3 - "$game/Contents/MacOS/DrivOslo" <<'PYTHON'
 import sys
 from pathlib import Path
 binary = Path(sys.argv[1]).read_bytes()
-if not any("BROSTEIN_CONTENT".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")):
+if b"BROSTEIN_SENSOR_ROOT" not in binary or not any(
+    "BROSTEIN_CONTENT".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")
+):
     raise SystemExit("Rebuild the game using prepare_game.py")
 PYTHON
 for file in Paks/DrivOslo-Mac.{pak,ucas,utoc} Paks/global.utoc; do
