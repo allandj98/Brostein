@@ -76,7 +76,7 @@ final class LiveHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
 }
 
-private struct LiveCommit: Decodable {
+struct LiveCommit: Decodable {
     struct User: Decodable { let login: String }
     struct Info: Decodable {
         struct Verification: Decodable { let verified: Bool }

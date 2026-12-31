@@ -1,0 +1,68 @@
+import Foundation
+
+// Simulate a release mirror without touching the player's runtime or credentials.
+@main enum CompactTest {
+    static func main() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at:root) }
+        let source = URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("objects")
+        let app = try Installation.load(URL(fileURLWithPath:CommandLine.arguments[2]),root:root)
+        var fetched = Set<String>()
+        let mirror: LiveStore.Fetch = { url, size in
+            let hash = url.lastPathComponent
+            precondition(app.remote.contains(hash))
+            precondition(url.absoluteString == "https://github.com/allandj98/Brostein/releases/download/driv-data-1/" + hash)
+            let data = try Data(contentsOf:source.appendingPathComponent(hash))
+            precondition(data.count == size)
+            fetched.insert(hash)
+            return data
+        }
+        precondition(!app.remote.isEmpty)
+        let offline: LiveStore.Fetch = { _,_ in throw InstallIssue("Unexpected network request") }
+        let fallback = CourseTransfer(install:app,files:app.plans["tryvann"]!,fetch:offline)
+        try fallback.prepare { _ in }
+        fallback.finish()
+        let plan = app.plans.values.first { plan in plan.start.contains { app.remote.contains($0.sha256) } }!
+        let broken = CourseTransfer(install:app,files:plan,fetch:{ _,_ in Data([0]) })
+        do {
+            try broken.prepare { _ in }
+            fatalError("Corrupt response accepted")
+        } catch { broken.finish() }
+        for route in app.plans.values {
+            let transfer = CourseTransfer(install:app,files:route,fetch:mirror)
+            try transfer.prepare { _ in }
+            for file in route.all {
+                try file.verify(Data(contentsOf:app.project.appendingPathComponent(file.destination)))
+            }
+            transfer.finish()
+            let cached = CourseTransfer(install:app,files:route,fetch:offline)
+            try cached.prepare { _ in }
+            cached.finish()
+        }
+        precondition(fetched == app.remote)
+        // A signed data-only course should appear only on a compatible engine.
+        let deps = ["maps.paris48.dmap","norge.drivdata.paris48.bin","norge.drivdata.fr-demo.csv","norge.drivdata.fr-demo.bin"]
+        let inputs = ["Maps/paris48.dmap","Norge/DrivData/paris48.bin","Norge/DrivData/fr-demo.csv",
+                      "Norge/DrivData/fr-demo.bin","Norge/DrivData/tryvann.csv","Profiles/fr-demo.svg",
+                      "RoutePhotos/fr-demo-1.jpg","RoutePhotos/fr-demo-2.jpg"]
+        let files: [[String:Any]] = inputs.map { ["path":$0,"size":1,"sha256":liveDigest(Data($0.utf8))] }
+        let route: [String:Any] = ["id":"fr-demo","title":"Demo","country":"Frankrike","region":"Paris",
+                                   "description":"Demo","platform":"windows","distance_m":100,"ascent_m":0,"depends":deps]
+        let sha = String(repeating:"a",count:40)
+        let body = try JSONSerialization.data(withJSONObject:["schema":1,"sequence":42,"source":sha,"routes":[route],"files":files])
+        func refresh(_ verified:Bool) -> Installation {
+            app.refreshed { url,_ in
+                if url.host != "api.github.com" { return body }
+                let info: [String:Any] = ["verification":["verified":verified],"message":"DRIV live 42 " + liveDigest(body)]
+                return try JSONSerialization.data(withJSONObject:["sha":sha,"author":["login":"github-actions[bot]"],"commit":info])
+            }
+        }
+        precondition(refresh(false).snapshot.manifest.sequence == app.snapshot.manifest.sequence)
+        let next = refresh(true)
+        precondition(next.snapshot.manifest.sequence == 42)
+        precondition((next.plans["fr-demo"] != nil) == (app.plans["fr-champs"] != nil))
+        precondition(app.refreshed(fetch:offline).snapshot.manifest.sequence == 42)
+        print("PASS",app.plans.count,"routes,",fetched.count,"remote objects, offline replay and corrupt response")
+    }
+}

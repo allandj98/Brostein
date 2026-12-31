@@ -24,7 +24,12 @@ struct CourseFiles {
         for file in manifest.files where !file.visual {
             let path = file.path
             let split = path.range(of:#"\ANorge/DrivData/(?:hamar-(?:gasbu|tangen)|torrox-(?:competa|frigiliana|gran-vuelta))(?:-(?:green|places))?(?:\.base|\.[0-9]{3}\.dhd)\z"#,options:.regularExpression) != nil
+#if BROSTEIN_PACKAGED
+            let terrain = ["rvvblue","rvvred","rvvyellow"].contains { path == "Norge/DrivData/" + $0 + ".be" }
+            guard file.permitted || split || terrain else { continue }
+#else
             guard file.permitted || split else { continue }
+#endif
             let maxSize = path.hasSuffix(".dhd") ? 16_000_000 : 80_000_000
             let key = path.lowercased().replacingOccurrences(of:"/",with:".")
             guard (1...maxSize).contains(file.size), index[key] == nil,
@@ -120,7 +125,12 @@ final class CourseTransfer: @unchecked Sendable {
             if let previous = valid(file,old) { data = previous }
             else {
 #if BROSTEIN_PACKAGED
-                data = try Data(contentsOf:install.snapshot.objects.appendingPathComponent(file.sha256))
+                if install.remote.contains(file.sha256) {
+                    let base = URL(string:"https://github.com/allandj98/Brostein/releases/download/driv-data-1/")!
+                    data = try fetch(base.appendingPathComponent(file.sha256),file.size)
+                } else {
+                    data = try Data(contentsOf:install.snapshot.objects.appendingPathComponent(file.sha256))
+                }
 #else
                 guard !install.snapshot.offline else { throw InstallIssue("Denne ruten er ikke klar uten nett. Koble til og oppdater rutelisten.") }
                 let url = URL(string:"https://github.com/allandj98/DRIV/releases/download/driv-data-1/"+file.sha256)!
@@ -148,8 +158,13 @@ final class CourseTransfer: @unchecked Sendable {
         try JSONEncoder().encode(keep).write(to:list,options:.atomic)
     }
     func prepare(status:(String)->Void) throws {
-        let total = files.start.count
-        for (n,item) in files.start.enumerated() {
+        var initial = files.start
+#if BROSTEIN_PACKAGED
+        // Finish remote detail downloads before launch. Never depend on connectivity mid-ride.
+        initial += files.groups.dropFirst().filter { install.remote.contains($0.sha256) }
+#endif
+        let total = initial.count
+        for (n,item) in initial.enumerated() {
             status("Klargjør valgt rute · \(n+1) av \(total) filer")
             try obtain(item)
         }
