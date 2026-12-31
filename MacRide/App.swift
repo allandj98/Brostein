@@ -326,6 +326,17 @@ private struct SetupView: View {
     }
 }
 
+#if BROSTEIN_PACKAGED
+private struct CreditCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+    var body: some Commands {
+        CommandGroup(after:.help) {
+            Button("Kartkilder og kreditering") { openWindow(id:"credits") }
+        }
+    }
+}
+#endif
+
 private struct DrivMacApp: App {
     @StateObject private var account = RideAccount()
 #if BROSTEIN_PACKAGED
@@ -345,6 +356,20 @@ private struct DrivMacApp: App {
             .environmentObject(game)
 #endif
         }.windowResizability(.contentMinSize)
+#if BROSTEIN_PACKAGED
+        .commands { CreditCommands() }
+        Window("Kartkilder og kreditering",id:"credits") {
+            ScrollView {
+                if let url = Bundle.main.url(forResource:"Kartkilder",withExtension:"txt"),
+                   let text = try? String(contentsOf:url,encoding:.utf8) {
+                    Text(verbatim:text).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                        .lineSpacing(3).padding(24)
+                } else {
+                    Text("Kunne ikke lese kartkildene fra appen.").padding()
+                }
+            }.frame(minWidth:420,minHeight:320)
+        }.defaultSize(width:640,height:600)
+#endif
     }
 }
 
