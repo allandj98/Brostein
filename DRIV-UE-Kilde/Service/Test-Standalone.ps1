@@ -342,6 +342,15 @@ try{
     Send-DrivAction equip '6:9'
     Send-DrivAction equip '0:2'
     Complete-DrivRide 3 2 -Aero '22.4'
+    # QA uses the isolated IPC folder in place of Windows Downloads.
+    $firstFit=$state.fitPath
+    Assert-DrivQA ((Split-Path -Parent $firstFit) -eq $ipc) 'Expected isolated guest export.'
+    $firstFitHash=(Get-FileHash -LiteralPath $firstFit -Algorithm SHA256).Hash
+    Send-DrivAction fit $state.statsId
+    $secondFit=$state.fitPath
+    Assert-DrivQA ($secondFit -ne $firstFit -and (Split-Path -Parent $secondFit) -eq $ipc) 'Repeated export reused the original path.'
+    $secondFitHash=(Get-FileHash -LiteralPath $secondFit -Algorithm SHA256).Hash
+    Assert-DrivQA (!(Get-ChildItem -LiteralPath $ipc -Filter '.driv-*.tmp' -File -Force)) 'Guest export left a temporary FIT file.'
     Send-DrivAction equip 'set:3'
     Send-DrivAction equip '1:11'
     Assert-DrivBaseBike 2
@@ -355,6 +364,9 @@ try{
     Assert-NewProfile
     Stop-DrivTest
     Assert-DrivQA (!(Get-ChildItem "$data\Guests" -Force)) 'Guest data survived shutdown.'
+    Assert-DrivQA ((Get-FileHash -LiteralPath $firstFit -Algorithm SHA256).Hash -eq $firstFitHash) 'Original FIT changed after another export or guest cleanup.'
+    Assert-DrivQA ((Get-FileHash -LiteralPath $secondFit -Algorithm SHA256).Hash -eq $secondFitHash) 'Second FIT changed after guest cleanup.'
+    Write-Host 'PASS two distinct guest FIT exports preserved after logout, guest switch and shutdown.'
     if($ReleasePackage){
         Write-Host 'PASS release guest mode, three bikes, asphalt and gravel, blocked purchases and chests, accessories, simulated route finishes, records, FIT, cleanup.'
         Test-DrivLocalProfile
