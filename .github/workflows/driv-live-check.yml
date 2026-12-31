@@ -14,7 +14,7 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build both architectures and test simulated game and network
@@ -22,7 +22,7 @@ jobs:
       - name: Fetch published routes into an empty test profile
         run: '"$RUNNER_TEMP"/launcher/DRIV-Mac.*/DRIV.app/Contents/MacOS/DRIV --check-live'
       - name: Developer build for the private Mac project
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DRIV-Mac-Live
           path: ${{ runner.temp }}/launcher/DRIV-Mac.*/DRIV-Mac-test.zip
@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build Windows launcher and test the real GitHub channel
