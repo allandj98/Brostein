@@ -132,7 +132,7 @@ if($Standalone){
 Set-ServiceSource 'Data.cs' $data
 if(!$Standalone){
 $node=(Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-if([int](& $node -p "process.versions.node.split('.')[0]") -lt 24){throw 'Local testing requires Node.js 24 or later.'}
+if([int](& $node -p "process.versions.node.split('.')[0]") -ne 26){throw 'Local testing requires Node.js 26.'}
 Set-ServiceSource 'Runtime.cs' ('partial class Driv { const string RuntimeNode=@"'+$node.Replace('"','""')+'"; }')
 # Keep the previous local account folder and Windows-protected login across
 # restarts. Only the bundled simulated account uses these stable identifiers.

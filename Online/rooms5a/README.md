@@ -20,7 +20,7 @@ Fra Parcent måles 6,50 km fra 29,726 til 36,226 km i løypa. Rytterens distanse
 ## Før du starter
 
 - Bruk en installasjon med 5A-koden i både hovedmenyen og spillet. Eldre bygg mangler denne koblingen. Velg **Tryvann**, **Kongsveien** eller Calpe-runden med **Coll de Rates** som egen rute.
-- Serveren og hver bro trenger Node.js 24. Kjør `node --version` i PowerShell for å kontrollere tilgangen. Alle nødvendige moduler følger med Node.
+- Serveren og hver bro trenger Node.js 26. Kjør `node --version` i PowerShell for å kontrollere tilgangen. Alle nødvendige moduler følger med Node.
 - I eksemplene ligger `server.mjs`, `bridge.mjs`, `rates.mjs` og `protocol.mjs` i `C:\DRIV\App\DRIV-Spill\U4\Online\rooms5a`. Bytt til din egen mappe ved behov. Start spillet fra DRIV-Unreal.exe i installasjonsmappen.
 - Bruk separate PowerShell-vinduer. Sett variablene bare i vinduet som er angitt. Ikke lagre dem som permanente Windows-innstillinger. Avslutt en eventuell pågående tur først.
 

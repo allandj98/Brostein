@@ -9,7 +9,7 @@
 3. Sjekk de andre rutene som bruker samme vei. For eksempel deler de tre Lysebotn-variantene én fil. Etter endringer på Tryvann kontrollerer du også Sørkedalen, Oslo 3 kings og Oslo spesial.
 4. Bygg oversikten på nytt, og legg oppdaterte filer og tester i samme pull request. Oppgi rute, strekning og hva du har prøvd i spillet.
 
-Bruk Python 3.11 eller nyere og Node 24 eller 26 fra prosjektroten. På Windows kan Python-kommandoen hete `python`.
+Bruk Python 3.11 eller nyere og Node 26 fra prosjektroten. På Windows kan Python-kommandoen hete `python`.
 
 ~~~sh
 python3 Ruter/bygg.py

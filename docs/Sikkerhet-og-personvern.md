@@ -65,7 +65,7 @@ Fellesturer er deaktivert i Windows 0.2.3. Følgende gjelder [den separate serve
 
 ## Grunnlag og begrensninger
 
-Kildegjennomgangen er supplert med lokale tester på Node 24 og 26 og simulert sensorbro på Python 3.11 og 3.14. [Windows-testen](../DRIV-UE-Kilde/Service/Test-Standalone.ps1) dekker blant annet profilskille, utlogging, gjesteopprydding og FIT med simulerte data. Testen bruker en egen eksportmappe.
+Kildegjennomgangen er supplert med lokale tester på Node 26 og simulert sensorbro på Python 3.11 og 3.14. [Windows-testen](../DRIV-UE-Kilde/Service/Test-Standalone.ps1) dekker blant annet profilskille, utlogging, gjesteopprydding og FIT med simulerte data. Testen bruker en egen eksportmappe.
 
 Produksjon, eksternt nettsted, faktiske tilgangsregler hos kontoleverandøren, sikkerhetskopier og distribuert installasjonsfil er ikke undersøkt. Pakket spill og fysisk rulle gjenstår i [#33](https://github.com/allandj98/DRIV/issues/33). Rapporten er en teknisk vurdering og gir ingen juridisk konklusjon.
 

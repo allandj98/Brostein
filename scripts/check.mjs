@@ -5,6 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+assert.equal(process.versions.node.split('.')[0], '26', 'Use Node.js 26 from .nvmrc');
 const root = resolve(import.meta.dirname, '..');
 const run = (...args) => execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
 run('scripts/site-urls.mjs');

@@ -1,4 +1,4 @@
-// Run on Windows using Node 24. No real Supabase address, account or credentials.
+// Run on Windows using Node 26. No real Supabase address, account or credentials.
 import { spawnSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
