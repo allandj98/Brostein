@@ -12,7 +12,9 @@ struct FDrivGroupRide
     static constexpr int32 MaxPeers=8;
     struct FPeer
     {
-        FString Id, Name;
+        FString Id, Name, Country;
+        double WattsPerKg=-1.;
+        bool bFriend=false;
         double Station=0., Speed=0., Rpm=0., Watts=0.;
         int32 Sign=1;
         // Local interpolation and animation never feed back into ride totals.
@@ -32,6 +34,7 @@ struct FDrivGroupRide
     void Update(ADrivPawn& P, double Dt, double End);
 private:
     FSocket* Bridge=nullptr;
+    FString PrivateRoute;
     int32 Port=0;
     bool bLoop=false, bPrivate5A=false, bCanDraft=false;
     double LastTx=-100., LastRx=-100., Gate=-1.;

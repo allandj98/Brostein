@@ -7,12 +7,16 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { cli, courses, OFFLINE, readSample, receive, send, STALE_MS, toGame,
-  readRates, ratesFrame, validCode, validName, validRoute } from './protocol.mjs';
+  readRates, ratesFrame, validCode, validName, validRoute, validCountry, validHost } from './protocol.mjs';
 
 export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code, name,
-  route='tryvann', ca, onStatus=()=>{}}) {
+  route='tryvann', ca, country='-', kg, friends=[], onStatus=()=>{}}) {
   if (!validCode(code) || !validName(name) || !validRoute(route)) throw Error('Sjekk romkode, navn og rute.');
-  const tlsCa = host === '127.0.0.1' ? null : readFileSync(ca);
+  if(!validHost(host)||!validCountry(country)||kg!==undefined&&(!Number.isFinite(kg)||kg<20||kg>250)||
+    !Array.isArray(friends)||friends.length>100||!friends.every(validName))throw Error('Sjekk vert, land, vekt eller venneliste.');
+  const pinned=new Set(friends);
+  const tlsCa = host !== '127.0.0.1' && ca ? readFileSync(ca) : undefined;
+  let lastFriends='';
   const local = dgram.createSocket('udp4');
   const token = randomBytes(24).toString('hex');
   let sender = null, socket = null, sample = null, joined = false, stopped = false;
@@ -33,13 +37,13 @@ export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code,
   function transmit() {
     if (!joined || !sample || performance.now() - lastSend < 115) return;
     lastSend = performance.now();
-    send(socket, route==='calperates' ? {p:sample,ms:splitMs} : {p:sample});
+    send(socket, {p:sample,ms:splitMs,ratio:kg===undefined?'-':Number((sample[4]/kg).toFixed(2))});
   }
   function connect(now) {
     if (socket || stopped || now - lastConnect < 1200) return;
     lastConnect = now;
-    const hello = () => send(s, {route, version:courses[route].version, code, name, token});
-    const s = tlsCa ? tls.connect({host, port, ca:tlsCa, rejectUnauthorized:true}, hello)
+    const hello = () => send(s, {route, version:courses[route].version, code, name, token, country, extended:true});
+    const s = host!=='127.0.0.1' ? tls.connect({host, port, servername:net.isIP(host)?undefined:host, ca:tlsCa, minVersion:'TLSv1.2', rejectUnauthorized:true}, hello)
       : net.createConnection({host, port}, hello);
     socket = s;
     lastReply = now;
@@ -51,7 +55,7 @@ export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code,
     });
     s.on('close', () => { if (socket === s) disconnect(); });
     s.setTimeout(2500, () => s.destroy());
-    receive(s, 4096, data => {
+    receive(s, 8192, data => {
       if (socket !== s) return;
       lastReply = performance.now();
       if (!joined) {
@@ -65,7 +69,12 @@ export async function openBridge({host='127.0.0.1', port=45670, udp=45671, code,
         transmit();
         return;
       }
-      const frame = toGame(data, route);
+      const frame = toGame(data, route,pinned);
+      if(pinned.size && Array.isArray(data.members)){
+        const found=data.members.filter(x=>validName(x)&&pinned.has(x)).join(', ');
+        if(lastFriends!==found)onStatus('Venner i rommet: '+(found||'ingen'));
+        lastFriends=found;
+      }
       if (frame === OFFLINE) return disconnect();
       if (lastCount !== data.online) {
         lastCount = data.online;

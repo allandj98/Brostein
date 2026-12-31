@@ -3,7 +3,10 @@ param(
     [Parameter(Mandatory)][string]$Source,
     [Parameter(Mandatory)][string]$Output,
     [string]$WorkRoot='C:\workspace\DrivBetaInstaller',
-    [version]$Version='0.2.3.0'
+    [version]$Version='0.2.3.0',
+    [string]$WebManifest='',
+    [string]$ReleaseUrl='',
+    [string]$Guide=''
 )
 $ErrorActionPreference='Stop'
 if($Version.Revision -lt 0 -or $Version -le [version]'0.0.0.0'){throw 'Expected a positive four-part version.'}
@@ -64,6 +67,35 @@ foreach($name in 'GameInputRedist.msi','vc_redist.x64.exe'){
 }
 $files=@($entries | ForEach-Object {$_.FullName.Substring($root.Length+1)})
 if(($files | Select-Object -Unique).Count -ne $files.Count){throw 'Duplicate names.'}
+$channel=''
+if($WebManifest){
+    if(!$u4 -or $Version -lt [version]'0.5.0.0'){throw 'Web installations require a signed Windows 0.5.0.0 release or later.'}
+    $WebManifest=(Resolve-Path -LiteralPath $WebManifest).ProviderPath
+    $doc=[IO.File]::ReadAllText($WebManifest) | ConvertFrom-Json
+    $channel=$doc.channel
+    if($channel -cnotin 'development','beta','stable' -or $doc.version -ne $Version.ToString() -or $doc.platform -ne 'win-x64' -or $doc.id -ne 'driv.windows'){throw 'Wrong web release.'}
+    if(!$ReleaseUrl){$ReleaseUrl="https://github.com/allandj98/Brostein/releases/download/brostein-windows-$channel"}
+    $u=[uri]$ReleaseUrl
+    if(!$u.IsAbsoluteUri -or ($u.Scheme -ne 'https' -and !($u.IsLoopback -and $u.Scheme -eq 'http')) -or $u.UserInfo -or $u.Query -or $u.Fragment){throw 'Invalid release origin.'}
+    $rsa=[Security.Cryptography.RSA]::Create()
+    try{
+        $rsa.FromXmlString([IO.File]::ReadAllText("$root\DRIV-Release.pub"))
+        $sig=[Convert]::FromBase64String([IO.File]::ReadAllText("$WebManifest.sig"))
+        if(!$rsa.VerifyData([IO.File]::ReadAllBytes($WebManifest),$sig,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)){throw 'Invalid web manifest signature.'}
+    }finally{$rsa.Dispose()}
+    $assetEntries=@($entries | Where-Object {$_.FullName.StartsWith($assets+'\',[StringComparison]::OrdinalIgnoreCase)})
+    if($doc.files.Count -ne $assetEntries.Count -or $doc.size -ne ($assetEntries | Measure-Object Length -Sum).Sum){throw 'Build the bootstrap using the same manifest first.'}
+    $index=@{}
+    foreach($member in $doc.files){$index.Add($member.path,$member)}
+    foreach($entry in $assetEntries){
+        $rel=$entry.FullName.Substring($assets.Length+1).Replace('\','/')
+        $expected=$index[$rel]
+        if(!$expected -or $entry.Length -ne $expected.size -or (Get-FileHash -LiteralPath $entry.FullName).Hash -ne $expected.sha256){
+            throw "Web release file mismatch in $rel"
+        }
+    }
+}
+if($Guide){$Guide=(Resolve-Path -LiteralPath $Guide).ProviderPath}
 $qa=Join-Path $work 'QA'
 $null=New-Item -ItemType Directory -Path $qa
 $zip=Join-Path $work 'Game.zip'
@@ -72,10 +104,13 @@ Add-Type -AssemblyName System.IO.Compression
 $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
 try{
     foreach($file in $files){
-        $null=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,"$root\$file",$file.Replace('\','/'),[IO.Compression.CompressionLevel]::Fastest)
+        if($WebManifest -and $file.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase)){continue}
+        $inputPath=if($Guide -and $file -eq 'DRIV.txt'){$Guide}else{"$root\$file"}
+        $null=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$inputPath,$file.Replace('\','/'),[IO.Compression.CompressionLevel]::Fastest)
     }
 }finally{$archive.Dispose()}
 $bytes=($entries | Measure-Object -Property Length -Sum).Sum
+if($Guide){$bytes+=(Get-Item -LiteralPath $Guide).Length-(Get-Item -LiteralPath "$root\DRIV.txt").Length}
 $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
 $anchor=''
 if($u4){
@@ -91,6 +126,8 @@ using System.Reflection;
 internal static class Release { internal const string Anchor = "$anchor"; }
 internal static class Build {
     internal const string Hash = "$hash";
+    internal const string Origin = "$([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ReleaseUrl)))";
+    internal const string Channel = "$channel";
     internal const long Bytes = $($bytes.ToString('0',[CultureInfo]::InvariantCulture))L;
     internal static readonly string[] Files = { @"$($files -join '", @"')" };
 #if QA
@@ -108,6 +145,21 @@ $sources=@("$PSScriptRoot\Setup.cs","$work\Build.cs","$PSScriptRoot\..\Update\Tr
 & $compiler @options '/define:REMOVE' "/out:$work\Avinstaller.exe" @sources
 if($LASTEXITCODE){throw 'Could not compile uninstaller.'}
 $options+=@("/resource:$zip,DRIV.zip","/resource:$work\Avinstaller.exe,Remove.exe")
+if($WebManifest){
+    $sources+=@("$PSScriptRoot\WebPayload.cs","$PSScriptRoot\..\Update\Download.cs")
+    $options+=@("/resource:$WebManifest,Brostein.Manifest","/resource:$WebManifest.sig,Brostein.Signature")
+    $binary="$work\Brostein-WebSetup.exe"
+    & $compiler @options '/define:WEB' "/out:$binary" @sources
+    if($LASTEXITCODE){throw 'Could not compile web installer.'}
+    $null=New-Item -ItemType Directory -Path $dest
+    $out=Join-Path $dest 'Brostein-WebSetup.exe'
+    [IO.File]::Copy($binary,$out,$false)
+    [pscustomobject]@{
+        File=$out; Version=$Version; Files=$files.Count; InstalledBytes=$bytes; Bytes=(Get-Item -LiteralPath $out).Length
+        RemoteBytes=$doc.size; Signed=$false; SHA256=(Get-FileHash -LiteralPath $out).Hash; Channel=$channel
+    }
+    return
+}
 $qaExe="$work\Brostein-Setup-QA.exe"
 & $compiler @options '/define:QA' "/out:$qaExe" @sources
 if($LASTEXITCODE){throw 'Could not compile installer tests.'}
@@ -118,9 +170,15 @@ $result=[IO.File]::ReadAllText("$qa\result.txt")
 if($check.ExitCode -or !$result.StartsWith('PASS')){throw $result}
 $installed="$qa\Programs\Brostein\App"
 foreach($file in $files){
-    if((Get-FileHash -LiteralPath "$root\$file").Hash -ne (Get-FileHash -LiteralPath "$installed\$file").Hash){
+    $inputPath=if($Guide -and $file -eq 'DRIV.txt'){$Guide}else{"$root\$file"}
+    if((Get-FileHash -LiteralPath $inputPath).Hash -ne (Get-FileHash -LiteralPath "$installed\$file").Hash){
         throw "Extracted file differs from source: $file"
     }
+}
+if($u4 -and $Version -ge [version]'0.5.0.0'){
+    $verify=Start-Process -FilePath "$installed\DRIV-Unreal.exe" -ArgumentList '--check' -WindowStyle Hidden -PassThru
+    if(!$verify.WaitForExit(120000) -or $verify.ExitCode){throw 'Installed signed base did not pass verification.'}
+    $result+=', signed base and all checksums'
 }
 $binary="$work\Brostein-Setup.exe"
 & $compiler @options "/out:$binary" @sources

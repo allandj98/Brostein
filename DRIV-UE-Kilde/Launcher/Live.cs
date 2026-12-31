@@ -49,7 +49,7 @@ internal static class SharedFeed {
         var uri=new Uri(url);
         for(int step=0;step<4;step++){
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="Brostein-Launcher/0.4.9";
+            req.UserAgent="Brostein-Launcher/0.5.0";
             req.Timeout=asset?15000:4800;req.ReadWriteTimeout=asset?18000:4800;
             req.AllowAutoRedirect=false;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
@@ -75,6 +75,31 @@ internal static class SharedFeed {
             }
         }
         throw new InvalidDataException("For mange videresendinger");
+    }
+    // Fetch versioned map objects independently of the legacy 19-route feed.
+    // Do not give a redirect the user's credentials, release keys or local paths.
+    internal static HttpWebResponse OpenObject(Part part,long offset){
+        Require(Hex.IsMatch(part.sha256) && offset>=0 && offset<part.size,"Ugyldig objekt");
+        var uri=new Uri("https://github.com/"+Repo+"/releases/download/driv-data-1/"+part.sha256);
+        for(int step=0;step<4;step++){
+            var req=(HttpWebRequest)WebRequest.Create(uri);
+            req.UserAgent="Brostein-Launcher/0.5.0";
+            req.Timeout=10000;req.ReadWriteTimeout=15000;
+            req.AllowAutoRedirect=false;
+            if(offset>0)req.AddRange(offset);
+            var result=(HttpWebResponse)req.GetResponse();
+            int code=(int)result.StatusCode;
+            if(code==200||code==206)return result;
+            using(result){
+                Require(code==301||code==302||code==307||code==308,"Uventet svar fra rutelageret.");
+                var next=new Uri(uri,result.Headers["Location"]);
+                Require(next.Scheme=="https" && next.IsDefaultPort && next.UserInfo=="" &&
+                    (next.Host=="release-assets.githubusercontent.com" || next.Host=="objects.githubusercontent.com"),
+                    "Ukjent objekttjener.");
+                uri=next;
+            }
+        }
+        throw new InvalidDataException("For mange videresendinger.");
     }
     internal static byte[] Asset(string hash,int size){
         Require(Hex.IsMatch(hash) && size>0 && size<=67108864,"Ugyldig objekt");
@@ -118,15 +143,19 @@ public sealed partial class Store {
     static void Ensure(bool ok){SharedFeed.Require(ok,"Denne oppdateringen krever en annen spillversjon.");}
     // Call before enabling Start. No change to custom/offline servers or test profiles.
     public void RefreshForLaunch(){
-        fetchLive=null;
+        fetchLive=null;openObject=null;
         if(signedBase!=null){current=signedBase;photos=new Dictionary<string,string>();LiveStatus="";}
         Refresh();
         signedBase=current;
         // The 19-route legacy channel contains older Hamar scenery and photographs.
-        // Keep the signed 0.4.9 seed until there is a versioned channel for these routes.
-        if(current.Find("fr-champs")!=null)return;
+        // Use only the signed 50-route catalogue, never older descriptions or photos.
         if(Feed!="" || (Environment.GetEnvironmentVariable("DRIV_QA_HOME")!=null &&
                         Environment.GetEnvironmentVariable("DRIV_QA_LIVE")!="1"))return;
+        if(current.Find("fr-champs")!=null){
+            if((int)ServicePointManager.SecurityProtocol!=0)ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+            openObject=SharedFeed.OpenObject;
+            return;
+        }
         stage="Kontrollerer oppdateringer";
         try{
             if((ServicePointManager.SecurityProtocol & SecurityProtocolType.Tls12)==0 && (int)ServicePointManager.SecurityProtocol!=0)
@@ -236,7 +265,7 @@ public sealed partial class Store {
                 info.ascent_m>=0 && info.ascent_m<50000 && info.title.Length>0 && info.title.Length<=90 &&
                 info.region==r.region && info.country==r.country);
             return new CourseCard{id=r.id,title=info.title,region=r.region,country=r.country,km=info.distance_m/1000d,
-                ascent=info.ascent_m,updated=r.updated,line=info.line,step=r.step,depends=r.depends};
+                ascent=info.ascent_m,updated=r.updated,line=info.line,step=r.step,depends=r.depends,variants=r.variants};
         }).ToArray();
         return next;
     }

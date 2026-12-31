@@ -50,7 +50,7 @@ bool FDrivTrace::Decode(const FString& Data,double Limit,bool Complete)
 
 void FDrivGhost::Init(const FString& File,const TCHAR* Cmd,bool Trainer,bool Gravel,double From,double To)
 {
-    Start=From;End=To;IsClimb=From>0.;
+    Start=From;End=To;IsClimb=From>0.;Ranked=Trainer;
     if(File.IsEmpty() || To<=From)return;
     FParse::Value(Cmd,TEXT("DrivGhost="),Mode);
     FParse::Value(Cmd,TEXT("DrivGhostWatts="),Watts);
@@ -64,7 +64,8 @@ void FDrivGhost::Init(const FString& File,const TCHAR* Cmd,bool Trainer,bool Gra
         const int64 Bytes=IFileManager::Get().FileSize(*Name);
         if(Bytes>0 && Bytes<40000000 && FFileHelper::LoadFileToString(Data,*Name) && !T.Decode(Data,End-Start))T.Points.Reset();
     };
-    Read(Personal,TEXT(".pb"));Read(LastRide,TEXT(".last"));
+    if(Ranked)Read(Personal,TEXT(".pb"));
+    Read(LastRide,TEXT(".last"));
 }
 
 void FDrivGhost::MakePace(const FDrivBikePhysics& Bike,double Mass,TFunctionRef<double(double)> Height,
@@ -201,6 +202,7 @@ bool FDrivGhost::Commit()
     };
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(Base),true);
     const bool Last=Save(Previous,TEXT(".last"));
+    if(!Ranked)return Last;
     return (Personal.Time()>0. && Personal.Time()<=Fastest.Time() ? true : Save(Fastest,TEXT(".pb"))) && Last;
 }
 

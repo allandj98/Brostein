@@ -32,14 +32,51 @@ internal sealed class Download : IDisposable
         cache = Path.Combine(root, ".parts");
         silent = quiet;
     }
+    // The private HTTP origin uses objects/<hash>. GitHub release asset
+    // names are flat. No API token or profile data are needed for either.
+    internal static bool ReleaseOrigin(Uri origin)
+    {
+        return origin.Scheme=="https" && origin.IsDefaultPort && origin.Host=="github.com"
+            && origin.UserInfo=="" && origin.Query=="" && origin.Fragment==""
+            && System.Text.RegularExpressions.Regex.IsMatch(origin.AbsolutePath,
+                @"\A/allandj98/Brostein/releases/download/brostein-windows-(beta|development|stable)/\z");
+    }
+    internal static Uri Address(Uri origin,string name)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name,
+            @"\A(?:(?:beta|stable|development)\.json(?:\.sig)?|objects/[a-f0-9]{64})\z"))
+            throw new InvalidDataException("Ugyldig oppdateringsfil");
+        if(ReleaseOrigin(origin) && name.StartsWith("objects/",StringComparison.Ordinal))name=name.Substring(8);
+        return new Uri(origin,name);
+    }
+    internal static bool ReleaseRedirect(Uri destination)
+    {
+        return destination.Scheme=="https" && destination.IsDefaultPort && destination.UserInfo==""
+            && destination.Fragment=="" && (destination.Host=="release-assets.githubusercontent.com"
+                || destination.Host=="objects.githubusercontent.com");
+    }
     HttpWebResponse Open(string name, long start, int timeout)
     {
-        var http = (HttpWebRequest)WebRequest.Create(new Uri(source,name));
-        http.AllowAutoRedirect = false;
-        http.Timeout = http.ReadWriteTimeout = timeout;
-        if (source.IsLoopback) http.Proxy = null;
-        if (start > 0) http.AddRange(start);
-        return (HttpWebResponse)http.GetResponse();
+        var url=Address(source,name);
+        for(int i=0;i<4;i++){
+            var http=(HttpWebRequest)WebRequest.Create(url);
+            http.UserAgent="Brostein-Updater/0.5.0";
+            http.AllowAutoRedirect=false;
+            http.Timeout=http.ReadWriteTimeout=timeout;
+            if(source.IsLoopback)http.Proxy=null;
+            if(start>0)http.AddRange(start);
+            var response=(HttpWebResponse)http.GetResponse();
+            int code=(int)response.StatusCode;
+            if(code==200||code==206)return response;
+            using(response){
+                Uri next;
+                if(!ReleaseOrigin(source) || !(code==301||code==302||code==307||code==308)
+                    || !Uri.TryCreate(url,response.Headers["Location"],out next) || !ReleaseRedirect(next))
+                    throw new InvalidDataException("Uventet svar fra oppdateringstjeneren");
+                url=next;
+            }
+        }
+        throw new InvalidDataException("For mange videresendinger");
     }
     public byte[] Fetch(string name, int max)
     {

@@ -10,6 +10,7 @@ import Foundation
 
     static func check() throws {
         guard CommandLine.arguments.count == 3 else { throw InstallIssue("Expected old.app new.app") }
+        try Trainer.check()
         let fm = FileManager.default
         let home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at:home,withIntermediateDirectories:false)

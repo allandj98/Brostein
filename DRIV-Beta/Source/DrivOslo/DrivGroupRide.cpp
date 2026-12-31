@@ -24,6 +24,8 @@ bool FDrivGroupRide::Open(bool Loop)
         return false;
     bLoop=Loop;
     bPrivate5A=FParse::Param(Cmd,TEXT("DrivPrivate5A"));
+    if(bPrivate5A && !FParse::Value(Cmd,TEXT("DrivRoute="),PrivateRoute))
+        PrivateRoute=TEXT("tryvann");
     int32 BikeId=0;
     FParse::Value(Cmd,TEXT("KitBike="),BikeId);
     bCanDraft=bPrivate5A && BikeId!=2 && !FParse::Param(Cmd,TEXT("DrivNoDraft"));
@@ -94,7 +96,8 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
     FPeer Next[MaxPeers];
     for (int32 I=1;I<Lines.Num();++I)
     {
-        if (Lines[I].ParseIntoArray(Fields,TEXT("|"),false)!=7 ||
+        const int32 Columns=Lines[I].ParseIntoArray(Fields,TEXT("|"),false);
+        if ((Columns!=7 && !(bPrivate5A && Columns==10)) ||
             !Digits(Fields[0],20) || Fields[1].IsEmpty() || Fields[1].Len()>18 ||
             (Fields[4]!=TEXT("1") && (bLoop || Fields[4]!=TEXT("-1")))) continue;
         bool Bad=false;
@@ -106,6 +109,15 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
         P.Sign=Fields[4]==TEXT("1")?1:-1;
         if (!Number(Fields[2],End,P.Station) || !Number(Fields[3],40.,P.Speed) ||
             !Number(Fields[5],260.,P.Rpm) || !Number(Fields[6],3500.,P.Watts)) continue;
+        if(Columns==10){
+            if(Fields[7]!=TEXT("-")){
+                if(Fields[7].Len()!=2 || Fields[7][0]<'A' || Fields[7][0]>'Z' || Fields[7][1]<'A' || Fields[7][1]>'Z')continue;
+                P.Country=Fields[7];
+            }
+            if(Fields[8]!=TEXT("-") && !Number(Fields[8],175.,P.WattsPerKg))continue;
+            if(Fields[9]!=TEXT("0") && Fields[9]!=TEXT("1"))continue;
+            P.bFriend=Fields[9]==TEXT("1");
+        }
         P.Display=P.Station;
         for (const FPeer& Old:Peers)
         {
@@ -133,6 +145,10 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
 {
     if (!Bridge) return;
     const double Now=FPlatformTime::Seconds();
+    // A route extension changes the station system. Never relay it as the old course.
+    if(bPrivate5A && P.InNetwork() && P.Network->Id!=PrivateRoute){
+        Clear();return;
+    }
     if (ISocketSubsystem* Net=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
     {
         if (Now-LastTx>=.2)
@@ -144,7 +160,7 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
             if(bPrivate5A && P.OnRates()){
                 const int32 SplitMs=P.Rates.RoomClock(Moving && P.bSensorOnly && P.bLive && !P.bDropped && !P.bSensorCheck);
                 Out=TEXT("D3|calperates|")+Out.Mid(3)+FString::Printf(TEXT("|%d"),SplitMs);
-            }else if(bPrivate5A)Out=TEXT("D2|tryvann|")+Out.Mid(3);
+            }else if(bPrivate5A)Out=FString(TEXT("D2|"))+PrivateRoute+TEXT("|")+Out.Mid(3);
             Out.ReplaceCharInline(TEXT(','),TEXT('.'));
             FTCHARToUTF8 Bytes(*Out);
             TSharedRef<FInternetAddr> To=Net->CreateInternetAddr();
@@ -206,7 +222,7 @@ void ADrivPawn::PoseGroup()
     static_assert(FDrivGroupRide::MaxPeers<=FDrivRiders::Count);
     const TArray<FProcMeshTangent> Tangents;
     const double End=(Path.Num()-1)*2.;
-    const bool Loop=Path[0].Equals(Path.Last(),.01);
+    const bool Loop=bTrack || IsOsloLoop();
     // Keep equal-position riders side by side. Stagger a dense start grid
     // slightly in the view only. The received station and HUD gaps stay exact.
     double Occupied[FDrivGroupRide::MaxPeers]={};
@@ -214,7 +230,8 @@ void ADrivPawn::PoseGroup()
     {
         const auto& Peer=GroupRide.Peers[I];
         UProceduralMeshComponent* Mesh=Pacers[I].Get();
-        const bool Visible=Peer.Present() && FMath::Abs(Peer.Gap)<180.;
+        const bool Visible=Peer.Present() && FMath::Abs(Peer.Gap)<180. &&
+            !(Tour.Active && Peer.Sign<0 && Peer.Display<Tour.Stop());
         if (Mesh->IsVisible()!=Visible) Mesh->SetVisibility(Visible);
         if (!Visible) continue;
         const double Dir=Peer.Sign;
@@ -238,6 +255,8 @@ void ADrivPawn::PoseGroup()
         const auto Lane=[&](double D)
         {
             if (Loop) D-=std::floor(D/End)*End;
+            if(bTrack)return LaneAt(D);
+            if(Tour.Active && Dir<0.)D-=Tour.Stop();
             const auto& Points=Dir>0.?UpLane:DownLane;
             const double T=D*.5;
             const int32 N=FMath::Clamp(FMath::FloorToInt32(T),0,Points.Num()-2);

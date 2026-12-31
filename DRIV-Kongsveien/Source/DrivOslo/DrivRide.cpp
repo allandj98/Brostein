@@ -1,4 +1,5 @@
 #include "DrivGameMode.h"
+#include "DrivHeadlamp.inl"
 #include "U2Coach.h"
 #include "DrivManual.h"
 #include "DrivWindow.h"
@@ -568,7 +569,14 @@ void ADrivPawn::Tick(float DeltaTime)
             else PanelMode=(PanelMode+1)%3;
         }
 
-        if (Pressed(EKeys::Tab)) StreetMapMode=(StreetMapMode+1)%3;
+        if(Pressed(EKeys::L)) bHeadlamp=!bHeadlamp;
+        // The replay driver sends a chord as one key name.
+        const bool ReplayZoom=TestKey==TEXT("Shift+Tab");
+        if(Pressed(EKeys::Tab) || ReplayZoom){
+            const bool ZoomMap=ReplayZoom || PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+            int32& MapMode=StreetMapMode;
+            MapMode=ZoomMap?(MapMode==2?1:2):(MapMode?0:1);
+        }
         if (bPausedRide)
         {
             if (Pressed(EKeys::Left)) Mass=FMath::Max(35.,Mass-1.);

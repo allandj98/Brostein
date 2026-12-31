@@ -23,7 +23,7 @@ struct FDrivGhost
     double RoadMetres=0.; // Actual lane length since the line, including gradients and bends.
     double ResultTime=0.,ResultWatts=0.,ResultMetres=0.,ResultGap=0.,ResultUntil=0.;
     int32 ResultNumber=0, Mode=0, Watts=350, EffortId=0, FirstId=0, PreviousId=0;
-    bool Active=false, IsClimb=false, HasGap=false, Running=false, SaveNow=false;
+    bool Active=false, IsClimb=false, HasGap=false, Running=false, SaveNow=false, Ranked=false;
     bool ShowResult() const {return ResultUntil>0. && FPlatformTime::Seconds()<ResultUntil;}
     void Init(const FString& File,const TCHAR* Args,bool Trainer,bool Gravel,double From,double To);
     void MakePace(const FDrivBikePhysics& Bike,double Mass,TFunctionRef<double(double)> Height,

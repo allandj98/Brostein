@@ -62,6 +62,8 @@ static class Puls {
     static TaskCompletionSource<int> choice;
     internal static string[] Devices=new string[0];
     internal static int Offset;
+    internal static ulong[] Addresses=new ulong[0];
+    internal static ulong Selected;
     internal static string Name="",Problem="";
     internal static bool Busy {get{return current!=null;}}
     internal static bool Paired {get{return source!=null;}}
@@ -70,7 +72,7 @@ static class Puls {
     static void Notify(){if(DrivSensor.Changed!=null)DrivSensor.Changed();}
     internal static void Select(int id){
         if(choice==null || id<0 || id>=Devices.Length)return;
-        Name=Devices[id];Devices=new string[0];choice.TrySetResult(id);Notify();
+        Selected=Addresses[id];Name=Devices[id];Devices=new string[0];choice.TrySetResult(id);Notify();
     }
     internal static void Disconnect(){
         source=null;Name="";Devices=new string[0];Problem="";
@@ -159,10 +161,24 @@ static class Puls {
             session.Token.ThrowIfCancellationRequested();
             if(found.Length==0)throw new InvalidOperationException("Fant ingen pulsbelter. Ta på beltet og prøv igjen.");
             choice=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Addresses=found.Select(x=>x.Address).ToArray();
             Devices=found.Select(x=>x.Title).ToArray();Notify();
             int index=await choice.Task;
             session.Token.ThrowIfCancellationRequested();
-            await Listen(found[index].Address,session);
+            // Retain the exact selected peer after a transient link drop.
+            // Cancellation on manual disconnect/logout always wins.
+            for(int attempt=0;;attempt++){
+                try{
+                    await Listen(found[index].Address,session);
+                    break;
+                }catch(OperationCanceledException){throw;}
+                catch(Exception){
+                    if(!DrivSensor.Forward || attempt>=3)throw;
+                    session.Token.ThrowIfCancellationRequested();
+                    session.CancelAfter(Timeout.Infinite);
+                }
+                await Task.Delay(1000<<attempt,session.Token);
+            }
         }catch(OperationCanceledException){error="Tilkoblingen tok for lang tid. Prøv igjen.";}
          catch(InvalidOperationException e){error=e.Message;}
          catch(Exception){error="Kunne ikke koble til. Sjekk Bluetooth og lukk andre apper som bruker beltet.";}

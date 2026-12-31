@@ -49,13 +49,17 @@ plutil -insert CFBundleIconFile -string Brostein.icns "$plist"
 for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$key" -string Brostein "$plist"
 done
+if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
+    plutil -replace CFBundleShortVersionString -string 0.5.0 "$plist"
+    plutil -replace CFBundleVersion -string 500 "$plist"
+fi
 plutil -replace CFBundleIdentifier -string no.driv.mac.brostein.pilot "$plist"
 plutil -replace LSMinimumSystemVersion -string 14.0 "$plist"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx14.0 \
     -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift \
     -o "$app/Contents/MacOS/Brostein"
 if [[ "${BROSTEIN_FRANCE:-}" == 1 ]]; then
-    python3 ../Ruter/pakk.py "$out/feed" --sequence 1 --network49
+    python3 ../Ruter/pakk.py "$out/feed" --sequence 8 --network49
 else
     python3 ../Ruter/pakk.py "$out/feed" --sequence 1
 fi

@@ -126,6 +126,20 @@ def exercise(mock):
     tail = samples(13, 14) + b"15|90|"
     data = interrupt(first, 12, tail=tail)
     mock.stop(crash=True)
+    assert first.with_suffix(".manual").exists()
+    # A newer invalid recovery should not mask the valid one. Nor can a
+    # manual launch be reclassified by changing the source in its receipt.
+    broken = profile / ("tryvann_" + uuid.uuid4().hex)
+    interrupt(broken, 16)
+    bad = broken.with_suffix(".resume")
+    bad.write_text(bad.read_text().replace("|75|", "|nan|"))
+    wrong = profile / ("tryvann_" + uuid.uuid4().hex)
+    interrupt(wrong, 14, trainer=True)
+    write(wrong, ".manual", "1")
+    other = profile / ("tryvann_" + uuid.uuid4().hex)
+    write(other, ".manual", "1")
+    write(other, ".ready", "ready")
+    write(other, ".ride", receipt(21, True))
 
     restored = mock.start()
     assert restored["remember"] and restored["resumeRoute"] == "tryvann"
@@ -158,6 +172,8 @@ def exercise(mock):
     assert state["laps"][0]["seconds"] == 21 and state["powerCurve"][2]["watts"] < 0
     assert (diary / (first.name + ".stream")).read_bytes() == full
     assert not first.with_suffix(".resume").exists()
+    assert not first.with_suffix(".manual").exists()
+    print("PASS malformed newer checkpoint skipped and manual receipt cannot become a trainer ride")
     check_credit(profile, (first, 0))
     mock.stop()
     print("PASS crash, account isolation, resume with original watts/surface, tail backup and continuous-effort boundaries", flush=True)

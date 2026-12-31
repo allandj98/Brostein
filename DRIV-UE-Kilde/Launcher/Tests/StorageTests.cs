@@ -11,7 +11,7 @@ static class StorageTests {
         Action<string> mode=x=>File.WriteAllText(control,x);
         try{
             mode("on");var s=new Store(slot,home);s.Refresh();
-            Require(s.current.routes.Length==25,"catalog");
+            Require(s.current.routes.Length>=50 && s.current.routes.Sum(c=>c.variants==null?0:c.variants.Length)>=17,"complete catalog and variants");
             foreach(var loop in new[]{"rvvblue","rvvyellow","rvvred","calpecosta","calpevall","calperates"}){
                 var card=s.current.Find(loop);
                 Require(card!=null && card.step==0 && s.current.Parts(card).All(f=>File.Exists(Path.Combine(slot,"Seed",f.sha256))),loop+" included offline");
@@ -30,13 +30,19 @@ static class StorageTests {
             Require(s.downloaded>before&&!s.Available(s.current,"tryvann"),"resume and cancel");
             long partial=Directory.GetFiles(s.Cache,"*.part").Sum(f=>new FileInfo(f).Length);
             mode("on");s=new Store(slot,home);s.Reset();s.Prepare("tryvann",false,true);
-            Require(partial>0&&s.downloaded+partial+s.reused==s.goal,"range across restart");
+            Require(partial>0&&s.resumed==partial&&s.downloaded+partial+s.reused==s.goal,"range across restart");
             var p=s.current.Parts(s.current.Find("tryvann")).First(x=>x.path.EndsWith("dmap"));
             File.WriteAllBytes(s.ObjectPath(p),new byte[7]);s.Reset();s.Prepare("tryvann",false,true,true);
             Require(s.downloaded==p.size && s.Available(s.current,"tryvann",true),"repair only damaged file");
             foreach(var r in s.current.routes){
                 s.Reset();s.Prepare(r.id,false,r.id=="sorkedalen");Require(s.Available(s.current,r.id,true),r.id+" "+s.downloaded);
             }
+            var expected=s.current.routes.SelectMany(c=>new[]{c.id}.Concat(c.variants??new string[0])).ToArray();
+            try{
+                var loaded=s.MountRide(s.current,"tryvann",false).Split(',');
+                Require(loaded.Length==expected.Length && expected.All(loaded.Contains),"mount all routes and variants");
+                Require(s.current.packages.All(item=>Trust.Hash(Path.Combine(s.view,item.path))==item.sha256),"mounted checksums");
+            }finally{s.Unmount();}
             long remove=s.Remove("sorkedalen",false);long actual=s.Remove("sorkedalen",true);
             Require(remove==actual&&s.Available(s.current,"tryvann",true),"shared Oslo dependencies survive");
             s.prefs.limit=1;s.Evict("hamar-gasbu");

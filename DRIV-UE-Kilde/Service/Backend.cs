@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: AssemblyProduct("Brostein Unreal")]
 #if STANDALONE
 [assembly: AssemblyDescription("Brostein · Profil, Bluetooth og treningsdata")]
-[assembly: AssemblyVersion("0.2.3.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
 #else
 [assembly: AssemblyDescription("Brostein lokal test – konto, Bluetooth og treningsdata")]
 [assembly: AssemblyVersion("0.2.0.0")]
@@ -181,6 +181,7 @@ partial class Driv {
         career.Enforce(rider);
         if(career.Problem!="")Error(career.Problem);
         else RecoverRides();
+        LoadPairings();
         loggedIn=true;cache=null;
 #if !STANDALONE
         nextRefresh=DateTime.UtcNow.AddMinutes(1);
@@ -265,7 +266,7 @@ partial class Driv {
                 nextRefresh=DateTime.UtcNow.AddMinutes(1);
                 if(konto.Due)try{await konto.Renew();}catch(Exception){Error("Kunne ikke fornye innloggingen. Logg inn på nytt.");}
 #endif
-            }else if(!Riding&&(dirty || (sensor&&DrivSensor.ExpiryChanged()))&&
+            }else if(!Riding&&(dirty || (sensor&&(DrivSensor.ExpiryChanged()||MeterChanged())))&&
                      (DateTime.UtcNow-changedAt).TotalMilliseconds>=200)Publish(false);
         }catch(Exception ex){
             Error(ex.Message);
@@ -379,5 +380,5 @@ partial class Driv {
     }
 }
 partial class DrivSensor {
-    internal static int CheckReader(){return SelfTest()|Puls.SelfTest()|CheckSimulation();}
+    internal static int CheckReader(){return SelfTest()|Puls.SelfTest()|CheckSimulation()|CyclingSensor.SelfTest()|Driv.CheckPairings();}
 }

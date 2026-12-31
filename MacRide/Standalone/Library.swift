@@ -79,7 +79,7 @@ extension Installation {
             let feed = try JSONDecoder().decode(LiveManifest.self,from:bytes)
             let ids = Set(feed.routes.map { $0.id })
             try feed.validate(ids)
-            guard ids.count == feed.routes.count, feed.routes.count <= 256 else {
+            guard feed.sequence > snapshot.manifest.sequence, ids.count == feed.routes.count, feed.routes.count <= 256 else {
                 throw InstallIssue("Ugyldig ruteliste")
             }
             let updates = Dictionary(uniqueKeysWithValues:feed.routes.map { ($0.id,$0) })
@@ -149,6 +149,12 @@ extension Installation {
             guard bytes.count <= 2_000_000, liveDigest(bytes) == hash else { return fallback }
             let next = try validated(bytes)
             guard next.snapshot.manifest.sequence == sequence else { return fallback }
+            // Do not strand offline riders if an update changes pinned objects.
+            // Keep serving the validated cache until the user releases those pins.
+            for id in try CourseTransfer.savedIDs(fallback) {
+                guard let old = fallback.plans[id], let fresh = next.plans[id],
+                      old.all.map(\.sha256) == fresh.all.map(\.sha256) else { return fallback }
+            }
             try (Data(hash.utf8) + bytes).write(to:file,options:.atomic)
             return next
         } catch { return fallback }

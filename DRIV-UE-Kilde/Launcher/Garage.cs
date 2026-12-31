@@ -189,12 +189,19 @@ sealed partial class Window {
             pen.StartCap=pen.EndCap=LineCap.Round;
             g.DrawArc(pen,42,574,20,20,(float)(movieTime.Elapsed.TotalSeconds*280%360),249);
         }
-        TextAt(playing?"Laster Brostein":s.paused?"På pause":"Klargjør spillet",76,564,340,39,17,paper,true);
+        TextAt(playing?L("Laster Brostein","Loading Brostein"):s.paused?L("På pause","Paused"):L("Klargjør spillet","Preparing game"),76,564,340,39,17,paper,true);
+        if(!playing && s.goal>0){
+            long done=Math.Min(s.goal,s.downloaded+s.resumed+s.reused+s.local);
+            double rate=s.downloaded/Math.Max(0.1,s.transfer.Elapsed.TotalSeconds);
+            string eta=rate>0 && !s.paused?"  ·  "+Math.Ceiling((s.goal-done)/rate)+L(" s igjen"," s left"):"";
+            TextAt(MB(done)+" / "+MB(s.goal)+eta,391,564,419,39,16,paper,false,2);
+            Rect(41,611,1037,4,line);Rect(41,611,(int)(1037d*done/s.goal),4,positive);
+        }
         if(playing && movieTime.Elapsed.TotalSeconds>45)
-            Button("Skjul film",925,562,153,40,()=>HandOff("dismissed"),0,14,true);
+            Button(L("Skjul film","Hide"),925,562,153,40,()=>HandOff("dismissed"),0,14,true);
         if(!playing && movieTime.Elapsed.TotalSeconds>3){
-            Button(s.paused?"Fortsett":"Pause",833,562,111,40,()=>s.paused=!s.paused,0,14,true);
-            Button("Avbryt",954,562,124,40,()=>s.cancel=true,0,14,true);
+            Button(s.paused?L("Fortsett","Resume"):"Pause",833,562,111,40,()=>TogglePause(),0,14,true);
+            Button(L("Avbryt","Cancel"),954,562,124,40,()=>s.cancel=true,0,14,true);
         }
     }
 }

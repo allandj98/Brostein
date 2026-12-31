@@ -52,7 +52,8 @@ partial class Driv {
         if(notify)Notify((level==career.Level?course.Title:"Nivå "+career.Level)+"   ·   "+lastRideGain);
         try{
             File.Delete(id+".ride");File.Delete(id+".checkpoint");File.Delete(id+".gravel");
-            if(laps==0)File.Delete(id+".ready");
+            if(laps==0||!trainer)File.Delete(id+".ready");
+            if(!trainer){File.Delete(id+".done");File.Delete(id+".manual");}
         }catch(IOException){}
     }
 }

@@ -57,6 +57,7 @@ partial class Driv {
         if(fields.Length!=8||fields[0]!="DRIV1"||(fields[7]!="0"&&fields[7]!="1"))return false;
         bool trainer=fields[7]=="1";
         if(mode.HasValue&&mode.Value!=trainer)return false;
+        if(trainer && File.Exists(id+".manual"))return false;
         int laps;
         if(!int.TryParse(fields[1],NumberStyles.None,CultureInfo.InvariantCulture,out laps)||laps<0||laps>(course.IsTrack?65534:100))return false;
         double[] n=new double[5];

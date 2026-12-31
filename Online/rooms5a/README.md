@@ -1,3 +1,7 @@
+# Brostein 0.5.0 · Fellestur
+
+Se [BETA-050.md](BETA-050.md) for den nye Windows-klienten, invitasjoner, felles start og ruter som deler vei. Instruksjonene under gjelder de tre opprinnelige testrutene i den eldre 5A-klienten.
+
 # DRIV 5A | Private testrom i Windows
 
 Vanlig oppstart fra DRIV-Unreal.exe gir solotur. Følg oppskriften under for å aktivere et privat rom i ett bestemt spillvindu. Et rom med én tilkoblet spiller har ingen andre ryttere. Hver ekstra rytter krever en klient som sender posisjoner. Kallenavn og romkode bekrefter ikke identitet, fysisk rulle eller konkurranseresultat.

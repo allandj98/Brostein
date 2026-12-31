@@ -38,7 +38,7 @@ static void PaintPowerCurve(FInk& D,const Obj& Ride){
     double Highest=0.;bool Measured=false;
     for(const auto& Item:Set){
         const auto Row=Item->AsObject();
-        Highest=FMath::Max(Highest,Num(Row,TEXT("best"),-1));
+        Highest=FMath::Max(Highest,FMath::Max(Num(Row,TEXT("watts"),-1),Num(Row,TEXT("best"),-1)));
         Measured|=Num(Row,TEXT("watts"),-1)>=0.;
     }
     if(!Measured){
@@ -46,7 +46,7 @@ static void PaintPowerCurve(FInk& D,const Obj& Ride){
         return;
     }
     D.Label(86,430,TEXT("Økta  /  W"),15,Blue,1,140);
-    D.Label(225,430,Yes(Ride,TEXT("statsTrainer"))?TEXT("Rekord på rulle  /  W"):TEXT("Rekord i manuell test  /  W"),15,Mint,1,315);
+    if(Yes(Ride,TEXT("statsTrainer")))D.Label(225,430,TEXT("Rekord på rulle  /  W"),15,Mint,1,315);
     D.Label(857,430,TEXT("Kun sammenhengende innsats"),14,Muted,0,303,2);
     for(int j=0;j<=3;j++)D.Seg(86,462+j*34,856,462+j*34,Op(Muted,.17f));
     TArray<FVector2f> RideLine,BestLine;

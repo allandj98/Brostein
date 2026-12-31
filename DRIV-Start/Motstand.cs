@@ -228,7 +228,9 @@ partial class DrivSensor {
             while(Running){
                 long now=Clock.ElapsedMilliseconds;
                 string line=data.Send(Forward?udp:null,game,now);
-                if(line!=null)last=now;
+                // An independent power meter can have a slower reporting cadence.
+                // Distinguish a quiet outgoing stream from stale FTMS measurements.
+                if(line!=null || data.LastPower>last)last=now;
                 else if(now-last>12000)throw new Exception("Mangler wattdata. Koble til rulla på nytt.");
                 Feedback(udp,game,now,data);
                 await Task.Delay(gradeRide!=null?ControlPollMs:80);
@@ -245,6 +247,9 @@ partial class DrivSensor {
         GradeRide bound;
         GradeDemand? Desired(){
             if(End || !Running || !Forward || bound==null || gradeRide!=bound)return null;
+#if BROSTEIN_SERVICE
+            if(ExternalPower && CyclingSensor.Power.Watts<0)return null;
+#endif
             return bound.Demand(Clock.ElapsedMilliseconds);
         }
         internal async Task RunAsync(BluetoothLEDevice device,GattDeviceService service){

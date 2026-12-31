@@ -5,11 +5,12 @@ import { parseArgs } from 'node:util';
 import { rates, validMs } from './rates.mjs';
 import { isIPv4 } from 'node:net';
 
-export const courses = Object.freeze({
-  calperates:rates,
-  tryvann: {version:'5a-tryvann-tower-1', end:6012, loop:false},
-  kongsveien: {version:'5a-kongsveien-1', end:8964, loop:true},
-});
+import table from './courses.mjs';
+export const courses = Object.freeze(Object.fromEntries(table.map(c=>[c.id,Object.freeze(c)])));
+export const validCountry = code=>typeof code==='string' && /^(?:[A-Z]{2}|-)$/.test(code);
+export const validRatio = value=>value==='-' || Number.isFinite(value) && value>=0 && value<=175;
+export const validHost = host=>isIPv4(host) || typeof host==='string' && host.length<=253 &&
+  host.includes('.') && /[a-z]/i.test(host) && host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x));
 export const MAX_RIDERS = 100, MAX_VISIBLE = 8;
 export const STALE_MS = 1500, REJOIN_MS = 30000;
 export const OFFLINE = 'G1|-1|0';
@@ -26,7 +27,7 @@ export function validPoint(p, route) {
 export function readSample(text, route) {
   const [tag, id, ...fields] = text.split('|');
   if (tag !== 'D2' || id !== route || fields.length !== 5 ||
-      fields.some(f => !/^-?\d{1,5}(?:\.\d{1,6})?$/.test(f))) return null;
+      fields.some(f => !/^-?\d{1,6}(?:\.\d{1,6})?$/.test(f))) return null;
   const p = fields.map(Number);
   if (p[3] === -1) p[3] = 0; // Cadence sensor unavailable.
   return validPoint(p, route) ? p : null;
@@ -54,19 +55,26 @@ export function ratesFrame(rows) {
 }
 
 // G1 is parsed in DrivGroupRide.cpp. Only visible occupants enter the frame.
-export function toGame({online, peers}, route) {
+export function toGame({online, peers, delay=0}, route, friends=new Set()) {
+  if(!Number.isSafeInteger(delay)||delay<0||delay>86400000)return OFFLINE;
   if (!Number.isInteger(online) || online < 1 || online > MAX_RIDERS ||
       !Array.isArray(peers) || peers.length > Math.min(online - 1, MAX_VISIBLE)) return OFFLINE;
-  let text = 'G1|0|' + online;
+  let text = 'G1|' + delay + '|' + online;
   const seen = new Set();
   for (const entry of peers) {
     if (!Array.isArray(entry)) return OFFLINE;
-    const [id, name, ...p] = entry;
+    if(entry.length!==7 && entry.length!==9)return OFFLINE;
+    const [id, name] = entry;
+    const p=entry.slice(2,7);
+    const [, , , , , , , country='-', ratio='-']=entry;
+    if(!validCountry(country)||!validRatio(ratio))return OFFLINE;
     if (!Number.isSafeInteger(id) || id < 1 || seen.has(id) ||
         !validName(name) || !validPoint(p, route)) return OFFLINE;
     seen.add(id);
     text += '\n' + [id, name, p[0].toFixed(3), p[1].toFixed(3), p[2],
       Math.round(p[3]), Math.round(p[4])].join('|');
+    if(country!=='-'||ratio!=='-'||friends.has(name))
+      text+='|'+country+'|'+ratio+'|'+Number(friends.has(name));
   }
   return Buffer.byteLength(text) < 2048 ? text : OFFLINE;
 }
@@ -97,13 +105,19 @@ export function send(socket, message) {
     socket.write(JSON.stringify(message) + '\n');
 }
 export function cli(bridge) {
-  const keys = ['host','route','port',...(bridge ? ['udp','name','ca'] : ['cert','key'])];
+  const keys = ['host','route','port',...(bridge ? ['udp','name','ca','country','kg','friends'] : ['cert','key','wait','countdown','data'])];
   const {values} = parseArgs({options:Object.fromEntries(keys.map(k => [k,{type:'string'}]))});
   values.host ??= '127.0.0.1';
-  if (!isIPv4(values.host) || !/^(127\.0\.0\.1$|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(values.host))
-    throw Error('Velg 127.0.0.1 eller en privat IPv4-adresse.');
-  if (values.host !== '127.0.0.1' && (bridge ? !values.ca : !values.cert || !values.key))
-    throw Error('Privat nett krever TLS. Oppgi --cert og --key hos verten og --ca på broen.');
+  if (!validHost(values.host))throw Error('Velg et gyldig vertsnavn eller en IPv4-adresse.');
+  if (values.host !== '127.0.0.1' && !bridge && (!values.cert || !values.key))
+    throw Error('Eksterne rom krever TLS. Oppgi --cert og --key.');
+  if(!bridge){
+    values.wait=Number(values.wait??1);
+    values.countdown=Number(values.countdown??(values.wait>1?5:0));
+  }else{
+    if(values.kg!==undefined)values.kg=Number(values.kg);
+    if(values.friends)values.friends=values.friends.split(',').map(x=>x.trim());
+  }
   values.port ??= '45670';
   if (bridge) values.udp ??= '45671';
   for (const k of bridge ? ['port','udp'] : ['port']) {
@@ -112,7 +126,7 @@ export function cli(bridge) {
     values[k] = +values[k];
   }
   values.route ??= 'tryvann';
-  if (!validRoute(values.route)) throw Error('Velg --route tryvann, kongsveien eller calperates.');
+  if (!validRoute(values.route)) throw Error('Ukjent rute. Bruk en rute-ID fra courses.mjs.');
   if (bridge && !validName(values.name)) throw Error('Bruk --name og et kallenavn på 1–18 tegn.');
   values.code = process.env.DRIV_ROOM_CODE;
   if ((bridge || values.code !== undefined) && !validCode(values.code))

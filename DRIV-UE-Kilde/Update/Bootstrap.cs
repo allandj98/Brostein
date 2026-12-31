@@ -96,21 +96,48 @@ internal static class Bootstrap
         return false;
     }
 
+    static Manifest Signed(string slot){
+        if(slot!="U4"){
+            var document=Path.Combine(Slot(slot),".release");
+            return Manifest.Read(File.ReadAllBytes(document),File.ReadAllText(document+".sig"));
+        }
+        // A clean installation has no active-u4 pointer. The launcher and
+        // runtime are checked against the release embedded in the bootstrap.
+        var assembly=typeof(Bootstrap).Assembly;
+        using(var data=assembly.GetManifestResourceStream("Brostein.Base"))
+        using(var sig=assembly.GetManifestResourceStream("Brostein.Base.sig")){
+            if(data==null && sig==null && new Version(Release.Version)<new Version(0,5,0,0))return null;
+            if(data==null||sig==null||data.Length>2097152||sig.Length>4096)
+                throw new InvalidDataException("Grunnversjonen mangler signatur.");
+            using(var bytes=new MemoryStream())
+            using(var text=new StreamReader(sig,Encoding.ASCII)){
+                data.CopyTo(bytes);
+                var manifest=Manifest.Read(bytes.ToArray(),text.ReadToEnd());
+                manifest.CheckTarget(Release.DefaultChannel,Release.Version);
+                return manifest;
+            }
+        }
+    }
+
     static bool Valid(string slot,string version,bool full)
     {
         try
         {
             string path=Slot(slot);
             if(Manifest.Required.Any(name=>!File.Exists(Path.Combine(path,name)))) return false;
-            if(slot!="U4")
+            if(slot=="U4" && version!=Release.Version)return false;
+            var manifest=Signed(slot);
+            if(manifest!=null)
             {
-                var manifest=Manifest.Read(File.ReadAllBytes(Path.Combine(path,".release")),
-                                           File.ReadAllText(Path.Combine(path,".release.sig")));
                 if(manifest.version!=version) return false;
                 foreach(var item in manifest.files)
                 {
                     if(!full && !item.path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)
-                        && !item.path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)) continue;
+                        && !item.path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)
+                        && !item.path.EndsWith(".mjs",StringComparison.OrdinalIgnoreCase)
+                        && !item.path.EndsWith(".json",StringComparison.OrdinalIgnoreCase)
+                        && !item.path.EndsWith(".ini",StringComparison.OrdinalIgnoreCase)
+                        && item.path!="routes.txt") continue;
                     if(!item.Matches(Path.Combine(path,item.path))) return false;
                 }
             }
@@ -152,7 +179,7 @@ internal static class Bootstrap
     static bool Update(bool repair)
     {
         string channel=Setting("CHANNEL",Release.DefaultChannel);
-        if (channel!="stable" && channel!="beta") throw new InvalidDataException("Ukjent kanal");
+        if (channel!="stable" && channel!="beta" && channel!="development") throw new InvalidDataException("Ukjent kanal");
         string feed=Setting("FEED",Encoding.UTF8.GetString(Convert.FromBase64String(Release.DefaultFeed)));
         if (String.IsNullOrEmpty(feed))
         {
@@ -214,6 +241,12 @@ internal static class Bootstrap
         info.EnvironmentVariables["DRIV_READY_FILE"]=ready;
         info.EnvironmentVariables["DRIV_UPDATE_STATUS"]=status;
         info.EnvironmentVariables["DRIV_RELEASE_VERSION"]=state.installed;
+        info.EnvironmentVariables.Remove("BROSTEIN_RELEASE_NOTES");
+        var current=Signed(state.slot);
+        if(current!=null && !String.IsNullOrWhiteSpace(current.notes)){
+            string note=Regex.Replace(current.notes,@"[\p{Cc}\s]+"," ").Trim();
+            info.EnvironmentVariables["BROSTEIN_RELEASE_NOTES"]=note.Substring(0,Math.Min(512,note.Length));
+        }
         bool accepted=state.slot=="U4";
         int result=1;
         try

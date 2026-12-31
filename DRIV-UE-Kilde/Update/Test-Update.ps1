@@ -5,6 +5,11 @@ $ErrorActionPreference='Stop'
 $work=Join-Path ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkRoot)) ('test-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 Write-Host "Test directory $work"
 $null=[IO.Directory]::CreateDirectory($work)
+[IO.File]::WriteAllText("$work\FixtureRelease.cs",'internal static class Release { internal const string Anchor=""; }')
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:OriginTests /codepage:65001 /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "/out:$work\Origins.exe" "$PSScriptRoot\Test-Origins.cs" "$PSScriptRoot\Download.cs" "$PSScriptRoot\Manifest.cs" "$PSScriptRoot\Trust.cs" "$work\FixtureRelease.cs"
+if($LASTEXITCODE){throw 'Could not compile update origin test'}
+& "$work\Origins.exe"
+if($LASTEXITCODE){throw 'Bad update addresses'}
 $root="$work\Portable"
 $assets="$root\DRIV-Spill\U4"
 $hub="$assets\Worlds\DRIV-Beta\DrivOslo"
@@ -74,3 +79,26 @@ foreach($test in 'old','wrong','limit','escape'){
 }
 & $Python "$PSScriptRoot\test_update.py" $work
 if($LASTEXITCODE){throw 'Bootstrap tests failed.'}
+
+# Exercise the actual 0.5 trust path separately from the legacy upgrade fixture.
+# Only the selected local channel is embedded. Neither one is ever published.
+[IO.File]::Delete("$assets\game-failure.txt")
+[IO.File]::WriteAllText("$assets\catalog.json",'{"minGame":"0.5.0.0","maxGame":"0.5.99.99","packages":[],"routes":[]}')
+& "$PSScriptRoot\Sign.ps1" -Path "$assets\catalog.json" -PrivateKey $key
+foreach($channel in 'development','beta'){
+    $feed="$work\base-$channel"
+    & "$PSScriptRoot\New-Release.ps1" -Source $assets -Output $feed -PrivateKey $key -Version 0.5.0.0 -Channel $channel -Notes 'Verified base'
+    & "$PSScriptRoot\Build.ps1" -Output $root -PublicKey "$work\qa.pub" -Version 0.5.0.0 -Channel $channel -BaseManifest "$feed\$channel.json"
+    function Assert-BrosteinBase([int]$Expected) {
+        $p=Start-Process -FilePath "$root\DRIV-Unreal.exe" -ArgumentList '--check' -WindowStyle Hidden -PassThru
+        if(!$p.WaitForExit(30000) -or $p.ExitCode -ne $Expected){throw "Unexpected base check for $channel, expected $Expected"}
+    }
+    Assert-BrosteinBase 0
+    $good=[IO.File]::ReadAllBytes("$assets\message.txt")
+    try{
+        [IO.File]::WriteAllText("$assets\message.txt","modified")
+        Assert-BrosteinBase 3
+    }finally{[IO.File]::WriteAllBytes("$assets\message.txt",$good)}
+    Assert-BrosteinBase 0
+    Write-Host "PASS $channel signed base checks and corruption detection"
+}

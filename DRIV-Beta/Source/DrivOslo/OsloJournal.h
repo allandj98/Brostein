@@ -11,7 +11,7 @@ struct FOsloJournal {
     TArray<double> Trace,BestTrace,Energy;
     TWeakObjectPtr<UProceduralMeshComponent> Ghost;
     FString Directory,Key,Message,Split,Week,Today,Course,Challenge;
-    int32 Map=1,Quick=0;
+    int32 Map=0,Quick=0;
     double Peaks[5]={},Records[5]={};
     double Delta=0.,Until=0.,BestTime=0.,NextSample=0.,StartClock=0.,Weekly=0.,WeekBest=0.,Reel=-1.,GhostAt=-1.,StartDist=0.,BestSprint=0.,BestPeak=0.;
     FTransform LiveRider, LiveCamera;

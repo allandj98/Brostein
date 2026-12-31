@@ -37,7 +37,12 @@ struct CourseFiles {
             index[key] = file
             total += file.size
         }
+#if BROSTEIN_PACKAGED
+        // The 67-ride library already uses 649 MB. Allow updates within a fixed bound.
+        guard total <= 1_024_000_000 else { throw issue }
+#else
         guard total <= 650_000_000 else { throw issue }
+#endif
         var plans = [String:Self]()
         let bundled = Set(["forest.pcm","numbers.bgra","oslo.json","peloton.drv","rider.drv"].map { "driv-kongsveien.drivdata." + $0 })
         for r in manifest.routes {
@@ -144,12 +149,130 @@ final class CourseTransfer: @unchecked Sendable {
         }
         ready.insert(file.path)
     }
-    private func remember() throws {
+#if BROSTEIN_PACKAGED
+    // The application bundle, shared runtime files and diaries are separate.
+    static let limits = [128, 256, 512, 1024]
+    static func budgetMB(_ app:Installation) -> Int {
+        let url = app.root.appendingPathComponent("limit-v1.json")
+        if let data = try? Data(contentsOf:url), let mb = try? JSONDecoder().decode(Int.self,from:data),
+           limits.contains(mb) { return mb }
+        return limits.last!
+    }
+    private static func uniqueFiles(_ app:Installation, ids:Set<String>) -> [String:LiveFile] {
+        var result = [String:LiveFile]()
+        for key in ids {
+            for file in app.plans[key]?.all ?? [] { result[file.destination] = file }
+        }
+        return result
+    }
+    static func usageMB(_ app:Installation) -> Int {
+        let files = uniqueFiles(app,ids:Set(app.plans.keys))
+        var count = 0
+        for path in files.keys {
+            let url = app.project.appendingPathComponent(path)
+            guard let values = try? url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            count += values.fileSize ?? 0
+        }
+        return (count + 999_999) / 1_000_000
+    }
+    // Always reserve every group of the upcoming ride, including late scenery.
+    // Prefer the two most recent routes if they fit. Never delete a pinned ride,
+    // an unrecognized file or a symlink to make a new ride fit.
+    private func reserve(_ mb:Int, incoming:Bool) throws {
+        guard Self.limits.contains(mb) else { throw InstallIssue("Ugyldig lagringsgrense.") }
+        var protected = try Self.savedIDs(install)
+        if incoming { protected.insert(files.id) }
+        let capacity = mb * 1_000_000
+        func bytes(_ ids:Set<String>) -> Int {
+            Self.uniqueFiles(install,ids:ids).values.reduce(0) { $0 + $1.size }
+        }
+        guard bytes(protected) <= capacity else {
+            throw InstallIssue("Frigjør en offline-rute eller øk grensen på \(mb) MB.")
+        }
+        let recent = work.appendingPathComponent("recent-routes.json")
+        let past = (try? JSONDecoder().decode([String].self,from:Data(contentsOf:recent))) ?? []
+        for id in past.prefix(2) where install.plans[id] != nil {
+            let candidate = protected.union([id])
+            if bytes(candidate) <= capacity { protected = candidate }
+        }
+        let all = Self.uniqueFiles(install,ids:Set(install.plans.keys))
+        let saved = Self.uniqueFiles(install,ids:protected)
+        var total = bytes(protected)
+        var candidates = [(LiveFile,URL)]()
+        for (path,file) in all where saved[path] == nil {
+            let url = install.project.appendingPathComponent(path)
+            guard let values = try? url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            total += values.fileSize ?? 0
+            candidates.append((file,url))
+        }
+        for (file,url) in candidates.sorted(by:{ $0.0.size > $1.0.size }) where total > capacity {
+            if valid(file,url) != nil { try fm.removeItem(at:url); total -= file.size }
+        }
+        guard total <= capacity else { throw InstallIssue("Kontroller kartfilene før du reduserer grensen.") }
+    }
+    func setBudgetMB(_ mb:Int) throws {
+        try reserve(mb,incoming:false)
+        try JSONEncoder().encode(mb).write(to:work.appendingPathComponent("limit-v1.json"),options:.atomic)
+    }
+    private let pauseGate = NSCondition()
+    private var paused = false
+    func pauseOffline(_ value:Bool) {
+        pauseGate.lock()
+        paused = value
+        pauseGate.broadcast()
+        pauseGate.unlock()
+    }
+    private func nextObject() throws {
+        pauseGate.lock()
+        defer { pauseGate.unlock() }
+        while paused && !closed { pauseGate.wait() }
+        if closed { throw InstallIssue("Nedlastingen er avsluttet.") }
+    }
+    // Keep only identifiers here. Every destination still comes from a verified plan.
+    static func savedIDs(_ app: Installation) throws -> Set<String> {
+        let file = app.root.appendingPathComponent("offline-v1.json")
+        guard FileManager.default.fileExists(atPath:file.path) else { return [] }
+        let ids = try JSONDecoder().decode(Set<String>.self, from:Data(contentsOf:file))
+        return ids.intersection(Set(app.plans.keys))
+    }
+    func keepOffline(_ enabled:Bool, status:(String)->Void) throws {
+        var pinned = try Self.savedIDs(install)
+        if enabled {
+            try reserve(Self.budgetMB(install),incoming:true)
+            let items = files.all
+            let bytes = items.reduce(0) { $0 + $1.size }
+            let started = ProcessInfo.processInfo.systemUptime
+            var done = 0
+            for file in items {
+                try nextObject()
+                try obtain(file)
+                done += file.size
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                let eta = done > 0 ? Int(elapsed * Double(bytes - done) / Double(done)) : 0
+                status("\(done * 100 / max(1,bytes)) %  ·  \(done / 1000000) / \(bytes / 1000000) MB  ·  ca. \(eta) s")
+            }
+            try nextObject()
+            pinned.insert(files.id)
+        } else { pinned.remove(files.id) }
+        try JSONEncoder().encode(pinned.sorted()).write(to:install.root.appendingPathComponent("offline-v1.json"),options:.atomic)
+        // Add this ID to the eviction candidates when unpinning an older course.
+        try remember(released:enabled ? [] : [files.id], riding:false)
+    }
+#endif
+    private func remember(released:[String] = [], riding:Bool = true) throws {
         let list = work.appendingPathComponent("recent-routes.json")
         let past = (try? JSONDecoder().decode([String].self,from:Data(contentsOf:list))) ?? []
-        let keep = [files.id] + Array(past.filter { $0 != files.id && install.plans[$0] != nil }.prefix(1))
-        let protected = Set(keep.compactMap { install.plans[$0] }.flatMap { $0.all.map(\.destination) })
-        for id in past where !keep.contains(id) {
+        let keep = riding ? [files.id] + Array(past.filter { $0 != files.id && install.plans[$0] != nil }.prefix(1)) : Array(past.prefix(2))
+        var retained = Set(keep)
+#if BROSTEIN_PACKAGED
+        // Fail closed on a damaged preferences file: never evict an unknown pin.
+        guard let pinned = try? Self.savedIDs(install) else { return }
+        retained.formUnion(pinned)
+#endif
+        let protected = Set(retained.compactMap { install.plans[$0] }.flatMap { $0.all.map(\.destination) })
+        for id in past + released where !retained.contains(id) {
             for file in install.plans[id]?.all ?? [] where !protected.contains(file.destination) {
                 let url = install.project.appendingPathComponent(file.destination)
                 if valid(file,url) != nil { try? fm.removeItem(at:url) }
@@ -160,6 +283,7 @@ final class CourseTransfer: @unchecked Sendable {
     func prepare(status:(String)->Void) throws {
         var initial = files.start
 #if BROSTEIN_PACKAGED
+        try reserve(Self.budgetMB(install),incoming:true)
         // Finish remote detail downloads before launch. Never depend on connectivity mid-ride.
         initial += files.groups.dropFirst().filter { install.remote.contains($0.sha256) }
 #endif
@@ -205,6 +329,9 @@ final class CourseTransfer: @unchecked Sendable {
     }
     func finish() {
         lock.lock(); stopped = true; lock.unlock()
+#if BROSTEIN_PACKAGED
+        pauseOffline(false)
+#endif
         running?.cancel()
         running = nil
         if let url = signal {

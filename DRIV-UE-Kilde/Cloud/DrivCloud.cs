@@ -91,7 +91,22 @@ public static class DrivCloud
         if(!Valid(id.profile) || string.IsNullOrWhiteSpace(id.nickname))throw new InvalidDataException();
         return id;
     }
-    internal static void EnterLocal(string name,string password,bool create){
+    static string OnceFile {get{return Path.Combine(State,"launcher-once");}}
+    // Clear only the exact local sign-in explicitly marked as temporary. If
+    // Unreal or another account has changed it meanwhile, respect that choice.
+    internal static void EndTemporaryLogin(){
+        if(!File.Exists(OnceFile))return;
+        using(Lock()){
+            if(!File.Exists(OnceFile))return;
+            Check(OnceFile);
+            if(File.Exists(ActiveFile)){
+                Check(ActiveFile);
+                if(File.ReadAllText(OnceFile)==Hash(File.ReadAllBytes(ActiveFile)))File.Delete(ActiveFile);
+            }
+            File.Delete(OnceFile);
+        }
+    }
+    internal static void EnterLocal(string name,string password,bool create,bool remember=true){
         if(!Regex.IsMatch(name,@"\A[\p{L}0-9_.-]{1,32}\z") || password.Length<8 || password.Length>128 ||
            password.IndexOfAny(new[]{'\r','\n'})>=0)throw new ApplicationException("Velg et kort brukernavn og 8–128 tegn i passordet.");
         using(Lock()){
@@ -117,7 +132,14 @@ public static class DrivCloud
                 Array.Clear(candidate,0,candidate.Length);
             }
             if(!Valid(local.profile))throw new InvalidDataException();
-            Seal(ActiveFile,new Identity{profile=local.profile,nickname=local.username},ProfileScope,true);
+            var identity=new Identity{profile=local.profile,nickname=local.username};
+            if(remember)Seal(ActiveFile,identity,ProfileScope,true);
+            else{
+                var encrypted=ProtectedData.Protect(Utf.GetBytes(Json.Serialize(identity)),Utf.GetBytes(ProfileScope),DataProtectionScope.CurrentUser);
+                var record=Utf.GetBytes(Convert.ToBase64String(encrypted));
+                Atomic(OnceFile,Utf.GetBytes(Hash(record)));
+                Atomic(ActiveFile,record);
+            }
         }
     }
     internal static Settings Config(){

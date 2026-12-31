@@ -40,7 +40,7 @@ internal sealed class Manifest
         if (!Trust.Verify(data, signature, Release.Anchor)) throw new InvalidDataException("Ugyldig signatur");
         var manifest = new JavaScriptSerializer().Deserialize<Manifest>(new UTF8Encoding(false, true).GetString(data));
         if (manifest.schema != 1 || manifest.bootstrap != 1 || manifest.id != "driv.windows" ||
-            manifest.platform != "win-x64" || (manifest.channel != "stable" && manifest.channel != "beta") ||
+            manifest.platform != "win-x64" || (manifest.channel != "stable" && manifest.channel != "beta" && manifest.channel != "development") ||
             manifest.files == null || manifest.files.Length > 10000 ||
             manifest.dependencies == null || !manifest.dependencies.SequenceEqual(new []{"netfx48"}) ||
             new Version(manifest.version).Revision < 0)

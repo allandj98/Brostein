@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-private let mint = Color(red:0.53,green:0.94,blue:0.79)
+private let mint = Color(red:0.78,green:0.99,blue:0.20)
 private let night = Color(red:0.038,green:0.082,blue:0.132)
 
 private struct SetupView: View {
@@ -24,11 +24,111 @@ private struct SetupView: View {
     @State private var installation: Installation?
     @State private var loading = false
     @State private var selected = "tryvann"
+#if BROSTEIN_PACKAGED
+    @AppStorage("brostein.lastCourse") private var lastCourse = "tryvann"
+    @State private var saved = Set<String>()
+    @State private var country = ""
+    @State private var offlineTransfer: CourseTransfer?
+    @State private var downloadPaused = false
+    @State private var budget = 1024
+    @State private var usage = 0
+    private func measureStorage(_ app:Installation) {
+        DispatchQueue.global(qos:.utility).async {
+            let mb = CourseTransfer.usageMB(app)
+            let cap = CourseTransfer.budgetMB(app)
+            DispatchQueue.main.async { usage = mb; budget = cap }
+        }
+    }
+    private func setLimit(_ mb:Int) {
+        guard !busy, !loading, let app = installation, let entry = route else { return }
+        loading = true
+        DispatchQueue.global(qos:.userInitiated).async {
+            do {
+                let transfer = try app.transfer(entry.id)
+                defer { transfer.finish() }
+                try transfer.setBudgetMB(mb)
+                DispatchQueue.main.async {
+                    budget = mb
+                    loading = false
+                    message = "Rutekart kan bruke opptil \(mb) MB."
+                    measureStorage(app)
+                }
+            } catch {
+                DispatchQueue.main.async { loading = false; message = error.localizedDescription; measureStorage(app) }
+            }
+        }
+    }
+    private var storageControls:some View {
+        VStack(alignment:.leading,spacing:6) {
+            HStack {
+                Picker("Rutelager",selection:Binding(get:{ budget },set:setLimit)) {
+                    ForEach(CourseTransfer.limits,id:\.self) { mb in Text("\(mb) MB").tag(mb) }
+                }.frame(maxWidth:230).disabled(loading || busy)
+                Text("\(usage) MB brukt").foregroundStyle(.secondary)
+            }
+            ProgressView(value:Double(min(usage,budget)),total:Double(budget)).tint(mint)
+            Text("Offline-ruter beholdes. De to siste turene deler kart når det er plass.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var countries:[String] {
+        let order = ["Norge","Frankrike","Spania","Belgia"]
+        return Set(routes.map(\.country)).sorted { a,b in
+            let i = order.firstIndex(of:a) ?? 99, j = order.firstIndex(of:b) ?? 99
+            return i == j ? a < b : i < j
+        }
+    }
+    private func pinRoute() {
+        guard !busy, !loading, let app = installation, let entry = route else { return }
+        let enable = !saved.contains(entry.id)
+        loading = true
+        message = enable ? "Laster ned \(entry.title) …" : "Oppdaterer nedlastinger …"
+        DispatchQueue.global(qos:.userInitiated).async {
+            do {
+                let transfer = try app.transfer(entry.id)
+                defer { transfer.finish() }
+                if enable { DispatchQueue.main.async { offlineTransfer = transfer } }
+                try transfer.keepOffline(enable) { line in DispatchQueue.main.async { message = line } }
+                let ids = try CourseTransfer.savedIDs(app)
+                DispatchQueue.main.async {
+                    offlineTransfer = nil
+                    downloadPaused = false
+                    measureStorage(app)
+                    saved = ids
+                    loading = false
+                    message = enable ? "\(entry.title) er lagret for bruk uten nett." : "Ruten følger vanlig opprydding."
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    offlineTransfer = nil
+                    downloadPaused = false
+                    measureStorage(app)
+                    loading = false
+                    message = error.localizedDescription
+                }
+            }
+        }
+    }
+#endif
     @State private var search = ""
     private var routes:[Route] { installation?.snapshot.manifest.routes ?? [] }
     private var route: Route? { routes.first(where: { $0.id == selected }) }
     private var filtered:[Route] {
-        routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
+        let matches = routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
+#if BROSTEIN_PACKAGED
+        let order = countries
+        return matches.filter { country.isEmpty || $0.country == country }.sorted { a,b in
+            if a.country != b.country { return (order.firstIndex(of:a.country) ?? 99) < (order.firstIndex(of:b.country) ?? 99) }
+            if a.region != b.region {
+                if a.region == "Oslo" || b.region == "Oslo" { return a.region == "Oslo" }
+                return a.region.localizedStandardCompare(b.region) == .orderedAscending
+            }
+            if a.distance_m != b.distance_m { return a.distance_m > b.distance_m }
+            return a.id < b.id
+        }
+#else
+        return matches
+#endif
     }
 #if BROSTEIN_PACKAGED
     private var ready: Bool { !busy && !loading && route != nil && (trainer.active || manual) }
@@ -56,9 +156,14 @@ private struct SetupView: View {
                 let app = try Installation.prepare { line in DispatchQueue.main.async { message = line } }
                 DispatchQueue.main.async {
                     installation = app
+#if BROSTEIN_PACKAGED
+                    measureStorage(app)
+                    saved = (try? CourseTransfer.savedIDs(app)) ?? []
+                    if app.plans[lastCourse] != nil { selected = lastCourse }
+#endif
                     loading = false
 #if BROSTEIN_PACKAGED
-                    message = app.remote.isEmpty ? "\(routes.count) ruter · tilgjengelig uten nett." : "Tryvann er inkludert. Andre kart hentes ved start. De to siste rutene beholdes."
+                    message = app.remote.isEmpty ? "\(routes.count) ruter · tilgjengelig uten nett." : "Tryvann er inkludert. Andre kart hentes ved start."
 #else
                     message = app.snapshot.offline ? "Frakoblet · velg en nylig brukt rute." : "19 ruter · kartet hentes når du starter turen."
 #endif
@@ -101,6 +206,7 @@ private struct SetupView: View {
                             content.finish()
                             finish(ride,issue)
                         }
+                        lastCourse = chosen.id
                         message = title + " · Beveg musen eller trykk Esc for å avslutte turen."
                     } catch {
                         content.finish()
@@ -135,15 +241,46 @@ private struct SetupView: View {
                 result = (ride.diary == nil ? "Gjestetur · Ikke lagret · " : "Lagret på Mac · ") + ride.result.summary
             }
         } catch { result = "Kunne ikke lagre turen på Mac-en." }
+#if BROSTEIN_PACKAGED
+        if let app = installation { measureStorage(app) }
+#endif
         message = issue ?? result
         busy = false
         session = nil
     }
 
+    private func routeButton(_ r:Route) -> some View {
+        let summary = "\(r.region)   ·   \(distance(r))   ·   \(r.ascent_m) hm"
+        return Button { selected = r.id } label: {
+            VStack(alignment:.leading,spacing:4) {
+                HStack {
+                    Text(r.title).font(.headline).lineLimit(1)
+#if BROSTEIN_PACKAGED
+                    if saved.contains(r.id) { Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint) }
+#endif
+                }
+                Text(verbatim: summary)
+                    .font(.caption).opacity(0.8)
+            }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
+                .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
+                .foregroundStyle(r.id == selected ? mint : Color.white)
+        }.buttonStyle(.plain).disabled(busy || loading)
+    }
     private var list: some View {
         VStack(alignment:.leading,spacing:14) {
 #if BROSTEIN_PACKAGED
-            Text("BROSTEIN").font(.largeTitle.bold().italic())
+            HStack {
+                Text("BROSTEIN").font(.largeTitle.bold().italic())
+                Spacer()
+                Text("0.5.0").font(.caption.monospaced()).foregroundStyle(mint)
+            }
+            Picker("Land", selection:$country) {
+                Text("Alle land").tag("")
+                ForEach(countries,id:\.self) { name in Text(name).tag(name) }
+            }.disabled(busy || loading).onChange(of:country) { _ in
+                search = ""
+                if let first = filtered.first { selected = first.id }
+            }
 #else
             HStack {
                 Text("DRIV").font(.system(size:34,weight:.black,design:.rounded).italic()).tracking(1)
@@ -156,15 +293,7 @@ private struct SetupView: View {
             ScrollView {
                 LazyVStack(spacing:4) {
                     ForEach(filtered) { r in
-                        Button { selected = r.id } label: {
-                            VStack(alignment:.leading,spacing:4) {
-                                Text(r.title).font(.headline).lineLimit(1)
-                                Text(r.region+"   ·   "+distance(r)+"   ·   "+String(r.ascent_m)+" hm")
-                                    .font(.caption).opacity(0.8)
-                            }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
-                                .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
-                                .foregroundStyle(r.id == selected ? mint : Color.white)
-                        }.buttonStyle(.plain).disabled(busy)
+                        routeButton(r)
                     }
                 }
             }
@@ -198,7 +327,7 @@ private struct SetupView: View {
             }
             LinearGradient(colors:[.clear,.black.opacity(0.87)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:5) {
-                Text(route.region.uppercased()+"   /   "+distance(route)+"   /   \(route.ascent_m) hm")
+                Text(verbatim:"\(route.region.uppercased())   /   \(distance(route))   /   \(route.ascent_m) hm")
                     .font(.caption.bold()).tracking(1.2).foregroundStyle(mint)
                 Text(route.title).font(.system(size:30,weight:.bold))
             }.padding(20)
@@ -246,8 +375,9 @@ private struct SetupView: View {
                         if trainer.heartRate > 0 { Text("\(trainer.heartRate) bpm") }
                     }.font(.title2.bold().monospacedDigit())
                 }
-                Text("FTMS og Cycling Power · DRIV leser watt. Juster motstanden separat.")
+                Text("FTMS og Cycling Power · Brostein leser watt. Juster motstanden separat.")
                     .font(.caption).foregroundStyle(.secondary)
+                TrainerSensorPanel(trainer:trainer).disabled(busy || loading)
             }
         }.padding(16).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
     }
@@ -270,8 +400,20 @@ private struct SetupView: View {
                 }
 #endif
                 Spacer()
+#if BROSTEIN_PACKAGED
+                if let transfer = offlineTransfer {
+                    Button(downloadPaused ? "Fortsett" : "Pause") {
+                        downloadPaused.toggle()
+                        transfer.pauseOffline(downloadPaused)
+                    }.help("Pauser når gjeldende fil er ferdig.")
+                    Button("Avbryt") { transfer.finish() }
+                } else if let app = installation, !app.remote.isEmpty {
+                    Button(saved.contains(selected) ? "Fjern fra offline" : "Last ned for offline bruk",action:pinRoute)
+                        .disabled(loading || busy || route == nil)
+                }
+#endif
                 Button(action:launch) {
-                    Label(busy ? "Tur aktiv" : "Start tur",systemImage:"play.fill").font(.headline)
+                    Label(busy ? "Tur aktiv" : "Start Brostein",systemImage:"play.fill").font(.headline)
                         .padding(.vertical,12).padding(.horizontal,28).foregroundStyle(night)
                         .background(mint,in:Capsule())
                 }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.45).keyboardShortcut(.defaultAction)
@@ -286,11 +428,19 @@ private struct SetupView: View {
                     if let route = route {
                         header(route)
                         if let plan = installation?.plans[route.id] {
+#if BROSTEIN_PACKAGED
+                            let extra = plan.groups.dropFirst().filter { installation?.remote.contains($0.sha256) == true }
+                            let beforeStart = plan.startBytes + extra.reduce(0) { $0 + $1.size }
+                            let mb = String(format:"%.1f",Double(beforeStart)/1_000_000).replacingOccurrences(of:".",with:",")
+                            Text("Kart før start   ·   Opptil \(mb) MB").font(.callout.bold()).foregroundStyle(mint)
+                            storageControls
+#else
                             let mb = String(format:"%.1f",Double(plan.startBytes)/1_000_000).replacingOccurrences(of:".",with:",")
                             Text((plan.groups.isEmpty ? "Kart ved start" : "Strømmer detaljer underveis") + "   ·   Opptil \(mb) MB før start")
                                 .font(.callout.bold()).foregroundStyle(mint)
                             Text("De to siste rutene beholdes på Mac-en. Felles kart brukes om igjen.")
                                 .font(.caption).foregroundStyle(.secondary)
+#endif
                         }
                         Text(route.description).font(.body).foregroundStyle(.secondary)
                     } else {
@@ -312,7 +462,9 @@ private struct SetupView: View {
                 }
             }
 #endif
-        .onAppear(perform:prepare)
+        .onAppear { trainer.setProfile(account.profileID); prepare() }
+        .onChange(of:account.profileID) { id in trainer.setProfile(id) }
+        .onChange(of:manual) { value in if value && !busy { trainer.disconnect() } }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             try? session?.end(normal:false)
             trainer.disconnect()

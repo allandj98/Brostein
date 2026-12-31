@@ -5,9 +5,9 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [Parameter(Mandatory)][string]$PrivateKey,
     [Parameter(Mandatory)][version]$Version,
-    [ValidateSet('stable','beta')][string]$Channel='beta',
+    [ValidateSet('stable','beta','development')][string]$Channel='beta',
     [version]$Minimum='0.4.0.0',
-    [version]$Maximum='0.4.65534.65534',
+    [version]$Maximum='0.5.65534.65534',
     [Parameter(Mandatory)][string]$Notes
 )
 $ErrorActionPreference='Stop'

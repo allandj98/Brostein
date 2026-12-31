@@ -13,11 +13,14 @@ partial class Driv {
         DrivSensor.Disconnect();
         Puls.Disconnect();
         RideBars.Disconnect();
+        Meter.Disconnect();Crank.Disconnect();
     }
     void ScanDevices(string channel,bool restart){
         RideBars.UnrealInput=true;
         if(!sensor)throw new InvalidOperationException("Velg Bluetooth for å koble til.");
         bool all=channel==""||channel=="all";
+        if((all||channel=="meter")&&!Meter.Busy)Meter.Scan();
+        if((all||channel=="crank")&&!Crank.Busy)Crank.Scan();
         if((all||channel=="trainer")&&!DrivSensor.Paired){
             if(!DrivSensor.Busy){restartTrainer=false;DrivSensor.Scan();}
             else if(restart&&DrivSensor.Devices.Length>0){restartTrainer=true;DrivSensor.Disconnect();}
@@ -47,11 +50,16 @@ partial class Driv {
             if(!sensor||parts.Length!=2||!int.TryParse(parts[1],out index)||index<0)
                 throw new InvalidDataException("Ugyldig enhet.");
             if(parts[0]=="trainer"&&index<DrivSensor.Devices.Length)DrivSensor.Select(index+1);
+            else if(parts[0]=="meter"&&index<Meter.Devices.Length)Meter.Select(index);
+            else if(parts[0]=="crank"&&index<Crank.Devices.Length)Crank.Select(index);
             else if(parts[0]=="heart"&&index<Puls.Devices.Length)Puls.Select(index);
             else if(parts[0]=="bars"&&index<RideBars.Devices.Length)RideBars.Select(index);
             else throw new InvalidDataException("Enheten er ikke lenger tilgjengelig.");
             return true;
         case "disconnect":
+            RememberDevice(value,0);
+            if(value=="meter"){Meter.Disconnect();return true;}
+            if(value=="crank"){Crank.Disconnect();return true;}
             if(value=="trainer"){restartTrainer=false;DrivSensor.Disconnect();}
             else if(value=="heart")Puls.Disconnect();
             else if(value=="bars")RideBars.Disconnect();
@@ -78,11 +86,17 @@ partial class Driv {
     }
     void SensorState(Dictionary<string,object> d){
         if(sensor&&restartTrainer&&!DrivSensor.Busy){restartTrainer=false;DrivSensor.Scan();}
+        RestorePairedDevices();
         d["mode"]=!chosen?"":sensor?"bluetooth":"manual";
-        d["watts"]=manualWatts;d["live"]=sensor&&DrivSensor.Live;
+        d["watts"]=manualWatts;d["live"]=sensor&&PowerReady;
         d["hr"]=sensor?DrivSensor.Bpm:0;
-        d["power"]=sensor&&DrivSensor.Live?DrivSensor.Watts:0;
-        d["cadence"]=sensor&&DrivSensor.HasCadence?DrivSensor.Rpm:0;
+        d["power"]=sensor&&PowerReady?(Meter.Selected==0?DrivSensor.Watts:Meter.Watts):0;
+        int cadence=CyclingSensor.CurrentRpm(DrivSensor.HasCadence?DrivSensor.Rpm:-1);
+        d["cadence"]=sensor?Math.Max(0,cadence):0;
+        d["hasCadence"]=sensor&&cadence>=0;
+        d["meter"]=Meter.Name;d["crank"]=Crank.Name;
+        d["meterError"]=Meter.Error;d["crankError"]=Crank.Error;
+        d["meterOnly"]=Meter.Selected!=0&&!DrivSensor.Paired;
         d["trainer"]=DrivSensor.Paired?DrivSensor.Name:"";
         d["heart"]=Puls.Paired?Puls.Name:"";
         d["bars"]=RideBars.Paired?RideBars.Name:"";
@@ -105,10 +119,12 @@ partial class Driv {
             if(connected!="")devices.Add(new{type,id="connected",name=connected,connected=true});
         };
         add("trainer",DrivSensor.Devices,(string)d["trainer"]);
+        add("meter",Meter.Devices,Meter.Name);
+        add("crank",Crank.Devices,Crank.Name);
         add("heart",Puls.Devices,(string)d["heart"]);
         add("bars",RideBars.Devices,(string)d["bars"]);
         d["devices"]=devices;
-        d["scan"]=sensor&&((DrivSensor.Busy&&!DrivSensor.Paired&&DrivSensor.Devices.Length==0)||
+        d["scan"]=sensor&&((Meter.Busy&&!Meter.Paired)||(Crank.Busy&&!Crank.Paired)||(DrivSensor.Busy&&!DrivSensor.Paired&&DrivSensor.Devices.Length==0)||
             (Puls.Busy&&!Puls.Paired&&Puls.Devices.Length==0)||(RideBars.Busy&&!RideBars.Paired&&RideBars.Devices.Length==0));
     }
 }

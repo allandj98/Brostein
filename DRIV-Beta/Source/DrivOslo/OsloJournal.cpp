@@ -38,7 +38,7 @@ static FString Time(double T){const int S=FMath::RoundToInt32(T);return FString:
 void FOsloJournal::Init(ADrivPawn& P,const FString& Id){
     if(P.bBatchPhotos || OsloTimes::Test(P))return;
     Enabled=true; Course=Id;
-    Eligible=P.Session.IsOpen();
+    Eligible=P.Session.IsOpen() && P.Session.bTrainer && P.bSensorOnly;
     const FDateTime Now=FDateTime::Now();
     Today=Now.ToString(TEXT("%Y%m%d"));
     Week=(Now-FTimespan::FromDays(int32(Now.GetDayOfWeek()))).ToString(TEXT("%Y%m%d"));
@@ -65,9 +65,8 @@ void FOsloJournal::Init(ADrivPawn& P,const FString& Id){
     }
     if(!P.bFree)Trace.Add(0.);
     if(!Eligible)return;
-    // Manual power and sensor rides get independent personal bests. All
-    // files live in the current profile (including the temporary guest).
-    Directory=FPaths::GetPath(P.Session.File)/TEXT("Oslo")/(P.bSensorOnly?TEXT("Rulle"):TEXT("Manuell"));
+    // Preserve old test files but never load or update them as records.
+    Directory=FPaths::GetPath(P.Session.File)/TEXT("Oslo")/TEXT("Rulle");
     IFileManager::Get().MakeDirectory(*Directory,true);
     // Keep the original Enebakk record key when removing its group event.
     Key=Directory/(Course+(P.Session.bGravel?TEXT("-grus"):TEXT("-vei"))+FString::FromInt(P.bEnebakk?5:P.CityEvent));

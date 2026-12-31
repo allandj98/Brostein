@@ -87,16 +87,16 @@ struct FNetwork47 {
    if(T.Began<0. && Old<=T.A && S>=T.A){
     T.Began=Sec-Dt*(S-T.A)/(S-Old);
     T.PB=0.;
-    for(const auto& Prev:Times)if(Prev.Key==T.Key && Prev.Result>0. && (T.PB<=0. || T.PB>Prev.Result))T.PB=Prev.Result;
+    if(Ranked)for(const auto& Prev:Times)if(Prev.Key==T.Key && Prev.Result>0. && (T.PB<=0. || T.PB>Prev.Result))T.PB=Prev.Result;
     FString Raw;
-    if(!File.IsEmpty() && FFileHelper::LoadFileToString(Raw,*Record)){
+    if(Ranked && !File.IsEmpty() && FFileHelper::LoadFileToString(Raw,*Record)){
      const double Personal=FCString::Atod(*Raw);
      if(Personal>0. && (T.PB<=0. || Personal<T.PB))T.PB=Personal;
     }
    }
    if(T.Began>=0. && Old<T.B && S>=T.B){
     T.Result=Sec-Dt*(S-T.B)/(S-Old)-T.Began;
-    const bool Best=T.PB<=0. || T.Result<T.PB;
+    const bool Best=Ranked && (T.PB<=0. || T.Result<T.PB);
     if(Best && CanSave && !File.IsEmpty()){
      FFileHelper::SaveStringToFile(FString::Printf(TEXT("%.3f"),T.Result),*Record,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }

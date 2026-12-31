@@ -170,7 +170,7 @@ void ADrivPawn::BeginPlay()
     // Only Hamar's scripted encounter or a live session needs secondary meshes.
     int32 RoomPort=0;
     const int32 Slots=bHamar?FDrivRiders::Count:
-        ((OnRates() || IsTryvann()) && FParse::Value(FCommandLine::Get(),TEXT("DrivGroupPort="),RoomPort)?FDrivGroupRide::MaxPeers:0);
+        (!bFree && FParse::Value(FCommandLine::Get(),TEXT("DrivGroupPort="),RoomPort)?FDrivGroupRide::MaxPeers:0);
     for (int32 J=0;J<Slots;++J)
     {
         UProceduralMeshComponent* Other=NewObject<UProceduralMeshComponent>(this);
@@ -255,8 +255,8 @@ void ADrivPawn::BeginPlay()
         Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre Brostein-vinduer og start igjen."));
         return;
     }
-    if (!bBatchPhotos && !bShowcase && !bSensorCheck && !Session.bCheck && !Session.bStreetDemo && (OnRates() || IsTryvann()) &&
-        !GroupRide.Open(OnRates() || Path[0].Equals(Path.Last(),.01)))
+    if (!bBatchPhotos && !bShowcase && !bSensorCheck && !Session.bCheck && !Session.bStreetDemo && !bFree &&
+        !GroupRide.Open(bTrack || IsOsloLoop()))
     {
         Session.Fail(TEXT("Kunne ikke koble til fellesturen. Åpne turen på nytt."));
         return;
@@ -594,6 +594,7 @@ void ADrivPawn::Pose()
     Lean.Roll=bTrack ? FMath::Clamp(Bank,-48.,0.)+DrivBalance::SwayDegrees(Phase,Rise,LoadBlend) :
         DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Phase,Rise,LoadBlend);
     Rider->SetWorldLocationAndRotation(Base,Lean);
+    UpdateHeadlamp(Base,Lean);
     PoseRival();
     if(InSpain())PoseCalpeCamp();
     if(InNetwork())NetworkMotion();

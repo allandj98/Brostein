@@ -466,17 +466,24 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     if(Gallery.Zoom)Gallery.Enlarge(D,Txt(O,TEXT("title")));
 }
 void SDrivLobby::PaintDevices(FInk& D)const{
+    const bool En=English(),MeterOnly=Yes(Data,TEXT("meterOnly"));
     D.Label(54,144,TEXT("Koble til utstyr"),43,Paper,2);
     D.Button(1157,122,224,49,TEXT("Bruk manuell watt"),TEXT("home"));
     D.Block(53,208,663,536);
     D.Label(85,252,Yes(Data,TEXT("scan"))?TEXT("Søker etter enheter …"):TEXT("Bluetooth"),24,Paper,1);
     D.Button(544,232,140,42,TEXT("Søk på nytt"),TEXT("scan"),2,16);
     const auto& List=Items(Data,TEXT("devices"));
-    for(int j=0;j<5 && List.IsValidIndex(Offset+j);++j){
-        Obj O=List[Offset+j]->AsObject();FString Type=Txt(O,TEXT("type"));
+    const int32 Top=FMath::Clamp(Offset,0,FMath::Max(0,List.Num()-5));
+    for(int j=0;j<5 && List.IsValidIndex(Top+j);++j){
+        Obj O=List[Top+j]->AsObject();FString Type=Txt(O,TEXT("type"));
         float Y=291+j*75;bool On=Yes(O,TEXT("connected"));
         D.Box(75,Y,619,69,Panel,11);
-        D.Label(93,Y+20,Device(Type),14,On?Mint:Blue,1);
+        if(Type==TEXT("meter") || Type==TEXT("crank") || Type==TEXT("trainer")){
+            const TCHAR* Role=Type==TEXT("meter")?(En?TEXT("POWER METER"):TEXT("WATTMÅLER")):
+                Type==TEXT("crank")?(En?TEXT("CADENCE"):TEXT("KADENS")):
+                (En?TEXT("TRAINER  /  FTMS"):TEXT("RULLE  /  FTMS"));
+            D.RawLabel(93,Y+20,Role,14,On?Mint:Blue,1);
+        }else D.Label(93,Y+20,Device(Type),14,On?Mint:Blue,1);
         D.RawLabel(93,Y+45,Txt(O,TEXT("name")),18,Paper,1,431);
         D.Button(550,Y+13,128,43,On?TEXT("Koble fra"):TEXT("Koble til"),On?TEXT("disconnect:")+Type:TEXT("connect:")+Type+TEXT(":")+Txt(O,TEXT("id")),On?0:1,16);
     }
@@ -484,32 +491,34 @@ void SDrivLobby::PaintDevices(FInk& D)const{
         D.Label(85,347,TEXT("Tråkk noen sekunder for å vekke rulla."),20,Paper,1);
         D.Label(85,389,TEXT("Lukk andre apper som er koblet til utstyret."),17,Muted);
         int j=0;
-        for(const TCHAR* Key:{TEXT("trainerError"),TEXT("heartError"),TEXT("barsError")})
+        for(const TCHAR* Key:{TEXT("trainerError"),TEXT("heartError"),TEXT("barsError"),TEXT("meterError"),TEXT("crankError")})
             D.Label(85,460+45*j++,Txt(Data,Key),16,Gold,0,586);
     }
-    D.Label(85,698,TEXT("Pulsbelte og girknapper er valgfritt."),16,Muted);
+    D.RawLabel(85,698,En?TEXT("Disconnect to forget a saved device."):TEXT("Koble fra for å glemme en lagret enhet."),16,Muted,0,474);
     if(List.Num()>5){
         D.Button(580,679,43,38,TEXT("↑"),TEXT("scroll:-5"));
         D.Button(635,679,43,38,TEXT("↓"),TEXT("scroll:5"));
     }
     D.Block(736,208,652,536);
     bool RollerReady=Yes(Data,TEXT("live"));
-    D.Label(771,253,RollerReady?TEXT("Rulla er klar"):TEXT("Venter på watt"),24,RollerReady?Mint:Paper,1);
+    D.RawLabel(771,253,RollerReady?(En?TEXT("Power ready"):TEXT("Watt er klar")):
+        (En?TEXT("Waiting for power"):TEXT("Venter på watt")),24,RollerReady?Mint:Paper,1,280);
+    D.RawLabel(1348,253,Txt(Data,TEXT("meter")).IsEmpty()?Txt(Data,TEXT("trainer")):Txt(Data,TEXT("meter")),16,Muted,1,292,2);
     int j=0;
     for(const auto* Key:{TEXT("power"),TEXT("cadence"),TEXT("hr")}){
         const TCHAR* Stats[]={TEXT("WATT"),TEXT("RPM"),TEXT("PULS")};
-        D.Statistic(771+j*194,310,Stats[j],Num(Data,Key)>0||(!j&&RollerReady)?I(int(Num(Data,Key))):TEXT("–"),175,Paper,34);++j;
+        D.Statistic(771+j*194,310,Stats[j],Num(Data,Key)>0||(!j&&RollerReady)||(j==1&&Yes(Data,TEXT("hasCadence")))?I(int(Num(Data,Key))):TEXT("–"),175,Paper,34);++j;
     }
-    const bool En=English();
     const auto& T=U2Trainer::Get();
-    const bool ReadOnly=Num(Data,TEXT("grade"),100.)<=0.;
+    const bool ReadOnly=MeterOnly || Num(Data,TEXT("grade"),100.)<=0.;
     D.RawLabel(771,383,En?TEXT("TRAINER MODE"):TEXT("RULLEMOTSTAND"),15,Muted,1);
     D.Button(771,403,165,43,TEXT("Kun målinger"),TEXT("grade:0"),ReadOnly?1:0,16);
     D.RawButton(945,403,212,43,FString(En?TEXT("Natural   "):TEXT("Naturlig   "))+I(T.Difficulty)+TEXT(" %"),
         TEXT("ucpick:0"),!ReadOnly&&!T.Erg?1:0,17);
     D.RawButton(1166,403,183,43,TEXT("ERG   ")+I(T.Target)+TEXT(" W"),TEXT("ucpick:1"),!ReadOnly&&T.Erg?1:0,17);
     const bool Unsupported=RollerReady && !ReadOnly && !Yes(Data,T.Erg?TEXT("canErg"):TEXT("canSim"));
-    if(Unsupported)D.RawLabel(771,470,En?TEXT("This trainer cannot control the selected mode."):TEXT("Rulla støtter ikke styring i valgt modus."),15,Gold,1,578);
+    if(MeterOnly)D.RawLabel(771,470,En?TEXT("Connect an FTMS trainer for resistance control."):TEXT("Koble til en FTMS-rulle for å styre motstanden."),15,Muted,0,578);
+    else if(Unsupported)D.RawLabel(771,470,En?TEXT("This trainer cannot control the selected mode."):TEXT("Rulla støtter ikke styring i valgt modus."),15,Gold,1,578);
     else if(!Txt(Data,TEXT("gradeStatus")).IsEmpty())D.Label(771,470,Txt(Data,TEXT("gradeStatus")),15,Muted,0,578);
     else D.RawLabel(771,470,ReadOnly?(En?TEXT("Power readings only."):TEXT("Rulla sender bare målinger.")):
         T.Erg?(En?TEXT("ERG keeps your power steady."):TEXT("ERG holder målwatten.")):
@@ -518,11 +527,13 @@ void SDrivLobby::PaintDevices(FInk& D)const{
     D.Button(911,495,56,44,TEXT("−"),TEXT("gear:-1"));
     D.Button(978,495,56,44,TEXT("+"),TEXT("gear:1"));
     D.RawButton(1051,495,298,44,En?TEXT("F4   Trainer and controls"):TEXT("F4   Bakker, watt og styre"),TEXT("u2control"),2,16);
-    D.Label(771,580,Txt(Data,TEXT("barsStatus")),16,Muted,0,560);
+    D.RawLabel(771,568,En?TEXT("Separate power and cadence sensors override trainer readings."):
+        TEXT("Egen wattmåler og kadenssensor har prioritet over rulla."),16,Muted,0,578);
+    D.Label(771,593,Txt(Data,TEXT("barsStatus")),15,Muted,0,576);
     if(AwaitDevice){
         D.Label(771,616,Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("title")),17,Blue,1,545);
-        D.Button(771,650,578,59,RollerReady?(PendingSetup==TEXT("resume")?(English()?TEXT("Resume ride"):TEXT("Fortsett økt")):TEXT("Start tur")):TEXT("Venter på signal fra rulla"),RollerReady?TEXT("readysetup"):TEXT(""),1,21);
-    }else D.Button(771,650,578,59,RollerReady?TEXT("Velg rute"):TEXT("Venter på signal fra rulla"),RollerReady?TEXT("routes"):TEXT(""),1,21);
+        D.Button(771,650,578,59,RollerReady?(PendingSetup==TEXT("resume")?(English()?TEXT("Resume ride"):TEXT("Fortsett økt")):TEXT("Start tur")):TEXT("Venter på watt"),RollerReady?TEXT("readysetup"):TEXT(""),1,21);
+    }else D.Button(771,650,578,59,RollerReady?TEXT("Velg rute"):TEXT("Venter på watt"),RollerReady?TEXT("routes"):TEXT(""),1,21);
 }
 void SDrivLobby::PaintGroups(FInk& D)const{
     D.Label(54,144,TEXT("Fellesturer"),43,Paper,2);
