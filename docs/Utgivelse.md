@@ -34,3 +34,39 @@ git ls-remote --tags https://github.com/actions/checkout.git 'refs/tags/v7.0.1' 
 ~~~
 
 For en annotert tagg bruker du commit-ID-en fra linjen med `^{}`. Se gjennom endringene, oppdater versjonskommentaren og kjør PR-testene før fletting. Publiseringsjobber skal fortsatt bare kjøre ved en planlagt utgivelse.
+
+## Forslag til Windows-prøve før automatisering (#38 og #40)
+
+Start med ett manuelt utløst testbygg fra en gjennomgått commit. Avklar først utgiver, distribusjonskanal, versjon, tagg og hvem som godkjenner delingen med Allan. Ingen av forslagene under aktiverer en byggemaskin, krever kjøp eller endrer grenbeskyttelsen.
+
+### Hva må være grønt?
+
+Prøv først dagens PR-tester på de neste utgavene. Registrer ventetid og feil som skyldes testmiljøet. Foreslå Node, Python, nettleser og Windows-tjeneste som felles krav når de kjører stabilt. Krev C++-testen for endringer som påvirker spillet. Sjekk at jobben faktisk starter for de aktuelle filene før den blir obligatorisk. En betinget jobb som aldri starter kan ellers stanse en dokumentasjonsendring. Behold [pakket Windows-test](Windows.md) separat før deling. CI alene dekker ikke grafikk, installasjon eller fysisk rulle.
+
+### Første byggemaskin
+
+- Bruk en isolert Windows-maskin med tilgang til riktig motor, Visual Studio, SDK og nødvendige prosjektressurser. Bekreft rett til å bruke motor og ressurser på maskinen og til å distribuere innholdet i den ferdige pakken. Ikke legg innholdet i byggeloggen.
+- Kjør bare godkjent commit på denne maskinen. Hold PR-kode og publiseringsrettigheter adskilt. Gi byggeren lesetilgang til kilde og skrivetilgang til et privat område for testpakker. Rydd arbeidsmappen mellom bygg. Signeringsnøkkelen skal ikke finnes på byggeren.
+- Logg minutter for fullbygg og ombygging, toppminne, diskbehov med tom og varm buffer, størrelse, overføring og tid brukt på feilretting. Test GPU og fysisk rulle på en egen test-PC.
+- Beregn månedskostnad som maskinleie eller avskrivning pluss strøm, betalte byggeminutter, lagring, trafikk, vedlikeholdstid og signering. For lagring bruker du pakkestørrelse ganger antall samtidige kopier. Unngå å telle maskintid to ganger. Sammenlign med manuell bygging ved samme antall utgivelser. Windows-målinger, antall bygg og priser mangler. Vent med innkjøp til disse er kjent.
+
+### Fra signering til kontroll på ren PC
+
+1. Utgiver godkjenner juridisk utgivernavn og forventet sertifikat via en separat, betrodd kanal. Utpek ansvarlige for tilgang, fornyelse og sperring. Begrens signering til godkjente filer og loggfør commit og kontrollsummer. Bruk beskyttet nøkkellager. Ingen nøkkel, passord eller sertifikatpakke i Git eller byggeartefakter.
+2. Signeringsansvarlig kontrollerer innholdet, signerer egne distribuerte programmer før pakking og signerer deretter installasjonsfilen med tidsstempel. Ved manglende tidsstempel stoppes deling. Beregn SHA-256 etter siste signering.
+3. En annen tester laster ned den endelige filen på en ren Windows-PC. Les signaturen før filen kjøres. Bruk faktisk filsti i PowerShell.
+
+~~~powershell
+$fil = Read-Host 'Sti til den nedlastede installasjonsfilen'
+$signatur = Get-AuthenticodeSignature -LiteralPath $fil
+if ($signatur.Status -ne 'Valid' -or -not $signatur.TimeStamperCertificate) {
+    throw 'Stopp. Kontroller signatur og tidsstempel.'
+}
+$signatur.SignerCertificate.Subject
+$signatur.SignerCertificate.Thumbprint
+(Get-FileHash -Algorithm SHA256 -LiteralPath $fil).Hash
+~~~
+
+4. Sammenlign utgiver, sertifikat og SHA-256 med den godkjente utgaven. Stopp ved avvik. Kontroller tidsstempelet i signaturdetaljene. Prøv installasjon, oppgradering med en kopi av en eldre syntetisk profil og tilbakeføring. Registrer versjon, hash, utgiver, signaturstatus, tidsstempel og testutfall. Hold private opplysninger utenfor rapporten.
+
+Windows-prøven og kontroll av en signert nedlasting gjenstår.
