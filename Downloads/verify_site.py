@@ -1,12 +1,9 @@
 """Check public Brostein downloads for Norwegian and English browser preferences."""
 import hashlib
-import io
 import json
-import plistlib
 import sys
 import urllib.parse
 import urllib.request
-import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -15,8 +12,8 @@ ORIGIN = SETTINGS["website"]
 PATHS = SETTINGS["paths"]
 DOWNLOADS = SETTINGS["downloads"]
 RELEASES = "https://github.com/allandj98/Brostein/releases/download/"
-LAUNCHERS = {"mac": "DRIV-Launcher-Mac.zip", "windows": "DRIV-Launcher-Windows.exe"}
-XCODE = "DRIV-Xcode.zip"
+LAUNCHERS = {"mac": "Brostein-Mac-f4ab80b.dmg", "windows": "DRIV-Launcher-Windows.exe"}
+MAC_SUM = "Brostein-Mac-f4ab80b.sha256"
 SUMS = "SHA256SUMS.txt"
 
 
@@ -85,76 +82,37 @@ def check_page(language):
         url = asset(platform, name)[0]
         if not any(href == url and platform in label.lower() for href, label in html.links):
             raise ValueError("Missing or mislabeled launcher for " + platform)
-        expected.update((url, asset(platform, SUMS)[0]))
-    expected.add(asset("mac", XCODE)[0])
+        expected.update((url, asset(platform, MAC_SUM if platform == "mac" else SUMS)[0]))
     # Compare complete URLs, including the owner, repository, tag and filename.
     actual = {url for url in links if urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]
-              in {*LAUNCHERS.values(), XCODE, SUMS}}
+              in {*LAUNCHERS.values(), MAC_SUM, SUMS, "DRIV-Xcode.zip", "DRIV-Launcher-Mac.zip"}}
     if actual != expected:
         raise ValueError("Stale or missing launcher, Xcode or checksum URL")
-    required = {
-        "https://www.unrealengine.com/download",
-        "https://developer.apple.com/xcode/resources/",
-        "https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine",
-        "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components",
-    }
-    if not required.issubset(links) or "Unreal Engine 5.9" not in page or "Metal Toolchain" not in page:
-        raise ValueError("Missing Mac requirements")
+    if "Gatekeeper" not in page or "Apple Silicon" not in page or any("developer.apple.com/xcode" in url for url in links):
+        raise ValueError("Check Mac requirements and Gatekeeper warning")
     if PATHS["play"] in links or any("DRIV-Nett.html" in href for href in links):
         raise ValueError("Unexpected browser game link")
     if PATHS["controls"] not in links:
         raise ValueError("Controls tab missing")
-    # This is a curated list, distinct from the 35 Mac and 50 Windows game routes.
-    if (len(set(html.rides)) != len(html.rides) or len(html.rides) < 25
+    if (len(set(html.rides)) != len(html.rides) or len(html.rides) != 50
             or not {"tryvann", "hamar-gasbu", "rvvblue", "calperates"}.issubset(html.rides)):
         raise ValueError("Incomplete or duplicate route cards")
     if len(set(html.photos)) < 12:
         raise ValueError("Missing featured photos")
-    print("PASS", language, "served", html.lang, "all five release URLs,", len(html.rides), "route cards")
+    print("PASS", language, "served", html.lang, "all four release URLs,", len(html.rides), "route cards")
     return set(html.photos)
-
-
-def check_mac(app_data, source_data):
-    root = "Brostein.app/Contents/"
-    with zipfile.ZipFile(io.BytesIO(app_data)) as app, zipfile.ZipFile(io.BytesIO(source_data)) as src:
-        if app.testzip() or src.testzip():
-            raise ValueError("Invalid Mac ZIP")
-        info = plistlib.loads(app.read(root + "Info.plist"))
-        if (info["CFBundleExecutable"] != "Brostein" or info["CFBundleIconFile"] != "Brostein.icns"
-                or app.getinfo(root + "MacOS/Brostein").file_size <= 0):
-            raise ValueError("Unexpected Mac application")
-        if not src.read("DRIV/DRIV.xcodeproj/project.pbxproj"):
-            raise ValueError("Missing Xcode project")
-        for name, magic in (("Tempo.png", b"\x89PNG\r\n\x1a\n"), ("Brostein.icns", b"icns"),
-                            ("project.json", b""), ("France.json", b"")):
-            data = app.read(root + "Resources/" + name)
-            if not data.startswith(magic) or data != src.read("DRIV/" + name):
-                raise ValueError("Unexpected Mac resource " + name)
-            if name == "project.json" and len(set(json.loads(data)["ids"])) != 19:
-                raise ValueError("Unexpected Mac route manifest")
-        base = set(json.loads(app.read(root + "Resources/project.json"))["ids"])
-        france = json.loads(app.read(root + "Resources/France.json"))
-        cards = france["cards"]
-        pkg = france["package"]
-        ids = [route["id"] for card in cards for route in card["routes"]]
-        if (len(cards) != 16 or any(not c["routes"] for c in cards) or
-                ids != pkg["ids"] or len(ids) != 28 or len(set(ids)) != 28 or base.intersection(ids) or
-                not all(i.startswith('fr-') for i in ids) or pkg["tag"] != "mac-ride-beta-5" or
-                pkg["sha256"] != "de1fbc4af885d2c6368050be9dc9f29ed22157d653152e1052aaf864bb6c8e17" or pkg["size"] != 177567570):
-            raise ValueError("Unexpected France catalog or project")
-    print("PASS Brostein.app, branding, Xcode, 35 routes and 12 France variants")
 
 
 def check_downloads():
     content = {}
     for platform, name in LAUNCHERS.items():
         checksums = {}
-        for filename in ([name, XCODE, SUMS] if platform == "mac" else [name, SUMS]):
+        for filename in (name, MAC_SUM if platform == "mac" else SUMS):
             url, size, digest = asset(platform, filename)
             data = fetch(url, size)
             if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError("Download does not match release " + platform + "/" + filename)
-            if filename == SUMS:
+            if filename in (SUMS, MAC_SUM):
                 lines = sorted(data.decode("ascii").splitlines())
                 if lines != sorted(h + "  " + f for f, h in checksums.items()):
                     raise ValueError("Incorrect checksum entries for " + platform)
@@ -166,7 +124,8 @@ def check_downloads():
     offset = int.from_bytes(exe[60:64], "little")
     if not exe.startswith(b"MZ") or exe[offset:offset+6] != b"PE\0\0\x64\x86":
         raise ValueError("Unexpected Windows x64 executable")
-    check_mac(content[LAUNCHERS["mac"]], content[XCODE])
+    if content[LAUNCHERS["mac"]][-512:-508] != b"koly":
+        raise ValueError("Unexpected Mac disk image")
 
 
 def main():

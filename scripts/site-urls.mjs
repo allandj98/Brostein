@@ -33,7 +33,7 @@ export function plan(dir, settings) {
   const claim = origin(settings.claimOrigin === undefined ? site : settings.claimOrigin) + paths.claim;
   const downloads = settings.downloads;
   const files = {
-    mac: ['DRIV-Launcher-Mac.zip', 'DRIV-Xcode.zip', 'SHA256SUMS.txt'],
+    mac: ['Brostein-Mac-f4ab80b.dmg', 'Brostein-Mac-f4ab80b.sha256'],
     windows: ['DRIV-Launcher-Windows.exe', 'SHA256SUMS.txt'],
   };
   for (const [platform, names] of Object.entries(files)) {
@@ -62,13 +62,12 @@ export function plan(dir, settings) {
   render('README.md', [
     [/(\[Åpne nettstedet\]\()[^)]+/gu, site + '/'],
     [/(\[spille i nettleseren\]\()[^)]+/gu, site + paths.play],
-    [/(\[Beta \d+\]\(https:\/\/github\.com\/allandj98\/Brostein\/releases\/tag\/)[^)]+/gu, downloads.mac.tag],
+    [/(\[Mac-pilot\]\(https:\/\/github\.com\/allandj98\/Brostein\/releases\/tag\/)[^)]+/gu, downloads.mac.tag],
   ]);
   render('Downloads/Streaming.md', [
-    [/(\[DRIV-Xcode\.zip\]\()[^)]+/g, download('mac', 'DRIV-Xcode.zip')],
-    [/(\[DRIV-Launcher-Mac\.zip\]\()[^)]+/g, download('mac', 'DRIV-Launcher-Mac.zip')],
+    [/(\[Brostein-Mac-[a-f0-9]+\.dmg\]\()[^)]+/g, download('mac', files.mac[0])],
     [/(\[DRIV-Launcher-Windows\.exe\]\()[^)]+/g, download('windows', 'DRIV-Launcher-Windows.exe')],
-    [/(\[Kontrollsummer for Mac\]\()[^)]+/g, download('mac', 'SHA256SUMS.txt')],
+    [/(\[Kontrollsummer for Mac\]\()[^)]+/g, download('mac', files.mac[1])],
     [/(\[Kontrollsummer for Windows\]\()[^)]+/g, download('windows', 'SHA256SUMS.txt')],
   ]);
   render(windows + 'Hub/HubInput.inl', [[/(FPlatformProcess::LaunchURL\(TEXT\(")[^"]+(?=")/g, site + paths.account]]);

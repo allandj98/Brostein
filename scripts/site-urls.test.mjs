@@ -42,7 +42,7 @@ test('two site moves and rollback preserve profile storage and the original file
   next.downloads.mac.tag = 'mac-test-4';
   apply(next);
   assert.ok(read(service).includes('"https://login.example.org/api/test"'));
-  assert.ok(read(guide).includes('/mac-test-4/DRIV-Xcode.zip'));
+  assert.ok(read(guide).includes('/mac-test-4/Brostein-Mac-f4ab80b.dmg'));
   assert.ok(read(guide).includes('/' + next.downloads.windows.tag + '/SHA256SUMS.txt'));
   apply(settings);
   for (const path of files) assert.equal(read(path), readFileSync(join(root, path), 'utf8'));
