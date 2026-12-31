@@ -40,3 +40,44 @@ if text.count(old_root) != 1 or text.count(fallback) != 1:
     raise ValueError("Unexpected Mac sensor directory check")
 bridge.write_text(text.replace(old_root, 'const char* Root = std::getenv("BROSTEIN_SENSOR_ROOT");')
                   .replace(fallback, 'if (!Root || !*Root) return -1;'))
+
+# Both packaged worlds use Swift's diary, without a Windows service session.
+here = Path(__file__).resolve().parent
+dock = (here.parents[1] / "DRIV-Beta/Source/DrivOslo/DrivDock.h").read_text()
+ui = (here / "Finish.inl").read_text()
+for prefix in ("", "Kong"):
+    folder = bridge.parent / prefix
+    for filename, source in (("DrivDock.h", dock), ("DrivDockUI.inl", ui)):
+        output = folder / (prefix + filename)
+        if not output.is_file():
+            raise ValueError(f"Missing player controls: {filename}")
+        output.write_text(re.sub(r"([AF]?)Driv(Dock|Pawn|Marine)", rf"\g<1>{prefix}Driv\2", source))
+    ride = folder / (prefix + "DrivRide.cpp")
+    original = ride.read_text()
+    gate = "Escape && Action!=EDock::Cancel && Session.IsOpen()"
+    if original.count(gate) != 1:
+        raise ValueError("Unexpected exit shortcut")
+    ride.write_text(original.replace(gate, f"Escape && Action!=EDock::Cancel && {prefix}DrivWindow::InRide(*this)"))
+
+# Render to the existing Swift window. Ordinary test launches without the
+# private surface continue to use native Unreal input and rendering.
+for name in ("BrosteinView.cpp", "BrosteinView.h"):
+    shutil.copyfile(here / name, bridge.parent / name)
+rules = bridge.parent / "DrivOslo.Build.cs"
+rules.write_text(rules.read_text().replace('"ApplicationCore"', '"ApplicationCore","RHI","RenderCore"'))
+for prefix in ("", "Kong"):
+    folder = bridge.parent / prefix
+    for part in ("Ride.cpp", "Window.h", "HUD.cpp", "DockUI.inl", "PausePanel.inl"):
+        target = folder / (prefix + "Driv" + part)
+        source = target.read_text()
+        if part == "Window.h":
+            source = source.replace('#pragma once', '#pragma once\n#include "BrosteinView.h"')
+            source = source.replace("if (Button==EButton::Display)", "if (Button==EButton::Display && !BrosteinView::Fullscreen())")
+        if part == "Ride.cpp":
+            source = source.replace("Super::Tick(DeltaTime);", "Super::Tick(DeltaTime);\n    BrosteinView::Tick();")
+        if part == "PausePanel.inl":
+            source = source.replace("Bike->Session.bAssisted ? Bike->Distance : Bike->Session.MetresEarned", "Bike->Distance")
+            source = source.replace("Avslutt og lagre turen.", "Avslutt turen.")
+        source = source.replace("PC->GetMousePosition(", "BrosteinView::Mouse(PC,")
+        source = source.replace("PC->WasInputKeyJustPressed(", "BrosteinView::Pressed(PC,")
+        target.write_text(source)

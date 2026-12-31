@@ -3,7 +3,10 @@
 På Apple Silicon med macOS 14 eller nyere åpner du Brostein.app i Finder.
 Velg **Fortsett som gjest**, velg rute, behold **Manuell test** og trykk **Start tur**.
 Mellomrom starter og pauser turen. Bruk piltastene til å endre watt.
-⌘Q i spillet går tilbake til launcheren. ⌘Q i launcheren avslutter også spillet.
+Turen vises i rutevinduet. Beveg musen, stopp eller trykk Esc for å avslutte.
+Bekreft med **Avslutt og lagre** for en innlogget rulleøkt eller **Avslutt tur**
+for en gjesteøkt eller manuell test. Velg **Avbryt** for å bli i turen.
+Etterpå kommer du tilbake til rutevalget. ⌘Q avslutter hele appen.
 Manuelle tester lagres ikke i treningsdagboken. Konto krever nett.
 Kartkilder og kreditering finnes under Hjelp, også uten nett.
 

@@ -97,11 +97,11 @@ private struct SetupView: View {
                 DispatchQueue.main.async {
                     do {
                         content.monitor()
-                        try game.start(content:content, watts:power, bridge:ride?.directory) { issue in
+                        try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil) { issue in
                             content.finish()
                             finish(ride,issue)
                         }
-                        message = title + " · Avslutt spillet med ⌘Q for å komme tilbake."
+                        message = title + " · Beveg musen eller trykk Esc for å avslutte turen."
                     } catch {
                         content.finish()
                         finish(ride,error.localizedDescription)
@@ -128,11 +128,11 @@ private struct SetupView: View {
     }
 
     private func finish(_ ride:SensorSession?,_ issue:String?) {
-        var result = "Turen er avsluttet."
+        var result = ride == nil ? "Manuell test avsluttet · Lagres ikke" : "Turen er avsluttet."
         do {
             try ride?.end(normal:issue == nil)
             if let ride = ride, ride.result.seconds >= 1 {
-                result = (ride.diary == nil ? "Gjestetur · " : "Lagret på Mac · ") + ride.result.summary
+                result = (ride.diary == nil ? "Gjestetur · Ikke lagret · " : "Lagret på Mac · ") + ride.result.summary
             }
         } catch { result = "Kunne ikke lagre turen på Mac-en." }
         message = issue ?? result
@@ -302,6 +302,16 @@ private struct SetupView: View {
                 }.padding(26).frame(maxWidth:.infinity,alignment:.leading)
             }
         }.background(night)
+#if BROSTEIN_PACKAGED
+            .opacity(game.display == nil ? 1 : 0)
+            .allowsHitTesting(game.display == nil)
+            .accessibilityHidden(game.display != nil)
+            .overlay {
+                if let surface = game.display {
+                    RideDisplay(surface:surface).frame(maxWidth:.infinity,maxHeight:.infinity)
+                }
+            }
+#endif
         .onAppear(perform:prepare)
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             try? session?.end(normal:false)
@@ -327,6 +337,12 @@ private struct SetupView: View {
 }
 
 #if BROSTEIN_PACKAGED
+private struct RideDisplay: NSViewRepresentable {
+    let surface: NSView
+    func makeNSView(context: Context) -> NSView { surface }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
 private struct CreditCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     var body: some Commands {

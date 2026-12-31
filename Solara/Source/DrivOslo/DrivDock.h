@@ -60,7 +60,7 @@ struct FDrivDock
         return EAction::None;
     }
 
-    EAction Update(double Now,float X,float Y,bool Valid,bool Click,bool Escape,bool Paused)
+    EAction Update(double Now,float X,float Y,bool Valid,bool Click,bool Escape,bool Paused,bool Stopped=false)
     {
         const bool Moved=Valid && (!bPointer || X!=LastX || Y!=LastY);
         LastX=X; LastY=Y; bPointer=Valid;
@@ -76,7 +76,7 @@ struct FDrivDock
         const bool WasShown=bShown;
         const FRow Row=Layout(Paused);
         const bool Inside=Valid && X>=0 && X<Row.W && Y>=0 && Y<Row.H;
-        bShown=Paused || Asking() || bFailed || Now-LastMove<(Inside ? 8. : 4.);
+        bShown=Paused || Stopped || Asking() || bFailed || Now-LastMove<(Inside ? 8. : 4.);
         Hover=Inside && bShown ? Hit(X,Y,Row) : EAction::None;
         if (!Click || !WasShown || !bShown || bExiting) return EAction::None;
         if (Hover==EAction::Confirm)
