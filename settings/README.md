@@ -17,6 +17,12 @@ Sjekk inn innstillingene og endringene i Windows-kilde og dokumentasjon i samme 
 | `claimOrigin` | Valgfritt separat HTTPS-opphav for Windows-koder. Utelat feltet når API-et ligger på samme adresse som nettstedet. Bruk bare en kontrollert tjeneste som støtter samme API. Ingen automatisk videresending eller forsøk mot andre verter. |
 | `downloads` | Offentlige Mac- og Windows-tagger, filstørrelser og SHA-256. Oppdater fra verifiserte utgivelser. Kontroller versjonstekst og krav manuelt ved ny utgave. Hold lokale Brostein-piloter utenfor. |
 
+## Nye felles innstillinger
+
+Legg nye offentlige verdier på øverste nivå i `settings/site.json`. Bruk prefikset `brostein_`, små bokstaver, tall og understrek. Et eksempel er `"brostein_route_preview_seconds": 30`. Gi hver verdi et navn som forklarer hva den styrer og hvilken enhet den bruker.
+
+Koble verdien til funksjonen eller byggeskriptet som skal bruke den, og test det i samme PR. Adressegeneratoren lar disse feltene stå urørt. Den gjør dem ikke automatisk tilgjengelige i spillet. Behold eksisterende feltnavn og lagringsnøkler. Legg aldri inn hemmeligheter eller spillerdata.
+
 ## Før hvert av de to byttene
 
 1. Avklar den neste adressen i Lovable. Vent med `brostein.cc` til domenet faktisk er koblet til. Kontroller HTTPS, konto, e-postretur til kontosiden, nettspill og nedlastinger. Sjekk også tillatte returadresser for innlogging og eventuell `DRIV_WEB_ORIGIN` på den separate serveren.
