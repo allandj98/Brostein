@@ -48,3 +48,19 @@ Dette er et lokalt ad hoc-signert utviklingsbygg med 19 ruter.
 Ikke distribuer ZIP-filen. Bluetooth, konto og turhistorikk må testes
 separat (#91). Apple-signering og notarisering (#93) og en ren Mac uten
 utviklerverktøy (#94) gjenstår før offentlig nedlasting.
+
+## Test sensorbroen i den pakkede appen
+
+Bygg spillet på nytt med Cook.sh når du går fra en eldre pakke. Den sandkassede prosessen får sin egen TMPDIR fra macOS. Derfor sender launcheren den tillatte overmappen med BROSTEIN_SENSOR_ROOT ved sensorturer. Spillet krever fortsatt riktig overmappe, øktformat, eier og private tilgangsrettigheter. Ingen nye sandkassetillatelser trengs.
+
+Kjør fra roten i en egen testmappe med en utpakket Brostein.app.
+
+~~~sh
+testdir=$(mktemp -d)
+xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
+    Mac/Live.swift MacRide/{Trainer,SensorSession,Streaming}.swift \
+    MacRide/Standalone/{Game,Library,Tests/Sensors}.swift -o "$testdir/sensors"
+"$testdir/sensors" "/sti/til/Brostein.app"
+~~~
+
+Testen dekoder simulerte FTMS- og Cycling Power-pakker og starter den innebygde spillfilen uten grafikk på Tryvann. Den sender 250 W, bryter signalet og kobler til på nytt ved 210 W. Turen skal fortsatt være pauset. Gjesten får ingen dagbok. En midlertidig testprofil får én tur, og den andre profilen skal være tom. Testen bruker ingen fysisk rulle, Bluetooth-tillatelse eller konto. Disse må kontrolleres separat i #91.

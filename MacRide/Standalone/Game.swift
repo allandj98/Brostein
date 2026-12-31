@@ -31,19 +31,28 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         var env = ProcessInfo.processInfo.environment
         let id = content.files.id
         let level = "/Engine/Maps/Entry"
+        // UE 5.9's default cache clips daylight above 12 EV. Offset the
+        // lighting cache to cover -4...16 EV without changing camera exposure.
+        var rendering = ["r.EyeAdaptation.CachedLightingPreExposure=8"]
         if id == "kongsveien" {
             args.insert(level + "?game=/Script/DrivOslo.KongDrivGameMode",at:0)
             args.append("-ExecCmds=r.PSO.EvictionTime 5")
+            // Large procedural city meshes span many VSM levels. Limit the
+            // marking work to five levels, keeping a 655 m outer radius.
+            rendering += ["r.Shadow.Virtual.Clipmap.FirstLevel=11",
+                          "r.Shadow.Virtual.Clipmap.LastLevel=15"]
         } else {
             args.insert(level,at:0)
             if id != "tryvann" { args.append("-DrivNorge=" + id) }
         }
+        args.append("-DPCVars=" + rendering.joined(separator:","))
         env["BROSTEIN_CONTENT"] = content.install.project.appendingPathComponent("Content").path
         env["DRIV_STREAM_SIGNAL"] = content.signal?.path
         env["DRIV_MAC_BRIDGE"] = nil
+        env["BROSTEIN_SENSOR_ROOT"] = nil
         if let bridge {
             env["DRIV_MAC_BRIDGE"] = bridge.path
-            env["TMPDIR"] = bridge.deletingLastPathComponent().path + "/"
+            env["BROSTEIN_SENSOR_ROOT"] = Installation.cache.path
             args += ["-DrivSensorOnly", "-DrivMacBridge=" + bridge.path]
         } else {
             args.append("-DrivManualWatts=\(watts)")

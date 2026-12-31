@@ -91,3 +91,27 @@ Alle tidspunkter er Unix-tid i millisekunder. Bruk `Authorization: Bearer …` o
 Nye deltakere kan bli med til ti minutter etter start. Allerede påmeldte kan koble seg til igjen i hele turens varighet. En deltaker forsvinner fra veien etter seks sekunder uten kontakt. Bruk de faste ID-ene `open-tryvann` og `open-kongsveien` for fri sykling. Der er det løpende start og 100 plasser per rute. Etter 90 sekunder uten kontakt frigjøres plassen.
 
 Appen sender normalt fem oppdateringer per sekund. Serveren sjekker datagrenser og store posisjonshopp. Løsningen er beregnet på sosiale turer. Konkurranser med resultatkrav trenger egne kontroller. Test reell belastning og forsinkelse før et stort arrangement. 100 plasser er en konfigurasjonsgrense, og det er foreløpig ikke målt hvor mange spillere produksjonsverten tåler.
+
+## Serverminne i egen prosess (#37)
+
+Kjør fra prosjektroten med Node 26. Hver kommando starter en ny server i en underprosess på loopback med SQLite i minnet. Klienten sjekker rom, identitet og posisjon for hvert svar. Oppstart og påmelding bruker en testklokke. Selve belastningen går i sanntid med fem oppdateringer per sekund per rytter.
+
+~~~sh
+node Online/server/load-test.mjs reference --separate
+node Online/server/load-test.mjs long --separate
+~~~
+
+Faseradene viser serverens RSS og brukte heap i MiB med prøver hvert 100. ms og ved fasegrensene. Kortere topper kan falle mellom prøvene. P95 gjelder vellykkede posisjonssvar målt på klienten. Feil omfatter både mislykkede forespørsler og brudd på romkontrollene. Samleraden med `memoryScope` lik `client` viser bare klientminne.
+
+### Lokal måling på Apple M5 Pro, macOS 26.7.5 og Node 26.15.1
+
+| Fase | Oppdateringer | RSS topp / slutt | Heap topp / slutt | P95 i ms | Feil |
+|---|---:|---:|---:|---:|---:|
+| Referanse, 100 ryttere i ett rom, 10 s | 5 000 | 92,4 / 92,4 | 13,9 / 10,2 | 11,79 | 0 % |
+| Fire rom à 32, 0–30 s | 19 200 | 103,7 / 103,7 | 16,0 / 15,2 | 11,95 | 0 % |
+| 30–60 s | 19 200 | 104,5 / 104,5 | 16,5 / 11,7 | 12,51 | 0 % |
+| 60–90 s | 19 200 | 104,5 / 104,5 | 18,3 / 11,7 | 12,59 | 0 % |
+| 90–120 s | 19 200 | 117,0 / 117,0 | 22,6 / 11,8 | 10,56 | 0 % |
+| Hvile, 30 s | 0 | 117,0 / 88,9 | 12,1 / 8,6 | – | – |
+
+Langprøven startet på 73,2 MiB RSS og 10,3 MiB heap. Den omfattet 160 nye forbindelser og 160 utmeldinger med ny start. Etter hvile hadde prosessen frigitt 28,1 MiB RSS fra toppen og lå fortsatt 15,7 MiB over start. Heap falt under startnivå uten tvungen søppelinnsamling. Én slik serie kan ikke avklare langvarig vekst. Gjenta over flere sykluser og verifiser reelle klienter fra to PC-er før lansering.
