@@ -50,3 +50,9 @@ Rapporten krever 13 prøver, samme konfigurasjon, én swap chain per opptak og t
 Minne måles omtrent hvert femte sekund for Unreal-prosessen alene. Private byte viser privat allokering, WS viser fysisk arbeidssett. Tjenesten og videominne er ikke med. Sammenlign de seks timinuttersmedianene med topp og slutt. Ved fortsatt vekst, gjenta langturen og undersøk om minnet flater ut eller frigjøres etter retur til menyen før du konkluderer om lekkasje.
 
 Legg en gjennomgått rapport og en kort vurdering av spredning, lastetider og minneutvikling på #14. Oppgi avvik og faktiske innstillinger. Ikke lukk saken basert på syntetiske tester.
+
+## Del bare måltall
+
+Kjør `python scripts/ride_report.py "$($series.Output)" --share` i PowerShell for en tabell med faste rutenavn og beregnede tall. Kontrollen av konfigurasjonen er den samme. Dette valget utelater alle metadata, også nye felt, lokale stier, maskinnavn, prosess-ID, merknader og skjermkortbeskrivelser. Ved feil undersøker du originalen lokalt. Kjør uten flagget bare når du trenger den lokale konfigurasjonen.
+
+Bruk en separat mappe under testbrukeren med tilgang bare for testeren. Behold råfiler og konsollutskrift lokalt mens du validerer målingen. Fjern testkopiene etter gjennomgangen. Hold dem adskilt fra ordinære spillfiler, eksporterte turer og kontrollpunkter. Del bare gjennomgåtte måltall. Legg til nødvendige tekniske opplysninger som skjermstørrelse og versjon manuelt. Filteret behandler ikke logger fra sensorer, Unreal eller Windows-tjenesten. Ikke legg ved slike logger, brukerdata, innloggingsinformasjon eller uredigerte skjermbilder i en supportsak.
