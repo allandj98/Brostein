@@ -26,8 +26,9 @@ def build(feed, output, source, sequence):
         raise ValueError("Use a new directory outside the project")
     catalog = json.loads((feed / "catalog.json").read_bytes())
     meta = json.loads((ROUTES / "katalog.json").read_bytes())
-    active = {r["id"]: r for r in meta["routes"] if r["platform"] == "windows"}
-    if len(active) != 25 or set(active) != {r["id"] for r in catalog["routes"]}:
+    selected = runpy.run_path(str(ROUTES / "legacy.py"))["base_routes"](meta)
+    active = {r["id"]: r for r in selected}
+    if len(catalog["routes"]) != len(active) or set(active) != {r["id"] for r in catalog["routes"]}:
         raise ValueError("Unexpected route set")
     objects = output / "objects"
     objects.mkdir(parents=True)

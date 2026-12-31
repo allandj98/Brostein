@@ -136,7 +136,7 @@ if((Test-Path -LiteralPath "$dir\missing.txt") -or (Test-Path -LiteralPath "$dir
     throw "Manglende steg, tidsavbrudd eller krasj i $dir"
 }
 $ride=[array]::IndexOf($plan,'ride-plan')
-if($ride -lt 1 -or ($plan -join '|') -notlike '*click guest|in|click watts|input 350|click manual|act edit:kg|input 90|click accept|click region:Norge|click route:tryvann|*' -or
+if($ride -lt 1 -or (($plan -ne 'tick') -join '|') -notlike '*click guest|in|click watts|input 350|click manual|act edit:kg|input 90|click accept|click region:Norge|click route:tryvann|*' -or
    [IO.File]::ReadAllText("$dir\plan-$ride.txt").Trim() -ne 'tryvann|350|0|350|0'){
     throw "Feil rute eller oppsett. Venter Tryvann med 350 W og 90 kg i $dir"
 }

@@ -32,7 +32,7 @@ if([IO.File]::Exists("$slot\.release")){
 $qa=(New-Item -Path $Work -Name $Take -ItemType Directory -ErrorAction Stop).FullName
 $null=[IO.Directory]::CreateDirectory("$qa\User\Saved")
 $null=[IO.Directory]::CreateDirectory("$qa\Temp")
-$plan=@('ready','click guest','in','click watts','input 350','click manual','act edit:kg','input 90','click accept','click region:Norge','click route:tryvann','route-plan','shot Meny','click start','act skip','road','ride-plan','shot Start','key H','tick','lock50')
+$plan=@('ready','click guest','in','click watts','input 350','click manual','tick','tick','act edit:kg','tick','input 90','tick','click accept','tick','click region:Norge','click route:tryvann','route-plan','shot Meny','click start','act skip','road','ride-plan','shot Start','key H','tick','lock50')
 foreach($m in $Marks){
     $j=if($m -gt 6012){12024-$m-88}else{$m-1}
     $plan+=@("pedal $m","station $j $($j+96)",'tick','tick','tick',"shot S$m")
@@ -48,17 +48,24 @@ $vars=@{
     DRIV_UPDATE_CHANNEL='beta';DRIV_UPDATE_FEED='http://127.0.0.1:1'
     DRIV_QA_LIVE='0';DRIV_FEED=$null;DRIV_5A_ROUTE=$null
     BROSTEIN_QA_MATCH49=([int]$MatchCamera.IsPresent).ToString()
-    DRIV_READY_FILE=$null;DRIV_BAD_GAME_FILE=$null;DRIV_RELEASE_VERSION=$null
+    DRIV_READY_FILE=$null;DRIV_BAD_GAME_FILE=$null
+    DRIV_RELEASE_VERSION=([Diagnostics.FileVersionInfo]::GetVersionInfo("$slot\Launcher.exe")).FileVersion
+}
+if($vars.DRIV_RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+\.\d+$'){throw 'Missing launcher version'}
+function Set-CaptureVariable($Name,$Value){
+    # Passing PowerShell $null to a string parameter can leave an empty variable.
+    if($null -eq $Value){[Environment]::SetEnvironmentVariable($Name,[NullString]::Value,'Process')}
+    else{[Environment]::SetEnvironmentVariable($Name,$Value,'Process')}
 }
 $save=@{}
 try{
     foreach($key in $vars.Keys){
         $save[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
-        [Environment]::SetEnvironmentVariable($key,$vars[$key],'Process')
+        Set-CaptureVariable $key $vars[$key]
     }
     $p=Start-Process -FilePath $exe -WorkingDirectory $Place -ArgumentList $flags -PassThru -WindowStyle Hidden
 }finally{
-    foreach($key in $save.Keys){[Environment]::SetEnvironmentVariable($key,$save[$key],'Process')}
+    foreach($key in $save.Keys){Set-CaptureVariable $key $save[$key]}
 }
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $last='';$ue=$null;$sp=0
@@ -86,7 +93,7 @@ while(!$p.WaitForExit(400)){
     }else{Add-TestLog "waiting on launcher"}
  }
 }
-if(!$ue){throw "No matching game process"}
+if(!$ue){throw "No matching game process. Launcher exit $($p.ExitCode). Check $qa\StandaloneQA\Launcher."}
 if(!$ue.WaitForExit(3000)){throw 'Game still open'}
 if((Get-FileHash -LiteralPath $game -Algorithm SHA256).Hash -ne $hash){throw "Executable changed during capture"}
 $trace="$qa\StandaloneQA\Launcher\transfer.tsv"

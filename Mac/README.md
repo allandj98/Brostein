@@ -1,10 +1,10 @@
-# DRIV for Mac · testutgave
+# Brostein for Mac · eldre testutgave
 
-Denne launcheren bruker samme [ruteoversikt](../Ruter/) som Windows. Du velger rute og manuell effekt, og starter rett i Unreal som gjest. Appen trenger et separat Mac-prosjekt med spillkoden og ressursene. Den inneholder ingen spillmotor, Windows-programmer, personlige profiler eller lisensierte modeller.
+Denne eldre launcheren henter de 25 opprinnelige rutekortene fra [ruteoversikten](../Ruter/). Spillmodulen avgjør hvilke av dem du kan sykle. Den nyere [Mac Beta 5](../Downloads/Streaming.md#mac) distribueres separat. Du velger rute og manuell effekt, og starter rett i Unreal som gjest. Appen trenger et separat Mac-prosjekt med spillkoden og ressursene. Den inneholder ingen spillmotor, Windows-programmer, personlige profiler eller lisensierte modeller.
 
 ## Første oppstart
 
-1. Bruk macOS 13 eller nyere med full Xcode, Metal-verktøyene, Python 3 og Unreal Engine 5.9. Bruk en komplett kildekopi av DRIV med [rutemappen](../Ruter/) og den separate, utpakkede spillmappen `DRIV-Mac` fra OsloPluss eller et kompatibelt nyere Mac-prosjekt.
+1. Bruk macOS 13 eller nyere med full Xcode, Metal-verktøyene, Python 3 og Unreal Engine 5.9. Bruk en komplett kildekopi av Brostein med [rutemappen](../Ruter/) og den separate, utpakkede spillmappen `DRIV-Mac` fra OsloPluss eller et kompatibelt nyere Mac-prosjekt.
 2. Åpne `Bygg-DRIV.command` i Finder eller kjør `bash Mac/Bygg-DRIV.command` fra Git-prosjektet. Skriptet tester oppstart med et simulert spill, bygger for Apple Silicon og Intel og skriver ut plasseringen til `DRIV.app` i en ny undermappe av `build`.
 3. Åpne den lokalt bygde `DRIV.app`. Velg mappen `DRIV-Mac` som inneholder `DrivOslo.uproject`. Velg bare en kilde du stoler på. Unreal bygger og kjører kode fra denne mappen. Hvis motoren ikke ble funnet, velg `UE_5.9` med undermappen `Engine`.
 4. Velg Tryvann, sett 251 W og trykk **Start tur**. Første bygg kan ta tid. Trykk mellomrom for å begynne å sykle og bruk pil opp eller ned for å endre watt. Avslutt spillet for å velge neste tur.
