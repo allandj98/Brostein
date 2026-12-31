@@ -12,7 +12,7 @@ Til spillet trenger du [Unreal Engine 5.9](https://www.unrealengine.com/download
 
 Betautgaven er lokalt signert uten Apple-notarisering, og macOS kan blokkere den.
 
-1. Pakk ut ZIP-filen, flytt DRIV.app til Programmer og åpne den. Logg inn med e-post og engangskode for en eksisterende DRIV-konto med tilgang. Du kan også teste som gjest.
+1. Pakk ut ZIP-filen, flytt DRIV.app til Programmer og åpne den. Logg inn med e-post og engangskode for en eksisterende Brostein-konto med tilgang. Du kan også teste som gjest.
 2. Ha nettforbindelse ved første oppstart. DRIV henter spillprosjektet, bilder, kart og rutedata fra GitHub. Du trenger ingen egen prosjektmappe eller Python. Finner appen ikke Unreal, velg mappen UE_5.9 som inneholder Engine.
 3. Velg en rute. Tråkk for å vekke rulla og lukk andre apper som bruker den. Trykk **Søk etter rulle**, tillat Bluetooth og velg **Koble til** ved navnet på din rulle.
 4. Se at watt endrer seg når du tråkker. Trykk **Start tur**. Første bygg og klargjøring av grafikken kan ta tid. Hold launcheren åpen mens Unreal kjører.
