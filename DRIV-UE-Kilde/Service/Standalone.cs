@@ -53,7 +53,7 @@ partial class Driv {
             // File.Move refuses to overwrite an existing user's account.
             if(install)File.Move(pending,path);
             passwordProfile=account;
-        }catch(Exception){Error("Kunne ikke lese den lokale brukeren. Start DRIV på nytt.");}
+        }catch(Exception){Error("Kunne ikke lese den lokale brukeren. Start Brostein på nytt.");}
     }
     Identity VerifyPassword(string packet,out bool keep){
         keep=false;
@@ -116,7 +116,7 @@ partial class Driv {
                 }
             }
         }catch(InvalidDataException){throw;}
-        catch(Exception){throw new InvalidOperationException("Kunne ikke koble til DRIV. Prøv igjen eller fortsett som gjest.");}
+        catch(Exception){throw new InvalidOperationException("Kunne ikke koble til Brostein. Prøv igjen eller fortsett som gjest.");}
     }
     static void NoLink(string path){
         if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)

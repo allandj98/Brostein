@@ -10,18 +10,25 @@ namespace DrivMarine
     {
         return FLinearColor::FromSRGBColor(FColor(uint8(Rgb>>16),uint8(Rgb>>8),uint8(Rgb))).CopyWithNewOpacity(Alpha);
     }
-    inline const FLinearColor Ink=Tint(0x081c40,.956f), Card=Tint(0x091f44,.987f),
-        Stroke=Tint(0x315381), Face=Tint(0x1b3966), Hot=Tint(0x2b5086), Soft=Tint(0x14305a),
-        White=Tint(0xf6faff), Secondary=Tint(0xb8cfea), Accent=Tint(0x7dd9ff),
-        Primary=Tint(0x2466e9), Selected=Tint(0x347bff), Positive=Tint(0x76e7c9),
-        Pulse=Tint(0xff94a6), Inactive=Tint(0x829bbe);
-    constexpr int SheetW=2048,SheetH=256,DigitsH=144,MaskX=8,MaskY=152,R=48;
+    inline const FLinearColor Ink=Tint(0x171717,.956f), Card=Tint(0x202020,.987f),
+        Stroke=Tint(0x434343), Face=Tint(0x2c2c2c), Hot=Tint(0x414141), Soft=Tint(0x292929),
+        White=Tint(0xf0efec), Secondary=Tint(0xb8b7b2), Accent=Tint(0xe3e1db),
+        Primary=Tint(0x44483e), Selected=Tint(0x53594b), Positive=Tint(0xbcf577),
+        Pulse=Tint(0xff94a6), Inactive=Tint(0x93928e);
+    constexpr int SheetW=2048,SheetH=352,DigitsH=144,MaskX=8,MaskY=152,R=48;
 
+    // The mark lives in the free part of the digit atlas. The sheet remains a single texture.
+    inline bool MarkReady=false;
     // Add a white alpha mask under the existing figures in the same texture.
     // A quarter of the circle forms each corner, independent of panel aspect.
     inline void Prepare(TArray<uint8>& Pixels)
     {
         Pixels.SetNumZeroed(SheetW*SheetH*4);
+        TArray<uint8> Mark;
+        const FString File=FPaths::ProjectContentDir()/TEXT("Rides/Tempo.bgra");
+        MarkReady=FFileHelper::LoadFileToArray(Mark,*File) && Mark.Num()==840*178*4;
+        if(MarkReady)for(int Row=0;Row<178;++Row)
+            FMemory::Memcpy(Pixels.GetData()+4*((152+Row)*SheetW+128),Mark.GetData()+Row*840*4,840*4);
         for(int32 J=0;J<2*R;++J) for(int32 I=0;I<2*R;++I)
         {
             const float X=I+.5f-R,Y=J+.5f-R;
@@ -46,6 +53,13 @@ namespace DrivMarine
         UFont* Typeface;
         float Scale;
 
+        void Brand(float X,float Y,float W) const
+        {
+            if(Sheet && MarkReady)
+                Owner.DrawTexture(Sheet,X*Scale,Y*Scale,W*Scale,W*Scale*(178.f/840.f),128.f/SheetW,152.f/SheetH,
+                    840.f/SheetW,178.f/SheetH,FLinearColor::White,BLEND_Translucent);
+            else Caption(X,Y+1,TEXT("BROSTEIN"),White,14.f,W,false,true);
+        }
         void Rect(float X,float Y,float W,float H,FLinearColor Colour,float Radius=-1.f) const
         {
             if(W<=0 || H<=0) return;

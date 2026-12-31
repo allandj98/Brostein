@@ -1,0 +1,27 @@
+{
+  "id": "custom-test",
+  "name": "Myntgata · én runde",
+  "path": [
+    "c-m",
+    "c-k",
+    "c-no",
+    "c-st",
+    "c-finale",
+    "c-kj",
+    "c-ak",
+    "c-torv",
+    "c-ns"
+  ],
+  "segments": [
+    {
+      "id": "sprint-slottsgate",
+      "name": "Spurt i Nedre Slottsgate",
+      "start": 1583.27,
+      "end": 1733.27,
+      "kind": "sprint"
+    }
+  ],
+  "description": "Fra Myntgata via Skur 33, Rådhusgata og Hansken",
+  "aliases": "",
+  "area": "oslo"
+}

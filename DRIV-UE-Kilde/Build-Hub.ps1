@@ -26,7 +26,7 @@ function Update-RideSource([string]$Name,[string]$s,[string]$World){
     $exitCount=@{'DRIV-Beta'=9; 'DRIV-Kongsveien'=10; Solara=3}
     $motionCount=if($isIsland){1}else{2}
     $argsByWorld=@{
-        'DRIV-Beta'=@{ 'DrivRide.cpp'=23; 'DrivGameMode.cpp'=17 }
+        'DRIV-Beta'=@{ 'DrivRide.cpp'=23; 'DrivGameMode.cpp'=18 }
         'DRIV-Kongsveien'=@{ 'DrivRide.cpp'=12; 'DrivGameMode.cpp'=11 }
         Solara=@{ 'DrivRide.cpp'=9; 'DrivGameMode.cpp'=10 }
     }

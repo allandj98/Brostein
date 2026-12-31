@@ -1,11 +1,16 @@
 // Decoded on selection, outside Slate paint. Keep only the current pair.
 struct FRouteGallery {
-    FString Id;
+    FString Id,Requested;
     int Zoom=0;
     FSlateBrush Photo[2];
     TStrongObjectPtr<UTexture2D> Texture[2];
-    void Select(const FString& Key){
-        if(Id==Key)return;
+    void Select(const FString& Key,const FString& FamilyKey){
+        if(Requested==Key)return;
+        Requested=Key;
+        LoadPair(Key);
+        if(Key!=FamilyKey && (!Texture[0].IsValid() || !Texture[1].IsValid()))LoadPair(FamilyKey);
+    }
+    void LoadPair(const FString& Key){
         Id=Key;Zoom=0;
         for(int K=0;K<2;++K){
             Photo[K].SetResourceObject(nullptr);

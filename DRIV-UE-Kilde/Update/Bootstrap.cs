@@ -281,7 +281,7 @@ internal static class Bootstrap
                 {
                     if(Running()) return 23;
                     if(File.ReadAllText(Path.Combine(Root,"DRIV-Release.pub")).Trim()!=Release.Anchor)
-                        throw new InvalidDataException("Signeringsnøkkelen er endret. Installer DRIV på nytt.");
+                        throw new InvalidDataException("Signeringsnøkkelen er endret. Installer Brostein på nytt.");
                     Load();
                     if(check) return !recovering && !state.pending && Valid(state.slot,state.installed,true) ? 0 : 3;
                     back=back||Consume("rollback");
@@ -298,7 +298,7 @@ internal static class Bootstrap
                         catch(Exception) { status="Frakoblet · bruker lokal versjon"; }
                     }
                     if(!Valid(state.slot,state.installed,false) && !Back())
-                        throw new InvalidDataException("Spillfiler mangler. Start DRIV-Setup.exe på nytt.");
+                        throw new InvalidDataException("Spillfiler mangler. Start installasjonsprogrammet for Brostein på nytt.");
                     // Preserve the original quoting of Unreal and QA paths.
                     string cmd=Environment.CommandLine.TrimStart();
                     int end=cmd.StartsWith("\"") ? cmd.IndexOf('"',1)+1 : cmd.IndexOf(' ');
@@ -311,7 +311,7 @@ internal static class Bootstrap
         }
         catch(Exception e)
         {
-            if(!quiet) MessageBox.Show(e.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            if(!quiet) MessageBox.Show(e.Message,"Brostein",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return 1;
         }
     }

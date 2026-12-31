@@ -35,7 +35,7 @@ internal static class SharedFeed {
     sealed class Detail {public string message;public Verification verification;}
     sealed class Revision {public string sha;public Actor author;public Detail commit;}
 #pragma warning restore 0649
-    const string Repo="allandj98/DRIV";
+    const string Repo="allandj98/Brostein";
     const string Commit="https://api.github.com/repos/"+Repo+"/commits/driv-feed?per_page=1";
     static readonly Regex Hex=new Regex(@"\A[0-9a-f]{64}\z");
     static readonly Regex Sha=new Regex(@"\A[0-9a-f]{40}\z");
@@ -49,7 +49,7 @@ internal static class SharedFeed {
         var uri=new Uri(url);
         for(int step=0;step<4;step++){
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="DRIV-Launcher/0.4.6";
+            req.UserAgent="Brostein-Launcher/0.4.9";
             req.Timeout=asset?15000:4800;req.ReadWriteTimeout=asset?18000:4800;
             req.AllowAutoRedirect=false;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
@@ -122,6 +122,9 @@ public sealed partial class Store {
         if(signedBase!=null){current=signedBase;photos=new Dictionary<string,string>();LiveStatus="";}
         Refresh();
         signedBase=current;
+        // The 19-route legacy channel contains older Hamar scenery and photographs.
+        // Keep the signed 0.4.9 seed until there is a versioned channel for these routes.
+        if(current.Find("fr-champs")!=null)return;
         if(Feed!="" || (Environment.GetEnvironmentVariable("DRIV_QA_HOME")!=null &&
                         Environment.GetEnvironmentVariable("DRIV_QA_LIVE")!="1"))return;
         stage="Kontrollerer oppdateringer";

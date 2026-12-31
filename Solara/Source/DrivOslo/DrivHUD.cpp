@@ -63,7 +63,7 @@ void ADrivHUD::DrawHUD()
     if (!Bike->bDataReady)
     {
         Box(30,30,650,62,Ink);
-        Label(52,50,TEXT("DRIV   /   Kontroller rutefiler og hero.drv i Content/DrivData."),Rose,18.f);
+        Label(52,50,TEXT("BROSTEIN   /   Kontroller rutefiler og hero.drv i Content/DrivData."),Rose,18.f);
         return;
     }
     const bool TestRide=Bike->RouteId==FtpHill::Id;
@@ -171,7 +171,7 @@ void ADrivHUD::DrawHUD()
     const FLinearColor Panel=TestRide?FtpHUD::Panel:Ink;
     Box(28,26,292,181,Panel);
     Box(46,44,6,12,Gold,3.f);
-    Label(59,41,Bike->Island?TEXT("SOLERNA ISLAND"):TestRide?TEXT("SOLARA  ·  FTP HILL"):Solar?TEXT("DRIV  ·  SOLARA"):TEXT("DRIV  ·  OSLO"),Ice,15.f,138.f);
+    Label(59,41,Bike->Island?TEXT("SOLERNA ISLAND"):TestRide?TEXT("SOLARA  ·  FTP HILL"):Solar?TEXT("BROSTEIN  ·  SOLARA"):TEXT("OSLO"),Ice,15.f,138.f);
     if (Bike->bSensorOnly && Bike->bLive && !Bike->bDropped)
         Label(201,41,Bike->Session.TrainerLabel(),Bike->Session.ControlsGrade()?Green:Gold,13.f,108.f,true,true);
     else Label(226,41,Bike->bDropped?TEXT("BRUDD"):(Bike->bLive?TEXT("RULLE"):(Bike->bSensorOnly?TEXT("SØKER"):(DrivManualWatts()>=0 ? TEXT("MANUELL") : TEXT("DEMO")))),ModeColour);

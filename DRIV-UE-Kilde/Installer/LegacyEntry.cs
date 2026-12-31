@@ -27,7 +27,7 @@ internal static class LegacyEntry {
                 return p.ExitCode;
             }
         } catch (Exception e) {
-            MessageBox.Show(e.Message, "DRIV", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(e.Message, "Brostein", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

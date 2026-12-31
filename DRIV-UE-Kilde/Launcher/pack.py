@@ -51,6 +51,32 @@ def build(src,out,feed,temp,sequence):
     roads=rides/ROAD
     feed.mkdir(parents=True,exist_ok=True)
     if out.exists(): raise FileExistsError(out)
+    # Already assembled countries and their continuations are authoritative.
+    # Preserve the signed feed byte for byte. Never reconstruct countries from IDs.
+    if (src/'catalog.json').exists():
+        raw=(src/'catalog.json').read_bytes()
+        catalog=json.loads(raw)
+        if catalog['sequence']!=sequence or not (src/'catalog.json.sig').is_file():
+            raise ValueError('Use the signed source sequence and catalogue')
+        if (src/'.mounted').exists() or (src/'.release').exists():
+            raise ValueError('Use the verified, unmounted Stage folder')
+        for item in catalog['packages']:
+            key=item['sha256']
+            if len(key)!=64 or any(c not in '0123456789abcdef' for c in key):
+                raise ValueError('Invalid object ID')
+            target=feed/key
+            origin=next((x/key for x in (src/'Seed',src.parent/'DRIV-Rutepakker',src.parent/'Preview/DRIV-Rutepakker',feed) if (x/key).is_file()),None)
+            if not origin or hashlib.sha256(origin.read_bytes()).hexdigest()!=key:
+                raise ValueError('Missing verified package '+key)
+            if not target.exists():shutil.copyfile(origin,target)
+            elif hashlib.sha256(target.read_bytes()).hexdigest()!=key:
+                raise ValueError('Bad existing object '+key)
+        for name in ('catalog.json','catalog.json.sig'):
+            if (feed/name).exists() and (feed/name).read_bytes()!=(src/name).read_bytes():
+                raise ValueError('New output feed required')
+            shutil.copyfile(src/name,feed/name)
+        shutil.copytree(src,out)
+        return
     def ignore(root,names):
         if Path(root)==rides:return ['Norge','Maps','DRIV-Kongsveien']
         return ['Saved','Logs','Crashes','Backup','__pycache__']
@@ -105,7 +131,7 @@ def build(src,out,feed,temp,sequence):
                 if route.endswith('gasbu'):model('gasbu-arena.bin')
             for f in sorted(temp.glob(route+'*')):
                 files.append(asset(ROAD+f.name,f))
-        else:
+        elif route in ('tryvann','sorkedalen','maridalen','ring3','oslo-3-kings','oslo-spesial','dawn-patrol','enebakk'):
             region='Oslo';atlas('oslo')
             road('oslo-places','tryvann-lots','tryvann-tarn');model('oslo-horizon.bin')
             if route!='tryvann':road(route)
@@ -115,6 +141,7 @@ def build(src,out,feed,temp,sequence):
             elif route!='tryvann':
                 road(route+'-scene')
                 if route=='enebakk':road('enebakk-roadside','enebakk-stops')
+        else:raise ValueError('Unknown route '+route)
         if route=='ghettodromen' or route in FLANDERS or route in CALPE:
             for pkg in entries.values():
                 if pkg['id'] not in files:continue
@@ -123,11 +150,13 @@ def build(src,out,feed,temp,sequence):
                  region=region,depends=files,step=step,updated=str(date.today()),**geometry(route,src/'Service'))
         routes.append(obj)
         print(route, obj['km'], obj['ascent'], len(files))
-    meta=dict(schema=1,platform='windows-x64',version='0.4.6.1',sequence=sequence,minGame='0.4.6.1',maxGame='0.4.99.99',
+    meta=dict(schema=1,platform='windows-x64',version='0.4.9.0',sequence=sequence,minGame='0.4.9.0',maxGame='0.4.99.99',
               packages=list(entries.values()),routes=routes)
+    from network49 import extend
+    extend(meta,out,feed)
     (out/'catalog.json').write_text(json.dumps(meta,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     shutil.copyfile(out/'catalog.json',feed/'catalog.json')
-    (out/'Versjon.txt').write_text('DRIV 0.4.6.1 · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
+    (out/'Versjon.txt').write_text('Brostein 0.4.9.0 · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)

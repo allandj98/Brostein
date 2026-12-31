@@ -299,7 +299,7 @@ public:
         const FVector D=FVector(49.2,0.,47.8).GetSafeNormal();
         const FVector Up=FVector::CrossProduct(D,Y);
         const FColor Carbon(24,29,36),Ocean(8,53,74),Lagoon(22,170,187),
-            Ice(229,252,248),Pearl(243,242,221);
+            Ice(229,252,248),Pearl(240,239,236);
         auto Dot=[](const FVector& A,const FVector& B){return FVector::DotProduct(A,B);};
         auto Rotate=[&](FVector V)
         { return D*Dot(V,Old)+Up*Dot(V,OldUp)+Y*V.Y; };
@@ -334,14 +334,46 @@ public:
         Surface(Lite?7320:33348,Lite?7740:34188,Tube);
         if(!Lite)
         {
-            Surface(50070,51798,[&](FVector& A,FVector& B,FColor& C)
-            {
-                const double X=Dot(A-Crank,Old),H=Dot(A-Crank,OldUp)*.834;
-                const double W=2.33*std::sqrt(std::max(.10,1.-H*H/12.7));
-                A=Crank+D*(X*1.0359)+Up*H+Y*((A.Y>0.?1.:-1.)*(W+.08+.45*(FMath::Abs(A.Y)-2.30)));
-                B=Rotate(B);
-                C=Pearl;
-            });
+            // Replace only the two raised badges. These 576 vertices are private
+            // to their 1,728 indices in the verified full-size DRV2 mesh.
+            #include "BrosteinFoil.inl"
+            int32 FoilIds[576],FoilCount=0;
+            for(int32 K=50070;K<51798;++K){
+                const int32 I=Faces[K];
+                if(!Seen[I]){
+                    Seen[I]=true;
+                    if(FoilCount<576)FoilIds[FoilCount]=I;
+                    ++FoilCount;
+                }
+            }
+            if(FoilCount==576){
+                int32 VertexCursor=0,FaceCursor=50070;
+                for(double Side:{-1.,1.}){
+                    auto FoilPoint=[&](double X,double Row){
+                        const int32 I=FoilIds[VertexCursor++];
+                        const double H=(50.-Row)*.035;
+                        const double L=36.70+Side*((X-293.)*.035+.249328*H);
+                        // The flanks are flat to +/-0.8 cm, then a sloping facet.
+                        // Interpolate actual lateral radii across rings 6 and 7.
+                        const double W=2.284-.094*(L-23.39)/26.68;
+                        const double Slope=std::max(0.,std::abs(H)-.79);
+                        const double Offset=W-.311*Slope+.159;
+                        const FVector Point=Crank+D*L+Up*H+Y*(Side*Offset);
+                        const FVector Normal=(Y*Side+Up*std::clamp(H*.194,-.311,.311)+D*.00352).GetSafeNormal();
+                        Static.push_back({I,Point,Normal});
+                        if(!Other)Palettes[0][0][I]=Pearl;
+                        return I;
+                    };
+                    for(const auto& Glyph:BrosteinFoil){
+                        const int32 A=FoilPoint(Glyph.L,Glyph.T),B=FoilPoint(Glyph.R,Glyph.T);
+                        const int32 C=FoilPoint(Glyph.A,Glyph.U),E=FoilPoint(Glyph.B,Glyph.U);
+                        // Two-sided foil keeps the original frame index count,
+                        // including the boundary used for parked bicycles.
+                        for(int32 I:{A,C,B,B,C,E,A,B,C,B,E,C})Faces[FaceCursor++]=I;
+                    }
+                }
+            }
+
             Surface(46476,46524,[&](FVector& A,FVector& B,FColor& C)
             {
                 const FVector V=A-FVector(17.01,0.,47.82);

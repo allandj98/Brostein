@@ -6,8 +6,8 @@ void SDrivLobby::Paint(FInk& D)const{
         D.Zones.Reset();
         D.Fade(-D.X0,-D.Y0,1440+2*D.X0,175+D.Y0,Op(Ink,.84f),Op(Ink,0),false);
         D.Fade(-D.X0,558,1440+2*D.X0,252+D.Y0,Op(Ink,0),Op(Ink,.96f),false);
-        D.Brand(58,53);
-        D.Label(212,54,TEXT("VERKSTED"),15,Paper,1);
+        D.Brand(39,53,181.f);
+        D.Label(242,54,TEXT("VERKSTED"),15,Paper,1);
         const FString Where=Txt(Find(Items(Data,TEXT("routes")),Txt(Data,TEXT("route"))),TEXT("title"));
         D.Label(1380,54,Watching?Txt(Data,TEXT("avatar")):Where,20,Paper,1,720,2);
         if(FilmTime>=0.){
@@ -30,15 +30,16 @@ void SDrivLobby::Paint(FInk& D)const{
     D.Fade(-D.X0,-D.Y0,D.X0+1440,810+2*D.Y0,Op(Ink,Open?.95f:.91f),Op(Ink,Open?.04f:.64f));
     D.Fade(-D.X0,425,1440+2*D.X0,385+D.Y0,Op(Ink,0),Op(Ink,.8f),false);
     D.Fade(-D.X0,-D.Y0,1440+2*D.X0,154+D.Y0,Op(Ink,.86f),Op(Ink,0),false);
-    D.Brand(58,52);
+    D.Brand(39,52,Signing?191.f:158.f);
     if(Signing){
-        D.Label(209,53,TEXT("INNENDØRSSYKLING"),14,Paper,1);
+        D.Label(250,53,TEXT("INNENDØRSSYKLING"),14,Paper,1);
 
         D.RawButton(1160,30,105,44,English()?TEXT("Norsk"):TEXT("English"),TEXT("language"),2,16);
         const bool Standalone=!Yes(Data,TEXT("ready"))||Yes(Data,TEXT("standalone"));
         const bool Ok=Yes(Data,TEXT("ready"))&&!Authorizing;
-        D.Label(73,166,TEXT("VELKOMMEN TIL DRIV"),18,Blue,1);
-        D.Label(70,226,TEXT("Klar for tur?"),65,Paper,2);
+        D.Box(74,162,8,8,Mint,4);
+        D.Label(93,166,TEXT("VELKOMMEN TIL BROSTEIN"),18,Blue,1);
+        D.Label(70,226,English()?TEXT("READY TO RIDE?"):TEXT("KLAR FOR TUR?"),61,Paper,2);
         if(Standalone){
             const bool PasswordLogin=HasLocal()&&!UseCode;
             if(PasswordLogin){
@@ -72,7 +73,7 @@ void SDrivLobby::Paint(FInk& D)const{
             D.Label(112,499,TEXT("Husk meg på denne PC-en"),18,Paper,0);
             D.Hit(74,473,409,52,TEXT("keep"));
             D.Label(74,534,English()?TEXT("Leave this off on a shared PC."):TEXT("La valget stå av på en delt PC."),15,Muted);
-            D.Button(74,565,462,60,Ok?TEXT("Logg inn"):Authorizing?(English()?TEXT("Connecting…"):TEXT("Kobler til…")):TEXT("Starter DRIV ."),Ok?(PasswordLogin?TEXT("localLogin"):TEXT("login")):TEXT(""),1,21);
+            D.Button(74,565,462,60,Ok?TEXT("Logg inn"):Authorizing?(English()?TEXT("Connecting…"):TEXT("Kobler til…")):TEXT("Starter Brostein ."),Ok?(PasswordLogin?TEXT("localLogin"):TEXT("login")):TEXT(""),1,21);
             if(HasLocal()){
                 const TCHAR* Other=UseCode?(English()?TEXT("Use password"):TEXT("Bruk passord")):
                     (English()?TEXT("Use one-time code"):TEXT("Bruk engangskode"));
@@ -99,11 +100,11 @@ void SDrivLobby::Paint(FInk& D)const{
             bool Sel=Current==Pages[j]||(j==0&&Current==Page::Sensor)||(j==4&&Current==Page::Stats);
             bool Over=D.Hit(X,25,TabWidth-1,54,Ids[j]);
             if(Over)D.Box(X,29,TabWidth-1,46,Panel,13);
-            if(Sel)D.Box(X+.5f*TabWidth-26,72,52,3,Blue,1.5f);
-            D.Label(X+TabWidth*.5f,52,Tabs[j],18,Sel?Blue:Paper,1,TabWidth-9,1);
+            if(Sel)D.Box(X+.5f*TabWidth-26,72,52,3,Mint,1.5f);
+            D.Label(X+TabWidth*.5f,52,Tabs[j],18,Sel?Paper:Muted,1,TabWidth-9,1);
             X+=TabWidth;
         }
-        D.Hit(40,20,148,60,TEXT("home"));
+        D.Hit(34,20,167,60,TEXT("home"));
         D.RawButton(1157,30,119,44,Yes(Data,TEXT("guest"))&&English()?FString(TEXT("Guest")):Txt(Data,TEXT("name"),TEXT("Profil")),TEXT("account"),Current==Page::Account?1:0,17);
         switch(Current){
             case Page::Home: PaintHome(D);break;
@@ -126,8 +127,9 @@ void SDrivLobby::Paint(FInk& D)const{
         D.Zones.Reset();
         D.Box(-D.X0,-D.Y0,1440+2*D.X0,810+2*D.Y0,Op(Ink,.78f));
         const bool Quit=Modal==TEXT("exit");
-        if(Modal!=TEXT("rival") && Modal!=TEXT("map") && Modal!=TEXT("interrupted"))D.Block(411,277,618,256);
-        if(Modal==TEXT("rival"))PaintRival(D);
+        if(Modal!=TEXT("filters") && Modal!=TEXT("areas") && Modal!=TEXT("countries") && Modal!=TEXT("rival") && Modal!=TEXT("map") && Modal!=TEXT("interrupted"))D.Block(411,277,618,256);
+        if(Modal==TEXT("filters") || Modal==TEXT("areas") || Modal==TEXT("countries"))PaintFilters(D);
+        else if(Modal==TEXT("rival"))PaintRival(D);
         else if(Modal==TEXT("interrupted"))PaintRecovery(D,true);
         else if(Modal==TEXT("map")){
             const Obj Course=Find(Items(Data,TEXT("routes")),Route);
@@ -166,7 +168,7 @@ void SDrivLobby::Paint(FInk& D)const{
             if(Field.StartsWith(TEXT("u2hzone")))Prompt=TEXT("Øvre grense i slag/min");
             if(Field==TEXT("rivalwatts"))Prompt=English()?TEXT("Pacer power in watts"):TEXT("Fartsholder i watt");
             if(Field==TEXT("planwatts"))Prompt=English()?TEXT("Expected watts for time estimate"):TEXT("Forventet watt for tidsanslaget");
-            D.Label(446,326,Quit?TEXT("Avslutte DRIV?"):Prompt,29,Paper,1);
+            D.Label(446,326,Quit?TEXT("Avslutte Brostein?"):Prompt,29,Paper,1);
             if(!Quit){D.Box(446,363,548,54,Panel,12);D.RawLabel(463,390,(Field==TEXT("wp-description")?Entry.Right(41):Entry)+TEXT("|"),20,Paper,0,510);}
             else D.Label(446,389,Yes(Data,TEXT("guest"))?(English()?TEXT("Guest progress will be lost."):TEXT("Fremdriften for gjesten blir slettet.")):TEXT("Profilen din lagres automatisk."),18,Muted);
             D.Button(446,447,260,55,TEXT("Avbryt"),TEXT("back"));
@@ -229,7 +231,7 @@ void SDrivLobby::PaintHome(FInk& D)const{
     const FString Selection=Manual?(I(int(Num(HasSetup?LastSetup:Data,TEXT("watts"),250.)))+TEXT(" W test")):(En?FString(TEXT("Trainer")):FString(TEXT("Rulle")));
     D.RawLabel(840,635,Txt(Course,TEXT("km"))+TEXT(" km   /   ")+I(int(Num(Course,TEXT("ascent"))))+TEXT(" m   /   ")+
         (HasSetup?Selection:Txt(Course,TEXT("type"))),16,Muted,0,345);
-    Gallery.Draw(D,0,1201,565,162);
+    if(Gallery.Id==Family(Course) || Gallery.Id==Txt(Course,TEXT("id")))Gallery.Draw(D,0,1201,565,162);
     if(HasSetup)
         D.RawButton(839,659,524,47,En?TEXT("Quick start"):TEXT("Hurtigstart"),TEXT("quickstart"),1,19);
     else D.Button(839,659,524,47,SameMode?TEXT("Start tur"):TEXT("Velg rute"),SameMode?TEXT("start"):TEXT("routes"),1,19);

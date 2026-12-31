@@ -42,6 +42,8 @@ def sources(temp, project):
     # Run the same merger as Windows, using an isolated mirror so no loose
     # file or uncommitted local module can be picked up by Get-ChildItem.
     stage = temp / "source"
+    icon = "DRIV-Start/Modell/DRIV.ico"
+    place(icon, stage / icon)
     for name in sorted(TRACKED):
         if (name.startswith((BETA + "/Source/", KONG + "/Source/", UE + "/Hub/"))
                 and name.endswith((".cs", ".h", ".cpp", ".inl"))):

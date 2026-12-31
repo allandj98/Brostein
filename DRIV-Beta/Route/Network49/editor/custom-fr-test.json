@@ -1,0 +1,24 @@
+{
+  "id": "custom-fr-test",
+  "name": "Madeleine · spurt på Champs-Élysées",
+  "path": [
+    "-eglise",
+    "-roy",
+    "finale",
+    "sprint"
+  ],
+  "segments": [
+    {
+      "id": "sprint-champs-ouest",
+      "name": "Champs-Élysées · 200 m",
+      "kind": "sprint",
+      "start": 846.65,
+      "end": 1046.65
+    }
+  ],
+  "description": "Place de la Madeleine → Rue Royale → Place de la Concorde → Champs-Élysées",
+  "aliases": "",
+  "area": "paris",
+  "from_m": 24,
+  "to_m": 515
+}

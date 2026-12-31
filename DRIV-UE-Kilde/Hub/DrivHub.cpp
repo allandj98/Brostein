@@ -139,7 +139,19 @@ int32 PlaybackTest(int32 Rate,int32 Pending,bool Assisted,double Elapsed){
 double TestDistance(){return QATarget;}
 static int32 RaceCount=-1;
 void ReportRace(int32 Count){RaceCount=Count;}
+// Offscreen QA measurement counts real frames, never the accelerated physics steps.
+static double Sample47=0.,Previous47=0.,Slow47=0.;
+static int Count47=0,Miss47=0;
 void RideFrame(bool IsReady,bool Paused,double Metres,double Power){
+    if(Sample47>0. && IsReady && !Paused){
+        const double T=FPlatformTime::Seconds();
+        if(Previous47>0.){
+            Slow47=FMath::Max(Slow47,T-Previous47);
+            if(T-Previous47>.025)++Miss47;
+        }
+        Previous47=T;
+        ++Count47;
+    }
     Ready=IsReady;IsPaused=Paused;RideMetres=Metres;RidePower=Power;
 }
 bool StartOnce(bool Paused,bool Available,bool Handled){
@@ -188,16 +200,16 @@ using Obj=TSharedPtr<FJsonObject>;
 using Val=TSharedPtr<FJsonValue>;
 using Arr=TArray<Val>;
 using Col=FLinearColor;
-static const Col Paper=FLinearColor::FromSRGBColor(FColor(245,250,255));
-static const Col Muted=FLinearColor::FromSRGBColor(FColor(164,191,217));
-static const Col Blue=FLinearColor::FromSRGBColor(FColor(119,218,255));
-static const Col Mint=FLinearColor::FromSRGBColor(FColor(115,246,202));
+static const Col Paper=FLinearColor::FromSRGBColor(FColor(240,239,236));
+static const Col Muted=FLinearColor::FromSRGBColor(FColor(184,183,178));
+static const Col Blue=FLinearColor::FromSRGBColor(FColor(223,222,216));
+static const Col Mint=FLinearColor::FromSRGBColor(FColor(188,245,119));
 static const Col Gold=FLinearColor::FromSRGBColor(FColor(255,204,122));
 static const Col Pink=FLinearColor::FromSRGBColor(FColor(255,135,143));
-static const Col Ink=FLinearColor::FromSRGBColor(FColor(4,18,35));
-static const Col Card=FLinearColor::FromSRGBColor(FColor(10,31,56));
-static const Col Panel=FLinearColor::FromSRGBColor(FColor(17,43,73));
-static const Col Line=FLinearColor::FromSRGBColor(FColor(47,75,106));
+static const Col Ink=FLinearColor::FromSRGBColor(FColor(23,23,23));
+static const Col Card=FLinearColor::FromSRGBColor(FColor(32,32,32));
+static const Col Panel=FLinearColor::FromSRGBColor(FColor(44,44,44));
+static const Col Line=FLinearColor::FromSRGBColor(FColor(67,67,67));
 static Col Op(Col C,float A){C.A=A;return C;}
 static FString Txt(const Obj& O,const TCHAR* Key,FString Fallback=FString()){
     FString V; return O && O->TryGetStringField(Key,V)? V:Fallback;
@@ -311,6 +323,6 @@ void Attach(APlayerController* PC){
     Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
     PC->SetInputMode(Input);
     FSlateApplication::Get().SetKeyboardFocus(Widget,EFocusCause::SetDirectly);
-    if(Win.IsValid()) Win.Pin()->SetTitle(FText::FromString(TEXT("DRIV")));
+    if(Win.IsValid()) Win.Pin()->SetTitle(FText::FromString(TEXT("Brostein")));
 }
 }

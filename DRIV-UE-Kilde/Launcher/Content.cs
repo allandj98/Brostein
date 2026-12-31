@@ -20,7 +20,7 @@ public sealed class CourseCard {
     public double km;
     public int ascent,step;
     public double[][] line;
-    public string[] depends;
+    public string[] depends,variants;
 }
 public sealed class Catalog {
     public string platform,version,minGame,maxGame;
@@ -32,7 +32,7 @@ public sealed class Catalog {
     public static Catalog Read(byte[] data,string signature,string key){
         if(data.Length>4194304 || !Trust.Verify(data,signature,key))throw new InvalidDataException("Ugyldig signatur på rutekatalogen.");
         var c=Store.Json().Deserialize<Catalog>(Encoding.UTF8.GetString(data));
-        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.4.6.1");
+        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.4.9.0");
         if(c.schema!=1 || c.sequence<1 || c.platform!="windows-x64" || new Version(c.minGame)>game || new Version(c.maxGame)<game)
             throw new InvalidDataException("Rutekatalogen krever en annen spillversjon.");
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -70,7 +70,7 @@ public sealed partial class Store {
     // Set only after the signed catalog has been loaded and the shared channel selected.
     Func<Part,string,bool> fetchLive;
     internal static bool IsIncludedLoop(string id){
-        return id=="calpecosta" || id=="calpevall" || id=="calperates" || id=="rvvblue" || id=="rvvyellow" || id=="rvvred";
+        return id.StartsWith("fr-") || id.StartsWith("city-") || id.StartsWith("troll-") || id.StartsWith("geir-") || id.StartsWith("custom-") || id=="calpecosta" || id=="calpevall" || id=="calperates" || id=="rvvblue" || id=="rvvyellow" || id=="rvvred";
     }
     internal static bool IsFlandersScene(string path){
         return path=="Norge/DrivData/rvvblue.be" || path=="Norge/DrivData/rvvyellow.be" ||
@@ -283,8 +283,20 @@ public sealed partial class Store {
     }
     [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
     static extern bool CreateHardLink(string link,string file,IntPtr reserved);
+    readonly Dictionary<string,string> localPaths=new Dictionary<string,string>();
+    string Local(Part p){
+        string path;
+        if(localPaths.TryGetValue(p.sha256,out path))return path;
+        foreach(string file in new[]{ObjectPath(p),Path.Combine(slot,"Seed",p.sha256),Mirror(p.sha256)}){
+            var item=new FileInfo(file);
+            if(item.Exists && item.Length==p.size && Trust.Hash(file)==p.sha256)
+                return localPaths[p.sha256]=file;
+        }
+        return null;
+    }
     void Mount(Part p){
-        string dest=Path.Combine(view,p.path),source=ObjectPath(p);
+        string dest=Path.Combine(view,p.path),source=Local(p);
+        if(source==null)throw new IOException("Mangler verifisert rutefil.");
         Directory.CreateDirectory(Path.GetDirectoryName(dest));
         if(File.Exists(dest)){
             if(Trust.Hash(dest)==p.sha256)return;
@@ -306,27 +318,25 @@ public sealed partial class Store {
     }
     public string MountRide(Catalog c,string id,bool stream){
         Unmount();
+        localPaths.Clear();
         File.Delete(signal);File.Delete(signal+".log");
         var targets=new Dictionary<string,Part>();
         var active=new List<string>();
-        foreach(var r in c.routes.OrderBy(x=>x.id==id?0:1)){
-            var files=c.Parts(r).ToArray();
+        // A pinned older route can coexist with new independent packages.
+        foreach(var r in c.routes.Concat(current.routes.Where(extra=>c.Find(extra.id)==null)).OrderBy(x=>x.id==id?0:1)){
+            var index=c.Find(r.id)==null?current:c;
+            var files=index.Parts(r).ToArray();
             if(r.id!=id){
-                // The three compact circuits ship together. They can also be
-                // selected in Unreal after a different route was launched.
-                if(IsIncludedLoop(r.id) && !Available(c,r.id,true) &&
-                    files.All(p=>File.Exists(Path.Combine(slot,"Seed",p.sha256)))){
-                    try{
-                        foreach(var p in files)Obtain(p);
-                    }catch(IOException){continue;}
-                }
-                if((stream && !IsIncludedLoop(r.id)) || !Available(c,r.id,true))continue;
+                // Make already-local bytes available to the menu without fetching
+                // any unselected package from the network or copying the mirror.
+                if(!files.All(p=>Local(p)!=null))continue;
             }
             foreach(var p in files)targets[p.path]=p;
             active.Add(r.id);
+            if(r.variants!=null)active.AddRange(r.variants);
         }
         Atomic(Path.Combine(slot,".mounted"),Encoding.UTF8.GetBytes(string.Join("\n",targets.Keys)));
-        foreach(var p in targets.Values)if(!stream || p.Group<=0 || Has(p,true))Mount(p);
+        foreach(var p in targets.Values)if(!stream || p.Group<=0 || !c.Find(id).depends.Contains(p.id) || Has(p,true))Mount(p);
         Trace("mounted\t"+string.Join(",",active));
         return string.Join(",",active);
     }

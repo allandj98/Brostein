@@ -10,7 +10,7 @@ if(!Simple && !Bike->bShowcase && Book.Map){
     // Older scenery was authored in separate local frames. The new courses
     // start at nonzero map coordinates and share a georeferenced basemap.
     const bool Surveyed=Scenic && Bike->MapPoint(0.).SizeSquared2D()>10000.;
-    const TCHAR* AreaKey=Bike->InCalpe()?TEXT("calpe"):Bike->InFlanders()?TEXT("belgia"):Bike->bTrack?TEXT("track"):
+    const TCHAR* AreaKey=Bike->InNetwork()?*Bike->Network->Map:Bike->InCalpe()?TEXT("calpe"):Bike->InFlanders()?TEXT("belgia"):Bike->bTrack?TEXT("track"):
         Bike->bHamar?(Surveyed && !Bike->bHamarLong?TEXT("gasbu"):TEXT("hamar")):
         Bike->InSpain()?(Surveyed?TEXT("torrox"):Bike->SpainMapId()):
         Bike->bKopparen?TEXT("kopparen"):Bike->bLyse?TEXT("lyse"):TEXT("oslo");
@@ -85,10 +85,10 @@ if(!Simple && !Bike->bShowcase && Book.Map){
 
 #endif
     // Rider and orientation are drawn last to stay visible in a bunch.
-    const FVector2D Nose=Anchor-FVector2D(0.,8.);
+    const FVector2D Nose=Anchor-FVector2D(0.,9.);
     Box(Anchor.X-13,Anchor.Y-13,26,26,Ink,13);
     Box(Anchor.X-11,Anchor.Y-11,22,22,CourseBlue,11);
-    for(double S:{-1.,1.})Line2D(Nose,Anchor+FVector2D(6.*S,5.),Ice,4.f);
+    for(double S:{-1.,1.})Line2D(Nose+FVector2D(0.,3.),Anchor+FVector2D(5.*S,5.),Ice,3.5f);
     const double DistanceKey=Indoor&&!Wide?25.:Wide&&!Indoor?1000.:100.;
     const float Bar=DistanceKey*Ratio;
     const float BarX=CardX+18,BarY=CardY+193;
@@ -113,7 +113,7 @@ if(!Simple && !Bike->bShowcase && Book.Map){
     }else
 #endif
     if(Scenic){
-        const FString Finish=Bike->InFlanders()?TEXT("Oudenaarde"):Bike->InCalpe()?TEXT("Calp"):Bike->InSpain()?TEXT("El Pino"):TEXT("Vikingskipet");
+        const FString Finish=Bike->InNetwork()?Bike->Network->Title:Bike->InFlanders()?TEXT("Oudenaarde"):Bike->InCalpe()?TEXT("Calp"):Bike->InSpain()?TEXT("El Pino"):TEXT("Vikingskipet");
         Label(CardX+81,CardY+212,Finish,Ash,13,105);
         Label(CardX+193,CardY+212,Decimal((End-Bike->Metres)*.001)+TEXT(" km"),Ice,13,96);
     }else if(Bike->bEnebakk){

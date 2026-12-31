@@ -11,12 +11,12 @@ using System.Web.Script.Serialization;
 using System.Windows.Threading;
 using System.Reflection;
 
-[assembly: AssemblyProduct("DRIV Unreal")]
+[assembly: AssemblyProduct("Brostein Unreal")]
 #if STANDALONE
-[assembly: AssemblyDescription("DRIV · Profil, Bluetooth og treningsdata")]
+[assembly: AssemblyDescription("Brostein · Profil, Bluetooth og treningsdata")]
 [assembly: AssemblyVersion("0.2.3.0")]
 #else
-[assembly: AssemblyDescription("DRIV lokal test – konto, Bluetooth og treningsdata")]
+[assembly: AssemblyDescription("Brostein lokal test – konto, Bluetooth og treningsdata")]
 [assembly: AssemblyVersion("0.2.0.0")]
 #endif
 
@@ -122,7 +122,7 @@ partial class Driv {
                 return;
             }catch(IOException e){
                 if((e.HResult&65535)!=32)throw;
-                if(i>=15)throw new IOException("Profilen er åpen i et annet DRIV-vindu. Lukk det og trykk Logg inn igjen.");
+                if(i>=15)throw new IOException("Profilen er åpen i et annet Brostein-vindu. Lukk det og trykk Logg inn igjen.");
                 Thread.Sleep(100);
             }
         }
@@ -148,7 +148,7 @@ partial class Driv {
         };
         server.BeginErrorReadLine();
         var pending=server.StandardOutput.ReadLineAsync();
-        if(!pending.Wait(15000))throw new IOException("Testserveren svarte ikke innen 15 sekunder. Start DRIV på nytt.");
+        if(!pending.Wait(15000))throw new IOException("Testserveren svarte ikke innen 15 sekunder. Start Brostein på nytt.");
         // The child owns both listening sockets already. Never probe for a
         // free port and release it, or connect to another process on failure.
         string[] fields=(pending.Result??"").Split(' ');
@@ -158,7 +158,7 @@ partial class Driv {
            !ushort.TryParse(fields[2],NumberStyles.None,CultureInfo.InvariantCulture,out authPort) || authPort<1024 || authPort==gamePort ||
            fields[3].Length!=64 || !fields[3].All(Uri.IsHexDigit)){
             if(server.WaitForExit(500))server.WaitForExit();
-            if(reason=="EADDRINUSE"||reason=="EACCES")throw new IOException("Windows kunne ikke tildele en lokal port til DRIV ("+reason+").");
+            if(reason=="EADDRINUSE"||reason=="EACCES")throw new IOException("Windows kunne ikke tildele en lokal port til Brostein ("+reason+").");
             throw new IOException("Testserveren svarte ikke som forventet. Kontroller at spillmappen er komplett.");
         }
         apiOrigin="http://127.0.0.1:"+fields[1];
@@ -174,7 +174,7 @@ partial class Driv {
         Directory.CreateDirectory(dir);
         kit=Outfit.Catalog(Path.Combine(Home,"Utstyr.csv"));
         rider=Rider.Read(dir);
-        routes=Course.Load(Root,dir).Where(c=>c.Region=="Norge"||c.Region=="Spania"||c.Region=="Belgia").ToList();
+        routes=Course.Load(Root,dir).Where(c=>c.Region=="Norge"||c.Region=="Spania"||c.Region=="Belgia"||c.road!=null).ToList();
         selected=routes.Find(c=>c.Id==rider.Last)??routes.First();
         career=new Karriere(dir,Home,routes);
         ResetExtras();

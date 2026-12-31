@@ -1,0 +1,57 @@
+name: Brostein France automatic Mac content
+on:
+  push:
+    branches: [feature/brostein-049-frankrike]
+permissions:
+  contents: read
+jobs:
+  project:
+    if: github.repository == 'allandj98/Brostein' && contains(github.event.head_commit.message, '[mac-france]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Assemble Unreal sources and check all 28 courses and 68 digests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:PYTHONUTF8='1'
+          $p=Join-Path $env:RUNNER_TEMP 'Brostein-France-049'
+          python MacRide/France/prepare_game.py $p
+          if($LASTEXITCODE){throw 'France project generation failed'}
+          python "$p/start.py" --list
+          if($LASTEXITCODE){throw 'Cannot list France routes'}
+          python MacRide/France/archive.py $p
+          if($LASTEXITCODE){throw 'Invalid project archive'}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mac-france
+          path: ${{ runner.temp }}/Brostein-France-049.zip
+          if-no-files-found: error
+          retention-days: 2
+  publish:
+    needs: project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: mac-france
+      - name: Publish versioned content for the Mac launcher
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum Brostein-France-049.zip | tee SHA256SUMS.txt
+          gh release create mac-ride-beta-5 --prerelease --target "$GITHUB_SHA" --title "Brostein · Frankrike · Innhold for Mac" --notes "Hentes automatisk av Brostein for Mac ved første tur i Frankrike. Installer startprogrammet på https://driv-allan.lovable.app/ for å sykle." Brostein-France-049.zip SHA256SUMS.txt
+          mkdir verify && cd verify
+          curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors --max-time 300 -fsSL "https://github.com/$GH_REPO/releases/download/mac-ride-beta-5/Brostein-France-049.zip" -o Brostein-France-049.zip
+          sha256sum -c ../SHA256SUMS.txt
+          wc -c Brostein-France-049.zip

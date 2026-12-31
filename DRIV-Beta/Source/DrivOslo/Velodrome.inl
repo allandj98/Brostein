@@ -55,6 +55,8 @@ static void Word(FBatch& B,const FVector& Centre,const FVector& Right,const FVec
         };
         switch(Name[I])
         {
+            case 'B':Left();Cap(4.4);Bar(.9);Stroke(5.1,4.7,5.1,.9);break;
+            case 'S':Bar(9.1);Bar(5.);Bar(.9);Stroke(.9,10.,.9,5.);Stroke(5.1,5.,5.1,0.);break;
             case 'G':Left();Bar(9.1);Bar(.9);Stroke(2.8,5.,6.,5.);Stroke(5.1,5.,5.1,0.);break;
             case 'H':Left();Stem();Bar(5.);break;
             case 'E':Left();Bar(9.1);Bar(.9);Stroke(0.,5.,5.1,5.);break;
@@ -214,9 +216,9 @@ struct FHall
             const double S=I*12.5;
             const FSection F(S);
             const FVector Axis=FVector::CrossProduct(F.Out,Up);
-            Word(B,F.Flat(-532.,-30.),Axis,Up,I%2?"DRIV":"VALLE HOVIN",I%2?45.:32.,I%2?Mint:White);
+            Word(B,F.Flat(-532.,-30.),Axis,Up,I%2?"BROSTEIN":"VALLE HOVIN",I%2?31.:32.,I%2?Mint:White);
             if(Bank(S)<12.1||Bank(S)>42.9)
-                Word(B,F.Track(720.,62.)-F.Out*8.,-Axis,Up,"DRIV",54.,White);
+                Word(B,F.Track(720.,62.)-F.Out*8.,-Axis,Up,"BROSTEIN",31.,White);
         }
     }
     // Two identical end scoreboards, angled towards the approaching
@@ -478,7 +480,7 @@ struct FHall
             Box(0.,1200.,.4,6830.,930.,.8,Blue);
             Box(0.,740.,1.,6830.,8.,2.,White);
             Box(0.,1650.,1.,6830.,8.,2.,Teal);
-            Word(B,P(0.,374.,3.),Along,-Across,"DRIV",445.,White);
+            Word(B,P(0.,374.,3.),Along,-Across,"BROSTEIN",232.,White);
             for(int32 J=-3;J<=3;++J)
             {
                 const double S=J*920.;
@@ -491,7 +493,7 @@ struct FHall
                 for(int32 K=0;K<4;++K)Box(S-100.,1214.,15.+K*24.,197.,3.,17.,Ink);
                 Box(S+230.,1475.,22.,90.,56.,43.,Team);
                 Box(S+230.,1475.,46.,92.,60.,7.,White);
-                Word(B,P(S-94.,1141.,138.),Along,Up,"DRIV",40.,White);
+                Word(B,P(S-94.,1141.,138.),Along,Up,"BROSTEIN",21.,White);
                 const auto Wheel=[&](FVector Hub)
                 {
                     const auto Rim=[&](int32 K)

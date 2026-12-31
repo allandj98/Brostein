@@ -3,7 +3,7 @@ if(U3::Get().Open){
     const auto& S=U3::Get();
     const float Left=(W-740.f)*.5f,Top=(H-650.f)*.5f;
     Box(Left,Top,740,650,DrivMarine::Card,22);
-    Label(Left+34,Top+25,TEXT("DRIV    /    INNSTILLINGER"),Ice,24,550,false,true);
+    Label(Left+34,Top+25,TEXT("BROSTEIN    /    INNSTILLINGER"),Ice,24,550,false,true);
     Label(Left+576,Top+30,TEXT("F9    Lukk"),Gold,16,132,true,true);
     const TCHAR* Tabs[]={TEXT("Lys og vær"),TEXT("Kamera"),TEXT("Skjerm"),TEXT("Detaljer"),TEXT("Lyd")};
     for(int I=0;I<5;++I){

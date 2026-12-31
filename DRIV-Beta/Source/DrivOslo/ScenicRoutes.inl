@@ -3,6 +3,11 @@
 FDrivValley::Marker ADrivPawn::ScenicTarget() const
 {
     using FMark=FDrivValley::Marker;
+    if(InNetwork()){
+        if(bReturning)return {Network->Foot,Network->French?*Network->At(Network->Foot).Street:TEXT("ISTERDALEN")};
+        for(const auto& M:Network->Places)if(M.S>Metres && !M.Name.IsEmpty())return {M.S,*M.Name};
+        return {RouteLength(),*Network->Title};
+    }
     if (InFlanders() && Ronde){
         for(const auto& M:Ronde->Marks)if(M.S>Metres)return {M.S,*M.Name};
         return {RouteLength(),TEXT("OUDENAARDE")};

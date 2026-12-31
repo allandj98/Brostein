@@ -73,6 +73,7 @@ static const char* Glyph(TCHAR Ch)
     case 'X':return "0960/0069";
     case 'Y':return "093469/3430";
     case 'Z':return "09690060";
+    case '/':return "0069";
     case '-':return "0565";
     case '.':return "3031";
     case '\'':return "3937";

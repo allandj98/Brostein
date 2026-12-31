@@ -40,6 +40,7 @@
 #include "FlandersCourse.inl"
 #include "SpainScene.inl"
 #include "FlandersWorld.inl"
+#include "Norway47.inl"
 #include "ScenicRoutes.inl"
 
 ADrivGameMode::ADrivGameMode()
@@ -104,7 +105,9 @@ void ADrivPawn::BeginPlay()
     Visuals->Begin(*this);
     FDrivLots Lots;
     TArray<FTransform> Stands;
-    if(InFlanders()){
+    if(InNetwork()){
+        if(!LoadNetwork() || !StreamSpain()){Session.Fail(TEXT("Mangler kartdata for Norge."));return;}
+    }else if(InFlanders()){
         if(!LoadFlanders() || !StreamSpain()){Session.Fail(TEXT("Ugyldige kartdata for Flandern."));return;}
     }
     else if(bHamar)
@@ -248,7 +251,7 @@ void ADrivPawn::BeginPlay()
     }
     if (Session.IsOpen() && bSensorOnly && !Socket)
     {
-        Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre DRIV-vinduer og start igjen."));
+        Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre Brostein-vinduer og start igjen."));
         return;
     }
     if (!bBatchPhotos && !bShowcase && !bSensorCheck && !Session.bCheck && !Session.bStreetDemo && (OnRates() || IsTryvann()) &&
@@ -310,6 +313,22 @@ bool ADrivPawn::ReadData()
     FParse::Value(FCommandLine::Get(),TEXT("DrivNorge="),Course);
     const int32 RondeCount=Course==TEXT("rvvblue")?40201:Course==TEXT("rvvyellow")?51001:Course==TEXT("rvvred")?57901:0;
     if(RondeCount) FlandersId=Course;
+    if(Course.StartsWith(TEXT("fr-")) || Course.StartsWith(TEXT("city-")) || Course.StartsWith(TEXT("geir-")) || Course.StartsWith(TEXT("troll-")) || Course.StartsWith(TEXT("custom-"))){
+        Network=MakeShared<FNetwork47>();Session.bGravel=false;
+        if(Course.StartsWith(TEXT("fr-"))){
+            const TCHAR* FranceArgs=FCommandLine::Get();
+            int32 Day48=1,Night48=0,Steady48=0,Stationary48=0,Target48=160;
+            FParse::Value(FranceArgs,TEXT("FrRace="),Day48);
+            FParse::Value(FranceArgs,TEXT("FrNight="),Night48);
+            FParse::Value(FranceArgs,TEXT("FrSteady="),Steady48);
+            FParse::Value(FranceArgs,TEXT("FrWarmup="),Stationary48);
+            FParse::Value(FranceArgs,TEXT("FrWarmupW="),Target48);
+            Network->FrRace=Day48!=0;Network->FrNight=Night48!=0;Network->FrSteady=Steady48!=0;
+            if(Course.StartsWith(TEXT("fr-galibier")) && (Stationary48==900 || Stationary48==1200)){
+                Network->Warmup=Stationary48;Network->WarmW=FMath::Clamp(Target48,50,450);
+            }
+        }
+    }
     int32 SpainStations=Course==TEXT("calpecosta")?13411:Course==TEXT("calpevall")?26918:Course==TEXT("calperates")?37188:0;
     CalpeId=SpainStations?Course:FString();
     if (Course==TEXT("torrox-frigiliana")) SpainStations=15354;
@@ -351,14 +370,14 @@ bool ADrivPawn::ReadData()
     {
         TArray<FString> Lines;
         FString Csv=Dir/TEXT("tryvann.csv");
-        if (bHamar || InFlanders() || InSpain() || bLyse || bKopparen || bValley || IsOsloNorth())
+        if (bHamar || InNetwork() || InFlanders() || InSpain() || bLyse || bKopparen || bValley || IsOsloNorth())
         {
-            const FString File=(bHamar || InFlanders() || InSpain() || IsOsloNorth()) ? Course+TEXT(".csv") : bValley ? TEXT("sorkedalen.csv") : bKopparen ? TEXT("kopparen.csv") : TEXT("lysebotn.csv");
+            const FString File=(bHamar || InNetwork() || InFlanders() || InSpain() || IsOsloNorth()) ? Course+TEXT(".csv") : bValley ? TEXT("sorkedalen.csv") : bKopparen ? TEXT("kopparen.csv") : TEXT("lysebotn.csv");
             Csv=FPaths::ProjectContentDir()/TEXT("Rides/Norge/DrivData")/File;
             if(!FPaths::FileExists(Csv)) Csv=Dir/File;
         }
         if (!FFileHelper::LoadFileToStringArray(Lines,*Csv)) return false;
-        if (RondeCount ? Lines.Num()!=RondeCount : bHamar ? Lines.Num()!=(bHamarLong?39764:16193) : InSpain() ? Lines.Num()!=SpainStations : Tour.Active ? Lines.Num()!=1+int(Tour.Finish()*.5) : bEnebakk ? (Lines.Num()<40000 || Lines.Num()>43000) : bDawn ? (Lines.Num()<16000 || Lines.Num()>21000) : IsOsloNorth() ? Lines.Num()!=(bMaridalen?8852:7110) : (bLyse || bValley) ? Lines.Num()<8000 || Lines.Num()>35001 :
+        if (InNetwork() ? (Lines.Num()<30 || Lines.Num()>150001) : RondeCount ? Lines.Num()!=RondeCount : bHamar ? Lines.Num()!=(bHamarLong?39764:16193) : InSpain() ? Lines.Num()!=SpainStations : Tour.Active ? Lines.Num()!=1+int(Tour.Finish()*.5) : bEnebakk ? (Lines.Num()<40000 || Lines.Num()>43000) : bDawn ? (Lines.Num()<16000 || Lines.Num()>21000) : IsOsloNorth() ? Lines.Num()!=(bMaridalen?8852:7110) : (bLyse || bValley) ? Lines.Num()<8000 || Lines.Num()>35001 :
             Lines.Num()!=(bKopparen ? Kopparen::Stations : 2796)) return false;
         Path.Reserve(Lines.Num());
         for (const FString& Line : Lines)
@@ -367,16 +386,18 @@ bool ADrivPawn::ReadData()
             if (Line.ParseIntoArray(Fields, TEXT(","), false) != 3) return false;
             if (!Fields[0].IsNumeric() || !Fields[1].IsNumeric() || !Fields[2].IsNumeric()) return false;
             const FVector P(FCString::Atod(*Fields[0]),FCString::Atod(*Fields[1]),FCString::Atod(*Fields[2]));
-            if (P.ContainsNaN() || FMath::Abs(P.X)>((bHamar || InFlanders() || InSpain() || bLyse || bValley || IsOsloNorth())?50000.:6000.) ||
-                FMath::Abs(P.Y)>((bHamar || InFlanders() || InSpain() || bLyse || bValley || IsOsloNorth())?50000.:bKopparen?6000.:5000.) || FMath::Abs(P.Z)>1200.) return false;
+            if (P.ContainsNaN() || FMath::Abs(P.X)>((bHamar || InNetwork() || InFlanders() || InSpain() || bLyse || bValley || IsOsloNorth())?50000.:6000.) ||
+                FMath::Abs(P.Y)>((bHamar || InNetwork() || InFlanders() || InSpain() || bLyse || bValley || IsOsloNorth())?50000.:bKopparen?6000.:5000.) || FMath::Abs(P.Z)>(InNetwork()?2900.:1200.)) return false;
             if (!Path.IsEmpty())
             {
                 const FVector Delta = P - Path.Last()*.01;
-                if(Tour.Active || InFlanders()){if(Delta.Size2D()<.65 || Delta.Size2D()>3.5 || FMath::Abs(Delta.Z)>.5)return false;}
+                if(InNetwork()){if(Delta.Size2D()<.35 || Delta.Size2D()>2.6 || FMath::Abs(Delta.Z)>.6)return false;}
+                else if(Tour.Active || InFlanders()){if(Delta.Size2D()<.65 || Delta.Size2D()>3.5 || FMath::Abs(Delta.Z)>.5)return false;}
                 else if (FMath::Abs(Delta.Size2D()-2.)>((bValley || IsOsloNorth())?.30:(bHamar || bLyse)?.18:.08) || FMath::Abs(Delta.Z)>.5) return false;
             }
             Path.Add(P*100.);
         }
+        if(InNetwork() && !Network->Read(FPaths::GetPath(Csv)/(Course+TEXT(".bin")),Course,Path.Num()))return false;
         if (!Tour.Active && (bValley || IsOsloNorth()) && !Valley.Load(FPaths::GetPath(Csv)/(Course+TEXT("-scene.csv")),Path)) return false;
         if(InFlanders()){
             if(!Path[0].Equals(Path.Last(),.2))return false;
@@ -422,9 +443,9 @@ void ADrivPawn::PrepareLanes()
             Path[FMath::Min(I+1,Path.Num()-1)] - Path[FMath::Max(0,I-1)];
         const FVector Across = FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal();
         const double Motor=bRing3?FMath::SmoothStep(4960.,5020.,I*2.)*(1.-FMath::SmoothStep(11568.,11660.,I*2.)):0.;
-        const double Offset=InFlanders() ? Ronde->Half(I*2.)*.225 : bFree ? FMath::SmoothStep(0.,8.,double(I))*(Roam.Kongsveien && !Roam.Reverse?2.52:Lane):
+        const double Offset=InNetwork()?FMath::Min(1.52,.42*Network->Half(I*2.)):InFlanders() ? Ronde->Half(I*2.)*.225 : bFree ? FMath::SmoothStep(0.,8.,double(I))*(Roam.Kongsveien && !Roam.Reverse?2.52:Lane):
             bKopparen ? Kopparen::Lane(2.*I) : Lane+1.28*Motor;
-        const double Height=InFlanders()?0.:bKopparen ? Kopparen::CrownCm(Offset,Kopparen::HalfWidth(2.*I)) : bRing3 ? -2.8*FMath::Square(Offset/FDrivRoadFrame::RoadEdge) : -Crown;
+        const double Height=(InNetwork() || InFlanders())?0.:bKopparen ? Kopparen::CrownCm(Offset,Kopparen::HalfWidth(2.*I)) : bRing3 ? -2.8*FMath::Square(Offset/FDrivRoadFrame::RoadEdge) : -Crown;
         const FVector Contact=Path[I]+FVector::UpVector*Height;
         UpLane.Add(Contact + Across*(100.*Offset));
         DownLane.Add(Contact - Across*(100.*Offset));
@@ -441,7 +462,7 @@ const DrivPackPath::Pose& ADrivPawn::PacerAt(int32 K,double S)
 
 void ADrivPawn::Animate(bool bFirst)
 {
-    if((InFlanders() || InSpain()) && !StreamSpain())
+    if((InNetwork() || InFlanders() || InSpain()) && !StreamSpain())
     {
         if(bDataReady) Session.Fail(InFlanders()?TEXT("Kunne ikke laste neste del av Flandern."):InCalpe()?TEXT("Kunne ikke laste neste del av Calpe."):TEXT("Kan ikke laste neste del av El Pino."));
         bDataReady=false;
@@ -560,6 +581,7 @@ void ADrivPawn::Pose()
     Rider->SetWorldLocationAndRotation(Base,Lean);
     PoseRival();
     if(InSpain())PoseCalpeCamp();
+    if(InNetwork())NetworkMotion();
     if (GroupRide.Active()) PoseGroup();
     else for (int32 I=0;I<Pacers.Num();++I)
     {
@@ -841,10 +863,10 @@ void ADrivPawn::Pose()
         Cam->PostProcessSettings.AutoExposureBias=float(.18-.8*Indoor);
     }
     if(Visuals)Visuals->Camera(*this,Base,Tangent,Rig,Aim,Field);
-    if(InFlanders() && !IsPhotoTour()){
+    if((InFlanders() || InNetwork()) && !IsPhotoTour()){
         const double Near=1.-FMath::SmoothStep(10.,62.,FMath::Min(Metres,RouteLength()-Metres));
         if(CameraMode==0){Rig.Z+=Near*94.;Aim.Z+=Near*61.;Field+=Near*10.;}
-        const double Energy=Graphics.Motion?CobblesMotion():0.;
+        const double Energy=Graphics.Motion && !(InNetwork() && Network->FrSteady)?CobblesMotion():0.;
         if(Energy>0.){
             // A short, damped fork response drives pitch rather than zoom
             // or roll. Limit angular movement regardless of camera distance.
@@ -858,6 +880,17 @@ void ADrivPawn::Pose()
             Rig+=Pulse*1.33;
             Aim+=Pulse*(1.33-.0022*Separation);
         }
+    }
+    if(InNetwork() && bPausedRide && !IsPhotoTour() && Metres>=RouteLength()-.1 && !Network->City){
+        Rig=Base+Tangent*660.+FVector::UpVector*337.;Aim=Base-Tangent*330.+FVector::UpVector*126.;Field=74.;
+    }
+    if(InNetwork() && Network->Ferry){
+        const FVector From47(-12032.,5070.,3.),To47(-12859.,7528.,3.);
+        FVector Across47=(To47-From47).GetSafeNormal();
+        FVector Boat47=FMath::Lerp(From47+Across47*57.,To47-Across47*57.,FMath::Clamp(Network->FerryTime/8.,0.,1.))*100.;
+        Aim=Boat47+FVector::UpVector*320.;
+        Rig=Aim-Across47*8400.+FVector::CrossProduct(FVector::UpVector,Across47)*4600.+FVector::UpVector*2900.;
+        Field=66.;
     }
     Cam->SetWorldLocationAndRotation(Rig, (Aim-Rig).Rotation());
     Cam->SetFieldOfView(float(Field));

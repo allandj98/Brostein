@@ -1,0 +1,15 @@
+{
+  "catalogue": 28,
+  "mains": 16,
+  "cards": [
+    {
+      "step": 13,
+      "selection": "fr-riviera",
+      "card": "fr-riviera",
+      "source": "fr-riviera",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Menu-fr-riviera.png"
+    }
+  ]
+}

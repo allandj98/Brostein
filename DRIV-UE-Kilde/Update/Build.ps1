@@ -32,15 +32,15 @@ if(Test-Path -LiteralPath "$bin\DrivOslo-Win64-Shipping.exe"){
     }
 }
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-$icon=Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'DRIV-Start\Modell\DRIV.ico'
+$icon=Join-Path $PSScriptRoot '..\Brand\Brostein.ico'
 $work=Join-Path ([IO.Path]::GetTempPath()) ('DrivBoot-'+[guid]::NewGuid().ToString('N'))
 $null=[IO.Directory]::CreateDirectory($work)
 [IO.File]::WriteAllText("$work\Release.cs",@"
 using System.Reflection;
 [assembly: AssemblyVersion("$Version")]
 [assembly: AssemblyFileVersion("$Version")]
-[assembly: AssemblyProduct("DRIV")]
-[assembly: AssemblyTitle("DRIV")]
+[assembly: AssemblyProduct("Brostein")]
+[assembly: AssemblyTitle("Brostein")]
 internal static class Release {
     internal const string Anchor = "$($anchor.Trim())";
     internal const string DefaultChannel = "$Channel";

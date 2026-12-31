@@ -70,7 +70,7 @@ void ADrivHUD::DrawHUD()
     if (!Bike->bDataReady)
     {
         Box(30,30,650,62,Ink);
-        Label(52,50,TEXT("DRIV   /   Kontroller kongsveien.csv og rider.drv i Content/DrivData."),Rose,18.f);
+        Label(52,50,TEXT("BROSTEIN   /   Kontroller kongsveien.csv og rider.drv i Content/DrivData."),Rose,18.f);
         return;
     }
     if (Bike->IsPhotoTour()) return;
@@ -112,7 +112,7 @@ void ADrivHUD::DrawHUD()
     const TCHAR* SensorMode=Bike->bDropped?TEXT("BRUDD"):Bike->bSensorOnly && Bike->bLive?
         (U2Trainer::Get().Erg && Bike->Session.ControlsGrade()?TEXT("ERG"):Bike->Session.TrainerLabel()):Bike->bLive?TEXT("LIVE"):Bike->bSensorOnly?TEXT("SØKER"):
         DrivManualWatts()>=0?TEXT("TESTMODUS"):TEXT("DEMO");
-    RidePanels::Metrics(Paint,*Bike,Digits,Palette,W,Simple,TEXT("DRIV  ·  OSLO"),SensorMode,!Bike->bDropped && (!Bike->bSensorOnly || Bike->bLive));
+    RidePanels::Metrics(Paint,*Bike,Digits,Palette,W,Simple,TEXT("OSLO"),SensorMode,!Bike->bDropped && (!Bike->bSensorOnly || Bike->bLive));
     #include "U2RidePanel.inl"
 #if __has_include("DrivHub.h")
     if(!Bike->bShowcase && !ShowingResult && !AudioPopup)

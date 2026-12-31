@@ -4,7 +4,7 @@ TArray<FNote> Outbox;
 
 bool Send(const FString& Kind,FString Arg=FString()){
     if(Outbox.Num()>=14){
-        Note(English()?TEXT("DRIV is busy. Try again shortly."):TEXT("DRIV er opptatt. Prøv igjen om litt."),true);
+        Note(English()?TEXT("Brostein is busy. Try again shortly."):TEXT("Brostein er opptatt. Prøv igjen om litt."),true);
         return false;
     }
     Outbox.Add({Kind,Arg});
@@ -31,7 +31,7 @@ void Returned(){
 
 bool CanExit(bool InFlight){
     if(!Outbox.Num() && !InFlight)return true;
-    Note(English()?TEXT("DRIV is still processing changes. Try exiting again shortly."):
-        TEXT("DRIV behandler fortsatt endringer. Prøv å avslutte igjen om litt."),true);
+    Note(English()?TEXT("Brostein is still processing changes. Try exiting again shortly."):
+        TEXT("Brostein behandler fortsatt endringer. Prøv å avslutte igjen om litt."),true);
     return false;
 }

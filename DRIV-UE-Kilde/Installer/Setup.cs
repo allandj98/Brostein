@@ -42,7 +42,7 @@ internal static class Setup
         {
             using (var sha = SHA256.Create())
                 Check(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "") == Build.Hash,
-                    "Installasjonsfilen er skadet. Last ned DRIV på nytt fra nettsiden.");
+                    "Installasjonsfilen er skadet. Last ned Brostein på nytt fra nettsiden.");
             stream.Position = 0;
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
             {
@@ -171,7 +171,7 @@ internal static class Setup
         }
         if (Directory.Exists(current))
         {
-            Check(Installed(current) <= Version, "Du har allerede en nyere versjon av DRIV.");
+            Check(Installed(current) <= Version, "Du har allerede en nyere versjon av Brostein.");
             string active=Combine(current,@"DRIV-Spill\active-u4.json");
             if(File.Exists(active))
             {
@@ -179,7 +179,7 @@ internal static class Setup
                 var pointer=new System.Web.Script.Serialization.JavaScriptSerializer()
                     .Deserialize<Dictionary<string,object>>(File.ReadAllText(active));
                 Check(new Version((string)pointer["installed"]) <= Version,
-                    "Du har allerede en nyere versjon av DRIV. Bruk Reparasjon i startprogrammet.");
+                    "Du har allerede en nyere versjon av Brostein. Bruk Reparasjon i startprogrammet.");
             }
         }
         Directory.CreateDirectory(stage);
@@ -207,20 +207,20 @@ internal static class Setup
     static void Shortcut(string folder, string exe)
     {
         Directory.CreateDirectory(folder);
-        string path = Combine(folder, "DRIV Unreal.lnk");
+        string path = Combine(folder, "Brostein.lnk");
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
         dynamic link = shell.CreateShortcut(path);
         if (File.Exists(path))
         {
             Regular(path);
             if (!String.Equals((string)link.TargetPath, exe, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Det finnes allerede en annen snarvei til DRIV i denne mappen.");
+                throw new IOException("Det finnes allerede en annen snarvei til Brostein i denne mappen.");
         }
         link.TargetPath = exe;
         link.WorkingDirectory = GetDirectoryName(exe);
         link.Arguments = "";
         link.IconLocation = exe + ",0";
-        link.Description = "Start DRIV";
+        link.Description = "Start Brostein";
         link.Save();
     }
     const string RegistryPath=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DRIVUnreal";
@@ -228,9 +228,9 @@ internal static class Setup
     {
         using(var key=Registry.CurrentUser.CreateSubKey(RegistryPath))
         {
-            key.SetValue("DisplayName","DRIV");
+            key.SetValue("DisplayName","Brostein");
             key.SetValue("DisplayVersion",Version.ToString());
-            key.SetValue("Publisher","DRIV");
+            key.SetValue("Publisher","Brostein");
             key.SetValue("InstallLocation",root);
             key.SetValue("DisplayIcon",Combine(root,"App","DRIV-Unreal.exe"));
             key.SetValue("UninstallString","\""+Combine(root,"App","Avinstaller.exe")+"\"");
@@ -246,7 +246,7 @@ internal static class Setup
                     try
                     {
                         Check(!p.MainModule.FileName.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase),
-                              "Avslutt DRIV før du fortsetter. En tur kan være satt på pause.");
+                              "Avslutt Brostein før du fortsetter. En tur kan være satt på pause.");
                     }
                     catch(InvalidOperationException) { }
                     catch(System.ComponentModel.Win32Exception) {
@@ -265,8 +265,8 @@ internal static class Setup
             {
                 string app=GetDirectoryName(Application.ExecutablePath);
                 Check(Installed(app)==Version && Path.GetFileName(app)=="App","Ukjent installasjon.");
-                if(!silent && MessageBox.Show("Vil du fjerne DRIV fra "+app+"?\n\nProfil, treningsdagbok og rutelager beholdes.",
-                    "DRIV  ·  Avinstaller",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return 0;
+                if(!silent && MessageBox.Show("Vil du fjerne Brostein fra "+app+"?\n\nProfil, treningsdagbok og rutelager beholdes.",
+                    "Brostein  ·  Avinstaller",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return 0;
                 string temp=Combine(Path.GetTempPath(),"DRIV-remove-"+Guid.NewGuid().ToString("N")+".exe");
                 File.Copy(Application.ExecutablePath,temp);
                 Process.Start(new ProcessStartInfo(temp,"--remove \""+app+"\""+(silent?" --silent":"")) {
@@ -284,17 +284,17 @@ internal static class Setup
             {
                 bool locked;
                 try{locked=gate.WaitOne(0);}catch(AbandonedMutexException){locked=true;}
-                Check(locked,"Avslutt DRIV før avinstallering.");
+                Check(locked,"Avslutt Brostein før avinstallering.");
                 try
                 {
                     RequireStopped(root);
                     string previous=Combine(root,"Previous");
                     if(Directory.Exists(previous) && Installed(previous)<=Version) CleanKnownFiles(previous);
                     CleanKnownFiles(current);
-                    Check(!File.Exists(Combine(current,"DRIV-Unreal.exe")),"Kunne ikke fjerne DRIV.");
+                    Check(!File.Exists(Combine(current,"DRIV-Unreal.exe")),"Kunne ikke fjerne Brostein.");
                     if(!silent)
                     {
-                        string link=Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"DRIV Unreal.lnk");
+                        string link=Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Brostein.lnk");
                         if(File.Exists(link))
                         {
                             Regular(link);
@@ -311,18 +311,18 @@ internal static class Setup
             }
             return 0;
         }
-        catch(Exception ex) { if(!silent) MessageBox.Show(ex.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Warning); return 1; }
+        catch(Exception ex) { if(!silent) MessageBox.Show(ex.Message,"Brostein",MessageBoxButtons.OK,MessageBoxIcon.Warning); return 1; }
     }
 #elif QA
     // Local builds run only in the isolated test directory assigned at build
-    // time. They never install into Windows, start DRIV or register shortcuts.
+    // time. They never install into Windows, start Brostein or register shortcuts.
     [STAThread] static int Main()
     {
-        string root = Combine(Build.QaDir, "Programs", "DRIV Unreal");
+        string root = Combine(Build.QaDir, "Programs", "Brostein");
         try
         {
             Check(!Directory.Exists(root), "QA directory already exists.");
-            string profile = Combine(Build.QaDir, "DRIV", "Profil");
+            string profile = Combine(Build.QaDir, "Brostein", "Profil");
             Directory.CreateDirectory(profile);
             string diary = Combine(profile, "test-ride");
             File.WriteAllText(diary, "intact");
@@ -345,7 +345,7 @@ internal static class Setup
             Check(blocked && File.ReadAllText(marker) == "65535.0.0.0", "Downgrade was not rejected.");
             File.WriteAllText(marker, Version.ToString());
             Check(File.ReadAllText(diary) == "intact" && File.Exists(exe) &&
-                File.Exists(Combine(Build.QaDir, "StartMenu", "DRIV Unreal.lnk")), "Data preservation failed.");
+                File.Exists(Combine(Build.QaDir, "StartMenu", "Brostein.lnk")), "Data preservation failed.");
             File.WriteAllText(Combine(Build.QaDir,"result.txt"),"PASS setup, isolated shortcut, cancellation, upgrade, backup, reinstall, downgrade prevention, profile preservation");
             return 0;
         }
@@ -354,21 +354,21 @@ internal static class Setup
 #else
     static string Choose(string original)
     {
-        using(var dialog=new Form { Text="DRIV   /   Installasjon",ClientSize=new System.Drawing.Size(560,258),
-            BackColor=System.Drawing.Color.FromArgb(7,23,40),ForeColor=System.Drawing.Color.White,
+        using(var dialog=new Form { Text="Brostein   /   Installasjon",ClientSize=new System.Drawing.Size(560,258),
+            BackColor=System.Drawing.Color.FromArgb(23,23,23),ForeColor=System.Drawing.Color.White,
             Font=new System.Drawing.Font("Segoe UI",10),StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
             Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) })
         {
-            var title=new Label {Left=25,Top=21,Width=500,Height=32,Text="DRIV    /    "+Version.ToString(3),
-                Font=new System.Drawing.Font("Segoe UI",15,System.Drawing.FontStyle.Bold),ForeColor=System.Drawing.Color.FromArgb(93,209,255)};
+            var title=new Label {Left=25,Top=21,Width=500,Height=32,Text="Brostein    /    "+Version.ToString(3),
+                Font=new System.Drawing.Font("Segoe UI",15,System.Drawing.FontStyle.Bold),ForeColor=System.Drawing.Color.FromArgb(240,239,236)};
             var intro=new Label {Left=26,Top=65,Width=506,Height=49,
-                Text="Velg hvor du vil installere DRIV. Du velger rute i startprogrammet.\nEksisterende profiler og treningsdagbok beholdes."};
+                Text="Velg hvor du vil installere Brostein.\nEksisterende profiler og treningsdagbok beholdes."};
             var path=new TextBox {Left=28,Top=117,Width=399,Text=original};
             var browse=new Button {Left=438,Top=114,Width=94,Height=31,FlatStyle=FlatStyle.Flat,Text="Bla …"};
             var space=new Label {Left=26,Top=153,Width=506,Height=31};
             var ok=new Button {Left=351,Top=192,Width=181,Height=41,Text="Installer",
-                BackColor=System.Drawing.Color.FromArgb(93,209,255),ForeColor=dialog.BackColor,
+                BackColor=System.Drawing.Color.FromArgb(240,239,236),ForeColor=dialog.BackColor,
                 FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.OK};
             var cancel=new Button {Left=223,Top=192,Width=114,Height=41,Text="Avbryt",FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
             EventHandler changed=delegate {
@@ -387,7 +387,7 @@ internal static class Setup
             };
             path.TextChanged+=changed;
             browse.Click+=delegate {
-                using(var picker=new FolderBrowserDialog {Description="Installer DRIV i denne mappen",SelectedPath=path.Text})
+                using(var picker=new FolderBrowserDialog {Description="Installer Brostein i denne mappen",SelectedPath=path.Text})
                     if(picker.ShowDialog()==DialogResult.OK) path.Text=picker.SelectedPath;
             };
             dialog.Controls.AddRange(new Control[]{title,intro,path,browse,space,ok,cancel});
@@ -403,7 +403,7 @@ internal static class Setup
         Application.EnableVisualStyles();
         try
         {
-            string root = Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DRIV Unreal");
+            string root = Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Brostein");
             if(silent) {
                 int i=Array.IndexOf(args,"--dir");
                 Check(i>=0 && i+1<args.Length,"Oppgi installasjonsmappe.");
@@ -418,7 +418,7 @@ internal static class Setup
             Check(root.Length>3 && root.Length+Build.Files.Max(x=>x.Length)+42<260,
                   "Velg en kortere installasjonssti utenfor diskroten.");
             Check(Environment.Is64BitOperatingSystem && Environment.OSVersion.Version.Major>=10,
-                  "DRIV krever 64-biters Windows 10 eller nyere.");
+                  "Brostein krever 64-biters Windows 10 eller nyere.");
             Check(Convert.ToInt32(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full","Release",0)) >= 528040,
                 "Du trenger .NET Framework 4.8 eller nyere. Oppdater Windows og prøv igjen.");
             var free = new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
@@ -429,7 +429,7 @@ internal static class Setup
             {
                 bool own;
                 try { own = single.WaitOne(0); } catch (AbandonedMutexException) { own = true; }
-                Check(own, "Lukk DRIV før du fortsetter installasjonen.");
+                Check(own, "Lukk Brostein før du fortsetter installasjonen.");
                 try
                 {
                     RequireStopped(root);
@@ -437,9 +437,9 @@ internal static class Setup
                     using(var bar=new ProgressBar { Left=22, Top=50, Width=360, Height=12 })
                     using(var cancel=new Button { Text="Avbryt", Left=290, Width=92, Top=80, Height=30 })
                     using(var label=new Label { Text="Kontrollerer spillfilene …", Left=20, Top=20, Width=365, AutoSize=false })
-                    using(var dialog=new Form { Text="DRIV   /   Installasjon", ClientSize=new System.Drawing.Size(405,126),
+                    using(var dialog=new Form { Text="Brostein   /   Installasjon", ClientSize=new System.Drawing.Size(405,126),
                         StartPosition=FormStartPosition.CenterScreen, FormBorderStyle=FormBorderStyle.FixedDialog,
-                        ControlBox=false, AutoScaleMode=AutoScaleMode.Font, Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) })
+                        BackColor=System.Drawing.Color.FromArgb(23,23,23), ForeColor=System.Drawing.Color.FromArgb(240,239,236), ControlBox=false, AutoScaleMode=AutoScaleMode.Font, Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) })
                     {
                         bool stop=false;
                         cancel.Click+=delegate { stop=true; };
@@ -449,7 +449,7 @@ internal static class Setup
                         exe=Install(root,delegate(int n){
                             if(n!=last){
                                 last=n;bar.Value=n;
-                                if(n>0)label.Text=(n==100?"Fullfører installasjonen …":"Pakker ut DRIV   "+n+" %");
+                                if(n>0)label.Text=(n==100?"Fullfører installasjonen …":"Pakker ut Brostein   "+n+" %");
                                 if(n==100)cancel.Enabled=false;
                             }
                             Application.DoEvents();
@@ -458,7 +458,7 @@ internal static class Setup
                     }
                     Register(root);
                     try { Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.Programs), exe); }
-                    catch (Exception ex) { MessageBox.Show("DRIV er installert. Kunne ikke lage snarvei.\n"+ex.Message+"\n\nStart fra "+exe,"DRIV"); }
+                    catch (Exception ex) { MessageBox.Show("Brostein er installert. Kunne ikke lage snarvei.\n"+ex.Message+"\n\nStart fra "+exe,"Brostein"); }
                 }
                 finally { single.ReleaseMutex(); }
             }
@@ -466,7 +466,7 @@ internal static class Setup
             return 0;
         }
         catch (OperationCanceledException) { return 0; }
-        catch (Exception ex) { if(!silent) MessageBox.Show(ex.Message, "DRIV", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
+        catch (Exception ex) { if(!silent) MessageBox.Show(ex.Message, "Brostein", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
     }
 #endif
 }

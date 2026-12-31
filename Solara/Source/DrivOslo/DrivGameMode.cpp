@@ -149,7 +149,7 @@ void ADrivPawn::BeginPlay()
     }
     if (Session.IsOpen() && bSensorOnly && !Socket)
     {
-        Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre DRIV-vinduer og start igjen."));
+        Session.Fail(TEXT("Rulleporten er opptatt. Lukk andre Brostein-vinduer og start igjen."));
         return;
     }
     bDataReady = true;

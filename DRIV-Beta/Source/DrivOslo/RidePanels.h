@@ -60,9 +60,10 @@ namespace RidePanels
         }
         P.Rect(28,26,292,226,C.Ink,18);
         const auto Status=HasSignal?(B.bLive?C.Green:C.Blue):C.Rose;
-        P.Rect(45,43,7,12,Status,3);
-        P.Caption(59,41,Region,C.White,14,122,false,true);
-        P.Caption(187,42,Source,Status,13,123,true,true);
+        P.Brand(42,37,95.f);
+        P.Rect(210,45,7,7,Status,3.5f);
+        P.Caption(138,42,Region,C.Muted,12,66,true,true);
+        P.Caption(219,42,Source,Status,12,87,true,true);
         Digits(43,62,Watts,C.White,Watts.Len()>=4?60.f:72.f);
         P.Caption(197,68,TEXT("WATT"),C.Blue,17.f,105,false,true);
         const FString Ratio=!HasSignal || B.Mass<=0.?FString(TEXT("--")):Decimal(B.Power/B.Mass,2);
