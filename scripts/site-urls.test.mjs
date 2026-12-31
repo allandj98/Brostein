@@ -81,3 +81,11 @@ test('installed Windows clients need direct responses on the original host', asy
     await assert.rejects(probe(page(), new Response('html', {status})), /claim response/);
   await assert.rejects(probe(page(), Response.json({error:'other'}, {status:400})), /claim response/);
 });
+
+test('prefixed settings leave generated URLs unchanged and typos still fail', () => {
+  const extra = { brostein_route_preview_seconds: 30, brostein_enable_3d: true };
+  assert.deepEqual(plan(root, { ...settings, ...extra }), plan(root, settings));
+  for (const key of ['webiste', 'brostein_', 'brostein-Foo', 'brostein_x_', 'brostein_x__y']) {
+    assert.throws(() => plan(root, { ...settings, [key]: 1 }), /Unknown key/);
+  }
+});

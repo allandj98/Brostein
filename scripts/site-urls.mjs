@@ -21,7 +21,8 @@ function origin(value) {
 }
 
 export function plan(dir, settings) {
-  if (Object.keys(settings).some(k => !['website', 'claimOrigin', 'paths', 'downloads'].includes(k)))
+  if (Object.keys(settings).some(k => !['website', 'claimOrigin', 'paths', 'downloads'].includes(k) &&
+      !/^brostein_[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(k)))
     throw Error('Unknown key in settings/site.json');
   const site = origin(settings.website);
   const paths = settings.paths;
