@@ -5,6 +5,7 @@ if [[ $# != 3 || "$1" != /* || "$2" != /* || "$3" != /* ]]; then
     exit 2
 fi
 cd "$(dirname "$0")"
+bash DMG/package.sh --check-tools
 tools="$1/Engine/Build/BatchFiles"
 mkdir "$3"
 python3 prepare_game.py "$2" "$3/DRIV-Mac"

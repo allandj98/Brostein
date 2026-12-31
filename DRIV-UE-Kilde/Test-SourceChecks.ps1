@@ -38,7 +38,14 @@ try {
         Get-ChildItem "$root\$dir" -File | Where-Object { $_.Extension -in '.h','.inl','.cpp','.cs','.ps1' } |
             Copy-Item -Destination "$temp\$dir"
     }
+    $null=New-Item -ItemType Directory -Force -Path "$temp\DRIV-Start\Modell"
+    $icon="$root\DRIV-Start\Modell\DRIV.ico"
+    Copy-Item -LiteralPath $icon -Destination "$temp\DRIV-Start\Modell"
     Invoke-Generation Hub
+    $gameIcon="$temp\hub\Project\Build\Windows\Application.ico"
+    if((Get-FileHash -LiteralPath $gameIcon).Hash -ne (Get-FileHash -LiteralPath $icon).Hash){
+        throw 'Unreal and launcher icons differ'
+    }
     Invoke-Generation Service
     if(Test-Path -LiteralPath "$temp\hub\Project\Source\DrivOslo\Island"){throw 'Unexpected archived world in Norway build'}
     foreach($file in 'DrivRide.cpp','Kong\KongDrivRide.cpp'){
