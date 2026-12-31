@@ -1,6 +1,6 @@
 # DRIV · Felles ruter ved oppstart
 
-[Arbeidsgren](https://github.com/allandj98/DRIV/tree/driv-live) · [Ruter](../Ruter/) · [Publiseringsjobber](https://github.com/allandj98/DRIV/actions?query=workflow%3A%22DRIV+live%22+branch%3Adriv-live) · [Mac](../Mac/)
+[Arbeidsgren](https://github.com/allandj98/Brostein/tree/driv-live) · [Ruter](../Ruter/) · [Publiseringsjobber](https://github.com/allandj98/Brostein/actions?query=workflow%3A%22DRIV+live%22+branch%3Adriv-live) · [Mac](../Mac/)
 
 ## Fra endring til tur
 
