@@ -8,6 +8,7 @@ For large changes, check the latest shared base, related branches and open PRs f
 
 ## Brostein delivery
 
+- When moving machines, read [Mac handoff](docs/Bytte-Mac.md) before installing developer tools. Record the exact artifact and commit tested. Recheck current branches and releases. Keep player data, local credentials and signing identities out of handoff files.
 - Brostein is the player-facing name. Keep DRIV identifiers, paths, storage keys and protocols stable. Prioritize Unreal for graphics unless the request targets the browser. Website, accounts and admin belong in driv-allan.
 - For stacked PRs inspect each base, head and diff. Verify the merged tree before retargeting the next PR. A queued job has no result. Separate runner capacity failures from failed tests and report local substitutes explicitly.
 - Check the actual release asset before changing system requirements. Follow [Mac packaging](.agents/skills/brostein-mac/SKILL.md) for Finder tests and [Unreal comparisons](.agents/skills/brostein-unreal-check/SKILL.md) for graphics. Keep pilots separate from public downloads.

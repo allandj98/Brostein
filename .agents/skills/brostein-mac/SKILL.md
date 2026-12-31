@@ -9,13 +9,12 @@ Avklar hvilken fil spilleren faktisk åpner. Følg lenken på nettstedet til ver
 
 ## Bygg en lokal pilot
 
-1. Finn en ferdigpakket DrivOslo.app fra Kongsveien (#88). Hvis `MacRide/Standalone/Build.sh` mangler, sjekk [#98](https://github.com/allandj98/DRIV/pull/98) og hvilken gren som inneholder piloten. Ikke bygg en annen Beta 3-launcher som erstatning.
-2. På byggemaskinen kjører du `bash MacRide/Standalone/Build.sh "/absolutt/sti/DrivOslo.app" "/absolutt/ny mappe" "/absolutt/sti/DRIV-Mac"`. Bruk ny målmappe utenfor Git. Kontroller at kart, CSV, bilde, pak og IoStore-filer følger med. Hold spillinnhold, signeringsmateriale og binærfiler utenfor repoet.
-3. Pakk ut ZIP-filen i en annen mappe med mellomrom. Kjør `codesign --verify --deep --strict "/sti/Brostein.app"` før og etter test. En lokal signatur sier ingenting om Apple-notarisering.
-4. Kontroller arkitekturene med `xcrun lipo -archs "$bin"`. Ved feil om antall inndatafiler i en universell launcher, prøv én `-verify_arch` per arkitektur. Piloten er arm64. En universell Swift-launcher gjør ikke en arm64-spillfil universell.
+1. Les [overleveringen](../../../docs/Bytte-Mac.md). På en ren testmaskin prøver du DMG-en før installasjon av utviklerverktøy. Skill mellom den offentlige launcheren og den selvstendige piloten.
+2. På byggemaskinen følger du [byggeoppskriften](../../../MacRide/Standalone/README.md). Verifiser prosjektarkivet, installer DMG-verktøyene og kjør Cook.sh fra valgt revisjon med ny målmappe utenfor Git. Build.sh alene forutsetter et kompatibelt pakket spill fra samme kode.
+3. Kontroller SHA-256, monter DMG-en skrivebeskyttet og kopier appen til en ny mappe med mellomrom. Løs ut disken. Kontroller ikonet, Programmer-snarveien og rutetallet i begge installasjonsbildene i MacRide/Standalone/DMG. Bruk `codesign --verify --deep --strict "/sti/Brostein.app"` før og etter testen. Kontroller både Swift-appen og spillfilen med `xcrun lipo -archs` på byggemaskinen. Piloten er arm64.
 
 ## Test oppstart og avslutning
 
-- Åpne den utpakkede kopien fra Finder. Velg gjest, manuell test, 180 W og Start tur. Trykk mellomrom. Bekreft bevegelse ved Bjørvika og watt i HUD. Kontroller at spillet kommer fra `Contents/Helpers/DrivOslo.app` og at ingen motorvelger, prosjektbygging eller separat Unreal Editor starter.
-- Avslutt spillet med ⌘Q. Start turen på nytt. Avslutt deretter launcheren mens spillet kjører. Kontroller prosessene for akkurat denne kopien. La andre økter være i fred.
-- Oppgi chip, macOS, vindusstørrelse, rute, watt, versjon og hva som ble simulert. Test fysisk rulle, konto og øktlagring særskilt. Før du endrer offentlige krav, verifiser distribuert, signert og notarisert pakke på en ren Mac uten utviklerverktøy. Se #90–#94 for videre arbeid.
+- Start kopien fra Finder uten nett. Velg gjest, Kongsveien, manuell test, 180 W og Start tur. Trykk mellomrom. Bekreft bevegelse ved Bjørvika og watt i HUD. Kontroller at spillet kommer fra `Contents/Helpers/DrivOslo.app` og at ingen motorvelger eller prosjektbygging starter.
+- Test mus, stopp og Esc, avbryt først og bekreft deretter avslutning. Start en ny tur i samme vindu og prøv ⌘Q. Kontroller prosessene for akkurat denne kopien. La andre økter være i fred.
+- Oppgi chip, macOS, vindusstørrelse, rute, watt, revisjon og hva som ble simulert. Skill grafisk kjøring fra oppstart uten grafikk. Test fysisk rulle, konto og lokal lagring særskilt. Før offentlige krav endres, verifiser distribuert, signert og notarisert pakke på en ren Mac uten utviklerverktøy.

@@ -13,7 +13,7 @@ Kartkilder og kreditering finnes under Hjelp, også uten nett.
 ## Bygg på utviklermaskinen
 
 Utvikleren trenger Xcode, Python 3.11+, Unreal Engine 5.9 og det utpakkede
-Mac-prosjektet fra Beta 3 med sensorbro og detaljstrømming. Bruk absolutte
+Mac-prosjektet som Beta 3 bruker fra utgivelsen `mac-ride-beta-2`. Bruk absolutte
 stier og en ny utdatamappe utenfor Git. Kjør fra repoets rot.
 
 Installer pakkeverktøyene én gang i et eget Python-miljø på byggemaskinen.
@@ -25,10 +25,18 @@ python3 -m venv "$HOME/.venvs/brostein-dmg"
 "$HOME/.venvs/brostein-dmg/bin/python3" -m pip install -r MacRide/Standalone/DMG/requirements.txt
 ```
 
-Bygg deretter som vanlig.
+Hent det kontrollerte prosjektarkivet i en ny mappe. Ved [bytte av Mac](../../docs/Bytte-Mac.md) gjør du først eventuell ren installasjonstest.
 
 ```sh
-bash MacRide/Standalone/Cook.sh "/Users/Shared/Epic Games/UE_5.9" "/sti/DRIV-Mac" "/sti/bygg"
+work="$(mktemp -d)" &&
+gh release download mac-ride-beta-2 --repo allandj98/Brostein --pattern DRIV-Mac-Project.zip --dir "$work" &&
+(cd "$work" && echo "700f26cd1f0b5da32eeb27a53ff476ceac3fdb7cb85956b338c27403d259b2d0  DRIV-Mac-Project.zip" | shasum -a 256 -c - && ditto -x -k DRIV-Mac-Project.zip .)
+```
+
+Fortsett ved godkjent kontrollsum i samme terminal. Tilpass motorstien.
+
+```sh
+bash MacRide/Standalone/Cook.sh "/Users/Shared/Epic Games/UE_5.9" "$work/DRIV-Mac" "$work/bygg"
 ```
 
 Cook.sh bygger fra en kopi. Build.sh pakker spill og kart i samme app.
