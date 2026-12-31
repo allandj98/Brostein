@@ -1,0 +1,11 @@
+{
+  "id": "fr-balcons",
+  "description": "Bourg-d’Oisans → Villard-Reculas → Huez → Bourg-d’Oisans",
+  "course": "DRIV-Beta/Route/Network49/data/fr-balcons.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": []
+}

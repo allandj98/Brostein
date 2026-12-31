@@ -194,7 +194,8 @@ void ADrivPawn::BeginPlay()
         UMaterialInterface* Jersey = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/DrivMaterials/M_DrivJersey.M_DrivJersey"),nullptr,LOAD_NoWarn);
         Leaves->SetMaterial(0, Paint);
-        DrivSupporters::Build(GetRootComponent(),Paint,Stands,SignHolders);
+        if(U3::Get().Crowd>0 || !(IsTryvann() || bValley || Tour.Active))
+            DrivSupporters::Build(GetRootComponent(),Paint,Stands,SignHolders);
         // The alpha channel identifies a surface on this rider only.
         // Keep the authored palette as the fallback when content is missing.
         UMaterialInterface* LocalPaint=Paint;
@@ -460,6 +461,8 @@ const DrivPackPath::Pose& ADrivPawn::PacerAt(int32 K,double S)
     return GroupPoses[K].Get([this](double D){return LaneAt(D);},Path,S,Spread*DrivSpin::Offset(K,Support));
 }
 
+#include "TryvannRider.inl"
+
 void ADrivPawn::Animate(bool bFirst)
 {
     if((InNetwork() || InFlanders() || InSpain()) && !StreamSpain())
@@ -480,8 +483,20 @@ void ADrivPawn::Animate(bool bFirst)
         FDrivRiders& Buffers=K ? PackBuffers : HeroBuffers;
         const double Travel=K ? PackTravel.Update(K,Metres,Distance,Support,PacerAt(K,Metres+Gap).Base) : Distance;
         if(!K) Buffers.Style.SetPower(Power,Buffers.Kit[0],(bFirst||bQuickShots)?1.:GetWorld()->GetDeltaSeconds());
-        Buffers.Sample(Cycle,Travel,float(DrivBalance::PoseBlend(Upright)),Steer,&Effort.Body,K);
+        const double TryAmount=K?0.:BrosteinTryRider::Weight(*this);
+        const auto TryBody=BrosteinTryRider::Posture(Effort.Body,TryAmount);
+        Buffers.Sample(Cycle,Travel,float(DrivBalance::PoseBlend(Upright)),Steer,&TryBody,K);
         if(!K && Journal.Enabled)Gestures.Apply(*this,Buffers);
+        TArray<FColor> TryFinish[2];
+        const TArray<FColor>* UploadKit=Buffers.Kit[K];
+        const bool TryWarmup=bFirst && !K && (IsTryvann() || bValley || Tour.Active || bFree);
+        if(TryAmount>0. || TryWarmup)
+        {
+            const double TryBank=FMath::RadiansToDegrees(FMath::Atan(Speed*Speed*Curvature(Metres)/9.80665));
+            const double TryRoll=DrivBalance::RollDegrees(FMath::Clamp(TryBank,-30.,30.),Phase,Rise,LoadBlend);
+            if(BrosteinTryRider::Apply(Buffers,TryAmount,Cycle,Effort.Body,TryRoll,TryFinish))
+                UploadKit=TryFinish;
+        }
         for (int32 J=0;J<2;++J)
         {
             if(bFirst && bHamar && K==FDrivRiders::Count && J==1){
@@ -494,12 +509,12 @@ void ADrivPawn::Animate(bool bFirst)
             if (bFirst)
             {
                 Mesh->CreateMeshSection(J,Buffers.Positions[J],Buffers.Indices[J],Buffers.Normals[J],
-                    Buffers.UVs[J],Buffers.Kit[K][J],Tangents,false);
+                    Buffers.UVs[J],UploadKit[J],Tangents,false);
             }
             else
             {
                 Mesh->UpdateMeshSection(J,Buffers.Positions[J],Buffers.Normals[J],
-                    Buffers.UVs[J],Buffers.Kit[K][J],Tangents);
+                    Buffers.UVs[J],UploadKit[J],Tangents);
             }
         }
     }
@@ -680,8 +695,10 @@ void ADrivPawn::Pose()
             const double NormalHill=Down?0.:Band(2950.,3018.,3065.,3155.);
             const double Cafe=Down?Band(4460.,4510.,4570.,4650.):Band(4260.,4365.,4420.,4520.);
             const double Lift=Down?Band(5660.,5750.,5890.,5984.):Band(5575.,5690.,5805.,5900.);
-            // Arc around the bike instead of turning it away from the road.
-            const double Yaw=(Down?1.:-1.)*(Large*(Down?.60:.728)+Chapel*.105+NormalHill*.19-Cafe*(Down?.29:.55))+Lift*.244;
+            // The uphill view includes the access on the left and the first portal ahead.
+            // A QA-only marker reproduces the 0.4.9.0 camera when comparing paired frames.
+            static const bool MatchCamera49=FPlatformMisc::GetEnvironmentVariable(TEXT("BROSTEIN_QA_MATCH49"))==TEXT("1");
+            const double Yaw=(Down?1.:-1.)*(Large*(Down?.60:(MatchCamera49?.728:.59))+Chapel*.105+NormalHill*.19-Cafe*(Down?.29:.55))+Lift*.244;
             const double Interest=FMath::Min(1.,Large+Chapel+NormalHill+Cafe+Lift);
             if(Interest>0.){
                 const FVector Axis=(Base-Rig).GetSafeNormal2D();
@@ -691,12 +708,12 @@ void ADrivPawn::Pose()
                 const FVector Screen=FVector::CrossProduct(FVector::UpVector,Gaze);
                 const double Lead=(Aim-Base).Size2D();
                 Rig+=(Axis-Gaze)*Arm;
-                const double Pan=(Down?1.:-1.)*(Large*1.16+Chapel*.17+NormalHill*.21-Cafe*.71)+Lift*.33;
+                const double Pan=(Down?1.:-1.)*(Large*((Down || MatchCamera49)?1.16:.85)+Chapel*.17+NormalHill*.21-Cafe*.71)+Lift*.33;
                 const FVector Target=Base+Gaze*Lead+Screen*(Pan*100.);
                 Aim.X=FMath::Lerp(Aim.X,Target.X,Interest);Aim.Y=FMath::Lerp(Aim.Y,Target.Y,Interest);
                 Rig.Z+=Large*67.+Chapel*35.+NormalHill*22.+Cafe*41.+Lift*19.;
                 Aim.Z+=Large*(Down?149.:107.)+Chapel*52.+NormalHill*47.+Cafe*53.+Lift*33.;
-                Field+=Large*(IsTryvann() && !Down?12.:19.)+Chapel*4.+NormalHill*6.+Cafe*11.+Lift*6.;
+                Field+=Large*(IsTryvann() && !Down?(MatchCamera49?12.:14.):19.)+Chapel*4.+NormalHill*6.+Cafe*11.+Lift*6.;
             }
         }
         if (bValley && CameraMode==0 && Metres<Valley.Camp)

@@ -1,0 +1,19 @@
+{
+  "id": "troll-classic",
+  "description": "Fra jernbanestasjonen over Sogge bru til elleve hårnåler og mål på platået.",
+  "course": "DRIV-Beta/Route/Network49/data/troll-classic.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "troll-short",
+      "title": "Kortere oppvarming",
+      "description": "Start ved Rauma, like før Sogge bru. Samme klatresegment fra Isterdalen.",
+      "distance_m": 16258,
+      "course": "DRIV-Beta/Route/Network49/data/troll-short.csv.gz"
+    }
+  ]
+}

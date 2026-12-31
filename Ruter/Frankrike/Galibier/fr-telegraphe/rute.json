@@ -1,0 +1,26 @@
+{
+  "id": "fr-telegraphe",
+  "description": "Saint-Julien-Mont-Denis → Télégraphe",
+  "course": "DRIV-Beta/Route/Network49/data/fr-telegraphe.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-telegraphe-valloire",
+      "title": "Télégraphe → Valloire",
+      "description": "Saint-Julien → Télégraphe → Valloire",
+      "distance_m": 26112,
+      "course": "DRIV-Beta/Route/Network49/data/fr-telegraphe-valloire.csv.gz"
+    },
+    {
+      "id": "fr-telegraphe-galibier",
+      "title": "Saint-Julien → Galibier",
+      "description": "Saint-Julien → Télégraphe → Galibier",
+      "distance_m": 44076,
+      "course": "DRIV-Beta/Route/Network49/data/fr-telegraphe-galibier.csv.gz"
+    }
+  ]
+}

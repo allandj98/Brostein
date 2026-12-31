@@ -2,7 +2,7 @@
 
 Brostein er et norsk sykkelspill utviklet av Allan. Noen filnavn og lagringsnøkler beholder navnet DRIV slik at tidligere installasjoner og profiler fortsatt fungerer. Her ligger Unreal Engine 5.9-klientene, ruter, sensorbroer og nettspillet. Vi prioriterer Unreal for videre spillgrafikk.
 
-**Skal du sykle?** [Åpne nettstedet](https://driv-allan.lovable.app/) for nedlastinger og krav. Du kan også [spille i nettleseren](https://driv-allan.lovable.app/spill). Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
+**Skal du sykle?** [Åpne nettstedet](https://driv-allan.lovable.app/) for nedlastinger og krav. Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
 
 ## Hvilken Mac-versjon har du?
 
@@ -23,7 +23,16 @@ I en tidligere ZIP av den lokale piloten ble alle 19 rutestartene prøvd grafisk
 
 Den opprinnelige [oppdatering 4 for Windows](docs/Oppdatering4.md) innførte egen launcher, 19 ruter, lokale profiler, treningsdagbok og nedlasting for bruk uten nett. Se [rutedata](docs/Rutedata4.md) og [byggeveiledningen](docs/Windows.md) før første bygg. Kildekoden inneholder ingen installasjonsfil, private signeringsnøkler eller aktiv skytjeneste.
 
-**[Ruter](Ruter/)** samler kjørelinjer, spillbilder, høydeprofiler og kilder. Du kan også [bygge Windows-rutepakkene fra Git](Ruter/BIDRA.md) uten å installere Unreal.
+**[Alle 50 Windows-ruter og 17 varianter](Ruter/)** har kjørelinjer og lenker til kildene. Hver hovedrute har bilder og høydeprofil. Du kan [bygge alle 309 rutepakkene fra Git](Ruter/BIDRA.md#bygg-rutepakker-uten-unreal) uten å installere Unreal.
+
+| Land | Hovedruter | Varianter |
+| --- | ---: | ---: |
+| [Norge](Ruter/#norge) | 25 | 5 |
+| [Frankrike](Ruter/#frankrike) | 16 | 12 |
+| [Spania](Ruter/#spania) | 6 | 0 |
+| [Belgia](Ruter/#belgia) | 3 | 0 |
+
+Windows-koden for **0.4.9.3** samler rutevalg etter land og område, Naturlig og ERG, raskere girskift og [Tryvann med gatelys](DRIV-Beta/Route/Network49/Tryvann-kartdata.md). Oppdateringen gjelder også felles veistrekninger i Oslo. En endring på `main` oppdaterer kildekoden. Spillere får oppdateringen etter en egen [signert utgivelse](DRIV-UE-Kilde/Update/README.md).
 
 ## Kom i gang
 

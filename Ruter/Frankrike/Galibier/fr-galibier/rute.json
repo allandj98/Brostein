@@ -1,0 +1,26 @@
+{
+  "id": "fr-galibier",
+  "description": "Télégraphe ↘ Valloire → Galibier",
+  "course": "DRIV-Beta/Route/Network49/data/fr-galibier.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-galibier-valloire",
+      "title": "Valloire → Galibier",
+      "description": "Valloire → Plan Lachat → Galibier",
+      "distance_m": 17966,
+      "course": "DRIV-Beta/Route/Network49/data/fr-galibier-valloire.csv.gz"
+    },
+    {
+      "id": "fr-galibier-double",
+      "title": "Télégraphe + Galibier",
+      "description": "Saint-Michel → Télégraphe → Galibier",
+      "distance_m": 35032,
+      "course": "DRIV-Beta/Route/Network49/data/fr-galibier-double.csv.gz"
+    }
+  ]
+}

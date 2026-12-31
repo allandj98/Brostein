@@ -17,7 +17,7 @@ static void DrivGroveSites(const FDrivRoadFrame& Bank,double First,double Last,E
         {2276,14,4,2,7},{2301,39,9,12,8},{2318,14,4,1.3,7},
         {2375,17,6,8,4},{2414,26,11,13,10},
         {2544,-39,10,8,8},{2536,-20,7,9,5},{2563,-45,14,12,12},{2592,-14,5,1.5,10},
-        {2624,-29,8,6,5},{2665,-12,5,2,9},{2656,-27,6,4.7,8},{2680,-49,8,7,6},
+        {2624,-29,8,6,1},{2665,-12,5,2,9},{2656,-27,6,4.7,8},{2680,-49,8,7,1},
         {2716,-17,8,1.7,14},{2750,-37,10,10,8},{2763,-52,8,8,11},{2787,-13,5,2,8},
         {2828,-19,6,6,4},{2842,-59,19,13,18},{2871,-11,3,1.9,6},{2890,-24,6,5,4},
         {2914,-34,12,6,8},{2935,-77,16,17,21},{2961,-13,5,1.6,8},
@@ -58,7 +58,7 @@ static void DrivGroveSites(const FDrivRoadFrame& Bank,double First,double Last,E
             const bool Leaf=Rand.FRand()<(H>10.?.28:.61);
             const double W=H*(Shrub?.99:(Leaf?.36:.25));
             const double Margin=1.48*W+.18;
-            if (FDrivJunctions::Blocks(Bank.Start+S,Side,.62*Margin)) continue;
+            if (ArenaPaving50(Bank.Start+S,Side,Margin) || FDrivJunctions::Blocks(Bank.Start+S,Side,.62*Margin)) continue;
             if (std::abs(Side)-Margin<6. || !Bank.Fits(S,Side,Margin)) continue;
             const FVector Ground=Bank.Ground(S,Side);
             const auto Close=[&](const FVector& P,double D){

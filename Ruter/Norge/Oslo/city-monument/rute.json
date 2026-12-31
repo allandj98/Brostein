@@ -1,0 +1,19 @@
+{
+  "id": "city-monument",
+  "description": "4 byrunder + 3 finalerunder · Kongsveien på runde 2 og 4",
+  "course": "DRIV-Beta/Route/Network49/data/city-monument.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "city-monument-extra",
+      "title": "Oslo Monument + 1 byrunde",
+      "description": "5 byrunder + 3 finalerunder · Kongsveien på runde 2 og 4",
+      "distance_m": 87086,
+      "course": "DRIV-Beta/Route/Network49/data/city-monument-extra.csv.gz"
+    }
+  ]
+}

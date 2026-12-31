@@ -32,7 +32,7 @@ static void DrivGuardrail(FWorld& W)
             // Sink both ends into the bank. Pass behind the parking sign
             // at 4886 m without moving the original landmark.
             const double Bypass=Ease(1.-std::abs(S+W.Start-4886.)/6.);
-            const double Offset=-3.98-.13*(1.-Ramp)-.11*Bypass;
+            const double Offset=-3.98-(S+W.Start>4550.?1.18:0.)-.13*(1.-Ramp)-.11*Bypass;
             const FVector Ground=W.Ground(S,Offset);
             const FVector Seat=Ground+Up*(90.*Ramp-25.);
             FVector Current[Count];

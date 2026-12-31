@@ -1,0 +1,19 @@
+{
+  "id": "fr-champs",
+  "description": "5 × Champs-Élysées",
+  "course": "DRIV-Beta/Route/Network49/data/fr-champs.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-champs-4",
+      "title": "Champs-Élysées · 4×",
+      "description": "4 × Champs-Élysées",
+      "distance_m": 29098,
+      "course": "DRIV-Beta/Route/Network49/data/fr-champs-4.csv.gz"
+    }
+  ]
+}

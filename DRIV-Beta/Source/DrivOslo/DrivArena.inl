@@ -52,23 +52,10 @@ struct FArenaSpace
 
 static void AddDrivChapel(FWorld& World,double S)
 {
-    // A tight bend compresses the landscape strips at the chapel. Preserve
-    // the horizontal setback and seat the floor above the uneven hillside.
-    FVector Site=World.Centre(S)-World.Right(S)*5800.;
-    const FVector Axis=Radial(.23*Turn);
-    const FVector Across=FVector::CrossProduct(Up,Axis);
-    for (double D=S-42.; D<=S+72.; D+=2.)
-    {
-        for (double Offset=-76.; Offset<=-38.; Offset+=3.)
-        {
-            const FVector G=World.Ground(D,Offset);
-            const FVector Delta=G-Site;
-            if (std::abs(FVector::DotProduct(Delta,Axis))<1440. &&
-                std::abs(FVector::DotProduct(Delta,Across))<950.)
-                Site.Z=FMath::Max(Site.Z,G.Z);
-        }
-    }
-    Site.Z+=32.;
+    // Holmenkollen kapell, elevation 352.9 m at the nave. Retain the
+    // uphill offset from the road on all three routes through the bend.
+    const FVector Site(145280.,-8460.,World.Centre(S).Z+1590.);
+    const FVector Axis=Radial(.773*Turn);
     FBatch& Mesh=World.Batch;
     const FArenaSpace C(Mesh,Site,Axis);
     const FColor Timber=Paint(0x392e29), Batten=Paint(0x594435), Moulding=Paint(0x291f1a);
@@ -83,7 +70,7 @@ static void AddDrivChapel(FWorld& World,double S)
     C.Block(0.,0.,.03,27.45,18.55,.20,Paint(0xbeb5a4));
     for (int32 Face=0;Face<4;++Face)
     {
-        const FArenaSpace Wall(Mesh,Site,Radial(Turn*(.23+.25*Face)));
+        const FArenaSpace Wall(Mesh,Site,Radial(Turn*(.773+.25*Face)));
         const double Depth=Face%2 ? 9.05 : 13.5;
         const double Span=Face%2 ? 13.5 : 9.05;
         double Top=-.07;
@@ -154,7 +141,7 @@ static void AddDrivChapel(FWorld& World,double S)
             C.Block(13.12,Bay+Edge*2.18,1.58,.20,.25,2.94,Batten);
     }
     // The two secondary gables across the nave give the roof its cruciform silhouette.
-    const FArenaSpace Transept(Mesh,C.P(-5.4,0.,0.),C.Width);
+    const FArenaSpace Transept(Mesh,C.P(-6.70,0.,0.),C.Width);
     Transept.Gable(0.,0.,3.15,7.5,3.93,8.05,12.81,Timber,Slate,Moulding);
     for (int32 I=-1; I<=1; I+=2)
     {
@@ -201,14 +188,26 @@ static void AddDrivChapel(FWorld& World,double S)
         C.Block(Face+Side*.5,0.,15.28,.15,.13,1.52,Moulding);
         C.Block(Face+Side*.5,0.,15.58,.15,.97,.12,Moulding);
     }
+    // The eastern end faces the bend. The entrance steps are on the
+    // opposite, western side. The narrow steeple sits on N5574644293.
+    for(int32 J=-5;J<=5;++J)
+    {
+        const double Y=J*1.19;
+        C.Block(-12.73,Y,2.1,.14,1.03,1.68,Shade(ShadeGlass,1.22+.22*std::sin(J*2.)));
+        C.Block(-12.82,Y,2.48,.085,1.11,.097,Batten);
+        C.Block(-12.81,Y,2.1,.11,.063,1.7,Timber);
+    }
+    C.Block(-12.92,0.,1.21,.28,14.52,.21,Batten);
+    C.Block(-12.91,0.,3.04,.25,14.55,.19,Moulding);
+    C.Block(-10.49,0.,8.87,.26,7.94,.24,Timber);
     // Belfry with dark louvers, a flared four-sided spire and a brass finial.
-    const double Tower=-5.4;
+    const double Tower=-6.70;
     C.Block(Tower,0.,13.64,4.62,4.62,6.34,Timber);
     C.Block(Tower,0.,16.62,4.99,4.99,.31,Batten);
     C.Block(Tower,0.,14.71,4.80,4.80,.18,Sill);
     for (int32 I=0; I<4; ++I)
     {
-        const FVector D=Radial(Turn*(.23+.25*I));
+        const FVector D=Radial(Turn*(.773+.25*I));
         const FArenaSpace Wall(Mesh,C.P(Tower,0.,0.),D);
         for (int32 J=-1; J<=1; ++J)
             Wall.Block(2.34,J*1.28,15.67,.10,.85,1.46,ShadeGlass);
@@ -220,14 +219,14 @@ static void AddDrivChapel(FWorld& World,double S)
         };
         const FVector A=Corner(3.11,-1.,16.72), B=Corner(3.11,1.,16.72);
         const FVector E=Corner(2.26,-1.,18.22), F=Corner(2.26,1.,18.22);
-        const FVector Tip=Wall.P(0.,0.,26.86);
+        const FVector Tip=Wall.P(0.,0.,31.76);
         Mesh.Quad(A,B,F,E,Slate);
         Mesh.Tri(E,F,Tip,Slate);
         Mesh.Pole(A,E,9.,8.,Moulding,4);
         Mesh.Pole(E,Tip,8.,5.,Moulding,4);
         Mesh.Tri(B,A,Wall.P(0.,0.,16.72),Moulding);
     }
-    Mesh.Pole(C.P(Tower,0.,26.75),C.P(Tower,0.,28.1),9.,3.,Copper,6,true);
+    Mesh.Pole(C.P(Tower,0.,31.65),C.P(Tower,0.,33.0),9.,3.,Copper,6,true);
 }
 
 static void AddDrivNormalHill(FWorld& World,double S)
@@ -235,7 +234,7 @@ static void AddDrivNormalHill(FWorld& World,double S)
     // From the upper road the back of the start house and the first portion
     // of the steel inrun are visible. The hill falls away to the southeast.
     FBatch& Mesh=World.Batch;
-    const FArenaSpace H(Mesh,World.Ground(S,18.5),Radial(.286*Turn));
+    const FArenaSpace H(Mesh,FVector(159430.,440.,World.Centre(S).Z+35.),Radial(.2922*Turn));
     const FColor Zinc=Paint(0xb8c4c7), Steel=Paint(0x697981), Dark=Paint(0x32434b);
     const FColor Glass=Paint(0x4e7585), White=Paint(0xe2e8e4), Red=Paint(0xc54f38);
     const FColor Concrete=Paint(0x94958e);
@@ -263,10 +262,22 @@ static void AddDrivNormalHill(FWorld& World,double S)
         for (int32 J=-3; J<=3; ++J)
             H.Block(J*1.54,Side*5.40,17.01,.09,.09,1.,Zinc);
     }
+    // W169995337 follows the slope down to W81176917. Only a
+    // short stone start tower projects above the ground at this end.
+    H.Block(-.43,0.,7.31,6.61,7.64,16.79,Paint(0x827e74));
+    for(int32 J=0;J<12;++J)
+    {
+        H.Block(-3.79,.0,9.7+J*.51,.18,7.72,.053,Dark);
+        for(double Side:{-1.,1.})
+        {
+            H.Block(-.52,Side*3.86,9.7+J*.51,6.37,.105,.057,Dark);
+            H.Block(-3.81,Side*(2.45+.51*(J%2)),9.92+J*.51,.113,.047,.46,Dark);
+        }
+    }
     // Curved transition into the takeoff, twin inset tracks and fixed rails.
     const auto Deck=[&](double T,double Y,double Lift)
     {
-        return H.P(3.8+74.*T,Y,16.58-45.*T+10.5*T*T*T+Lift);
+        return H.P(3.8+89.7*T,Y,16.58-59.*T+12.5*T*T*T+Lift);
     };
     constexpr int32 Segments=18;
     for (int32 I=0; I<Segments; ++I)
@@ -300,17 +311,29 @@ static void AddArena(FWorld& World)
     if (ChapelS>=0. && ChapelS<=World.Length) AddDrivChapel(World,ChapelS);
     if (HillS>=0. && HillS<=World.Length) AddDrivNormalHill(World,HillS);
 
-    // Paired floodlight masts face the normal hill. The dark housings,
-    // individual reflectors and taper are legible from either direction.
+    // Three of the normal-hill lights N5574644248..50, starting at
+    // the lower one. The housings extend 1.2 m above the mast axis.
+    if(HillS<0. || HillS>World.Length)return;
     const FColor Steel=Paint(0x737f82), Case=Paint(0x34444d), Reflector=Paint(0xe5e3d5);
-    for (int32 I=0; I<4; ++I)
+    const FVector Sites[]={
+        FVector(153020.,11733.,-4865.),FVector(154791.,6877.,-2465.),FVector(156286.,2804.,-660.)};
+    for (int32 I=0; I<3; ++I)
     {
-        const double D=HillS+(I%2 ? 1. : -1.)*(I<2 ? 23. : 46.);
-        const double Offset=I<2 ? 13.7 : 32.;
-        if (D<0. || D>World.Length || !World.Frame.Fits(D,Offset,3.)) continue;
-        const double Height=I<2 ? 19.4 : 24.6;
-        const FArenaSpace M(World.Batch,World.Ground(D,Offset),Radial(I%2 ? .454*Turn : .046*Turn));
-        World.Batch.Pole(M.P(0.,0.,-1.25),M.P(0.,0.,Height),32.,13.,Steel,8,true);
+        constexpr double Height=28.8;
+        const FVector Base=Sites[I]+Up*World.Centre(HillS).Z;
+        const FArenaSpace M(World.Batch,Base,Radial(.041*Turn));
+        World.Batch.Pole(M.P(0.,0.,-6.25),M.P(0.,0.,Height),44.,14.,Steel,8,true);
+        M.Block(0.,0.,-.36,1.83,1.83,1.81,Paint(0x8b887d));
+        for(int32 J=0;J<2;++J)
+        {
+            const double Z=Height-3.6-11.*J;
+            M.Block(0.,0.,Z,1.86,2.25,.21,Case);
+            for(double Sign:{-1.,1.})
+            {
+                M.Block(Sign*.84,0.,Z+.61,.067,2.22,.084,Steel);
+                for(double End:{-1.,1.})M.Block(Sign*.84,End*1.1,Z+.35,.069,.069,.84,Steel);
+            }
+        }
         M.Block(0.,0.,Height,.53,4.2,2.35,Case);
         for (int32 J=-1; J<=1; J+=2)
         {

@@ -206,6 +206,16 @@ static void DrivRailBridge(FWorld& W,double S)
         for (int32 End=-1; End<=1; End+=2)
             Courses(B.P(Side*9.75,End*5.1,0.),B.Run*(-double(End)),6.7,4);
         B.Block(Side*16.,0.,.90,7.,9.8,9.20,Paint(0x736e61));
+        // Dress the outer wing in the same bonded stone as the arch.
+        for(int32 End=-1; End<=1; End+=2)
+        {
+            Courses(B.P(Side*16.28,End*4.91,0.),B.Run*(-double(End)),6.46,4);
+            B.Block(Side*16.28,End*4.93,5.16,6.57,.28,.47,Paint(0x93938b));
+            B.Block(Side*16.28,End*4.94,5.43,6.58,.45,.12,Paint(0xb3ae9e));
+        }
+        Courses(B.P(Side*19.51,0.,0.),B.Width*Side,9.8,6);
+        for(int32 J=0;J<41;++J)
+            B.Block(-16.+J*.8,Side*2.225,6.31,.215,2.52,.13,Paint(0x665c4d));
         B.Block(Side*6.38,0.,5.20,.58,10.55,.53,Paint(0xadaea3));
         B.Block(Side*9.85,Side*5.08,5.21,6.40,.34,.55,Paint(0x9b9d92));
         B.Block(Side*9.85,-Side*5.08,5.21,6.40,.34,.55,Paint(0x9b9d92));
@@ -219,7 +229,7 @@ static void DrivRailBridge(FWorld& W,double S)
         for (int32 K=-20; K<=20; ++K)
             B.Block(.8*K,Side*4.63,6.80,.065,.075,1.10,Girder);
         for (int32 K=-1; K<=1; K+=2)
-            B.Block(0.,Side*1.90+K*.7175,6.44,33.,.085,.17,Metal);
+            B.Block(0.,Side*2.225+K*.7175,6.44,33.,.085,.17,Metal);
     }
 }
 
@@ -318,7 +328,7 @@ static void DrivRockCut(FWorld& W,double Start,double End,double Side)
                 const double Fault=Gap*(.73+.26*std::sin(.71*S+4.7*V));
                 const double Shelf=.5+.5*std::sin(.83*S+Side+J/4*2.43);
                 constexpr double Lip[]={0.,-.016,-.174,-.154};
-                const double X=4.47+2.18*U+Block+T*(Lip[J%4]*(.23+Shelf)
+                const double X=4.61+FMath::Max(0.,FDrivRoadFrame::TryWidth(D+W.Start)-3.35)+2.18*U+Block+T*(Lip[J%4]*(.23+Shelf)
                     +.068*std::cos(S*1.17+V*8.4)+Fault*Crack);
                 FVector& P=Row.P[J];
                 P=W.Ground(D,Side*X)+Up*(100.*(H*U-.26));
@@ -372,7 +382,7 @@ static void AddRoadside(FWorld& W)
 {
     const auto OnRoute=[&](double D){ return D>=W.Start && D<=W.Start+W.Length; };
     if (OnRoute(2340.)) DrivRestaurant(W,2340.-W.Start);
-    if (OnRoute(4756.)) DrivRailBridge(W,4756.-W.Start);
+    if (OnRoute(4742.)) DrivRailBridge(W,4742.-W.Start);
     if (OnRoute(2212.)) DrivBendMarkers(W,2212.-W.Start,1);
     if (OnRoute(1374.)) DrivBendMarkers(W,1374.-W.Start,-1);
     if (OnRoute(792.)) DrivBendMarkers(W,792.-W.Start,1);
@@ -380,8 +390,6 @@ static void AddRoadside(FWorld& W)
     {
         DrivRockCut(W,4820.-W.Start,4902.-W.Start,-1.);
         DrivRockCut(W,4844.-W.Start,4932.-W.Start,1.);
-        DrivParkingSign(W,4882.-W.Start,3.91,false);
-        DrivParkingSign(W,4886.-W.Start,-3.91,false);
     }
     if (OnRoute(5558.))
     {
@@ -398,6 +406,7 @@ static void AddRoadside(FWorld& W)
             W.Batch.Pole(Base-Up*26.,Top,14.,8.,Paint(0x6d5442),8);
             W.Batch.Pole(Top-Up*41.,Top+W.Right(D)*114.-Up*27.,3.6,3.6,Wire,6);
             W.Batch.Box(Top+W.Right(D)*110.-Up*27.,FVector(21.,44.,13.),Paint(0xc6c6bd),W.ForwardAt(D));
+            DrivStreet::Add(W.StreetRoot,Top+W.Right(D)*110.-Up*34.,W.Right(D));
             if (bHasPrevious)
             {
                 const auto Sag=[&](double T){return Previous+(Top-Previous)*T-Up*(37.+234.*T*(1.-T));};
@@ -414,6 +423,7 @@ static void AddRoadside(FWorld& W)
     {
         double ToEnd=FMath::Min(D,3460.-D);
         ToEnd=FMath::Min(ToEnd,FDrivJunctions::Clearance(D,1.));
+        ToEnd=FMath::Min(ToEnd,std::abs(D-2575.)-3.);
         return 1.6+9.4*Ease(ToEnd*.25);
     };
     for (double S=0.; S+2.<=W.Length && S+W.Start<3460.; S+=2.)

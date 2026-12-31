@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.4.9.0")]
+[assembly: AssemblyVersion("0.4.9.3")]
 [assembly: AssemblyProduct("Brostein")]
 [assembly: AssemblyTitle("Brostein")]
 static class Program {
@@ -34,6 +34,10 @@ static class Program {
         string exe=Path.Combine(s.slot,@"Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe");
         string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -d3d11 -preferAMD -gpupreference=1 -windowed -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
         bool test=Arg("-RenderOffscreen")!="";
+        // Prefer the discrete GPU for riding. Keep a deliberate DX11 / low-power fallback.
+        if(Arg("--integrated")=="" && Environment.GetEnvironmentVariable("BROSTEIN_COMPAT")!="1")
+            flags=flags.Replace("-preferAMD -gpupreference=1","-preferNvidia -gpupreference=2");
+        if(qa && test && Arg("--probe12")!="")flags=flags.Replace("-d3d11","-d3d12 -sm6");
         if(fromList || (test ? Value("--select")!="" : (Value("--route")!="" || Arg("-Driv")!="" || quick || Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null)))flags+=" -DrivSelect="+id;
         if(quick)flags+=" -DrivQuick";
         if(test){

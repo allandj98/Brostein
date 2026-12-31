@@ -19,6 +19,8 @@ namespace DrivHub
     bool LoadMotion(TArray<uint8>& Bytes,const TCHAR* Path);
     FString CityKey();
     double TestDistance();
+    bool CoastTest();
+    bool HoldStation();
     void ClearPedal();
     void RecordTest(const FString& State,int32 Effort);
     int32 PlaybackTest(int32 Rate,int32 Pending,bool Assisted,double Elapsed);

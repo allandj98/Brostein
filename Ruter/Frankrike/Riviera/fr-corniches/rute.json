@@ -1,0 +1,11 @@
+{
+  "id": "fr-corniches",
+  "description": "Nice → Menton → La Turbie → Col d’Èze → Nice",
+  "course": "DRIV-Beta/Route/Network49/data/fr-corniches.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": []
+}

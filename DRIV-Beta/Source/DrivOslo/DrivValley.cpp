@@ -1,4 +1,5 @@
 #include "DrivValley.h"
+#include "DrivStreet.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
@@ -268,7 +269,13 @@ void FDrivValley::Build(USceneComponent* Root,const TArray<FVector>& Path)
                         OsloSideStreet(B,A,F);
                     }
                     break;
-                case 14: case 15: case 17: case 18: Detail(B,A);break;
+                case 15:{
+                    Detail(B,A);
+                    const V In=Dir(A.Yaw);
+                    DrivStreet::Add(Root,(A.P+In*1.75+Z*7.22)*100.,In);
+                    break;
+                }
+                case 14: case 17: case 18: Detail(B,A);break;
                 case 19: Landscape.Draw(Soil,A);break;
                 case 20: Church(B,A);break;
                 case 21: Cabin(B,A);break;

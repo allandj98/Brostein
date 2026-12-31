@@ -1,0 +1,11 @@
+{
+  "id": "geir-orne",
+  "description": "Varm opp via havna og Homlong, ta de elleve hårnålene opp Ørnevegen og avslutt ved fjorden.",
+  "course": "DRIV-Beta/Route/Network49/data/geir-orne.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": []
+}

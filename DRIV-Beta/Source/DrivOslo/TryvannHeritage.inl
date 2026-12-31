@@ -1,92 +1,16 @@
+#include "Try50Station.inl"
 // Included inside DrivScenery. Stations refer to the full ascent.
 static void DrivHeritage(FWorld& W)
 {
     FBatch& Mesh=W.Batch;
     const FColor Cream=Paint(0xfff0cc), Beam=Paint(0x43291c), Oak=Paint(0x956142);
-    const auto Wayfinder=[&](double D,double Side,const char* Top,const char* Bottom)
-    {
-        const double S=D-W.Start;
-        if (S<0. || S>W.Length || !Mesh.Fits(1300)) return;
-        const FArenaSpace A(Mesh,W.Ground(S,Side),W.ForwardAt(S));
-        if (!Top)
-        {
-            A.Block(0.,0.,1.36,.12,.12,3.65,Paint(0x697477));
-            for(int32 I=-1;I<=1;I+=2)
-            {
-                Mesh.Pole(A.P(0.,0.,3.48),A.P(.09*I,0.,3.48),56.,56.,Paint(0x104880),20,true);
-                A.Block(I*.105,0.,3.74,.035,.68,.16,Cream);
-                A.Block(I*.105,0.,3.39,.035,.17,.62,Cream);
-            }
-            return;
-        }
-        for (int32 J=-1;J<=1;J+=2)
-            A.Block(.11,1.27*J,1.13,.16,.16,3.34,Oak);
-        static constexpr char Alphabet[]="AEFGHIKLMNOPRSTV";
-        static constexpr uint8 Bits[][7]={
-            {14,17,17,31,17,17,17},{31,16,16,30,16,16,31},
-            {31,16,16,30,16,16,16},{15,16,16,23,17,17,15},
-            {17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
-            {17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
-            {17,27,21,21,17,17,17},{17,25,21,19,17,17,17},
-            {14,17,17,17,17,17,14},{30,17,17,30,16,16,16},
-            {30,17,17,30,20,18,17},{15,16,16,14,1,1,30},
-            {31,4,4,4,4,4,4},{17,17,17,17,17,10,4}};
-        for (int32 Line=0;Line<2;++Line)
-        {
-            const double Z=2.52-.59*Line, Arrow=Side<0.?-1.:1.;
-            A.Block(0.,0.,Z,.13,3.76,.53,Paint(0x663821));
-            A.Block(0.,0.,Z+.255,.16,3.79,.04,Oak);
-            const char* Label=Line?Bottom:Top;
-            int32 N=0;
-            while(Label[N]) ++N;
-            const double Unit=FMath::Min(.037,3.04/(6.*N));
-            for (int32 I=0; I<N; ++I)
-            {
-                int32 K=0;
-                while(Alphabet[K] && Alphabet[K]!=Label[I]) ++K;
-                if(!Alphabet[K]) continue;
-                for(int32 J=0;J<7;++J)
-                {
-                    const double H=Z+.168-.048*J;
-                    for(int32 B=0;B<5;)
-                    {
-                        if(!(Bits[K][J]&(16>>B))) { ++B; continue; }
-                        const double Y=(6.*I-3.*N+B)*Unit-.217*Arrow;
-                        const int32 From=B++;
-                        while(B<5 && (Bits[K][J]&(16>>B))) ++B;
-                        const double End=Y+Unit*(B-From);
-                        Mesh.Quad(A.P(-.08,Y,H),A.P(-.08,End,H),
-                                  A.P(-.08,End,H-.048),A.P(-.08,Y,H-.048),Cream);
-                    }
-                }
-            }
-            A.Block(-.085,Arrow*1.555,Z,.037,.35,.065,Cream);
-            for(int32 J=-1;J<=1;J+=2)
-                Mesh.Pole(A.P(-.085,Arrow*1.76,Z),A.P(-.085,Arrow*1.58,Z+.16*J),4.,4.,Cream,4);
-        }
-    };
-    Wayfinder(2198.,-6.05,nullptr,nullptr);
-    Wayfinder(2424.,-6.40,"HOLMENKOLLEN PARK","KONGEVEIEN");
-    Wayfinder(4443.,6.42,"FROGNERSETEREN","KORKETREKKEREN");
-
-    // Holm Munthe's Frognerseteren. Bring the eastern backdrop forward
-    // within the rendered terrain strip, keeping the parking spur clear.
+    Try50Station(W);
+    // Frognerseteren lies 135 m off the road. Preserve this separation
+    // even where trees and terrain screen the building from the bicycle.
     const double S=4460.-W.Start;
     if (S<0. || S>W.Length || !Mesh.Fits(7800)) return;
-    FVector Site=W.Centre(S)+FVector(-1100.,8600.,0.);
-    const FVector Axis=Radial(.155*Turn), Across=FVector::CrossProduct(Up,Axis);
-    for(double D=S-112.;D<=S+108.;D+=3.)
-    {
-        for(double Offset=25.; Offset<=141.; Offset+=3.)
-        {
-            const FVector G=W.Ground(D,Offset);
-            const FVector Delta=G-Site;
-            const double Along=FVector::DotProduct(Delta,Axis);
-            if(Along>=-1560. && Along<=960. && std::abs(FVector::DotProduct(Delta,Across))<2540.)
-                Site.Z=FMath::Max(Site.Z,G.Z);
-        }
-    }
-    Site.Z+=18.;
+    const FVector Site(279500.,20300.,W.Centre(S).Z+65.);
+    const FVector Axis=Radial(.239*Turn), Across=FVector::CrossProduct(Up,Axis);
     const FArenaSpace R(Mesh,Site,Axis), MainWing(Mesh,Site,Across);
     const FColor Pine=Paint(0x79452a), Carved=Paint(0xbb7642), Slate=Paint(0x484648);
     const FColor Granite=Paint(0x79756b), Glass=Paint(0x75909a);

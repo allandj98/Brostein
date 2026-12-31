@@ -1,0 +1,19 @@
+{
+  "id": "city-gp",
+  "description": "3 byrunder + 3 finalerunder · Kongsveien på runde 2",
+  "course": "DRIV-Beta/Route/Network49/data/city-gp.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "city-gp-extra",
+      "title": "Oslo Grand Prix + 1 byrunde",
+      "description": "4 byrunder + 3 finalerunder · Kongsveien på runde 2",
+      "distance_m": 65332,
+      "course": "DRIV-Beta/Route/Network49/data/city-gp-extra.csv.gz"
+    }
+  ]
+}

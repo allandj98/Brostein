@@ -1,0 +1,11 @@
+{
+  "id": "geir-double",
+  "description": "Begge sider av fjorden. Ørnesvingen først, så Flydalsjuvet før mål ved cruisekaia.",
+  "course": "DRIV-Beta/Route/Network49/data/geir-double.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Norge-kartdata.md"
+  },
+  "variants": []
+}

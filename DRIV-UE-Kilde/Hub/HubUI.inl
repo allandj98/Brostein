@@ -424,8 +424,8 @@ public:
             ControlPoll();
             if(!OnRoad && !PendingSetup.IsEmpty() && !AwaitDevice && !Outbox.Num() && LastAction.IsEmpty()
                && !IFileManager::Get().FileExists(*(Root/TEXT("command.json"))))ContinueSetup();
-            if(!QA.IsEmpty())Test(Now);
         }
+        if(!QA.IsEmpty())Test(Now);
         if(AutoFocus && !OnRoad && !Returning && FSlateApplication::IsInitialized()){
             FSlateApplication::Get().SetKeyboardFocus(AsShared(),EFocusCause::SetDirectly);
             AutoFocus=false;

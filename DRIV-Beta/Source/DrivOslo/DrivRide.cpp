@@ -945,6 +945,9 @@ void ADrivPawn::Tick(float DeltaTime)
                     if (Pressed(Keys[K])) ResetRide(InNetwork()?Network->Views[K*2+1]:InFlanders()?RondeViews()[K*2+1]:InSpain()?SpainViews()[K*2+1]:bHamar?HStops[K]:Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
             }
             Power=DemoWatts;
+#if defined(BROSTEIN_TRY50_QA)
+            if(IsTryvann() && !bLive && !bSensorOnly && DrivHub::CoastTest())Power=0.;
+#endif
         }
     }
     UpdateForest();

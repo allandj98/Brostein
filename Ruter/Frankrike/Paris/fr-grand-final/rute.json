@@ -1,0 +1,19 @@
+{
+  "id": "fr-grand-final",
+  "description": "3 × Champs-Élysées + 3 × Montmartre",
+  "course": "DRIV-Beta/Route/Network49/data/fr-grand-final.csv.gz",
+  "sources": {
+    "Rutekatalog": "DRIV-Beta/Route/Network49/catalog49.json",
+    "Turvalg": "DRIV-Beta/Route/Network49/network47.json",
+    "Kartgrunnlag": "DRIV-Beta/Route/Network49/Frankrike-kartdata.md"
+  },
+  "variants": [
+    {
+      "id": "fr-grand-seine",
+      "title": "Paris Grand Final · Seine",
+      "description": "Tour Eiffel → 3 × Champs-Élysées + 3 × Montmartre",
+      "distance_m": 78678,
+      "course": "DRIV-Beta/Route/Network49/data/fr-grand-seine.csv.gz"
+    }
+  ]
+}
