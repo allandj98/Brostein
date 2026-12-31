@@ -96,3 +96,17 @@ For #44 bør gjesten se dette før eksport fra Windows.
 > FIT-filen lagres i Nedlastinger og kan inneholde pulsdata. Den blir liggende etter at du logger ut. På en delt PC bør du flytte eller slette filen etter bruk.
 
 Før publisering i #45 må utgiver sammenligne teksten med nettstedet, faktisk drift, leverandører og rutinene for sikkerhetskopier. Oppgi kontaktpunkt og avklar behov for juridisk gjennomgang. Bruk dokumentasjonen ovenfor som grunnlag for Windows og nett. Kartlegg Mac separat før offentlig nedlasting.
+
+## Fra testlogg til supportsak (#47)
+
+Bruk en egen testbruker og syntetiske profiler. Gi bare testeren tilgang til den lokale testmappen. En supportsak skal beskrive hva spilleren gjorde, hva som skjedde, klientversjon, rute og om signalet var simulert. Gjenskap feilen med testdata før deling.
+
+| Kilde | Behandling |
+| --- | --- |
+| [Windows-tjenesten](../DRIV-UE-Kilde/Service/Backend.cs) | Testmodus kan skrive `service-error.txt`, `actions.log` og `ports.txt`. Hold disse lokale. En feilmelding i vanlig spill er ikke en tillatelse til å dele menyens tilstandsfil. |
+| Sensorbro og Unreal | Konsoll, krasjrapporter og skjermbilder kan vise enhetsnavn, identifikatorer, målinger og lokale stier. Beskriv heller signaltype, tap og gjenoppkobling. Ikke kopier råutskriften. |
+| [Windows-målinger](Ytelse.md#del-bare-måltall) | Bruk `--share` på den isolerte serien. Les gjennom kun den ferdige tabellen. Ved feil blir det ingen delbar rapport. Ikke videresend standardfeil eller lokal konfigurasjon. |
+
+Ta aldri med navn, e-post, koder, tokens, kontonøkler, lokale stier, enhets-ID-er, fritekst fra dagboken eller rå turdata. Ikke last opp testmappen som CI-vedlegg. Fjern testkopiene når gjennomgangen er ferdig, også etter en avbrutt prøve. Avgrens oppryddingen til den egne testmappen. Bevar kontrollpunkter, eksport, gjeldende økter og andre profiler. Lagring hos ekstern support må avklares separat i #45.
+
+Kjør `python -m unittest discover -s scripts -p test_ride_report.py` fra roten. Den syntetiske serien skal vise markørene i lokal konfigurasjon og utelate dem fra delt tekst. En ugyldig serie skal heller ikke vise testens mappenavn i feilen. Prøven gjelder rapportverktøyet. Den filtrerer ikke andre filer.
