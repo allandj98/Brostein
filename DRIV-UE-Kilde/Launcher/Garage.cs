@@ -148,13 +148,31 @@ sealed partial class Window {
     void Shade(Rectangle bounds,Color from,Color to,float angle){
         using(var b=new LinearGradientBrush(bounds,from,to,angle))g.FillRectangle(b,bounds);
     }
-    void Logo(int x,int y,float size){
-        float k=size/40;
-        using(var pen=new Pen(cyan,8*k))
-            for(int i=0;i<2;i++)g.DrawLine(pen,x+(5+13*i)*k,y+34*k,x+(17+13*i)*k,y+5*k);
-        using(var font=new Font("Segoe UI Black",size,FontStyle.Italic,GraphicsUnit.Pixel))
-        using(var b=new SolidBrush(white))
-            g.DrawString("DRIV",font,b,x+31*k,y-9*k);
+    // Use the website's transparent wordmark at every size. The source
+    // stream can close after cloning into the per-window bitmap.
+    static Bitmap LoadWordmark(){
+        using(var data=typeof(Window).Assembly.GetManifestResourceStream("Brostein.tempo.png"))
+        using(var original=Image.FromStream(data))
+            return new Bitmap(original);
+    }
+    readonly Bitmap wordmark=LoadWordmark();
+    void Logo(int x,int y,int width){
+        float ratio=ClientSize.Width*(float)DesignHeight/(1120*Math.Max(1,ClientSize.Height));
+        float w=width/Math.Max(1,ratio),h=w*wordmark.Height/wordmark.Width*ratio;
+        float baseH=width*wordmark.Height/(float)wordmark.Width;
+        var quality=g.InterpolationMode;
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        g.DrawImage(wordmark,new RectangleF(x,y+(baseH-h)/2,w,h));
+        g.InterpolationMode=quality;
+    }
+    void Pill(Rectangle r,Color color,int diameter){
+        using(var p=new GraphicsPath()){
+            p.AddArc(r.Left,r.Top,diameter,diameter,180,90);
+            p.AddArc(r.Right-diameter,r.Top,diameter,diameter,270,90);
+            p.AddArc(r.Right-diameter,r.Bottom-diameter,diameter,diameter,0,90);
+            p.AddArc(r.Left,r.Bottom-diameter,diameter,diameter,90,90);p.CloseFigure();
+            using(var b=new SolidBrush(color))g.FillPath(b,p);
+        }
     }
     void PaintMovie(){
         g.InterpolationMode=InterpolationMode.Bilinear;
@@ -166,12 +184,12 @@ sealed partial class Window {
         Cover(frame,0,0,1120,630);
         Shade(new Rectangle(0,0,1120,135),Color.FromArgb(140,ink),Color.FromArgb(0,ink),90);
         Shade(new Rectangle(0,510,1120,120),Color.FromArgb(0,ink),Color.FromArgb(211,ink),90);
-        Logo(39,32,33);
-        using(var pen=new Pen(cyan,3.2f)){
+        Logo(39,32,184);
+        using(var pen=new Pen(paper,3.2f)){
             pen.StartCap=pen.EndCap=LineCap.Round;
             g.DrawArc(pen,42,574,20,20,(float)(movieTime.Elapsed.TotalSeconds*280%360),249);
         }
-        TextAt(playing?"Laster DRIV":s.paused?"På pause":"Klargjør spillet",76,564,340,39,17,white,true);
+        TextAt(playing?"Laster Brostein":s.paused?"På pause":"Klargjør spillet",76,564,340,39,17,paper,true);
         if(playing && movieTime.Elapsed.TotalSeconds>45)
             Button("Skjul film",925,562,153,40,()=>HandOff("dismissed"),0,14,true);
         if(!playing && movieTime.Elapsed.TotalSeconds>3){

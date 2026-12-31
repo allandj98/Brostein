@@ -71,17 +71,19 @@ sealed partial class Window {
         int count=s.current.routes.Count(row=>name=="" || row.country==name);
         var bounds=new Rectangle(x,91,w,49);
         if(!busy)actions.Add(Tuple.Create(bounds,(Action)(()=>OpenFolder(name))));
-        Rect(x,91,w,49,chosen?Color.FromArgb(22,60,87):bounds.Contains(cursor)?line:navy);
-        if(chosen)Rect(x,137,w,3,cyan);
-        var tone=chosen?cyan:fog;
-        using(var pen=new Pen(tone,1.7f)){
+        Rect(x,91,w,49,chosen?surface:bounds.Contains(cursor)?line:card);
+        if(chosen)Rect(x,137,w,3,paper);
+        var tone=chosen?paper:fog;
+        bool roomy=w>=146;
+        if(roomy)using(var pen=new Pen(tone,1.7f)){
             int l=x+14,t=108;
             g.DrawPolygon(pen,new[]{new Point(l,t),new Point(l+7,t),new Point(l+10,t+3),
                 new Point(l+19,t+3),new Point(l+19,t+15),new Point(l,t+15)});
             g.DrawLine(pen,l,t+5,l+19,t+5);
         }
-        TextAt(name==""?"Alle":name,x+40,91,w-70,48,16,chosen?cyan:white,true);
-        TextAt(count.ToString(),x+w-36,92,24,46,14,tone,true,2);
+        int pad=roomy?40:8;
+        TextAt(name==""?"Alle":name,x+pad,91,w-pad-26,48,roomy?16:15,paper,true);
+        TextAt(count.ToString(),x+w-28,92,22,46,13,tone,true,2);
     }
     void SortChoice(int x,int w,string label,string ascending,string descending,bool startDown){
         string order=s.prefs.routeOrder;
@@ -89,8 +91,8 @@ sealed partial class Window {
         var area=new Rectangle(x,150,w,37);
         string next=active?(desc?ascending:descending):(startDown?descending:ascending);
         if(!busy)actions.Add(Tuple.Create(area,(Action)(()=>ChangeOrder(next))));
-        if(active||area.Contains(cursor))Rect(x,150,w,37,active?Color.FromArgb(19,48,72):navy);
-        var tone=active?cyan:area.Contains(cursor)?white:fog;
+        if(active||area.Contains(cursor))Rect(x,150,w,37,active?surface:card);
+        var tone=(active||area.Contains(cursor))?paper:fog;
         TextAt(label,x+4,150,w-25,37,15,tone,true,1);
         int cx=x+w-17;
         using(var pen=new Pen(tone,1.8f)){
@@ -105,13 +107,18 @@ sealed partial class Window {
         }
     }
     void Library(){
-        Folder(32,123,"");Folder(163,140,"Norge");Folder(311,141,"Belgia");Folder(460,143,"Spania");
+        var lands=new[]{""}.Concat(s.current.routes.Select(c=>c.country).Where(c=>!String.IsNullOrEmpty(c)).Distinct()).ToArray();
+        // The preview starts at x=626. Keep all tabs in the left column.
+        for(int j=0;j<lands.Length;j++){
+            int left=576*j/lands.Length,right=576*(j+1)/lands.Length;
+            Folder(32+left,right-left-5,lands[j]);
+        }
         SortChoice(32,108,"Lengde","shortest","longest",true);
         SortChoice(146,110,"Stigning","leastClimb","climb",false);
         SortChoice(262,91,"Navn","name","nameReverse",false);
         var list=VisibleRoutes();
         if(list.Length==0){
-            TextAt("Ingen ruter i "+country+" ennå",32,281,1056,55,27,white,true,1);
+            TextAt("Ingen ruter i "+country+" ennå",32,281,1056,55,27,paper,true,1);
             TextAt("Nye ruter vises her når de er tilgjengelige.",32,336,1056,36,17,fog,false,1);
             Button("Vis alle ruter",450,396,220,48,()=>OpenFolder(""),2,16);
             return;
@@ -124,12 +131,13 @@ sealed partial class Window {
             var area=new Rectangle(32,y,571,66);
             if(!busy)actions.Add(Tuple.Create(area,(Action)(()=>SelectRoute(row))));
             bool sel=row.id==id;
-            Rect(32,y,571,66,sel?Color.FromArgb(22,60,87):area.Contains(cursor)?line:navy);
+            Rect(32,y,571,66,sel?surface:area.Contains(cursor)?line:card);
             Photo(row,42,y+7,93,52);
-            if(sel)Rect(32,y,4,66,cyan);
-            TextAt(row.title,148,y+4,293,30,18,white,true);
+            if(sel)Rect(32,y,4,66,paper);
+            TextAt(row.title,148,y+4,293,30,18,paper,true);
             TextAt((country==""?row.country:row.region)+"  ·  "+row.km.ToString("0.##")+" km  ·  "+row.ascent+" hm",148,y+32,290,26,14,fog);
-            TextAt(Status(row),440,y+6,151,26,14,sel?cyan:mint,true,2);
+            var state=Status(row);
+            TextAt(state,440,y+6,151,26,14,state=="Hentes ved start"?fog:positive,true,2);
             TextAt(SizeOf(row),440,y+33,151,26,13,fog,false,2);
             y+=73;
         }

@@ -90,7 +90,7 @@ static class LiveTests {
         fresh.AutoUpdate();
         Assert(seen.Count==7 && seen.Contains(files[2].sha256),"only explicitly subscribed pinned course auto-updates");
         // Old shared data cannot remove a new, signed local circuit.
-        string[] additions={"rvvblue","rvvyellow","rvvred","calpecosta","calpevall","calperates"};
+        string[] additions={"rvvblue","rvvyellow","rvvred","calpecosta","calpevall","calperates","fr-champs"};
         var added=additions.SelectMany(id=>new[]{".csv",id.StartsWith("rvv")?".be":".bin"}.Select(ext=>{
             var path="Norge/DrivData/"+id+ext;
             var value=Encoding.UTF8.GetBytes(path);
@@ -100,19 +100,22 @@ static class LiveTests {
             return new Part{id=path.Replace('/','.').ToLowerInvariant(),path=path,sha256=hash,size=value.Length};
         })).ToArray();
         var extraCards=additions.Select(id=>new CourseCard{id=id,title=id,
-            country=id.StartsWith("rvv")?"Belgia":"Spania",region=id.StartsWith("rvv")?"Vlaanderen":"Calpe",
+            country=id=="fr-champs"?"Frankrike":id.StartsWith("rvv")?"Belgia":"Spania",region=id=="fr-champs"?"Paris et Montmartre":id.StartsWith("rvv")?"Vlaanderen":"Calpe",
+            variants=id=="fr-champs"?new[]{"fr-champs-4"}:null,
             depends=added.Where(f=>f.path.Contains("/"+id+".")).Select(f=>f.id).ToArray()});
         var merged=new Catalog{sequence=2,packages=parts.Concat(added).ToArray(),routes=cards.Concat(extraCards).ToArray()};
         var combined=new Store(root,merged);
         combined.ApplyLatest(()=>Json(doc),transfer);
-        Assert(combined.current.routes.Length==cards.Length+additions.Length && combined.current.sequence<0,"retain Flanders and Calpe alongside a previous live channel");
+        Assert(combined.current.routes.Length==cards.Length+additions.Length && combined.current.sequence<0,"retain Flanders, Calpe and France alongside a previous live channel");
         var streaming=combined.Prepare("hamar-gasbu",true,false);
         try{
             var active=combined.MountRide(streaming,"hamar-gasbu",true).Split(',');
-            Assert(active.Length==1+additions.Length && additions.All(id=>active.Contains(id)) &&
-                   added.All(f=>File.Exists(Path.Combine(combined.view,f.path))) && seen.Count==7,"local Flanders and Calpe circuits mounted even from another region");
+            // Tryvann is already cached. Mount it alongside all local loops, without fetching Ghettodromen.
+            var expected=new[]{"hamar-gasbu","tryvann"}.Concat(additions).Concat(new[]{"fr-champs-4"}).ToArray();
+            Assert(active.Length==expected.Length && expected.All(id=>active.Contains(id)) && !active.Contains("ghettodromen") &&
+                   added.All(f=>File.Exists(Path.Combine(combined.view,f.path))) && seen.Count==7,"local Flanders, Calpe and France circuits mounted even from another region");
         }finally{combined.Unmount();}
-        Assert(!added.Any(f=>File.Exists(Path.Combine(combined.view,f.path))),"unmount Flanders and Calpe profiles and scenery");
+        Assert(!added.Any(f=>File.Exists(Path.Combine(combined.view,f.path))),"unmount Flanders, Calpe and France profiles and scenery");
         foreach(var id in additions){
             var local=combined.Prepare(id,false,false);
             Assert(combined.Available(local,id,true) && seen.Count==7,id+" prepared offline");

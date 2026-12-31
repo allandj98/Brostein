@@ -37,7 +37,6 @@ public static class DrivCloud
     }
 
     static readonly UTF8Encoding Utf=new UTF8Encoding(false,true);
-    // ProfileScope is a permanent storage identifier, not the current website.
     const string LocalScope="DRIV/local-user/v1", CloudScope="DRIV/cloud/v1",
                  ProfileScope="DRIV/Windows/v1/https://driv-allan.lovable.app/api/driv/claim";
     const string Waiting="Venter på synk", OnDisk="Lagret på PC", Synced="Synkronisert";
@@ -174,7 +173,7 @@ public static class DrivCloud
                 if(!Guid.TryParse(session.user.id,out authId)||string.IsNullOrEmpty(session.access_token)||string.IsNullOrEmpty(session.refresh_token))
                     throw new InvalidDataException();
                 if(!Request<bool>("/rest/v1/rpc/driv_access",new{},session))
-                    throw new ApplicationException("Kontoen mangler tilgang til DRIV. Kontakt en administrator.");
+                    throw new ApplicationException("Kontoen mangler tilgang til Brostein. Kontakt en administrator.");
                 session.linked=null;session.reports=false;
                 Seal(SessionFile,session);status=OnDisk;
             }
@@ -449,8 +448,8 @@ public static class DrivCloud
     // The existing web app also uses Supabase email OTP. A fresh code restores
     // access without changing the local password or creating a second identity.
     sealed class AccountForm : Form {
-        readonly Color background=Color.FromArgb(9,21,37), card=Color.FromArgb(18,38,61),
-            sky=Color.FromArgb(105,211,255), soft=Color.FromArgb(177,202,223);
+        readonly Color background=Color.FromArgb(23,23,23), card=Color.FromArgb(44,44,44),
+            paper=Color.FromArgb(240,239,236), soft=Color.FromArgb(184,183,178);
         readonly TextBox name=new TextBox(),password=new TextBox(),email=new TextBox(),code=new TextBox();
         readonly Label profile=new Label(),cloud=new Label(),message=new Label();
         readonly List<Button> actions=new List<Button>();
@@ -464,12 +463,12 @@ public static class DrivCloud
         }
         void Box(TextBox control,int x,int y,int w,string title,bool mask=false){
             TextAt(title,x,y,w,23,10,soft);control.SetBounds(x,y+26,w,34);
-            control.Font=new Font("Segoe UI",12);control.BackColor=card;control.ForeColor=Color.White;
+            control.Font=new Font("Segoe UI",12);control.BackColor=card;control.ForeColor=paper;
             control.AccessibleName=title;control.UseSystemPasswordChar=mask;control.MaxLength=mask?128:254;
             Controls.Add(control);
         }
         void ActionAt(string title,int x,int y,int w,Func<string> run,bool primary=false){
-            var b=new Button{Text=title,BackColor=primary?sky:card,ForeColor=primary?background:Color.White,
+            var b=new Button{Text=title,BackColor=primary?paper:card,ForeColor=primary?background:paper,
                 FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",10,FontStyle.Bold)};
             b.FlatAppearance.BorderSize=0;b.SetBounds(x,y,w,38);
             b.Click+=async(sender,args)=>{
@@ -477,7 +476,7 @@ public static class DrivCloud
                 message.Text="Jobber …";
                 try{message.Text=await Task.Run(run);}
                 catch(ApplicationException ex){message.Text=ex.Message;}
-                catch(IOException){message.Text="Lukk DRIV før du endrer profil. Kontroller også ledig plass.";}
+                catch(IOException){message.Text="Lukk Brostein før du endrer profil. Kontroller også ledig plass.";}
                 catch(Exception){message.Text="Kontroller nettilkobling og profil. Prøv på nytt.";}
                 finally{
                     if(!IsDisposed){
@@ -489,7 +488,7 @@ public static class DrivCloud
         }
         // Read controls and ask for confirmation only on the window thread.
         string Field(TextBox t){return (string)Invoke(new Func<string>(()=>t.Text));}
-        bool Confirm(string text){return (bool)Invoke(new Func<bool>(()=>MessageBox.Show(this,text,"DRIV",
+        bool Confirm(string text){return (bool)Invoke(new Func<bool>(()=>MessageBox.Show(this,text,"Brostein",
             MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes));}
         void Reload(){
             try{
@@ -531,22 +530,22 @@ public static class DrivCloud
         string Report(){
             var s=Account();
             if(!s.reports || !((bool)Invoke(new Func<bool>(()=>reports.Checked))))return "Merk valget og bekreft synkronisering først.";
-            if(!Confirm("Sende feilkoden «sync_retry» og dato til DRIV? Ingen logger eller enhetsdetaljer følger med."))return "Ingen rapport sendt.";
+            if(!Confirm("Sende feilkoden «sync_retry» og dato til Brostein? Ingen logger eller enhetsdetaljer følger med."))return "Ingen rapport sendt.";
             using(Lock())using(var api=new Api())api.Rpc<object>(api.Refresh(Account()),"report",new{p_kind="sync_retry"});
             return "Feilkode sendt.";
         }
         internal AccountForm(){
             AutoScaleMode=AutoScaleMode.Dpi;
             ClientSize=new Size(804,648);StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
-            MaximizeBox=false;MinimizeBox=false;BackColor=background;Text="DRIV  ·  Konto og lagring";
-            TextAt("DRIV   /   Konto og lagring",28,20,746,38,19,Color.White);
-            TextAt("",28,74,353,31,13,sky,profile);
+            MaximizeBox=false;MinimizeBox=false;BackColor=background;Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Brostein  ·  Konto og lagring";
+            TextAt("Brostein   /   Konto og lagring",28,20,746,38,19,paper);
+            TextAt("",28,74,353,31,13,paper,profile);
             Box(name,28,117,349,"Lokalt brukernavn");Box(password,28,184,349,"Lokalt passord",true);
             ActionAt("Logg inn lokalt",28,261,170,()=>SelectLocal(false),true);
             ActionAt("Opprett lokal",206,261,171,()=>SelectLocal(true));
             ActionAt("Bruk gjest",28,308,170,()=>{Logout(true);return "Velg Gjest i spillet. Turene slettes når du logger ut.";});
             TextAt("Lokal innlogging huskes i Windows. Gjester lagrer ingen økter. Du kan alltid sykle uten nett.",28,361,347,94,10,soft);
-            TextAt("",418,74,364,36,13,sky,cloud);
+            TextAt("",418,74,364,36,13,paper,cloud);
             Box(email,418,117,358,"E-post for ny konto eller ny tilgang");Box(code,418,184,358,"Engangskode",true);
             ActionAt("Send ny kode",418,261,175,()=>Send(false));ActionAt("Registrer",601,261,175,()=>Send(true));
             ActionAt("Bekreft og logg inn",418,308,175,()=>{
@@ -563,7 +562,7 @@ public static class DrivCloud
             choices.SetBounds(28,522,349,32);choices.DropDownStyle=ComboBoxStyle.DropDownList;choices.Font=new Font("Segoe UI",11);
             Controls.Add(choices);
             ActionAt("Bruk PC",418,520,175,()=>Choose(true));ActionAt("Bruk sky",601,520,175,()=>Choose(false));
-            TextAt(Status,28,578,740,60,11,sky,message);
+            TextAt(Status,28,578,740,60,11,paper,message);
             Reload();
             FormClosing+=(sender,args)=>{if(actions.Any(a=>!a.Enabled))args.Cancel=true;};
         }

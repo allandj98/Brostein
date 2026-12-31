@@ -33,7 +33,7 @@ internal static class Portable {
         public bool Native {get{return Version >= Synced;}}
     }
     static void Need(bool condition) {
-        if (!condition) throw new InvalidDataException("Finner ingen godkjent DRIV 0.4-installasjon i denne mappen.");
+        if (!condition) throw new InvalidDataException("Finner ingen godkjent Brostein 0.4-installasjon i denne mappen.");
     }
     static bool ValidSlot(string name) {
         return name=="U4" || (name!=null && Regex.IsMatch(name,@"\AU4-[0-9a-f]{32}\z"));
@@ -96,7 +96,7 @@ internal static class Portable {
     }
     static string Browse() {
         using(var picker=new FolderBrowserDialog {
-            Description="Velg mappen som inneholder DRIV-Unreal.exe og DRIV-Spill. Du trenger DRIV 0.4 for Windows.",
+            Description="Velg mappen som inneholder DRIV-Unreal.exe og DRIV-Spill. Du trenger Brostein 0.4 for Windows.",
             ShowNewFolderButton=false
         }) {
             if(picker.ShowDialog()!=DialogResult.OK)return null;
@@ -114,14 +114,14 @@ internal static class Portable {
         bool owner;
         using(var gate=new Mutex(true,@"Local\DRIV.Windows.Launcher.4",out owner)) {
             if(!owner || Process.GetProcessesByName("DrivOslo-Win64-Shipping").Length!=0)
-                throw new IOException("Avslutt DRIV før du starter på nytt.");
+                throw new IOException("Avslutt Brostein før du starter på nytt.");
             Program.args=new string[0];
             Program.qa=false;
             Environment.SetEnvironmentVariable("DRIV_READY_FILE",null);
             Environment.SetEnvironmentVariable("DRIV_BAD_GAME_FILE",null);
             Environment.SetEnvironmentVariable("DRIV_QA_HOME",null);
             Environment.SetEnvironmentVariable("DRIV_CLOUD_CONFIG",Path.Combine(app.Folder,"cloud.json"));
-            Environment.SetEnvironmentVariable("DRIV_UPDATE_STATUS","DRIV Live");
+            Environment.SetEnvironmentVariable("DRIV_UPDATE_STATUS","Brostein Live");
             Directory.SetCurrentDirectory(app.Folder);
             var store=new Store(app.Folder,Path.Combine(Local,"DRIV-Unreal","Launcher"));
             store.Unmount();
@@ -139,12 +139,12 @@ internal static class Portable {
             using(var gate=new Mutex(false,Trust.GateName(root))) {
                 bool held;
                 try {held=gate.WaitOne(0);}catch(AbandonedMutexException){held=true;}
-                if(!held)throw new IOException("DRIV kjører eller oppdateres allerede.");
+                if(!held)throw new IOException("Brostein kjører eller oppdateres allerede.");
                 try {
                     try {app=Inspect(root);}
                     catch(Exception) {
-                        if(MessageBox.Show("DRIV trenger et komplett Windows-spill i versjon 0.4. Velg riktig mappe eller start DRIV-Unreal.exe for å kontrollere installasjonen.\n\nVil du velge en annen mappe?",
-                            "DRIV",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return 3;
+                        if(MessageBox.Show("Brostein trenger et komplett Windows-spill i versjon 0.4. Velg riktig mappe eller start DRIV-Unreal.exe for å kontrollere installasjonen.\n\nVil du velge en annen mappe?",
+                            "Brostein",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return 3;
                     }
                     if(app!=null) {
                         Directory.CreateDirectory(Path.GetDirectoryName(Saved));
@@ -178,6 +178,6 @@ internal static class Portable {
             } catch(Exception) {return 3;}
         }
         try {return Run();}
-        catch(Exception e){MessageBox.Show(e.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Warning);return 1;}
+        catch(Exception e){MessageBox.Show(e.Message,"Brostein",MessageBoxButtons.OK,MessageBoxIcon.Warning);return 1;}
     }
 }
