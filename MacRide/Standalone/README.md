@@ -64,3 +64,13 @@ xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
 ~~~
 
 Testen dekoder simulerte FTMS- og Cycling Power-pakker og starter den innebygde spillfilen uten grafikk på Tryvann. Den sender 250 W, bryter signalet og kobler til på nytt ved 210 W. Turen skal fortsatt være pauset. Gjesten får ingen dagbok. En midlertidig testprofil får én tur, og den andre profilen skal være tom. Testen bruker ingen fysisk rulle, Bluetooth-tillatelse eller konto. Disse må kontrolleres separat i #91.
+
+## Kontroller spillpakken før distribusjon (#93 og #94)
+
+Build.sh arbeider på en kopi. Før lokal signering fjerner bundle_paths.py søkestier utenfor DrivOslo.app fra spillets hovedfil. Skriptet kontrollerer direkte arm64-avhengigheter og retter ONNX-navnet bare når biblioteket har forventet intern identitet. Det dekker ikke alle indirekte avhengigheter eller dynamisk innlasting. Kjør `python3 MacRide/Standalone/Tests/test_bundle_paths.py` fra roten for syntetiske tester.
+
+Lokalt ble den utpakkede appen lagt i en test-DMG, kontrollert med `hdiutil verify`, montert skrivebeskyttet og kopiert ut til en ny mappe. På M5 Pro med utviklerverktøy besto signaturkontroll før og etter sensorprøven og grafiske starter på Tryvann, Kongsveien og Torrox–Cómpeta ved 1440 × 810 og 180 W. Dette var et lokalt bygg med ad hoc-signatur.
+
+Før offentlig levering må utgiver gå gjennom rettigheter og kreditering for rutebilder, kart, lyd, modeller, fonter, motor og tredjepartsbiblioteker. Kontroller også om diagnoseverktøyene i Engine/Extras skal følge med. NOTICES.txt alene dokumenterer ikke alle disse rettighetene. Signer innebygd kode og app med riktig Developer ID, kontroller signaturene og fullfør notarisering og festing av billett før kontroll av den nedlastede DMG-en med Gatekeeper.
+
+Test deretter på en egen Apple Silicon-Mac uten Xcode, kommandolinjeverktøy, Epic, Unreal eller Metal Toolchain. Bruk testprofiler. Noter versjon, kontrollsum, maskin og macOS. Åpne fra Finder med vanlige sikkerhetsinnstillinger, prøv første gjestetur uten nett og start på nytt. Kontroller at manuell tur ikke lagres. Oppdater over forrige testutgave og kontroller profilskille, historikk, ruter og neste oppstart. Stopp ved sikkerhetsvarsel, installasjonskrav, manglende filer eller endret historikk. Behold Beta 3-kravene på nettstedet til dette er godkjent.

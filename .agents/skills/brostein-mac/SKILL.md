@@ -10,7 +10,7 @@ Avklar hvilken fil spilleren faktisk åpner. Følg lenken på nettstedet til ver
 ## Bygg en lokal pilot
 
 1. Finn en ferdigpakket DrivOslo.app fra Kongsveien (#88). Hvis `MacRide/Standalone/Build.sh` mangler, sjekk [#98](https://github.com/allandj98/DRIV/pull/98) og hvilken gren som inneholder piloten. Ikke bygg en annen Beta 3-launcher som erstatning.
-2. På byggemaskinen kjører du `bash MacRide/Standalone/Build.sh "/absolutt/sti/DrivOslo.app" "/absolutt/ny mappe"`. Bruk ny målmappe utenfor Git. Kontroller at kart, CSV, bilde, pak og IoStore-filer følger med. Hold spillinnhold, signeringsmateriale og binærfiler utenfor repoet.
+2. På byggemaskinen kjører du `bash MacRide/Standalone/Build.sh "/absolutt/sti/DrivOslo.app" "/absolutt/ny mappe" "/absolutt/sti/DRIV-Mac"`. Bruk ny målmappe utenfor Git. Kontroller at kart, CSV, bilde, pak og IoStore-filer følger med. Hold spillinnhold, signeringsmateriale og binærfiler utenfor repoet.
 3. Pakk ut ZIP-filen i en annen mappe med mellomrom. Kjør `codesign --verify --deep --strict "/sti/Brostein.app"` før og etter test. En lokal signatur sier ingenting om Apple-notarisering.
 4. Kontroller arkitekturene med `xcrun lipo -archs "$bin"`. Ved feil om antall inndatafiler i en universell launcher, prøv én `-verify_arch` per arkitektur. Piloten er arm64. En universell Swift-launcher gjør ikke en arm64-spillfil universell.
 
