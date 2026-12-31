@@ -62,7 +62,7 @@ FTMS-broen sender rullemotstand og stigning som separate verdier. Eksisterende s
 
 ## Bygg og kontroller
 
-Kjør fra roten av DRIV med Node 24. Første kommando verifiserer filene uten å endre dem. Andre kommando lager CSV-filene og eksporterer GPX.
+Kjør fra roten av DRIV med Node 26. Første kommando verifiserer filene uten å endre dem. Andre kommando lager CSV-filene og eksporterer GPX.
 
 ~~~powershell
 node DRIV-Beta/Route/Kopparen/generate.mjs --check

@@ -8,7 +8,7 @@ Etter en lagret tur kan innloggede spillere velge **Last ned FIT** med pauser el
 
 Velg **3D · Høy** for skygger og lengre sikt, **3D · Normal** for lavere belastning eller **Lett** for den stiliserte visningen. Valget lagres i nettleseren. 3D krever WebGL 2. Hvis 3D ikke starter, går spillet over til Lett. Rutene og syklistens bevegelser bygger på data fra Windows-utgaven. Terreng, vegetasjon, bygninger og utsikt gjenskapes i nettleseren og kan se annerledes ut.
 
-Kjør fra prosjektroten med Node.js 22 eller nyere. Scenetesten bruker `@napi-rs/canvas` og hoppes over hvis pakken mangler. Den sjekker geometrien og bevegelsene. Test også grafikk og bildefrekvens i en nettleser på enheten du skal bruke.
+Kjør fra prosjektroten med Node.js 26. Scenetesten bruker `@napi-rs/canvas` og hoppes over hvis pakken mangler. Den sjekker geometrien og bevegelsene. Test også grafikk og bildefrekvens i en nettleser på enheten du skal bruke.
 
     node Web/build-routes.mjs --check
     node Web/3d/build-rider.mjs --check

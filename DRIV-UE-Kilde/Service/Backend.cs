@@ -131,8 +131,8 @@ partial class Driv {
     void StartServer(){
         string executable=new[]{Path.Combine(Home,"node.exe"),RuntimeNode,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs","node.exe")}
-            .FirstOrDefault(File.Exists);
-        if(executable==null)throw new FileNotFoundException("Testserveren mangler Node.js 24.");
+            .FirstOrDefault(path=>File.Exists(path) && FileVersionInfo.GetVersionInfo(path).ProductMajorPart==26);
+        if(executable==null)throw new FileNotFoundException("Testserveren mangler Node.js 26.");
         var start=new ProcessStartInfo(executable,"\""+Path.Combine(Home,@"Preview\local-server.mjs")+"\""){
             WorkingDirectory=Home,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true

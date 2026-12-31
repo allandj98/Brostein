@@ -46,7 +46,7 @@ Ved avslutningen av fase 1 var **11 av 12 punkter** fra [arkitekturgjennomgangen
 - **Windows** kan gjenopprette en tur fra et kontrollpunkt og fortsette med andre turer hvis én feiler. Ved full kommandokø får spilleren beskjed, og det er reservert plass til meldinger om turstart og retur.
 - **Nettspillet** beskytter turhistorikken når flere faner er åpne. Spilleren kan prøve å lagre på nytt ved skrivefeil. [Faste rute-ID-er](docs/Utvikling.md#rute-id-i-nettdagboken) bevarer rutenavn i dagboken når menyen endres.
 - **Bygg og test** omfatter 21 frittstående C++-tester, en spillerreise i Chrome og Windows-kontroller av C#-tjenesten og genererte kildefiler. Ved endringer i felles turkode kan du [sammenligne de tre Unreal-verdenene](docs/Unreal-verdener.md).
-- **Fellesturer** ble [testet lokalt](https://github.com/allandj98/Brostein/pull/29) med opptil 128 simulerte ryttere i fire rom. Alle 117 100 posisjonsoppdateringer i den endelige serien på Node 24 og 26 besto kontrollene. Produksjonskapasiteten er fortsatt ukjent.
+- **Fellesturer** ble [testet lokalt](https://github.com/allandj98/Brostein/pull/29) med opptil 128 simulerte ryttere i fire rom. Alle 117 100 posisjonsoppdateringer i den endelige serien på Node 26 besto kontrollene. Produksjonskapasiteten er fortsatt ukjent.
 
 **Gjenstår i [#14](https://github.com/allandj98/Brostein/issues/14)**. Følg [måleplanen for Windows](docs/Ytelse.md) for å registrere bildetider, minnebruk og lastetid i det pakkede spillet. Fysisk rulle og samspill mellom flere PC-er må også prøves separat.
 

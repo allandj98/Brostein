@@ -1,9 +1,5 @@
 # Utviklingsmiljø for DRIV
 
-## Før endringene
-
-På `03b6710` (macOS, arm64) besto Node.js 24.24.0 alle 11 testene for nett og server, rutegeneratorene og atlaset. Python 3.11.18 besto alle ti brotestene uten installert Bleak. README anga Node.js 24 og Python 3.11 eller nyere. CI brukte Python fra Ubuntu-maskinen. Bleak og NumPy manglet versjonsfiler.
-
 ## Lokal installasjon
 
 Kjør fra prosjektroten. Med nvm på macOS eller Linux velger `nvm install` og `nvm use` versjonen i `.nvmrc`. På Windows kan du installere Node.js 26.15.1 fra [Node.js](https://nodejs.org/dist/v26.15.1/). Kontroller med `node -v`. Serveren bruker innebygd `node:sqlite`. Ingen npm-installasjon trengs.
@@ -34,11 +30,11 @@ Bare ved arbeid med `Art/fit_rider.py` eller `Motion/pack.py` trenger du også `
 
 ## Etterprøving
 
-Kjør [hurtigtestene](../README.md#kom-i-gang) med hver versjon. Bruk `nvm install 24` og `nvm use 24` for Node-referansen og et eget virtuelt miljø med Python 3.11 for broen. Kjør eventuelt `node Online/server/load-test.mjs` separat. Den bruker bare loopback og en database i minnet.
+Kjør [hurtigtestene](../README.md#kom-i-gang) med Node.js 26 fra `.nvmrc`. Bruk et eget virtuelt miljø med Python 3.11 for broen. Kjør eventuelt `node Online/server/load-test.mjs` separat. Den bruker bare loopback og en database i minnet.
 
 | Lokalt testet | Resultat |
 | --- | --- |
-| Node.js 24.24.0 og 26.15.1 (SQLite 3.54.1) | Begge besto hurtigtestene, inkludert bytevis sammenligning av Solerna-data, og belastningstesten med 100 ryttere og 5 000 oppdateringer hver |
+| Node.js 26.15.1 (SQLite 3.54.1) | Besto hurtigtestene, inkludert bytevis sammenligning av Solerna-data, og belastningstesten med 100 ryttere og 5 000 oppdateringer hver |
 | Python 3.11.18 og 3.14.11 | Begge kompilerte alle sju skript og besto ti simulerte brotester. Import av Bleak 3.1.0 og NumPy (henholdsvis 2.4.6 og 2.5.5) fungerte |
 
 Brotestene simulerer Bluetooth. Importtesten dekker installasjon, mens tilkobling, puls og motstand krever fysisk utstyr. Ressursene ble ikke bygget på nytt med NumPy. [Windows-testen](Windows.md) og full Unreal-bygging krever Windows.

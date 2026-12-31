@@ -141,4 +141,4 @@ Serveren sorterer andre ryttere i rommet for å velge de nærmeste. Den lokale p
 
 På Windows kan teamet starte med 1920 × 1080 og 2560 × 1440 ved 150, 250 og 400 W manuelt. Bruk samme grafikkvalg, 30 sekunders oppvarming og fem minutters måling per scenario. Registrer FPS, p50, p95 og p99 for bildetid, CPU, GPU, RAM, VRAM og tid til turstart. Suppler med en times økt for å oppdage økende minnebruk. Dette er forslag til målinger, uten fastsatte ytelseskrav.
 
-Den tidligere lokale serverprøven med 100 simulerte ryttere og 5 000 oppdateringer ga p95 på 19 ms på både Node 24 og 26. Resultatet gjelder loopback. Mål under flere belastningsmønstre før det vurderes endringer i sorteringen.
+Den tidligere lokale serverprøven med 100 simulerte ryttere og 5 000 oppdateringer ga p95 på 19 ms på Node 26. Resultatet gjelder loopback. Mål under flere belastningsmønstre før det vurderes endringer i sorteringen.

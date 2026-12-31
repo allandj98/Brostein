@@ -6,6 +6,9 @@ param([string]$Output='C:\workspace\DrivUEHub\Portable',
       [string]$Node='', [string]$License='', [switch]$Update,
       [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$VersionFolder)
 $ErrorActionPreference='Stop'
+if($Node -and $License -and (Get-Item -LiteralPath $Node).VersionInfo.ProductMajorPart -ne 26){
+    throw 'Package only Node.js 26.'
+}
 $base='DRIV-Spill'
 if($VersionFolder){$base=Join-Path $base $VersionFolder}
 $assets=Join-Path $Output $base

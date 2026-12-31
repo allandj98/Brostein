@@ -58,7 +58,7 @@ data blir liggende.
 
 ## Portal
 
-Kjør kommandoene i denne mappen med Node 24 og mapper utenfor Git. Hold
+Kjør kommandoene i denne mappen med Node 26 og mapper utenfor Git. Hold
 portalens SQLite-fil, arbeidsmapper og nøkkelmateriale adskilt. Legg signerte
 rutekataloger med kontrollsumfiler eller Windows-manifester med
 `objects` i hver sin navngitte undermappe under `Innboks`. Bruk unike
@@ -98,7 +98,7 @@ ekstern kanal åpnes. Ingen opplastet kode startes av portalen.
 
 ## Lokale kontroller
 
-Kjør med Windows, .NET Framework 4.8 og Node 24. Eksemplene bruker en kort
+Kjør med Windows, .NET Framework 4.8 og Node 26. Eksemplene bruker en kort
 skrivbar testmappe. Sett inn testkatalogen med den tilhørende offentlige
 testnøkkelen for å kontrollere alle rutene.
 
