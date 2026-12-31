@@ -39,14 +39,25 @@ void SDrivLobby::PaintSelector(FInk& D,const TArray<Obj>& List)const{
     const auto Places=FolderAreas(AllInFolder);
     if(!Places.IsEmpty()){
         const int32 Count=FMath::Min(7,Places.Num()+1);
-        const float W=552.f/Count;
+        const bool HasMore=Places.Num()>=Count;
+        const auto& Metrics=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+        const auto Font=FCoreStyle::GetDefaultFontStyle(FName(TEXT("Bold")),12);
+        FString Labels[7];
+        float Widths[7],Total=0;
         for(int32 J=0;J<Count;++J){
-            const bool More=J==Count-1 && Places.Num()>=Count;
+            Labels[J]=HasMore && J==Count-1?FString(En?TEXT("More…"):TEXT("Flere…")):
+                AreaLabel(J?Places[J-1]:FString());
+            Widths[J]=Metrics->Measure(Labels[J],Font).X+20.f;
+            Total+=Widths[J];
+        }
+        float X=68.f;
+        for(int32 J=0;J<Count;++J){
+            const bool More=HasMore && J==Count-1;
             const FString Key=J?Places[J-1]:FString();
-            D.RawButton(68+W*J,232,W-5,36,
-                More?(En?FString(TEXT("More…")):FString(TEXT("Flere…"))):AreaLabel(Key),
-                More?FString(TEXT("areas")):TEXT("area:")+Key,
-                !More && Area==Key?1:0,Count==7?15:16);
+            const float W=Widths[J]*552.f/Total;
+            D.RawButton(X,232,W-5,36,Labels[J],More?FString(TEXT("areas")):TEXT("area:")+Key,
+                !More && Area==Key?1:0,16);
+            X+=W;
         }
     }
     D.RawButton(68,277,138,34,En?TEXT("More filters"):TEXT("Flere filtre"),TEXT("filters"),(ExtraFilters() || Minutes)?2:0,16);
@@ -165,8 +176,9 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     const bool City=Main.StartsWith(TEXT("city-"));
     if(!Gallery.Zoom){
         const auto& Plan2=U2::Selected();
-        D.RawButton(259,757,329,36,Plan2.Steps.Num()?(En?FString(TEXT("Training   /   ")):FString(TEXT("Trening   /   ")))+Plan2.Name:
+        D.RawButton(249,757,239,36,Plan2.Steps.Num()?(En?FString(TEXT("Training   /   ")):FString(TEXT("Trening   /   ")))+Plan2.Name:
             (En?TEXT("Choose a workout"):TEXT("Velg intervalløkt")),TEXT("training"),2,16);
+        D.RawLabel(543,775,En?TEXT("TRAINER"):TEXT("RULLE"),14,Muted,1,90,1);
         const auto& TC2=U2Trainer::Get();
         if(Txt(Data,TEXT("mode"))==TEXT("bluetooth") && Num(Data,TEXT("grade"),100.)<=0.){
             D.RawButton(598,757,375,36,En?TEXT("Read only   ·   Change trainer mode"):TEXT("Kun målinger   ·   Endre rullemotstand"),TEXT("bluetooth"),2,16);

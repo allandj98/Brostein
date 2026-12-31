@@ -176,8 +176,14 @@ void SDrivLobby::Paint(FInk& D)const{
         }
     }
     if(T<ToastUntil && !Toast.IsEmpty()){
-        D.Box(234,749,972,50,Ink,14);
-        D.Label(720,774,Toast,17,Bad?Pink:Mint,1,933,1);
+        // Keep the two trainer choices visible while a profile confirmation is shown.
+        if(Current==Page::Routes && !Bad && Toast.Len()<=26 && !Gallery.Zoom && Modal.IsEmpty() && Field.IsEmpty()){
+            D.Box(326,709,289,31,Ink,12);
+            D.Label(470,724,Toast,16,Mint,1,275,1);
+        }else{
+            D.Box(234,749,972,50,Ink,14);
+            D.Label(720,774,Toast,17,Bad?Pink:Mint,1,933,1);
+        }
     }
 }
 void SDrivLobby::PaintHome(FInk& D)const{
