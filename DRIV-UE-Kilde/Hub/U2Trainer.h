@@ -38,7 +38,7 @@ struct Settings {
     void ResetLink(){
         ResetInput();Applied=0;Relief=Available=SimAvailable=Bars=false;
     }
-    void Feed(uint32 Raw,uint32 Edges,double Now){
+    void Feed(uint32 Raw,uint32 Edges,double Now,bool InRide=false){
         if(Now-LastInput>.40)Pending=0;
         uint32 HoldMask=0,TapMask=0;
         for(int32 N=0;N<18;++N){
@@ -51,11 +51,15 @@ struct Settings {
         if(((HoldMask|TapMask)&Both)==Both){
             HoldMask&=~Both;TapMask&=~Both;Pending&=~Both;
         }
+        // Faster shifts only on the road. Use the normal cadence when
+        // adjusting an ERG target or navigating the menu. Never catch up
+        // with a burst of shifts after a stalled frame or a missing packet.
+        const bool QuickShift=InRide && !Erg;
         if((Held&Both)!=(HoldMask&Both) || (TapMask&Both)){
-            RepeatAt=Now+.52;PressAt=Now;
+            RepeatAt=Now+(QuickShift ? .31 : .52);PressAt=Now;
         }
         if((HoldMask&Both) && Now>=RepeatAt && Now-PressAt<=8.){
-            TapMask|=(HoldMask&Both);RepeatAt=Now+.18;
+            TapMask|=(HoldMask&Both);RepeatAt=Now+(QuickShift ? .13 : .18);
         }
         if(TapMask){LastInput=Now;Pending|=TapMask;}
         Held=HoldMask;At=Now;
@@ -89,7 +93,7 @@ struct Settings {
         Sequence=Id16;Available=(Flags&1)!=0;Relief=(Flags&2)!=0;
         SimAvailable=(Flags&4)!=0;Bars=(Flags&8)!=0;Applied=Available?W:0;
         if(!Bars)Pending=0;
-        Feed(Bars?Raw:0,Bars?Taps:0,Now);
+        Feed(Bars?Raw:0,Bars?Taps:0,Now,true);
         return true;
     }
 };

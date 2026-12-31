@@ -34,9 +34,12 @@ static class RideBars {
         var d=dispatcher;
         if(!DrivSensor.Forward && d!=null && !d.HasShutdownStarted)d.BeginInvoke(new Action(Notify));
     }
+    internal static int ButtonRevision {get{lock(gearLock)return serial;}}
     internal static void Snapshot(out int buttons,out int taps,out int id){
         lock(gearLock){
-            buttons=ticks.ElapsedMilliseconds-seenAt<1250?held:0;
+            // Faster repeat must not multiply stale shifts after signal loss.
+            // Only actual SF2 reports refresh seenAt, never a local poll.
+            buttons=ticks.ElapsedMilliseconds-seenAt<(DrivSensor.Forward?800:1250)?held:0;
             taps=edges;id=serial;edges=0;
         }
     }

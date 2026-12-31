@@ -36,18 +36,24 @@ void SDrivLobby::PaintSelector(FInk& D,const TArray<Obj>& List)const{
     for(const Obj& Course:AllInFolder)if(Area.IsEmpty() || AreaOf(Course)==Area)++CountInArea;
     D.RawButton(281,181,226,41,AreaTitle(Area)+TEXT("  (")+I(CountInArea)+TEXT(")"),TEXT("areas"),Area.IsEmpty()?0:2,16);
     D.RawButton(514,181,101,41,En?TEXT("Reset"):TEXT("Nullstill"),TEXT("resetfilters"),0,16);
-    D.RawLabel(70,250,En?TEXT("Time available"):TEXT("Jeg har tid til"),16,Muted,1,128);
-    const int Limits[]={0,60,90,120,150,180};
-    for(int32 J=0;J<6;++J){
-        const int N=Limits[J];
-        D.RawButton(196+64*J,232,59,36,N?I(N):FString(En?TEXT("Any"):TEXT("Alle")),
-            TEXT("limit:")+I(N),Minutes==N?1:0,16);
+    const auto Places=FolderAreas(AllInFolder);
+    if(!Places.IsEmpty()){
+        const int32 Count=FMath::Min(7,Places.Num()+1);
+        const float W=552.f/Count;
+        for(int32 J=0;J<Count;++J){
+            const bool More=J==Count-1 && Places.Num()>=Count;
+            const FString Key=J?Places[J-1]:FString();
+            D.RawButton(68+W*J,232,W-5,36,
+                More?(En?FString(TEXT("More…")):FString(TEXT("Flere…"))):AreaLabel(Key),
+                More?FString(TEXT("areas")):TEXT("area:")+Key,
+                !More && Area==Key?1:0,Count==7?15:16);
+        }
     }
-    D.RawLabel(583,250,TEXT("min"),15,Muted,0,36);
-    D.RawButton(68,277,138,34,En?TEXT("More filters"):TEXT("Flere filtre"),TEXT("filters"),ExtraFilters()?2:0,16);
+    D.RawButton(68,277,138,34,En?TEXT("More filters"):TEXT("Flere filtre"),TEXT("filters"),(ExtraFilters() || Minutes)?2:0,16);
     const auto& Order=DisplayOrder();
     FString Details;
     auto Add=[&](FString Part){if(!Details.IsEmpty())Details+=TEXT(" · ");Details+=Part;};
+    if(Minutes)Add((En?TEXT("Max "):TEXT("Maks "))+I(Minutes)+TEXT(" min"));
     if(!RideKind.IsEmpty())Add(TripName(RideKind));
     if(!Surface.IsEmpty())Add(TripName(Surface));
     if(PavedOnly)Add(En?TEXT("Road only"):TEXT("Kun asfalt"));
@@ -104,17 +110,29 @@ void SDrivLobby::PaintSelector(FInk& D,const TArray<Obj>& List)const{
         if(Pick)D.Box(67,Y+3,3,42,Blue,2);
         const bool StarHover=D.Hit(72,Center-16,26,32,TEXT("favorite:")+Main);
         DrawFavorite(D,85,Center,9,Saved||StarHover?Gold:Op(Muted,.62f),Saved);
-        const bool Ronde=BelgianLoop(Id);
-        if(Ronde)D.Box(104,Y+10,10,10,LoopColour(Id),5);
         const Obj Base=Main==Id?Item:Find(Items(Data,TEXT("routes")),Main);
-        D.RawLabel(Ronde?121:104,Y+15,FrenchRoad(Base)?Txt(Base,TEXT("title")):Translate(Txt(Base,TEXT("title"))),17,Pick?Blue:Paper,1,Ronde?207:224);
         const FString Place=AreaOf(Item).IsEmpty()?Translate(CountryOf(Item)):AreaTitle(AreaOf(Item));
+        const bool IsRecent=Collection==TEXT("recent");
+        const bool BeginGroup=!IsRecent && Area.IsEmpty() &&
+            (j==0 || AreaOf(Item)!=AreaOf(List[First+j-1]) || CountryOf(Item)!=CountryOf(List[First+j-1]));
         const bool Shorter=Minutes && Collection!=TEXT("recent") && (!FitsTime(Base) ||
             (!Variants.FindRef(Main).IsEmpty() && !FitsTime(Find(Items(Data,TEXT("routes")),Variants.FindRef(Main)))));
-        const FString Subline=Shorter?(FString(En?TEXT("Shorter  ·  "):TEXT("Kortere  ·  "))+
-            (FrenchRoad(Item)?OptionTitle(Item):Txt(Item,TEXT("title")))):
-            Id!=Main?(FrenchRoad(Item)?OptionTitle(Item):Place+TEXT("  ·  Variant")):Place;
-        D.RawLabel(104,Y+35,Subline,14,Shorter?Gold:Muted,0,223);
+        FString Caption;
+        if(BeginGroup || IsRecent){
+            Caption=(Region.IsEmpty() || !Collection.IsEmpty()) && !AreaOf(Item).IsEmpty()?
+                Translate(CountryOf(Item))+TEXT("  /  ")+Place:Place;
+        }
+        if(Shorter || Id!=Main){
+            if(!Caption.IsEmpty())Caption+=TEXT("   ·   ");
+            if(Shorter)Caption+=En?TEXT("Shorter · "):TEXT("Kortere · ");
+            Caption+=FrenchRoad(Item)?OptionTitle(Item):Txt(Item,TEXT("title"));
+        }
+        if(BeginGroup && j>0)D.Seg(72,Y-1,613,Y-1,Op(Muted,.43f));
+        if(!Caption.IsEmpty())D.RawLabel(104,Y+12,Caption,14,Shorter?Gold:BeginGroup?Mint:Muted,BeginGroup?1:0,270);
+        const float TitleY=Caption.IsEmpty()?Center:Y+32;
+        const bool Ronde=BelgianLoop(Id);
+        if(Ronde)D.Box(104,TitleY-5,10,10,LoopColour(Id),5);
+        D.RawLabel(Ronde?121:104,TitleY,FrenchRoad(Base)?Txt(Base,TEXT("title")):Translate(Txt(Base,TEXT("title"))),17,Pick?Blue:Paper,1,Ronde?207:224);
         D.RawLabel(398,Center,Id==TEXT("ghettodromen")?TEXT("250 m"):Decimal(Num(Item,TEXT("length"))*.001)+TEXT(" km"),16,Paper,1,75,2);
         D.RawLabel(477,Center,I(int(Num(Item,TEXT("ascent"))))+TEXT(" m"),15,Pick?Blue:Muted,1,77,2);
         D.RawLabel(554,Center,RouteDuration(TimeOf(Item),true),16,Pick?Blue:Paper,1,75,2);
@@ -147,11 +165,17 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     const bool City=Main.StartsWith(TEXT("city-"));
     if(!Gallery.Zoom){
         const auto& Plan2=U2::Selected();
-        D.RawButton(259,757,565,36,Plan2.Steps.Num()?(En?FString(TEXT("Training   /   ")):FString(TEXT("Trening   /   ")))+Plan2.Name:
-            (En?TEXT("Training   /   Choose a workout"):TEXT("Trening   /   Velg intervalløkt")),TEXT("training"),2,16);
-        auto& TC2=U2Trainer::Get();
-        D.RawButton(836,757,348,36,(TC2.Erg?TEXT("ERG   /   ")+I(TC2.Target)+TEXT(" W   ·   "):FString(TEXT("SIM   /   ")))+
-            (En?TEXT("Trainer and controls"):TEXT("Rulle og styre")),TEXT("u2control"),0,16);
+        D.RawButton(259,757,329,36,Plan2.Steps.Num()?(En?FString(TEXT("Training   /   ")):FString(TEXT("Trening   /   ")))+Plan2.Name:
+            (En?TEXT("Choose a workout"):TEXT("Velg intervalløkt")),TEXT("training"),2,16);
+        const auto& TC2=U2Trainer::Get();
+        if(Txt(Data,TEXT("mode"))==TEXT("bluetooth") && Num(Data,TEXT("grade"),100.)<=0.){
+            D.RawButton(598,757,375,36,En?TEXT("Read only   ·   Change trainer mode"):TEXT("Kun målinger   ·   Endre rullemotstand"),TEXT("bluetooth"),2,16);
+        }else{
+            D.RawButton(598,757,202,36,FString(En?TEXT("Natural   "):TEXT("Naturlig   "))+I(TC2.Difficulty)+TEXT(" %"),
+                TEXT("ucpick:0"),TC2.Erg?0:1,16);
+            D.RawButton(810,757,163,36,TEXT("ERG   ")+I(TC2.Target)+TEXT(" W"),TEXT("ucpick:1"),TC2.Erg?1:0,16);
+        }
+        D.RawButton(983,757,201,36,En?TEXT("F4   Trainer settings"):TEXT("F4   Bakker og watt"),TEXT("u2control"),2,16);
         D.RawButton(53,757,184,36,MusicOn?(En?TEXT("F8   Music on"):TEXT("F8   Musikk på")):(En?TEXT("F8   Music off"):TEXT("F8   Musikk av")),TEXT("music"),MusicOn&&!MasterOff?2:0,15);
         D.RawButton(1204,757,183,36,MasterOff?(En?TEXT("M   Muted"):TEXT("M   All lyd av")):(En?TEXT("M   Sound on"):TEXT("M   Lyd på")),TEXT("sound"),MasterOff?0:2,15);
     }
@@ -464,14 +488,24 @@ void SDrivLobby::PaintDevices(FInk& D)const{
         const TCHAR* Stats[]={TEXT("WATT"),TEXT("RPM"),TEXT("PULS")};
         D.Statistic(771+j*194,310,Stats[j],Num(Data,Key)>0||(!j&&RollerReady)?I(int(Num(Data,Key))):TEXT("–"),175,Paper,34);++j;
     }
-    D.Label(771,409,TEXT("Motstand"),17,Paper,1);
-    D.Button(926,386,190,44,TEXT("Kun målinger"),TEXT("grade:0"),Num(Data,TEXT("grade"))==0?1:0,16);
-    D.Button(1127,386,208,44,TEXT("Styr rulla"),TEXT("grade:100"),Num(Data,TEXT("grade"))>0?1:0,16);
-    D.Label(771,460,Txt(Data,TEXT("gradeStatus")),15,Muted,0,555);
+    const bool En=English();
+    const auto& T=U2Trainer::Get();
+    const bool ReadOnly=Num(Data,TEXT("grade"),100.)<=0.;
+    D.RawLabel(771,383,En?TEXT("TRAINER MODE"):TEXT("RULLEMOTSTAND"),15,Muted,1);
+    D.Button(771,403,165,43,TEXT("Kun målinger"),TEXT("grade:0"),ReadOnly?1:0,16);
+    D.RawButton(945,403,212,43,FString(En?TEXT("Natural   "):TEXT("Naturlig   "))+I(T.Difficulty)+TEXT(" %"),
+        TEXT("ucpick:0"),!ReadOnly&&!T.Erg?1:0,17);
+    D.RawButton(1166,403,183,43,TEXT("ERG   ")+I(T.Target)+TEXT(" W"),TEXT("ucpick:1"),!ReadOnly&&T.Erg?1:0,17);
+    const bool Unsupported=RollerReady && !ReadOnly && !Yes(Data,T.Erg?TEXT("canErg"):TEXT("canSim"));
+    if(Unsupported)D.RawLabel(771,470,En?TEXT("This trainer cannot control the selected mode."):TEXT("Rulla støtter ikke styring i valgt modus."),15,Gold,1,578);
+    else if(!Txt(Data,TEXT("gradeStatus")).IsEmpty())D.Label(771,470,Txt(Data,TEXT("gradeStatus")),15,Muted,0,578);
+    else D.RawLabel(771,470,ReadOnly?(En?TEXT("Power readings only."):TEXT("Rulla sender bare målinger.")):
+        T.Erg?(En?TEXT("ERG keeps your power steady."):TEXT("ERG holder målwatten.")):
+        (En?TEXT("100% follows the real slope in gear 12, within trainer limits."):TEXT("100 % gir faktisk stigning i gir 12, innenfor rullas grenser.")),15,Muted,0,578);
     D.Label(771,518,TEXT("Gir  ")+I(int(Num(Data,TEXT("gear")))),20,Paper,1);
     D.Button(911,495,56,44,TEXT("−"),TEXT("gear:-1"));
     D.Button(978,495,56,44,TEXT("+"),TEXT("gear:1"));
-    D.Button(1051,495,284,44,TEXT("F4   Rulle og styre"),TEXT("u2control"),2,16);
+    D.RawButton(1051,495,298,44,En?TEXT("F4   Trainer and controls"):TEXT("F4   Bakker, watt og styre"),TEXT("u2control"),2,16);
     D.Label(771,580,Txt(Data,TEXT("barsStatus")),16,Muted,0,560);
     if(AwaitDevice){
         D.Label(771,616,Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("title")),17,Blue,1,545);

@@ -5,23 +5,30 @@ if(!Bike->bShowcase && Bike->Session.IsOpen() && !AudioPopup){
     const float LX=W*.5f-319.f,TY=Simple?102.f:26.f;
     const auto Sky2=FLinearColor::FromSRGBColor(FColor(116,220,255)),Accent2=FLinearColor::FromSRGBColor(FColor(117,244,193));
     const bool Test2=!Bike->bSensorOnly && !Bike->bLive && !Bike->bDropped;
-    const bool NoControl2=T2.Erg && Bike->bSensorOnly && (!T2.Available || !Bike->Session.ControlsGrade());
-    const FString Mode2=Bike->bDropped?TEXT("SIGNAL BRUTT"):NoControl2?TEXT("ERG UTILGJ."):T2.Relief?TEXT("AVLASTER"):
-        T2.Erg?(Test2?TEXT("TEST · ERG"):TEXT("ERG")):(Test2?TEXT("TEST · SIM"):TEXT("SIM"));
-    const FString Hint2=Bike->bPausedRide?(Bike->bDropped?FString(TEXT("F6   Koble til rulla igjen")):FString(TEXT("Mellomrom   Fortsett      W   SIM / ERG      F3   Visning"))):
-        T2.Bars?T2.Name(U2Trainer::Plus)+TEXT(" / ")+T2.Name(U2Trainer::Minus)+(T2.Erg?TEXT("   Watt"):TEXT("   Gir"))+TEXT("      ")+T2.Name(U2Trainer::Pause)+TEXT("   Pause      ")+T2.Name(U2Trainer::Display)+TEXT("   Visning"):
-        R2.Active()?FString(TEXT("W  SIM / ERG    Pg↑↓  ±1 %    Home  +30 s    End  Neste    F3  Data")):
-        T2.Erg?FString::Printf(TEXT("↑↓  ±%d W      W  SIM      F3  Data      F9  Visning      P  Stopp"),T2.Step):
-        FString(TEXT("W  ERG     C  Kamera     F3  Data     F9  Visning     P  Stopp"));
+    const bool NoControl2=Bike->bSensorOnly && (!Bike->Session.ControlsGrade() || (T2.Erg?!T2.Available:!T2.SimAvailable));
+    const bool Guide2=U2::TrainerGuideUntil()>FPlatformTime::Seconds();
+    const FString Mode2=Bike->bDropped?(English?TEXT("SIGNAL LOST"):TEXT("SIGNAL BRUTT")):
+        NoControl2?(English?TEXT("READ ONLY"):TEXT("KUN MÅLING")):
+        T2.Relief?(English?TEXT("RELIEF"):TEXT("AVLASTER")):
+        T2.Erg?(Test2?TEXT("TEST · ERG"):TEXT("ERG")):
+        (English?FString::Printf(TEXT("Natural %d%%"),T2.Difficulty):FString::Printf(TEXT("Naturlig %d %%"),T2.Difficulty));
+    const FString Hint2=Bike->bDropped?FString(English?TEXT("F6   Reconnect trainer"):TEXT("F6   Koble til rulla igjen")):
+        NoControl2?FString(English?TEXT("No resistance control    ·    F4  Trainer help"):TEXT("Ingen motstandsstyring    ·    F4  Rullehjelp")):
+        Bike->bPausedRide?FString(English?TEXT("Space  Resume     W  Natural / ERG     F4  Trainer help"):TEXT("Mellomrom  Fortsett     W  Naturlig / ERG     F4  Rullehjelp")):
+        T2.Bars?T2.Name(U2Trainer::Plus)+TEXT(" / ")+T2.Name(U2Trainer::Minus)+(T2.Erg?TEXT("   Watt"):English?TEXT("   Gears"):TEXT("   Gir"))+TEXT("    W  ")+(T2.Erg?(English?TEXT("Natural"):TEXT("Naturlig")):TEXT("ERG"))+(English?TEXT("    F4  Help"):TEXT("    F4  Hjelp")):
+        R2.Active()?FString(English?TEXT("W  Natural / ERG    Pg↑↓  ±1 %    Home  +30 s    End  Next    F4  Help"):TEXT("W  Naturlig / ERG    Pg↑↓  ±1 %    Home  +30 s    End  Neste    F4  Hjelp")):
+        T2.Erg?(English?FString::Printf(TEXT("↑↓  ±%d W    W  Natural    F4  Help    F3  Data"),T2.Step):FString::Printf(TEXT("↑↓  ±%d W    W  Naturlig    F4  Hjelp    F3  Data"),T2.Step)):
+        FString(English?TEXT("W  ERG     , / .  Slope feel     F4  Help     F3  Data"):TEXT("W  ERG     , / .  Bakkefølelse     F4  Hjelp     F3  Data"));
     const auto State2=Bike->bDropped || NoControl2?Rose:T2.Relief?Gold:T2.Erg?Accent2:Sky2;
     if(!R2.Active() || Simple){
-        if(!Simple || T2.Erg || R2.Structured() || Test2){
+        if(!Simple || T2.Erg || R2.Structured() || Test2 || Guide2 || Bike->bSensorOnly){
             Box(LX,TY,638,40,Ink,13);
             Label(LX+7,TY+11,Mode2,State2,14,121,true,true);
             FString Summary2=Hint2;
             if(R2.DoneAll())Summary2=FString::Printf(TEXT("Økt ferdig    ·    %.0f %% gjennomført     /     Fri sykling"),R2.Percent());
             else if(R2.Active())Summary2=R2.Step().Label()+TEXT("   /   ")+(R2.Goal>0?FString::FromInt(R2.Goal)+TEXT(" W"):FString(TEXT("Fri")))+TEXT("    ·    ")+FString::FromInt(FMath::CeilToInt(R2.Remain))+(R2.Step().Unit && !R2.Arrived?TEXT(" m"):TEXT(" s"));
-            else if(T2.Erg)Summary2=FString::FromInt(T2.Target)+TEXT(" W   /   ")+Hint2;
+            else if(T2.Erg && !NoControl2 && !Bike->bDropped)Summary2=FString::FromInt(T2.Target)+TEXT(" W   /   ")+Hint2;
+            else if(Test2)Summary2=TEXT("TEST   ·   ")+Hint2;
             Label(LX+134,TY+10,Summary2,Ice,15,492,true,true);
         }
     }else{
@@ -72,5 +79,18 @@ if(!Bike->bShowcase && Bike->Session.IsOpen() && !AudioPopup){
         if((Test2 || !T2.Erg || T2.Applied>0) && S2.Kind==1 && R2.LastWork>=0. && R2.Age>0.)Info2=FString::Printf(TEXT("%+.0f W fra forrige"),R2.Energy/R2.Age-R2.LastWork);
         Label(LX+400,TY+111,Info2,Accent2,15,217,true,true);
         Label(LX+12,TY+134,Hint2,Ash,14,614,true);
+    }
+    if(Guide2 && !Bike->bDropped && !Bike->Dock.Asking()){
+        const float YGuide2=TY+(Simple?52.f:R2.Active()?170.f:99.f);
+        Box(LX,YGuide2,638,80,Ink,14);
+        const FString Heading2=NoControl2?(English?TEXT("Resistance control unavailable"):TEXT("Motstandsstyring er ikke tilgjengelig")):
+            T2.Erg?(English?FString::Printf(TEXT("ERG   ·   Target %d W   ·   ↑ ↓ to adjust"),T2.Target):FString::Printf(TEXT("ERG   ·   Mål %d W   ·   Juster med ↑ ↓"),T2.Target)):
+            (English?FString::Printf(TEXT("Natural   ·   Uphill %d%%   ·   Downhill %d%%   ·   , / .   ±5%%"),T2.Difficulty,FMath::RoundToInt32(T2.Difficulty*T2.Downhill*.01)):FString::Printf(TEXT("Naturlig   ·   Oppover %d %%   ·   Nedover %d %%   ·   , / .   ±5 %%"),T2.Difficulty,FMath::RoundToInt32(T2.Difficulty*T2.Downhill*.01)));
+        Label(LX+15,YGuide2+13,Heading2,State2,18,608,true,true);
+        const FString Meaning2=NoControl2?(English?TEXT("Check trainer control under Bluetooth."):TEXT("Sjekk rullemotstand under Bluetooth.")):
+            T2.Erg?(English?TEXT("The trainer holds your target. Press W to follow the road."):TEXT("Rulla holder målwatten. Trykk W for å følge terrenget.")):
+            (English?TEXT("100% uses the real grade in gear 12, within trainer limits. W selects ERG."):
+                TEXT("100 % gir faktisk stigning i gir 12, innenfor rullas grenser. W velger ERG."));
+        Label(LX+15,YGuide2+45,Meaning2,Ice,15,608,true,true);
     }
 }

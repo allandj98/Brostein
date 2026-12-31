@@ -57,7 +57,7 @@ bool SDrivLobby::FilterAction(const FString& K,const FString& V){
     if(K==TEXT("area")){
         Area=V;Modal.Empty();OsloOptions=false;Offset=0;
         const auto List=RouteList();
-        if(!Minutes && !ExtraFilters() && SelectionIndex(List)<0 && !List.IsEmpty())SelectCourse(Txt(List[0],TEXT("id")));
+        if(SelectionIndex(List)<0 && !List.IsEmpty())SelectCourse(Txt(List[0],TEXT("id")));
         return true;
     }
     if(K==TEXT("resetfilters")){
@@ -137,9 +137,7 @@ void SDrivLobby::PaintFilters(FInk& D)const{
         if(CountriesTab)Names.Append(Countries());
         else{
             for(const Obj& Course:List)++Counts.FindOrAdd(AreaOf(Course));
-            for(const TCHAR* Key:{TEXT("oslo"),TEXT("troll"),TEXT("geir"),TEXT("hamar"),TEXT("sirdal"),TEXT("fosen"),TEXT("calpe"),TEXT("torrox"),TEXT("flanders"),TEXT("paris"),TEXT("roubaix"),TEXT("azur"),TEXT("ventoux"),TEXT("oisans"),TEXT("galibier")})
-                if(Counts.Contains(Key))Names.Add(Key);
-            for(const Obj& Course:List)Names.AddUnique(AreaOf(Course));
+            Names.Append(FolderAreas(List));
         }
         const int32 LastPage=(Names.Num()-1)/16;
         const int32 PageNumber=FMath::Min(LastPage,FilterPage);
@@ -158,16 +156,16 @@ void SDrivLobby::PaintFilters(FInk& D)const{
         }
         return;
     }
-    D.RawLabel(284,226,En?TEXT("Ride type"):TEXT("Type tur"),20,Paper,1);
+    D.RawLabel(284,216,En?TEXT("Ride type"):TEXT("Type tur"),20,Paper,1);
     const TCHAR* Categories[]={TEXT(""),TEXT("crit"),TEXT("climb"),TEXT("long"),TEXT("loop"),TEXT("tt"),TEXT("track"),TEXT("classic")};
     for(int32 J=0;J<8;++J)
-        D.RawButton(284+109*J,253,102,44,TripName(Categories[J]),FString(TEXT("kind:"))+Categories[J],RideKind==Categories[J]?1:0,16);
-    D.RawLabel(284,337,En?TEXT("Surface"):TEXT("Underlag"),20,Paper,1);
+        D.RawButton(284+109*J,237,102,43,TripName(Categories[J]),FString(TEXT("kind:"))+Categories[J],RideKind==Categories[J]?1:0,16);
+    D.RawLabel(284,305,En?TEXT("Surface"):TEXT("Underlag"),20,Paper,1);
     const TCHAR* Surfaces[]={TEXT(""),TEXT("paved"),TEXT("stone"),TEXT("gravel"),TEXT("track")};
     for(int32 J=0;J<5;++J)
-        D.RawButton(284+175*J,363,167,44,TripName(Surfaces[J]),FString(TEXT("surfacefilter:"))+Surfaces[J],Surface==Surfaces[J]?1:0,17);
+        D.RawButton(284+175*J,326,167,43,TripName(Surfaces[J]),FString(TEXT("surfacefilter:"))+Surfaces[J],Surface==Surfaces[J]?1:0,17);
     auto Flag=[&](int32 J,const TCHAR* Key,const TCHAR* Label,bool Selected){
-        const float X=284+293*(J%3),Y=442+61*(J/3);
+        const float X=284+293*(J%3),Y=385+56*(J/3);
         const bool Over=D.Hit(X,Y,281,50,FString(TEXT("flag:"))+Key);
         D.Box(X,Y,281,50,Selected?Op(Blue,.14f):Over?Line:Panel,10);
         D.Box(X+14,Y+14,22,22,Selected?Mint:Line,6);
@@ -179,6 +177,13 @@ void SDrivLobby::PaintFilters(FInk& D)const{
     Flag(2,TEXT("unfinished"),En?TEXT("Not completed"):TEXT("Ikke fullført"),Unfinished);
     Flag(3,TEXT("downloaded"),En?TEXT("Downloaded"):TEXT("Lastet ned"),Downloaded);
     Flag(4,TEXT("completed"),En?TEXT("Completed"):TEXT("Fullført"),CompletedOnly);
+    D.RawLabel(284,540,En?TEXT("Max duration"):TEXT("Maks tid"),18,Paper,1,165);
+    const int Limits[]={0,60,90,120,150,180};
+    for(int32 J=0;J<6;++J){
+        const int N=Limits[J];
+        D.RawButton(455+117*J,518,110,44,N?I(N)+TEXT(" min"):FString(En?TEXT("Any"):TEXT("Alle")),
+            TEXT("limit:")+I(N),Minutes==N?1:0,17);
+    }
     D.Seg(284,584,1153,584,Line);
     D.RawButton(284,610,282,58,En?TEXT("Reset filters"):TEXT("Nullstill filtre"),TEXT("resetfilters"),0,19);
     D.RawButton(588,610,565,58,FString(En?TEXT("Show "):TEXT("Vis "))+I(RouteList().Num())+(En?TEXT(" routes"):TEXT(" ruter")),TEXT("back"),1,21);

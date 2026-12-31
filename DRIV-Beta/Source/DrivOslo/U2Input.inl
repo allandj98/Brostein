@@ -25,7 +25,18 @@ if(Session.bReady && !Dock.Asking() && !IsPhotoTour()){
         Ride2.Live.NextView();
         PanelMode=Ride2.Live.View==0?2:0;
     }
-    if(Pressed(EKeys::W) || Toggle2){Ride2.ChangeMode();LastSent=-100.;Session.Ghost.SaveNow=true;}
+    const double GuideClock2=FPlatformTime::Seconds();
+    if(Pressed(EKeys::F4))U2::TrainerGuideUntil()=U2::TrainerGuideUntil()>GuideClock2?0.:GuideClock2+8.;
+    if(Pressed(EKeys::W) || Toggle2){
+        Ride2.ChangeMode();LastSent=-100.;Session.Ghost.SaveNow=true;
+        U2::TrainerGuideUntil()=GuideClock2+3.;
+    }else if(!Control2.Erg && !bDropped && (!bSensorOnly || (bLive && Session.ControlsGrade() && Control2.SimAvailable))){
+        const int32 Nudge2=int32(Pressed(EKeys::Period))-int32(Pressed(EKeys::Comma));
+        if(Nudge2){
+            Control2.Difficulty=FMath::Clamp(Control2.Difficulty+5*Nudge2,0,100);
+            U2::TrainerGuideUntil()=GuideClock2+3.;
+        }
+    }
     if(Ride2.Active()){
         if((Pressed(EKeys::End) || Next2) && !bPausedRide){
             U3TrainingCue(true);

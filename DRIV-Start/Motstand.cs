@@ -79,6 +79,7 @@ partial class DrivSensor {
         int target,shown,watts,rpm=-1,measured;
         bool smooth;
         long buttonAt=-10000;
+        int buttonRevision=-1;
         internal volatile GradeMotor LiveMotor;
         readonly double kg,drag;
         readonly byte baseCrr,gravelCrr;
@@ -97,7 +98,14 @@ partial class DrivSensor {
         // Gravity scales with ratio, aerodynamic power with ratio cubed.
         internal static int Geared(int road,int gear,double speed,double kg,byte rolling=40,double dragCoefficient=.32){
             if(gear==12)return road;
+            // Keep the established centre (11..20, reference 12). Space
+            // the outer cogs progressively wider so first gear is about
+            // 0.22x and the last about 1.92x. The FTMS ramp and both
+            // physical limits remain independent of the selected ratio.
             double ratio=Math.Pow(gear<12?1.095:1.046,gear-12);
+            int low=Math.Max(0,11-gear),high=Math.Max(0,gear-20);
+            if(low>0)ratio*=Math.Pow(.995,low*low);
+            if(high>0)ratio*=Math.Pow(1.007,high*high);
             double v=Math.Max(4.5,Math.Min(13.5,speed));
             double drag=.5*1.21*dragCoefficient*v*v/(Math.Max(43,kg)*9.80665)*10000;
             double delta=(ratio-1)*(Math.Max(0,road)+rolling)+(ratio*ratio*ratio-1)*drag;
@@ -160,13 +168,17 @@ partial class DrivSensor {
         // Separate from power packets. An active handlebar can never keep a
         // stale trainer session alive. Edges survive a quick tap between polls.
         internal void Buttons(UdpClient udp,IPEndPoint game,long now){
-            if(now-buttonAt<50)return;
+            // Forward a fresh press or release on the next local poll.
+            // The periodic status heartbeat is unchanged. No extra GATT
+            // commands are sent here. GradeMotor still waits for each ACK.
+            if(now-buttonAt<50 && buttonRevision==RideBars.ButtonRevision)return;
             var m=LiveMotor;
             int applied=Disabled || m==null?0:m.Applied;
             int flags=(CanPower&&!Disabled?1:0)|(m!=null&&m.Relief&&!Disabled?2:0)|
                 (CanSim&&!Disabled?4:0)|(RideBars.Paired?8:0);
             int held,edges,id;
             RideBars.Snapshot(out held,out edges,out id);
+            buttonRevision=id;
             string body=string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "U{0:X5}{1:X5}{2:X4}{3:X1}{4:X4}",held,edges,applied,flags,(int)now&65535);
             var bytes=Encoding.ASCII.GetBytes(prefix+body);

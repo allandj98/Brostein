@@ -210,11 +210,21 @@ void SDrivLobby::PaintHome(FInk& D)const{
         D.Button(60,456,514,56,Live?TEXT("Velg rute"):TEXT("Koble til rulle"),Live?TEXT("routes"):TEXT("bluetooth"),1,21);
         D.RawLabel(61,543,Live?Txt(Data,TEXT("trainer")):(En?TEXT("Pedal a few seconds to wake your trainer."):TEXT("Tråkk noen sekunder for å vekke rulla.")),16,Live?Mint:Muted,0,513);
     }
-    D.RawButton(60,733,251,47,TEXT("Rulle og styre    F4"),TEXT("u2control"),2,17);
-    D.RawButton(323,733,251,47,TEXT("Soner og visning"),TEXT("u2profile"),2,17);
+    const auto& TrainerMode=U2Trainer::Get();
+    const bool ReadOnly=Txt(Data,TEXT("mode"))==TEXT("bluetooth") && Num(Data,TEXT("grade"),100.)<=0.;
+    if(ReadOnly){
+        D.RawButton(60,565,514,42,En?TEXT("Read only   ·   Change trainer mode"):TEXT("Kun målinger   ·   Endre rullemotstand"),TEXT("bluetooth"),2,17);
+    }else{
+        D.RawLabel(60,586,Mode?(En?TEXT("TEST MODE"):TEXT("TESTMODUS")):(En?TEXT("RESISTANCE"):TEXT("MOTSTAND")),15,Muted,1,119);
+        D.RawButton(185,565,195,42,FString(En?TEXT("Natural   "):TEXT("Naturlig   "))+I(TrainerMode.Difficulty)+TEXT(" %"),
+            TEXT("ucpick:0"),TrainerMode.Erg?0:2,18);
+        D.RawButton(390,565,184,42,TEXT("ERG   ")+I(TrainerMode.Target)+TEXT(" W"),TEXT("ucpick:1"),TrainerMode.Erg?2:0,18);
+    }
+    D.RawButton(60,733,251,47,En?TEXT("F4   Trainer settings"):TEXT("F4   Bakker, watt og styre"),TEXT("u2control"),2,17);
+    D.RawButton(323,733,251,47,En?TEXT("Zones and display"):TEXT("Soner og visning"),TEXT("u2profile"),2,17);
     if(U2::Selected().Valid())D.RawButton(813,475,575,48,TEXT("Trening    /    ")+U2::Selected().Name,TEXT("training"),2,17);
-    D.Seg(61,589,574,589,Op(Muted,.31f));
-    D.RawLabel(61,625,En?TEXT("YOUR ROUTES"):TEXT("DINE RUTER"),15,Muted,1);
+    D.Seg(61,617,574,617,Op(Muted,.31f));
+    D.RawLabel(61,635,En?TEXT("YOUR ROUTES"):TEXT("DINE RUTER"),15,Muted,1);
     D.RawButton(60,650,251,58,(En?TEXT("Favorites   "):TEXT("Favoritter   "))+I(Favorites.Num()),TEXT("filter:favorites"),0,18);
     D.RawButton(323,650,251,58,(En?TEXT("Recent   "):TEXT("Nylig kjørt   "))+I(Recent.Num()),TEXT("filter:recent"),0,18);
     DrawFavorite(D,94,679,11,Gold,Favorites.Num()>0);

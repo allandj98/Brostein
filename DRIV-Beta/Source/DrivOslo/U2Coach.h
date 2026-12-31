@@ -198,4 +198,6 @@ struct FCoach {
     }
 };
 inline FCoach& Coach(){static FCoach C;return C;}
+// Transient trainer guide. Never serialized into a saved ride.
+inline double& TrainerGuideUntil(){static double Expiry=0.;return Expiry;}
 }
