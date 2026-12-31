@@ -4,6 +4,10 @@ Brostein er et norsk sykkelspill utviklet av Allan. Noen filnavn og lagringsnøk
 
 **Skal du sykle?** [Åpne nettstedet](https://driv-allan.lovable.app/) for nedlastinger og krav. Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
 
+## Lukket beta 0.5.0 under testing
+
+[Bygg og test den private kandidaten](docs/Lukket-beta-050.md). Windows har 50 hovedruter og 17 varianter, justerbar grafikk, separate sensorkilder og [private fellesturer](Online/rooms5a/BETA-050.md). Mac-klienten kan bygges med samme rutekatalog og har lagringsgrense og offlinevalg. Denne koden er under testing. Eksisterende nedlastinger og systemkrav gjelder frem til en egen godkjent utgivelse.
+
 ## Hvilken Mac-versjon har du?
 
 | Leveranse | Hva starter du? | Hva trenger du? |
@@ -32,7 +36,7 @@ Den opprinnelige [oppdatering 4 for Windows](docs/Oppdatering4.md) innførte ege
 | [Spania](Ruter/#spania) | 6 | 0 |
 | [Belgia](Ruter/#belgia) | 3 | 0 |
 
-Windows-koden for **0.4.9.3** samler rutevalg etter land og område, Naturlig og ERG, raskere girskift og [Tryvann med gatelys](DRIV-Beta/Route/Network49/Tryvann-kartdata.md). Oppdateringen gjelder også felles veistrekninger i Oslo. En endring på `main` oppdaterer kildekoden. Spillere får oppdateringen etter en egen [signert utgivelse](DRIV-UE-Kilde/Update/README.md).
+Windows-koden fra **0.4.9.3** samler rutevalg etter land og område, Naturlig og ERG, raskere girskift og [Tryvann med gatelys](DRIV-Beta/Route/Network49/Tryvann-kartdata.md). Oppdateringen gjelder også felles veistrekninger i Oslo. En endring på `main` oppdaterer kildekoden. Spillere får oppdateringen etter en egen [signert utgivelse](DRIV-UE-Kilde/Update/README.md).
 
 ## Kom i gang
 

@@ -1,8 +1,17 @@
-# Endringslogg for DRIV
+# Endringslogg for Brostein
 
 [Utgivelsesrutinen](docs/Utgivelse.md) beskriver hvordan vi kontrollerer en versjon før den deles. Endringer i kildekoden kan komme før den nedlastbare utgaven.
 
 ## Ikke utgitt
+
+### [Lukket beta 0.5.0](docs/Lukket-beta-050.md)
+
+- Windows får installasjon med og uten separat spillnedlasting, signert filkontroll, gjenopptakelse og reparasjon. Utvikling, beta og stabil utgave har separate oppdateringskanaler.
+- Velg egen wattmåler, kadens, puls, kontrollerbar rulle og girkontroller. Manuell watt er en test og gir ingen offisiell rekord.
+- Private Windows-rom støtter invitasjon, felles start, syklister på delte veistrekninger og lokal fortsettelse ved nettbrudd.
+- Windows beholder den gjennomsiktige visningen og lykta fra 0.4.9.4. Minikartet starter avslått. Du kan velge automatisk grafikk.
+- Den pakkede Mac-klienten kan bygges med alle 67 rutevalg. Velg land og område, lagre kart uten nett og begrens lagringsplassen. På Mac kan du koble til eget pulsbelte og egen kadenssensor.
+- GitHub tester Windows-komponentene, private rom, Swift-klienten og rutene. Ferdige spillpakker må også prøves på hver plattform.
 
 ### Windows
 

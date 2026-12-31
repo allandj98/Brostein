@@ -377,6 +377,7 @@ private struct SetupView: View {
                 }
                 Text("FTMS og Cycling Power · Brostein leser watt. Juster motstanden separat.")
                     .font(.caption).foregroundStyle(.secondary)
+                TrainerSensorPanel(trainer:trainer).disabled(busy || loading)
             }
         }.padding(16).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
     }
@@ -461,7 +462,9 @@ private struct SetupView: View {
                 }
             }
 #endif
-        .onAppear(perform:prepare)
+        .onAppear { trainer.setProfile(account.profileID); prepare() }
+        .onChange(of:account.profileID) { id in trainer.setProfile(id) }
+        .onChange(of:manual) { value in if value && !busy { trainer.disconnect() } }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             try? session?.end(normal:false)
             trainer.disconnect()
