@@ -38,6 +38,7 @@ xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-ap
 python3 ../Ruter/pakk.py "$out/feed" --sequence 1
 python3 Standalone/library.py "$out/feed" "$3" "$app/Contents/Resources/Routes"
 ditto "$game" "$app/Contents/Helpers/DrivOslo.app"
+python3 Standalone/bundle_paths.py "$app/Contents/Helpers/DrivOslo.app/Contents/MacOS/DrivOslo"
 codesign --force --sign - --entitlements Standalone/Game.entitlements "$app/Contents/Helpers/DrivOslo.app"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
