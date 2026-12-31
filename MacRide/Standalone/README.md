@@ -16,11 +16,32 @@ Utvikleren trenger Xcode, Python 3.11+, Unreal Engine 5.9 og det utpakkede
 Mac-prosjektet fra Beta 3 med sensorbro og detaljstrømming. Bruk absolutte
 stier og en ny utdatamappe utenfor Git. Kjør fra repoets rot.
 
+Installer pakkeverktøyene én gang i et eget Python-miljø på byggemaskinen.
+Cook.sh og Build.sh finner dette miljøet automatisk. På andre byggemaskiner
+kan pakkeverktøyene også ligge i det aktive Python-miljøet.
+
+```sh
+python3 -m venv "$HOME/.venvs/brostein-dmg"
+"$HOME/.venvs/brostein-dmg/bin/python3" -m pip install -r MacRide/Standalone/DMG/requirements.txt
+```
+
+Bygg deretter som vanlig.
+
 ```sh
 bash MacRide/Standalone/Cook.sh "/Users/Shared/Epic Games/UE_5.9" "/sti/DRIV-Mac" "/sti/bygg"
 ```
 
 Cook.sh bygger fra en kopi. Build.sh pakker spill og kart i samme app.
+I `release` ligger `Brostein.app`, `Brostein-Mac.zip`, `Brostein-Mac-Pilot.dmg`
+og `Brostein-Mac-Pilot.sha256`. Bygget legger inn [appikonet](../../Branding/README.md)
+før signering, lager et Finder-vindu med Programmer-snarvei og kontrollerer
+den monterte DMG-en skrivebeskyttet. Kjør `shasum -a 256 -c Brostein-Mac-Pilot.sha256`
+i samme mappe etter kopiering.
+
+For å pakke bare diskbildet kan du kopiere den signerte Brostein.app med ikon
+til en ny mappe og kjøre `bash MacRide/Standalone/DMG/package.sh "/sti/Brostein.app"`.
+Eksisterende diskbilder og kontrollsummer beholdes.
+
 De 19 rutene fungerer uten nett. Kartoppdateringer krever ny appversjon.
 Ved start sjekker launcheren SHA-256 og kopierer kartfiler fra appen.
 Hamar og Torrox leser detaljgrupper fra pakken etter hvert som du sykler.
@@ -49,7 +70,7 @@ sykkelen beveger seg. Prøv begge avslutningsmåtene og kontroller i
 Aktivitetsmonitor at Brostein og DrivOslo er borte etter siste avslutning.
 
 Dette er et lokalt ad hoc-signert utviklingsbygg med 19 ruter.
-Ikke distribuer ZIP-filen. Bluetooth, konto og turhistorikk må testes
+Hold både ZIP og DMG til privat testing. Bluetooth, konto og turhistorikk må testes
 separat (#91). Apple-signering og notarisering (#93) og en ren Mac uten
 utviklerverktøy (#94) gjenstår før offentlig nedlasting.
 

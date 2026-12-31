@@ -160,6 +160,10 @@ if($unexpected.Count){
     $paths=$unexpected.FullName -join [Environment]::NewLine
     throw "Unexpected files in generated source tree. Check for stale files or use a clean -Work directory. No files deleted.`n$paths"
 }
+# Unreal embeds this resource in the running game as well as the launcher.
+$icon=Join-Path (Split-Path $PSScriptRoot) 'DRIV-Start\Modell\DRIV.ico'
+$null=New-Item -ItemType Directory -Force -Path "$Project\Build\Windows"
+Copy-Item -LiteralPath $icon -Destination "$Project\Build\Windows\Application.ico" -Force
 if($GenerateOnly){return}
 foreach($file in (Get-ChildItem "$Original\Config" -Filter *.ini)){ Set-ChangedSource "$Project\Config\$($file.Name)" ([IO.File]::ReadAllText($file.FullName)) }
 Set-ChangedSource "$Project\DrivOslo.uproject" ([IO.File]::ReadAllText("$Original\DrivOslo.uproject"))

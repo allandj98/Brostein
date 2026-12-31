@@ -5,6 +5,7 @@ if [[ $# != 3 || "$1" != /* || "$2" != /* || "$3" != /* ]]; then
     exit 2
 fi
 cd "$(dirname "$0")/.."
+bash Standalone/DMG/package.sh --check-tools
 game=$1
 out=$2
 content="$game/Contents/UE/DrivOslo/Content"
@@ -26,7 +27,10 @@ mkdir "$out"
 app="$out/Brostein.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
+mkdir -p "$app/Contents/Resources"
+python3 ../Branding/icons.py --mac "$app/Contents/Resources/Brostein.icns"
 cp Info.plist "$plist"
+plutil -insert CFBundleIconFile -string Brostein.icns "$plist"
 for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$key" -string Brostein "$plist"
 done
@@ -44,3 +48,4 @@ codesign --force --sign - --entitlements Standalone/Game.entitlements "$app/Cont
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent "$app" "$out/Brostein-Mac.zip"
+bash Standalone/DMG/package.sh "$app"

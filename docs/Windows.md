@@ -2,6 +2,14 @@
 
 For versjon 0.4.0 følger du [Oppdatering 4](Oppdatering4.md) og bruker `U4` som versjonsmappe. Kjør `Expand-HamarSpania.ps1` før Unreal-byggingen. Den setter også sammen kartdelene fra en ren Git-kopi. Eldre eksempler med `OsloPluss` gjelder den komplette mellomversjonen før pakkingen av launcheren.
 
+## Appikon
+
+[Brostein-ikonet](../Branding/README.md) følger med i installasjonsprogrammet,
+startprogrammet og Unreal-spilleren ved neste bygg. Kjør
+`DRIV-UE-Kilde/Test-SourceChecks.ps1` for å kontrollere at Unreal får samme
+ikon som startprogrammet. Kontroller også skrivebordssnarveien og oppgavelinjen
+i et nytt Windows-bygg.
+
 ## Lokal innlogging og treningsdagbok
 
 På den aktuelle Windows-brukeren kan du opprette én lokal rytter med `New-LocalProfile.ps1`. Angi passordet i det skjulte feltet. Kommandoen avviser overskriving av en eksisterende profil.
