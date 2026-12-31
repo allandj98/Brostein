@@ -1,7 +1,7 @@
-name: Brostein Mac Beta 4
+name: Brostein Mac Beta 5
 on:
   push:
-    branches: [release/brostein-mac-beta-4]
+    branches: [release/brostein-mac-beta-5]
     paths: ['MacRide/**', 'Mac/Runtime.swift', 'Mac/Live.swift', '.github/workflows/route-stream.yml']
 permissions:
   contents: read
@@ -24,6 +24,10 @@ jobs:
           for file in DRIV-Launcher-Mac.zip DRIV-Mac-Project.zip; do
             curl --proto '=https' --proto-redir '=https' --retry 4 --retry-all-errors -fsSL --max-time 180 "$parent/$file" -o "$RUNNER_TEMP/pkg/$file"
           done
+          zip="$RUNNER_TEMP/pkg/Brostein-France-049.zip"
+          curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors -fsSL --max-time 300 https://github.com/allandj98/Brostein/releases/download/mac-ride-beta-5/Brostein-France-049.zip -o "$zip"
+          echo "de1fbc4af885d2c6368050be9dc9f29ed22157d653152e1052aaf864bb6c8e17  $zip" | shasum -a 256 -c -
+          python3 MacRide/France/make_manifest.py "$zip" "$RUNNER_TEMP/pkg/France.json"
           python3 MacRide/Xcode/stream_package.py "$RUNNER_TEMP/pkg/DRIV-Launcher-Mac.zip" "$RUNNER_TEMP/out/DRIV-Xcode.zip" "$RUNNER_TEMP/pkg"
       - name: Build the exact Xcode source archive with no developer team
         run: |
@@ -33,10 +37,11 @@ jobs:
           xcodebuild -quiet -project DRIV.xcodeproj -scheme DRIV -configuration Debug -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/derived" build
           app="$RUNNER_TEMP/derived/Build/Products/Debug/Brostein.app"
           codesign --verify --strict "$app"
-          for asset in project.json Tempo.png Brostein.icns; do
+          for asset in project.json Tempo.png Brostein.icns France.json; do
             cmp "$RUNNER_TEMP/pkg/$asset" "$app/Contents/Resources/$asset"
           done
           "$app/Contents/MacOS/Brostein" --check "$RUNNER_TEMP/pkg/DRIV-Mac-Project.zip"
+          "$app/Contents/MacOS/Brostein" --check-france "$RUNNER_TEMP/pkg/Brostein-France-049.zip"
       - name: Build and test universal launcher, route selection, streaming, eviction and offline
         run: bash MacRide/Build.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -47,7 +52,7 @@ jobs:
           retention-days: 3
   publish:
     needs: mac
-    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/release/brostein-mac-beta-4' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-mac]')
+    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/release/brostein-mac-beta-5' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-mac]')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -55,7 +60,7 @@ jobs:
       contents: write
     env:
       GH_REPO: ${{ github.repository }}
-      TAG: mac-stream-beta-4
+      TAG: mac-stream-beta-5
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -68,7 +73,7 @@ jobs:
           sha256sum DRIV-Xcode.zip DRIV-Launcher-Mac.zip | tee SHA256SUMS.txt
           sha256sum DRIV-Xcode.zip DRIV-Launcher-Mac.zip SHA256SUMS.txt | tee mac-downloads.sha256
           {
-            echo '### Brostein Mac Beta 4'
+            echo '### Brostein Mac Beta 5'
             echo '```'
             cat mac-downloads.sha256
             wc -c DRIV-Xcode.zip DRIV-Launcher-Mac.zip SHA256SUMS.txt
@@ -78,8 +83,8 @@ jobs:
             echo 'This version already exists. Keeping the first verified release.'
             exit 0
           fi
-          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title 'Brostein for Mac · Beta 4' \
-            --notes 'Brostein.app har ny logo og nye farger. Den bruker samme Unreal-prosjekt og de samme 19 rutene som forrige Mac-beta. Frankrike er foreløpig ikke med. Velg DRIV-Xcode.zip for å bygge lokalt med ⌘R i Xcode eller DRIV-Launcher-Mac.zip for testappen uten Apple-notarisering. Begge krever Unreal Engine 5.9, Xcode og Metal Toolchain. Lukk forrige versjon før du starter.' \
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title 'Brostein for Mac · Beta 5 · Frankrike' \
+            --notes 'Åpne Brostein.app og velg en rute. Frankrike hentes automatisk ved første tur i landet. 35 hovedruter, hvorav 16 i Frankrike med 12 ekstra varianter. Krever Unreal Engine 5.9, Xcode og Metal Toolchain. Testapp uten Apple-notarisering. Frankrike er kontrollert med simulerte turstarter og venter på full Unreal-test på Mac.' \
             DRIV-Launcher-Mac.zip DRIV-Xcode.zip SHA256SUMS.txt
       - name: Verify both public downloads
         run: |
@@ -89,3 +94,5 @@ jobs:
             curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors -fsSL --max-time 90 "https://github.com/$GH_REPO/releases/download/$TAG/$file" -o "$file"
           done
           sha256sum -c ../mac-downloads.sha256
+          wc -c DRIV-Xcode.zip DRIV-Launcher-Mac.zip SHA256SUMS.txt
+          sha256sum DRIV-Xcode.zip DRIV-Launcher-Mac.zip SHA256SUMS.txt

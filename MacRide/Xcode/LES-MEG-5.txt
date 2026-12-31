@@ -1,0 +1,13 @@
+Brostein for Mac · Beta 5
+
+Har du Brostein.app fra DRIV-Launcher-Mac.zip, kan du åpne appen direkte. Dette Xcode-arkivet er for deg som vil bygge den samme appen lokalt.
+
+Spillet krever Unreal Engine 5.9, Xcode og Metal Toolchain. Ha nettforbindelse ved første oppstart. Lukk en eventuell tidligere versjon før du åpner Brostein.
+
+1. Åpne DRIV.xcodeproj i Xcode, velg DRIV og «My Mac». Trykk ⌘R.
+2. Logg inn eller fortsett som gjest. Hvis Brostein spør etter Unreal, velg mappen UE_5.9.
+3. Velg «Frankrike» for å se de 16 franske rutene. På ruter med flere valg finner du variantene under rutebildet. «Alle ruter» viser også de 19 øvrige rutene.
+4. Koble til rulla, eller velg «Manuell test». Trykk «Start tur». Ved første tur i Frankrike henter Brostein alle de franske kartene. Senere turer bruker samme lokale filer.
+5. La Brostein stå åpen mens du sykler. Manuelle tester og gjesteturer lagres ikke. Rulleøkter med innlogging lagres lokalt på Mac-en.
+
+Etter lokal bygging kan du velge Product → Show Build Folder in Finder og kopiere Brostein.app fra Debug til Programmer når appen er lukket. Ta vare på den forrige versjonen. Den lokalt bygde appen er beregnet for Mac-en du bygde den på.

@@ -5,15 +5,17 @@ struct RideRuntime {
     let project: URL
     let engine: URL
     private let tools: URL
+    private let franceMaps: [String:String]
     private static let build = "Engine/Build/BatchFiles/Mac/Build.sh"
     private static let editor = "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
     private static let module = "Source/DrivOslo/"
     private static let projectName = "DrivOslo.uproject"
 
-    init(project: URL, engine: URL, tools: URL = URL(fileURLWithPath: "/usr/bin")) {
+    init(project: URL, engine: URL, tools: URL = URL(fileURLWithPath: "/usr/bin"), franceMaps: [String:String] = [:]) {
         self.project = project.standardizedFileURL
         self.engine = engine.standardizedFileURL
         self.tools = tools
+        self.franceMaps = franceMaps
     }
 
     private struct Issue: LocalizedError {
@@ -91,6 +93,12 @@ struct RideRuntime {
             let ext = streaming ? ".base" : ".bin"
             data = [id + ".csv", id + ".bin", id + "-green" + ext, id + "-places" + ext, "torrox-relief.bin"]
             if streaming { data.append(id + ".000.dhd") }
+        case let key where franceMaps[key] != nil:
+            guard let map = franceMaps[key], !streaming else { return "Ugyldig kartvalg." }
+            required += ["Network47.h", "Norway47.inl", "FranceScene.inl", "DrivMacBridge.h",
+                         "DrivMacUE.h", "DrivMacSample.h"].map { module + $0 }
+            required.append("Content/Rides/Maps/" + map + ".dmap")
+            data = [key + ".csv", key + ".bin", map + ".bin"]
         default:
             return "Denne ruten er ikke tilgjengelig i Mac-prosjektet."
         }
@@ -103,8 +111,10 @@ struct RideRuntime {
         }
         if id != "tryvann" && id != "kongsveien" {
             let mode = project.appendingPathComponent(module + "DrivGameMode.cpp")
+            // Network47 reads the exact French ID from the course header.
+            let marker = franceMaps[id] == nil ? "\"\(id)\"" : "Course.StartsWith(TEXT(\"fr-\"))"
             guard let code = try? String(contentsOf: mode, encoding: .utf8),
-                  code.contains("DrivNorge="), code.contains("\"\(id)\"") else {
+                  code.contains("DrivNorge="), code.contains(marker) else {
                 return "Spillkoden i dette Mac-prosjektet støtter ikke denne ruten."
             }
         }

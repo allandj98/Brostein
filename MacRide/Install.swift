@@ -56,7 +56,7 @@ struct Package: Decodable {
                     guard liveDigest(try Data(contentsOf:url,options:.mappedIfSafe)) == expected else {
                         throw InstallIssue("En fil i prosjektet er endret · \(path)")
                     }
-                } else if !path.hasPrefix("Content/") {
+                } else if tag != "mac-ride-beta-2" || !path.hasPrefix("Content/") {
                     throw InstallIssue("En ukjent fil ligger i spillmappen · \(path)")
                 }
             }
@@ -66,30 +66,28 @@ struct Package: Decodable {
         try inspect(folder,"")
         if let missing = remaining.keys.first { throw InstallIssue("En spillfil mangler · \(missing)") }
     }
-}
-
-struct Installation {
-    let project: URL
-    let snapshot: LiveSnapshot
-    static let home = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
-        .appendingPathComponent("no.driv.mac.ride", isDirectory:true)
-    static func prepare(root:URL = home, testArchive:URL? = nil, offline: Bool = false,
-                        fresh:Bool = false, status: @escaping (String)->Void) throws -> Installation {
+    // Each archive has an independent cache and project folder. Validate every
+    // source file before a cached project is passed to Unreal's build tools.
+    func install(root:URL, testArchive:URL?, offline:Bool, status:(String)->Void) throws -> URL {
         let fm = FileManager.default
-        let pkg = try Package.load()
+        let france = tag == "mac-ride-beta-5"
+        let folder = france ? "Brostein-France-049" : "DRIV-Mac"
+        let prefix = france ? "france-1-" : "stream-1-"
+        let asset = france ? "Brostein-France-049.zip" : "DRIV-Mac-Project.zip"
+        let label = france ? "Frankrike" : "Unreal-prosjektet"
         let projects = root.appendingPathComponent("Projects",isDirectory:true)
         try fm.createDirectory(at:projects,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
-        let archive = projects.appendingPathComponent(pkg.sha256 + ".zip")
-        let install = projects.appendingPathComponent("stream-1-" + pkg.sha256, isDirectory:true)
-        let project = install.appendingPathComponent("DRIV-Mac",isDirectory:true)
+        let archive = projects.appendingPathComponent(self.sha256 + ".zip")
+        let install = projects.appendingPathComponent(prefix + self.sha256, isDirectory:true)
+        let project = install.appendingPathComponent(folder,isDirectory:true)
         status("Kontrollerer spillfilene …")
-        if (try? pkg.checkProject(project)) == nil {
-            if (try? pkg.validate(Data(contentsOf:archive,options:.mappedIfSafe))) == nil {
+        if (try? self.checkProject(project)) == nil {
+            if (try? self.validate(Data(contentsOf:archive,options:.mappedIfSafe))) == nil {
                 guard !offline else { throw InstallIssue("Prosjektet er ikke lastet ned.") }
-                status("Henter Unreal-prosjektet fra GitHub · \(max(1,pkg.size/1_000_000)) MB")
-                let url = URL(string:"https://github.com/allandj98/Brostein/releases/download/\(pkg.tag)/DRIV-Mac-Project.zip")!
-                let data = try testArchive.map { try Data(contentsOf:$0) } ?? LiveHTTP.get(url,pkg.size)
-                try pkg.validate(data)
+                status("Henter \(label) fra GitHub · \(max(1,self.size/1_000_000)) MB")
+                let url = URL(string:"https://github.com/allandj98/Brostein/releases/download/\(self.tag)/\(asset)")!
+                let data = try testArchive.map { try Data(contentsOf:$0) } ?? LiveHTTP.get(url,self.size)
+                try self.validate(data)
                 try data.write(to:archive,options:.atomic)
             }
             status("Pakker ut og kontrollerer prosjektet …")
@@ -102,7 +100,7 @@ struct Installation {
             try task.run()
             task.waitUntilExit()
             guard task.terminationStatus == 0 else { throw InstallIssue("Kunne ikke pakke ut prosjektet.") }
-            try pkg.checkProject(tmp.appendingPathComponent("DRIV-Mac",isDirectory:true))
+            try self.checkProject(tmp.appendingPathComponent(folder,isDirectory:true))
             if fm.fileExists(atPath:install.path) {
                 let previous = projects.appendingPathComponent("reserve-"+UUID().uuidString)
                 try fm.moveItem(at:install,to:previous)
@@ -110,6 +108,19 @@ struct Installation {
                 catch { try? fm.moveItem(at:previous,to:install); throw error }
             } else { try fm.moveItem(at:tmp,to:install) }
         }
+        return project
+    }
+}
+
+struct Installation {
+    let project: URL
+    let snapshot: LiveSnapshot
+    static let home = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
+        .appendingPathComponent("no.driv.mac.ride", isDirectory:true)
+    static func prepare(root:URL = home, testArchive:URL? = nil, offline: Bool = false,
+                        fresh:Bool = false, status: @escaping (String)->Void) throws -> Installation {
+        let pkg = try Package.load()
+        let project = try pkg.install(root:root, testArchive:testArchive, offline:offline, status:status)
         status("Henter ruteliste og forhåndsvisninger …")
         let fail: LiveStore.Fetch = { _,_ in throw InstallIssue("Frakoblet") }
         let store = LiveStore(ids:Set(pkg.ids),root:root.appendingPathComponent("RouteMenu-v3"),fetch:offline ? fail : nil)

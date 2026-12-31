@@ -31,6 +31,8 @@ private struct SetupView: View {
     @ObservedObject var account: RideAccount
     @StateObject private var trainer = Trainer()
     @State private var installation: Installation?
+    @State private var france: France?
+    @State private var franceOnly = false
     @State private var loading = false
     @State private var busy = false
     @State private var message = ""
@@ -41,11 +43,25 @@ private struct SetupView: View {
     @State private var showDiary = false
     @State private var session: SensorSession?
     @AppStorage("unreal59") private var engine = ""
-    private var routes:[Route] { installation?.snapshot.manifest.routes ?? [] }
+    private var routes:[Route] {
+        let standard = installation?.snapshot.manifest.routes ?? []
+        return standard + (france?.cards.map { $0.primary } ?? [])
+    }
     private var diary: RideDiary? { RideDiary(account.profileID) }
-    private var route: Route? { routes.first(where: { $0.id == selected }) }
+    private var currentCard: France.Card? { france?.card(selected) }
+    private var currentRow: String { currentCard?.primary.id ?? selected }
+    private var route: Route? {
+        currentCard?.routes.first(where: { $0.id == selected }) ?? routes.first(where: { $0.id == selected })
+    }
     private var filtered:[Route] {
-        routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
+        routes.filter { row in
+            let card = france?.card(row.id)
+            if franceOnly && card == nil { return false }
+            if search.isEmpty { return true }
+            return (card?.routes ?? [row]).contains { item in
+                (item.title + " " + item.region + " " + item.country).localizedStandardContains(search)
+            }
+        }
     }
     private var ready: Bool { !busy && !loading && route != nil && (trainer.active || manual) && !engine.isEmpty }
     private func chooseEngine() {
@@ -60,6 +76,8 @@ private struct SetupView: View {
     private func prepare() {
         guard !busy, !loading else { return }
         if engine.isEmpty || !FileManager.default.fileExists(atPath:engine) { engine = RideRuntime.findEngine()?.path ?? "" }
+        do { france = try France.load() }
+        catch { message = error.localizedDescription; return }
         loading = true
         message = "Ser etter oppdateringer …"
         DispatchQueue.global(qos:.userInitiated).async {
@@ -68,17 +86,26 @@ private struct SetupView: View {
                 DispatchQueue.main.async {
                     installation = app
                     loading = false
-                    message = app.snapshot.offline ? "Frakoblet · velg en nylig brukt rute." : "19 ruter · kartet hentes når du starter turen."
+                    message = app.snapshot.offline ? "Frakoblet · velg en nedlastet rute." :
+                        "\(routes.count) ruter · kartet hentes når du starter turen."
                 }
             } catch {
                 let reason = error.localizedDescription
-                DispatchQueue.main.async { loading = false; message = reason }
+                DispatchQueue.main.async {
+                    loading = false
+                    if installation == nil, currentCard == nil, let first = france?.cards.first {
+                        selected = first.primary.id
+                    }
+                    message = "Kunne ikke oppdatere de øvrige rutene. " + reason
+                }
             }
         }
     }
     private func launch() {
-        guard ready, let install = installation, let chosen = route else { return }
-        let runner = RideRuntime(project:install.project,engine:URL(fileURLWithPath:engine))
+        guard ready, let chosen = route else { return }
+        let install = installation
+        let region = currentCard == nil ? nil : france
+        let ue = URL(fileURLWithPath:engine)
         let ride: SensorSession?
         let power = manual ? watts : 0
         do {
@@ -94,13 +121,18 @@ private struct SetupView: View {
         DispatchQueue.global(qos:.userInitiated).async {
             let issue: String?
             do {
-                let content = try install.transfer(chosen.id)
-                defer { content.finish() }
-                try content.prepare { line in DispatchQueue.main.async { message = line } }
-                content.monitor()
-                try runner.launch(chosen.id,watts:power,bridge:ride?.directory,signal:content.signal) { line in
-                    DispatchQueue.main.async { message = line }
-                }
+                let report: (String) -> Void = { line in DispatchQueue.main.async { message = line } }
+                if let region = region {
+                    let runner = try region.prepare(engine:ue,status:report)
+                    try runner.launch(chosen.id,watts:power,bridge:ride?.directory,status:report)
+                } else if let install = install {
+                    let runner = RideRuntime(project:install.project,engine:ue)
+                    let content = try install.transfer(chosen.id)
+                    defer { content.finish() }
+                    try content.prepare(status:report)
+                    content.monitor()
+                    try runner.launch(chosen.id,watts:power,bridge:ride?.directory,signal:content.signal,status:report)
+                } else { throw InstallIssue("Oppdater rutelisten før du starter.") }
                 issue = nil
             } catch { issue = error.localizedDescription }
             DispatchQueue.main.async {
@@ -126,18 +158,31 @@ private struct SetupView: View {
                 Button(action:prepare) { Image(systemName:"arrow.clockwise") }
                     .help("Se etter nye ruter").disabled(loading || busy)
             }
+            Picker("Område",selection:$franceOnly) {
+                Text("Alle ruter").tag(false)
+                Text("Frankrike").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().disabled(busy)
+                .onChange(of:franceOnly) { only in
+                    search = ""
+                    if only, currentCard == nil, let first = france?.cards.first { selected = first.primary.id }
+                }
             TextField("Søk etter rute",text:$search).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVStack(spacing:4) {
                     ForEach(filtered) { r in
                         Button { selected = r.id } label: {
                             VStack(alignment:.leading,spacing:4) {
-                                Text(r.title).font(.headline).lineLimit(1)
-                                Text(r.region+"   ·   "+distance(r)+"   ·   "+String(r.ascent_m)+" hm")
-                                    .font(.caption).opacity(0.8)
+                                Text(r.title).font(.headline).lineLimit(2)
+                                if let card = france?.card(r.id), card.routes.count > 1 {
+                                    Text("\(r.region)   ·   \(card.routes.count) valg")
+                                        .font(.caption).opacity(0.8)
+                                } else {
+                                    Text(r.region+"   ·   "+distance(r)+"   ·   "+String(r.ascent_m)+" hm")
+                                        .font(.caption).opacity(0.8)
+                                }
                             }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
-                                .background(r.id == selected ? BrosteinTheme.paper : Color.clear,in:RoundedRectangle(cornerRadius:10))
-                                .foregroundStyle(r.id == selected ? BrosteinTheme.ink : BrosteinTheme.paper)
+                                .background(r.id == currentRow ? BrosteinTheme.paper : Color.clear,in:RoundedRectangle(cornerRadius:10))
+                                .foregroundStyle(r.id == currentRow ? BrosteinTheme.ink : BrosteinTheme.paper)
                         }.buttonStyle(.plain).disabled(busy)
                     }
                 }
@@ -161,10 +206,31 @@ private struct SetupView: View {
         if route.distance_m < 1000 { return "\(route.distance_m) m" }
         return String(format:"%.1f km",Double(route.distance_m)/1000).replacingOccurrences(of:".",with:",")
     }
+    private func preview(_ route:Route) -> NSImage? {
+        if let card = france?.card(route.id) { return NSImage(data:card.photo) }
+        guard let file = installation?.snapshot.object("RoutePhotos/\(route.id)-1.jpg"),
+              let data = try? Data(contentsOf:file) else { return nil }
+        return NSImage(data:data)
+    }
+    private func franceDetails(_ card:France.Card, _ region:France) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            if card.routes.count > 1 {
+                Picker("Rutevalg",selection:$selected) {
+                    ForEach(card.routes) { item in
+                        Text("\(item.title)   ·   \(distance(item))   ·   \(item.ascent_m) hm").tag(item.id)
+                    }
+                }.pickerStyle(.menu).disabled(busy)
+            }
+            let size = (region.package.size + 999_999) / 1_000_000
+            Text("Frankrike   ·   \(size) MB ved første tur")
+                .font(.callout.bold()).foregroundStyle(BrosteinTheme.paper)
+            Text("Alle de franske rutene lagres på Mac-en og kan brukes uten ny nedlasting.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
     private func header(_ route:Route) -> some View {
         ZStack(alignment:.bottomLeading) {
-            if let file = installation?.snapshot.object("RoutePhotos/\(route.id)-1.jpg"),
-               let data = try? Data(contentsOf:file), let image = NSImage(data:data) {
+            if let image = preview(route) {
                 GeometryReader { size in
                     Image(nsImage:image).resizable().scaledToFill()
                         .frame(width:size.size.width,height:size.size.height).clipped()
@@ -257,14 +323,18 @@ private struct SetupView: View {
                 VStack(alignment:.leading,spacing:18) {
                     if let route = route {
                         header(route)
-                        if let plan = installation?.plans[route.id] {
+                        if let card = currentCard, let region = france {
+                            franceDetails(card,region)
+                        } else if let plan = installation?.plans[route.id] {
                             let mb = String(format:"%.1f",Double(plan.startBytes)/1_000_000).replacingOccurrences(of:".",with:",")
                             Text((plan.groups.isEmpty ? "Kart ved start" : "Strømmer detaljer underveis") + "   ·   Opptil \(mb) MB før start")
                                 .font(.callout.bold()).foregroundStyle(BrosteinTheme.paper)
                             Text("De to siste rutene beholdes på Mac-en. Felles kart brukes om igjen.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(route.description).font(.body).foregroundStyle(.secondary)
+                        if !route.description.isEmpty {
+                            Text(route.description).font(.body).foregroundStyle(.secondary)
+                        }
                     } else {
                         Text("Gjør klar Brostein").font(.largeTitle.bold())
                         Text("Henter spillprosjekt og ruteliste. Kartet lastes først når du starter en tur.")
@@ -315,7 +385,9 @@ private struct DrivMacApp: App {
 @main
 enum DRIV {
     @MainActor static func main() throws {
-        if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--check" {
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--check-france" {
+            try Checks.france(URL(fileURLWithPath:CommandLine.arguments[2]))
+        } else if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--check" {
             try Checks.run()
         } else {
             DrivMacApp.main()
