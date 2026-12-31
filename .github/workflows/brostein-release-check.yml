@@ -33,3 +33,5 @@ jobs:
       - name: Download both public release packages, verify the catalogs and compare checksums
         working-directory: Downloads
         run: python3 -c 'import verify_site as site; site.check_downloads()'
+      - name: Check production, both desktop buttons, route photos and controls
+        run: python3 Downloads/verify_site.py
