@@ -62,3 +62,22 @@ test('reject non-HTTPS, user info, injected paths, bad metadata and typos', () =
   changed.downloads.windows.files['SHA256SUMS.txt'].sha256 = 'invalid';
   assert.throws(() => plan(root, changed));
 });
+
+import { checkLegacyLogin } from './check-legacy-login.mjs';
+
+test('installed Windows clients need direct responses on the original host', async () => {
+  const page = () => new Response('konto', { headers: { 'Content-Type': 'text/html' } });
+  const probe = (account, claim) => checkLegacyLogin(async (url, options) => {
+    assert.equal(options.redirect, 'manual');
+    if (url === 'https://driv-allan.lovable.app/konto') return account;
+    assert.equal(url, 'https://driv-allan.lovable.app/api/driv/claim');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.body, '{}');
+    return claim;
+  });
+  await probe(page(), Response.json({error:'invalid_code'}, {status:400}));
+  await assert.rejects(probe(Response.redirect('https://example.org'), null), /account page/);
+  for (const status of [301, 302, 307, 308, 400, 403, 404, 200])
+    await assert.rejects(probe(page(), new Response('html', {status})), /claim response/);
+  await assert.rejects(probe(page(), Response.json({error:'other'}, {status:400})), /claim response/);
+});

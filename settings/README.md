@@ -30,3 +30,11 @@ Sjekk inn innstillingene og endringene i Windows-kilde og dokumentasjon i samme 
 `ProfileScope` i Windows-tjenesten og skyklienten er en fast lagrings-ID for huskede profiler. Den historiske URL-teksten må beholdes uendret selv etter domenebytte. Den brukes ikke til nettverk. Testen av en eldre profil bruker bare syntetiske data.
 
 Mac-innlogging bruker en separat Lovable Cloud-tjeneste. Windows-skyklienten har egen `cloud.json`. Et nytt offentlig domenenavn endrer ingen av disse. Hold nøkler, tokens, lokale filstier og spilleropplysninger utenfor denne mappen. Publiseringsjobber beholder sine egne utgivelsesmål.
+
+### Kontroll av installerte Windows-utgaver
+
+Behold `driv-allan.lovable.app` på samme prosjekt. La både `/konto` og `/api/driv/claim` svare direkte også når en ny adresse legges til. Ikke frigi vertsnavnet eller gjør en annen adresse til automatisk omdirigeringsmål. Hvis dette ikke kan garanteres, utsett flyttingen til alle eldre klienter er erstattet.
+
+Kjør `node scripts/check-legacy-login.mjs` før og etter hver endring. Den bruker den faste adressen fra installerte klienter, sjekker kontosiden og sender tom JSON uten kode. Stopp ved feil. En grønn kontroll viser bare at siden og avvisning av ugyldige forespørsler virker.
+
+Før bytte må en tester på Windows åpne kontoknappen fra en tidligere installert utgave, logge inn med testkonto, koble til med ny engangskode og gjenåpne samme profil med en tidligere testtur etter omstart. Gjenta med kode fra ny adresse mot gammel klient og med nytt bygg. Bruk samme kontotjeneste. Ikke logg kode eller profil-ID. Ved avvik gjenopprettes direkte tilgang på gammel adresse før flere koder brukes.
