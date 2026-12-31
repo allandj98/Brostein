@@ -34,6 +34,7 @@ function createDrivRenderer(T,output,fail){
    g.removeFromParent();
    const resources=new Set();
    g.traverse(o=>{
+     if(o.isInstancedMesh)o.dispose();
      if(o.geometry)resources.add(o.geometry);
      if(o.material)for(const m of (Array.isArray(o.material)?o.material:[o.material])){
        resources.add(m);if(m.map)resources.add(m.map)
@@ -64,8 +65,8 @@ function createDrivRenderer(T,output,fail){
    sunUp.crossVectors(lightDir,sunRight);
    scale=1;slow=fast=0;average=17;
    app=driv3Course(T,scene,camera,id,route,quality,lightDir,setup);
-   nature=makeDrivNature(T,app);
-   places=makeDrivPlaces(T,app);
+   nature=route.spain?axWorld(T,app):makeDrivNature(T,app);
+   places=route.spain?{build(){},update(){},dispose(){}}:makeDrivPlaces(T,app);
    road=makeDrivRoad(T,app);
    traffic=makeDrivTraffic(T,app);
    summit=makeDrivSummit(T,app);

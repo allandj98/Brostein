@@ -31,7 +31,7 @@ const map=put('routes','js','const routes='+data[1]+';\nconst cityGraph='+data[2
 const terrain=readFileSync(join(root,'../DRIV-Beta/Content/DrivData/oslo-horizon.bin'));
 assert.equal(terrain.toString('ascii',0,4),'OSL1');
 const dem=terrain.subarray(16,16+696*546*2).toString('base64');
-const code=['course','road','places','nature','rider','traffic','summit','engine'].map(n=>get('3d/'+n+'.js')).join('\n').replace('__ELEVATION__',dem)
+const code=['axarquia','course','road','places','nature','rider','traffic','summit','engine'].map(n=>get('3d/'+n+'.js')).join('\n').replace('__ELEVATION__',dem)
  .replace('__BROSTEIN_LOGO__',put('brostein-logo','svg',Buffer.from(get('3d/brostein-logo.svg'))))
  .replace('__BROSTEIN_B__',put('brostein-b','svg',Buffer.from(get('3d/brostein-b.svg'))));
 const css=[

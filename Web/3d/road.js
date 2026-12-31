@@ -246,7 +246,7 @@ function makeDrivRoad(T,api){
      }
      if(!gravel&&(!loop||arc>=82&&s<loop.mid)){
        if(dual){if(s%8<4)strip(2,0xf9f9f4,s,end,-.075,.075,.019)}
-       else if((!alpine||s<alpine.warmup&&w>=3.3)&&(s%6===0||route.race&&s%12<4))strip(2,0xffc33d,s,min(s+1.85,end),-.067,.067,.019);
+       else if((!alpine||s<alpine.warmup&&w>=3.3)&&(s%6===0||route.race&&s%12<4))strip(2,route.spain?0xfffbee:0xffc33d,s,min(s+1.85,end),-.067,.067,.019);
      }
      for(const sign of [-1,1]){
        if(sign<0&&arc>=46)continue;
