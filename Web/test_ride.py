@@ -39,6 +39,86 @@ class RideJourney(unittest.TestCase):
         cls.browser = playwright.chromium.launch(channel="chrome")
         cls.addClassCleanup(cls.browser.close)
 
+    def test_diary_moves(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 844})
+        self.addCleanup(context.close)
+        context.set_default_timeout(8000)
+        user = "00000000-0000-4000-8000-000000000009"
+        key = "driv.web.v1." + user
+        page = context.new_page()
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.add_init_script("""window.rides = 0; addEventListener('message', e => {
+          if (e.data?.type === 'driv:ride') window.rides++;
+        })""")
+        game = page.frame_locator("iframe")
+        old = {"i": 0, "m": 700, "sec": 130, "date": 123, "w": 251, "h": 40,
+               "trace": [0, 5, 10], "lapSec": 130, "completed": True}
+        profile = {"kg": 80, "watts": 251, "completed": [0], "history": [old], "credit": 23}
+
+        def visit(port, identity=user, seed=None):
+            origin = ORIGIN + ":" + str(port)
+
+            def host(route):
+                if route.request.url == origin + "/":
+                    route.fulfill(content_type="text/html", body=HOST.replace(user, identity))
+                elif route.request.url == origin + "/DRIV-Nett.html":
+                    route.fulfill(content_type="text/html", path=GAME)
+                else:
+                    route.abort()
+
+            context.unroute("**/*")
+            context.route("**/*", host)
+            page.goto(origin)
+            if seed:
+                page.evaluate("([k,v]) => localStorage.setItem(k, JSON.stringify(v))", [key, seed])
+                page.reload()
+            game.get_by_role("button", name="Dagbok").click()
+
+        def backup():
+            with page.expect_download() as result:
+                game.locator('[data-a="backup"]').click()
+            return result.value.path().read_bytes()
+
+        def restore(data, message):
+            with page.expect_file_chooser() as result:
+                game.locator('[data-a="restore"]').click()
+            result.value.set_files({"name": "diary.json", "mimeType": "application/json", "buffer": data})
+            expect(game.locator("#toast")).to_contain_text(message)
+            self.assertEqual(page.evaluate("window.rides"), 0)
+
+        def stored():
+            return page.evaluate("k => JSON.parse(localStorage.getItem(k))", key)
+
+        visit(8011, seed=profile)
+        data = backup()
+        for private in [user.encode(), b'"credit"', b'"kg"', b'"watts"']:
+            self.assertNotIn(private, data)
+        visit(8012, "")
+        expect(game.locator('[data-a="backup"],[data-a="restore"]')).to_have_count(0)
+        visit(8012, user[:-1] + "8")
+        restore(data, "Sjekk filen")
+        self.assertEqual(page.evaluate("localStorage.length"), 0)
+        newer = dict(old, date=456, i=1)
+        target = dict(profile, history=[newer], kg=91, completed=[1])
+        visit(8012, seed=target)
+        restore(b"{", "Sjekk filen")
+        self.assertEqual(stored(), target)
+        restore(data, "hentet inn")
+        restore(data, "allerede oppdatert")
+        self.assertEqual(stored(), dict(target, history=[newer, old], completed=[1, 0]))
+        second = backup()
+        visit(8013)
+        restore(second, "hentet inn")
+        visit(8013)
+        expect(game.locator(".rideEntry")).to_have_count(2)
+        self.assertEqual(stored()["history"], [newer, old])
+        full = dict(profile, history=[dict(old, date=i) for i in range(50)])
+        visit(8014, seed=full)
+        restore(second, "Over 50")
+        self.assertEqual(stored(), full)
+        visit(8011)
+        self.assertEqual(stored(), profile)
+
     def test_tryvann(self):
         self.ride("Tryvann", 390, 844)
 
