@@ -5,6 +5,7 @@ Velg **Fortsett som gjest**, velg rute, behold **Manuell test** og trykk **Start
 Mellomrom starter og pauser turen. Bruk piltastene til å endre watt.
 ⌘Q i spillet går tilbake til launcheren. ⌘Q i launcheren avslutter også spillet.
 Manuelle tester lagres ikke i treningsdagboken. Konto krever nett.
+Kartkilder og kreditering finnes under Hjelp, også uten nett.
 
 ## Bygg på utviklermaskinen
 
