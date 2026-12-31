@@ -12,12 +12,20 @@ content="$game/Contents/UE/DrivOslo/Content"
 test -x "$game/Contents/MacOS/DrivOslo"
 python3 - "$game/Contents/MacOS/DrivOslo" <<'PYTHON'
 import sys
+import os
 from pathlib import Path
 binary = Path(sys.argv[1]).read_bytes()
 if b"BROSTEIN_SENSOR_ROOT" not in binary or not any(
     "BROSTEIN_CONTENT".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")
 ):
     raise SystemExit("Rebuild the game using prepare_game.py")
+if os.getenv("BROSTEIN_FLANDERS") == "1":
+    for marker in ("rvvblue", "rvvyellow", "rvvred", "belgia", ".be"):
+        if not any(marker.encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")):
+            raise SystemExit(f"Rebuild the Mac game with Flanders support (missing {marker})")
+if os.getenv("BROSTEIN_FRANCE") == "1":
+    if not any("fr-grand-seine".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")):
+        raise SystemExit("Rebuild the Mac game with France support")
 PYTHON
 for file in Paks/DrivOslo-Mac.{pak,ucas,utoc} Paks/global.utoc; do
     [[ -s "$content/$file" ]] || { echo "Missing $file" >&2; exit 1; }
@@ -39,8 +47,18 @@ plutil -replace LSMinimumSystemVersion -string 14.0 "$plist"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx14.0 \
     -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift \
     -o "$app/Contents/MacOS/Brostein"
-python3 ../Ruter/pakk.py "$out/feed" --sequence 1
-python3 Standalone/library.py "$out/feed" "$3" "$app/Contents/Resources/Routes"
+if [[ "${BROSTEIN_FRANCE:-}" == 1 ]]; then
+    python3 ../Ruter/pakk.py "$out/feed" --sequence 1 --network49
+else
+    python3 ../Ruter/pakk.py "$out/feed" --sequence 1
+fi
+routes="$app/Contents/Resources/Routes"
+if [[ -n "${BROSTEIN_ASSETS:-}" ]]; then
+    python3 Standalone/library.py "$out/feed" "$3" "$out/offline"
+    python3 Standalone/compact.py "$out/offline" "$routes" "$BROSTEIN_ASSETS"
+else
+    python3 Standalone/library.py "$out/feed" "$3" "$routes"
+fi
 python3 Standalone/credits.py "$game" "$app/Contents/Resources/Kartkilder.txt"
 ditto "$game" "$app/Contents/Helpers/DrivOslo.app"
 python3 Standalone/bundle_paths.py "$app/Contents/Helpers/DrivOslo.app/Contents/MacOS/DrivOslo"

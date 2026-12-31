@@ -59,6 +59,36 @@ Kun denne undermappen er delt med spillets sandkasse, inkludert midlertidige
 sensorfiler. Beta 3-profiler og dagbok ligger utenfor. Unreal bruker
 lagringssuffikset Brostein.
 
+## Kompakt pilot med rutekatalog fra GitHub
+
+Den private piloten inneholder ferdigbygd spillmotor. Du trenger ikke installere Unreal eller Xcode for å prøve den. Den offentlige Beta 5-launcheren har egne krav. Ikke bruk piloten som grunnlag for å endre kravene på forsiden.
+
+Tryvann og rutebildene følger med den kompakte pakken. Ved oppstart henter appen katalogen fra `driv-feed/live.json` og kontrollerer GitHub Actions-signaturen, versjonsnummeret og sjekksummen. Hvis dette feiler, brukes sist godkjente katalog eller katalogen i appen. Før en tur hentes manglende kart fra GitHub Releases (`driv-data-1`). Appen kontrollerer størrelse og SHA-256 før den skriver. Fullfør nedlastingen før du kobler fra nettet. De to siste rutene beholdes lokalt. Oppdaterte kart kan kreve ny nedlasting.
+
+Bygg med samme kommando som for den lokale piloten etter at du har satt denne variabelen i terminalen. Hent inventaret på nytt før hvert bygg. La variabelen være usatt for en komplett frakoblet pakke.
+
+~~~sh
+inventory="$(mktemp)"
+gh api repos/allandj98/Brostein/releases/tags/driv-data-1 --jq '.assets | map({name,size,state,digest})' > "$inventory" &&
+export BROSTEIN_ASSETS="$inventory"
+~~~
+
+Bare objekter med samsvarende navn, størrelse og SHA-256 på GitHub kan utelates fra diskbildet. Nye kart må være tilgjengelige før katalogen publiseres. Selve appen, spillmotoren, kontoopplysninger og treningshistorikk distribueres aldri med rutekatalogen.
+
+### Nye motorbygg
+
+For et nytt, kompatibelt spill fra 0.4.9-kildene kan byggemaskinen sette `BROSTEIN_FLANDERS=1` og/eller `BROSTEIN_FRANCE=1`. Byggeskriptet sjekker rutemarkører i spillfilen. Det gamle prosjektarkivet og den installerte 19-ruters piloten mangler disse. Et nytt Unreal-bygg og grafisk testing er nødvendig. Med begge valgene får man 38 hovedruter og 12 franske varianter. Oppdater også begge installasjonsbildene med riktig rutetall før distribusjon.
+
+Katalogen kan oppdatere kompatible kart. Klienter bygget med Frankrike kan i tillegg lese nye `fr-`-ruter med støttet kartformat fra en verifisert katalog. Andre nye ruteformater og endringer i selve spillet krever en ny klient. Fletting til main publiserer ingen katalog.
+
+Test den kompakte leveransen fra repoets rot uten å starte Unreal. Første argument er den komplette mappen laget av library.py og andre er den kompakte mappen laget av compact.py.
+
+~~~sh
+testdir="$(mktemp -d)"
+xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/Library.swift MacRide/Standalone/Tests/Compact.swift -o "$testdir/compact"
+"$testdir/compact" "/sti/bygg/release/offline" "/sti/bygg/release/Brostein.app/Contents/Resources/Routes"
+~~~
+
 ## Lokal kontroll
 
 ```sh

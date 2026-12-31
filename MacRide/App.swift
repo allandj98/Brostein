@@ -58,7 +58,7 @@ private struct SetupView: View {
                     installation = app
                     loading = false
 #if BROSTEIN_PACKAGED
-                    message = "19 ruter · tilgjengelig uten nett."
+                    message = app.remote.isEmpty ? "\(routes.count) ruter · tilgjengelig uten nett." : "Tryvann er inkludert. Andre kart hentes ved start. De to siste rutene beholdes."
 #else
                     message = app.snapshot.offline ? "Frakoblet · velg en nylig brukt rute." : "19 ruter · kartet hentes når du starter turen."
 #endif

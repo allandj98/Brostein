@@ -22,6 +22,9 @@ class CreditsTests(unittest.TestCase):
                 self.assertIn(name, text)
             for name in ("DRIV-Unreal.exe", "Windows progress", "coming soon", "Calpe", "Vlaanderen"):
                 self.assertNotIn(name, text)
+            belgian = credits(repo, game, flanders=True)
+            self.assertIn("Ronde van Vlaanderen", belgian)
+            self.assertNotIn("Calpe", belgian)
             notices.write_text("", encoding="utf-8")
             with self.assertRaises(ValueError):
                 credits(repo, game)

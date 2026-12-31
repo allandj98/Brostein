@@ -10,9 +10,13 @@ torrox-frigiliana torrox-competa torrox-gran-vuelta
 """.split())
 
 
-def mac_routes(catalog):
+FLANDERS = frozenset(("rvvblue", "rvvred", "rvvyellow"))
+
+
+def mac_routes(catalog, *, flanders=False):
+    supported = SUPPORTED | FLANDERS if flanders else SUPPORTED
     cards = json.loads(catalog.read_bytes())["routes"]
-    routes = [r for r in cards if r["platform"] == "windows" and r["id"] in SUPPORTED]
-    if len(routes) != 19 or {r["id"] for r in routes} != SUPPORTED or len(SUPPORTED) != 19:
+    routes = [r for r in cards if r["platform"] == "windows" and r["id"] in supported]
+    if len(routes) != len(supported) or {r["id"] for r in routes} != supported or len(SUPPORTED) != 19:
         raise ValueError("Missing or duplicate Mac routes")
     return routes

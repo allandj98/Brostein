@@ -1,14 +1,17 @@
 """Collect existing map and runtime notices for the 19-route pilot."""
 from pathlib import Path
 import sys
+import os
 
 
-def credits(repo, game):
+def credits(repo, game, *, flanders=False):
     atlas = (repo / "DRIV-Beta/Route/Atlas/Kartkilder.txt").read_text(encoding="utf-8-sig")
     installer = (repo / "DRIV-UE-Kilde/Installer/DRIV.txt").read_text(encoding="utf-8-sig")
     runtime = (game / "Contents/UE/NOTICES.txt").read_text(encoding="utf-8-sig")
     # Exclude Windows installation instructions and routes absent from the Mac catalog.
-    atlas, _ = atlas.split("\nBelgia - Ronde van Vlaanderen\n")
+    atlas, _ = atlas.split("\nCalpe / Marina Alta" if flanders else "\nBelgia - Ronde van Vlaanderen\n")
+    if os.getenv("BROSTEIN_FRANCE") == "1":
+        atlas += "\n" + (repo / "DRIV-Beta/Route/Network49/Frankrike-kartdata.md").read_text()
     _, details = installer.split("KART OG KILDER    /    MAP DATA AND CREDITS\n")
     start, rest = details.split("\nOslo Free Ride (coming soon)\n")
     _, end = rest.split("\nMaridalen – lang runde / Gressbanen – Maridalen\n")
@@ -21,4 +24,4 @@ def credits(repo, game):
 
 if __name__ == "__main__":
     destination = Path(sys.argv[2])
-    destination.write_text(credits(Path(__file__).resolve().parents[2], Path(sys.argv[1])), encoding="utf-8")
+    destination.write_text(credits(Path(__file__).resolve().parents[2], Path(sys.argv[1]), flanders=os.getenv("BROSTEIN_FLANDERS") == "1"), encoding="utf-8")

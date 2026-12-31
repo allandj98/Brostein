@@ -14,6 +14,11 @@ For large changes, check the latest shared base, related branches and open PRs f
 - Check the actual release asset before changing system requirements. Follow [Mac packaging](.agents/skills/brostein-mac/SKILL.md) for Finder tests and [Unreal comparisons](.agents/skills/brostein-unreal-check/SKILL.md) for graphics. Keep pilots separate from public downloads.
 - For domain changes inspect ClaimUrl, HubInput.inl, Downloads/verify_site.py and ProfileScope in DrivCloud.cs. ProfileScope protects existing local identities. Preserve the original scope or test an explicit migration with synthetic profiles. Verify old clients can still link accounts.
 
+## Route delivery on Mac
+
+- Keep the standalone DMG small. Store route sources, catalog configuration and distributable data on GitHub. Use verified GitHub Releases objects and a versioned catalog. Upload and check every dependency before advancing the catalog. Keep a working local fallback and test offline replay.
+- Offer only routes supported by the bundled engine. Data updates must never install executable code. Keep accounts, ride histories and secrets out of GitHub. Test new engine capabilities separately before distribution. See [compact builds](MacRide/Standalone/README.md#kompakt-pilot-med-rutekatalog-fra-github).
+
 ## Source layout
 
 - Check the target Windows release against docs/Oppdatering4.md. The shipping UI is in `DRIV-UE-Kilde/Hub`. The older C# project in `DRIV-Start` supplies selected classes to the service.

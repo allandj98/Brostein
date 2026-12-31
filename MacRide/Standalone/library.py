@@ -1,6 +1,7 @@
 """Build the read-only, content-addressed route library before signing."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -13,7 +14,31 @@ catalog = json.loads((feed / "catalog.json").read_text())
 dependencies = {r["id"]: r["depends"] for r in catalog["routes"]}
 mac_routes = runpy.run_path(str(repo / "MacRide/routes.py"))["mac_routes"]
 routes = [dict(r, depends=dependencies[r["id"]])
-          for r in mac_routes(repo / "Ruter/katalog.json")]
+          for r in mac_routes(repo / "Ruter/katalog.json", flanders=os.getenv("BROSTEIN_FLANDERS") == "1")]
+photos = {}
+if os.getenv("BROSTEIN_FRANCE") == "1":
+    network = repo / "DRIV-Beta/Route/Network49"
+    metadata = {r["id"]: r for r in json.loads((network / "network47.json").read_bytes())}
+    packages = {p["id"]: p for p in catalog["packages"]}
+    for card in catalog["routes"]:
+        if not card["id"].startswith("fr-"):
+            continue
+        for key in [card["id"], *card.get("variants", [])]:
+            entry = metadata[key]
+            if entry["area"] != card["area"] or key in photos:
+                raise ValueError(key)
+            csv = packages["norge.drivdata." + key + ".csv"]
+            rows = (feed / csv["sha256"]).read_bytes().splitlines()
+            if len(rows) != entry["rows"] or not 30 <= len(rows) <= 150001:
+                raise ValueError(key)
+            heights = [float(row.split(b",")[2]) for row in rows]
+            ascent = round(sum(max(0, b-a) for a, b in zip(heights, heights[1:])))
+            routes.append(dict(id=key, title=entry["name"], country="Frankrike", region=card["region"],
+                               description=entry["description"], platform="windows", distance_m=2*(len(rows)-1),
+                               ascent_m=ascent, depends=card["depends"]))
+            photos[key] = card["id"]
+    if len(photos) != 28:
+        raise ValueError("Expected 16 French courses and 12 variants")
 required = {dep for route in routes for dep in route["depends"]}
 objects = out / "objects"
 objects.mkdir(parents=True)
@@ -42,7 +67,8 @@ for name in ("tryvann.csv", "forest.pcm", "numbers.bgra", "oslo.json", "peloton.
     add("Norge/DrivData/" + name, seed / "Content/DrivData" / name)
 for route in routes:
     photo = f'RoutePhotos/{route["id"]}-1.jpg'
-    add(photo, repo / "DRIV-UE-Kilde" / photo)
+    parent = photos.get(route["id"], route["id"])
+    add(photo, repo / "DRIV-UE-Kilde/RoutePhotos" / f"{parent}-1.jpg")
 source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
 (out / "manifest.json").write_text(json.dumps(dict(schema=1, sequence=catalog["sequence"],
     source=source, routes=routes, files=list(files.values()))))
