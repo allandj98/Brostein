@@ -11,6 +11,39 @@ ROOT = Path(__file__).resolve().parents[1]
 # SHA-256 over exact files, except CSV checks use Git's LF line endings.
 # Re-baseline only the reviewed assets when updating route geometry or images.
 DIGESTS = """
+93d0545a35d9d9b1514f36774ab18366aa869b7accc437ecaab795a9c41e1a0c  DRIV-Beta/Content/DrivData/calpe-relief.bin
+4c4c7504f28e04efcc1dc4404b2c7aa4d9be88db9930d0183f5ff752f58acd1c  DRIV-Beta/Content/DrivData/calpecosta-green.bin
+9695c5ced7bcf28bc238e38a487cca7700efb3625aed3964e8420819c16e5847  DRIV-Beta/Content/DrivData/calpecosta-places.bin
+945b367b4c0307a1c53b3dbea411d7b36c503b4b953cf2ff4ae8bfaa51e44227  DRIV-Beta/Content/DrivData/calpecosta.bin
+61618212d3936a5ba02c3437d946703da7c24b5279958ba3ca27db9cfdfcc87b  DRIV-Beta/Content/DrivData/calpecosta.csv
+cf70248b179a7cfce860784a333df652a5ef16ef8d36c9ed55d9b21f27d7f749  DRIV-Beta/Content/DrivData/calperates-green.bin
+5e83997908b2118e208dcb817f409e5bf8f1e361215d0b45207f79678c1616e7  DRIV-Beta/Content/DrivData/calperates-places.bin
+b5991ab9b05b67ae61655a5d6500dab2aa2964f3b5ca8d2d105d5c789b754c89  DRIV-Beta/Content/DrivData/calperates.bin
+91a51eb64b43bac7d44abfece8b7d67572c8851347446ac65f0ec5d411a885d0  DRIV-Beta/Content/DrivData/calperates.csv
+03fff3c46f4dac256a80f55c3ba0594050aa1b8324329f04ba9307ee66074eb7  DRIV-Beta/Content/DrivData/calpevall-green.bin
+5ed5ca3fcbbd439f7dc09fac57462358fffa6ea0be0b0b8f977fc00abb9bb170  DRIV-Beta/Content/DrivData/calpevall-places.bin
+69edac68734200f4518431fdf6260c12fc4a0b0f7f17404ac91dfd4c90c3621a  DRIV-Beta/Content/DrivData/calpevall.bin
+34590f03552c1cf0844ff25f3cbdb4c68d55f6638b6b89f337bfcf7a3511dae9  DRIV-Beta/Content/DrivData/calpevall.csv
+a4e1773c02b08032ef164b0600830fe9f0f9cd3b1192bf1f6a3604d58674dc37  DRIV-Beta/Content/DrivData/rvvblue.be
+fb32a3fbe9ceab350450d934988191ce36cfdb595fedeaccacfd32accccf4947  DRIV-Beta/Content/DrivData/rvvblue.csv
+ef4edad99ad04bcee9d34dd5ba03f119ce130add491d12ba4d94d5f582d717a7  DRIV-Beta/Content/DrivData/rvvred.be
+2d2ee8234edc6843487d5227c568bf011459e1e5484cc0e0d8a8d132c5b2d6fe  DRIV-Beta/Content/DrivData/rvvred.csv
+997ab0fc28fcc3bfab8edfb18be225f5a1d3fc259a53858a3a91ee45d7ff73f2  DRIV-Beta/Content/DrivData/rvvyellow.be
+7c13af7a0763d2fe03f58a03469e1438c2bfed791db1d726be31b7f6c157a75c  DRIV-Beta/Content/DrivData/rvvyellow.csv
+150d22356518afa9a125c344c2c8d0b2699f3bc74b150dd7e61b2eb15197f2ad  DRIV-Beta/Route/Atlas/Maps/belgia.dmap
+867fccd1f0c68a1365af93c148099584c0a81c4e82a118d7528531f20aebcd6c  DRIV-Beta/Route/Atlas/Maps/calpe.dmap
+69beab83729c28926669be91af2594ce47bd7fea05c07061cf3cebe3bfec6179  DRIV-UE-Kilde/RoutePhotos/calpecosta-1.jpg
+0a1fb449e06436a332b5199e2a110e10e13e8939b291beb3121cc77a885d19ea  DRIV-UE-Kilde/RoutePhotos/calpecosta-2.jpg
+494f860c977684b4d71aac84e85cef728cc18dc81201dadabd9d00a06f97f2fa  DRIV-UE-Kilde/RoutePhotos/calperates-1.jpg
+d8e44368658c82fe33c4f08a3560f01d63860d142c3dfbed8764fe085830ef69  DRIV-UE-Kilde/RoutePhotos/calperates-2.jpg
+f7e38b3d3708c914735edd297bcc2d5975801a1a439f6bc031caa8600ddfec9b  DRIV-UE-Kilde/RoutePhotos/calpevall-1.jpg
+617e7769048a57e3670778ceebab4b97b6fe8750fc085ebdf3402ef38d49bc5f  DRIV-UE-Kilde/RoutePhotos/calpevall-2.jpg
+446b7b913c95cfa1720302323d59a799f2738105158e4f49546c363718371c6f  DRIV-UE-Kilde/RoutePhotos/rvvblue-1.jpg
+86feae86346957a128421511b70f436eed4ecbd8d856cec1ded111c6e28cf4e9  DRIV-UE-Kilde/RoutePhotos/rvvblue-2.jpg
+8f580d1ce389ab90b6b6045479203e8f27ec2a76f328455e593bcf68968a7851  DRIV-UE-Kilde/RoutePhotos/rvvred-1.jpg
+d4cd15ab8177e5de6d2395687da468c920a33b80a5c71d76840522cb7adfcc2c  DRIV-UE-Kilde/RoutePhotos/rvvred-2.jpg
+139c169a599c42f5352883ccda031853da5896f4569ad3fc9153a35fdd7e7c9d  DRIV-UE-Kilde/RoutePhotos/rvvyellow-1.jpg
+c245887ac7b3c35178d47be64e23431009dce7f7e294be3cdd3cc29ffc80bac5  DRIV-UE-Kilde/RoutePhotos/rvvyellow-2.jpg
 9f1e35bc165d34f7315498ff4249869061db9ff1f6b47ba558afe5a0432e3150  DRIV-Beta/Content/DrivData/hamar-arena.bin
 4dce78fd8c419c524bd17c1438e7acba88418ecef81c8628315a25d6b6534826  DRIV-Beta/Content/DrivData/hamar-extra0.bin
 2cee11d9ba8c9fd21b006c8fc87c981a7fc63f087930bdf0cb9b85015ee776db  DRIV-Beta/Content/DrivData/hamar-extra1.bin
@@ -143,7 +176,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="List required paths relative to the repository")
     parser.add_argument("--data-only", type=Path, metavar="TREE",
-                        help="Verify only the 47 data files in a separate repository-shaped tree")
+                        help="Verify only the listed data files in a separate repository-shaped tree")
     args = parser.parse_args()
     if args.list:
         print("\n".join(name for name, _ in records()))

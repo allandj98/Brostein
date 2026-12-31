@@ -222,12 +222,14 @@ struct FDrivVergeState
     DrivVerge::Tile Pieces[DrivVerge::Slots];
     TWeakObjectPtr<UMaterialInterface> Paint,Ground;
     int32 Revision=-1;
-    TWeakObjectPtr<M> Auto,Pool[4];
+    TWeakObjectPtr<M> Auto,Pool[9];
     TWeakObjectPtr<UPointLightComponent> Beam,Rear;
     TWeakObjectPtr<M> Torsos[8],Feet[8];
     double CarStation=-1.,PreviousStation=-1.,LastTime=-1.,Velocity=11.,Due=0.;
     bool Reverse=false;
     int32 Sequence=0,Vehicle=0;
+    FRandomStream TrafficTiming;
+    bool HasSchedule=false;
 };
 
 void FDrivTraffic::UpdateVerge(ADrivPawn& P,int32 Vegetation,int32 Cars,int32 Crowd,double Wetness,bool Night)
@@ -404,32 +406,71 @@ void FDrivTraffic::UpdateVerge(ADrivPawn& P,int32 Vegetation,int32 Cars,int32 Cr
         State.CarStation=-1.;
     };
     if(!Open){Hide();return;}
-    if(Seek){Hide();State.Due=Time;}
+    // Spain: plan an encounter once, in absolute course metres. A seek
+    // cancels the old car rather than recreating it in front of the rider.
+    if(South && !State.HasSchedule){
+        State.TrafficTiming.Initialize(int32(FPlatformTime::Cycles()) ^ End);
+        State.HasSchedule=true;
+    }
+    auto Rest=[&](){
+        Hide();
+        if(South){
+            const double DensityScale=Cars==1?1.65:Cars==2?1.2:Cars==3?1.:.78;
+            State.Due=Time+State.TrafficTiming.FRandRange(26.f,53.f)*DensityScale;
+        }else State.Due=Time+(6.+3.8*(State.Sequence++%4))*(5.-Cars)*.48;
+    };
+    if(Seek){
+        Hide();
+        State.Due=Time+(South?State.TrafficTiming.FRandRange(28.f,49.f):0.);
+    }
     if(State.CarStation<0.){
         if(Time<State.Due)return;
-        State.CarStation=P.Metres+Dir*(Seek?79.:201.);
-        State.Velocity=10.;
-        const int32 Pick=State.Sequence%7;
-        const int32 Candidate=FMath::Clamp(FMath::FloorToInt32(State.CarStation*.5),0,End);
-        const bool Transit=South && WidthAt(Candidate)>=3.33 && P.Path[Candidate].Z<7000.;
-        State.Vehicle=Pick==1 || Pick==5?3:Pick==3?1:Pick==4 && Transit?2:0;
+        if(South){
+            if(P.Metres<145. || P.RouteLength()-P.Metres<340. || P.SpainTeamOnRoad())return;
+            const double Reach=State.TrafficTiming.FRandRange(223.f,288.f);
+            const double SpawnStation=P.Metres+Dir*Reach;
+            const int32 Candidate=FMath::FloorToInt32(SpawnStation*.5);
+            if(Candidate<5 || Candidate>=End-5){Rest();return;}
+            const bool Transit=WidthAt(Candidate)>=3.33 && P.Path[Candidate].Z<7000.;
+            // Alternate body shape and paint. A van or a coach is uncommon.
+            constexpr int32 Fleet[]={4,5,3,6,7,1,8,4,3,5,6,0,7,8};
+            int32 Pick=Fleet[State.TrafficTiming.RandRange(0,13)];
+            if(Transit && State.TrafficTiming.RandRange(0,14)==0)Pick=2;
+            if(Pick==State.Vehicle)Pick=Pick==6?8:6;
+            const double Required=Pick==2?3.18:Pick==1?2.98:2.77;
+            // Check all stations through the passing point before spawning,
+            // including the part behind the rider visible on a bend.
+            const int32 Back=FMath::FloorToInt32((P.Metres-Dir*68.)*.5);
+            if(Back<5 || Back>=End-5){Rest();return;}
+            for(int32 J=FMath::Min(Candidate,Back);J<=FMath::Max(Candidate,Back);++J){
+                if(WidthAt(J)<Required || J<90 || End-J<90){Rest();return;}
+            }
+            State.Vehicle=Pick;
+            State.CarStation=SpawnStation;
+            State.Velocity=Pick==2?8.8:11.4;
+        }else{
+            State.CarStation=P.Metres+Dir*(Seek?79.:201.);
+            State.Velocity=10.;
+            const int32 Pick=State.Sequence%7;
+            State.Vehicle=Pick==1 || Pick==5?3:Pick==3?1:0;
+        }
     }
     double S=State.CarStation;
     const int32 I=FMath::FloorToInt32(S*.5);
     const bool Valid=I>=4 && I<End-4 && (S-P.Metres)*Dir>-65. && WidthAt(I)>=(State.Vehicle==2?2.88:2.77) &&
         (!South || (S>178. && P.RouteLength()-S>178.)) && (!P.bValley || S<P.Valley.Climb-45.);
     if(!Valid){
-        Hide();State.Due=Time+(6.+3.8*(State.Sequence++%4))*(5.-Cars)*.48;return;
+        Rest();return;
     }
     const double Bend=(Across(I-2)-Across(I+2)).Size()*.125;
     const double Target=FMath::Clamp(FMath::Sqrt(1.78/FMath::Max(.005,Bend)),5.3,State.Vehicle==2?9.1:South?12.1:14.1);
     const double Step=Seek?0.:FMath::Clamp(Dt,0.,.2);
     State.Velocity+=FMath::Clamp(Target-State.Velocity,-3.7*Step,1.8*Step);
     if(!State.Pool[State.Vehicle].IsValid()){
-        constexpr int32 Kinds[]={0,5,6,7};
-        constexpr int32 Styles[]={1,9,4,2};
+        constexpr int32 Kinds[]={0,5,6,7,0,0,0,0,0};
+        constexpr int32 Styles[]={1,3,4,2,0,7,4,2,6};
         State.Pool[State.Vehicle]=DrivLocalVehicle(P.GetRootComponent(),State.Paint.Get(),
-            !South && State.Vehicle==0?4:Styles[State.Vehicle],Kinds[State.Vehicle]);
+            !South && State.Vehicle==0?4:!South && State.Vehicle==1?9:Styles[State.Vehicle],Kinds[State.Vehicle]);
     }
     M* Car=State.Pool[State.Vehicle].Get();
     if(!State.Beam.IsValid()){
@@ -464,7 +505,7 @@ void FDrivTraffic::UpdateVerge(ADrivPawn& P,int32 Vegetation,int32 Cars,int32 Cr
         const V Right=V::CrossProduct(Z,P.At(D+1.)-P.At(D-1.)).GetSafeNormal();
         return P.At(D)-Right*(100.*Offset)-Z*(2.8*FMath::Square(Offset/3.35));
     };
-    const double Axle=State.Vehicle==3?.73:State.Vehicle?1.625:1.43;
+    const double Axle=State.Vehicle==3?.73:(State.Vehicle==1 || State.Vehicle==2)?1.625:1.43;
     const V Nose=Lane(S-Dir*Axle),Tail=Lane(S+Dir*Axle);
     FRotator Facing=(Nose-Tail).Rotation();
     if(State.Vehicle==3){

@@ -1,4 +1,5 @@
 #include "U3Settings.h"
+#include "DrivHub.h"
 #include "InputCoreTypes.h"
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
@@ -52,7 +53,11 @@ void Settings::Preset(int32 Index){
 }
 void Settings::Save(){
     FString Data;
-    for(const Option& O:Options)Data+=FString::FromInt(this->*O.Member)+TEXT("\n");
+    for(const Option& O:Options){
+        // Mark a deliberate fixed setting. Older clients clamp -1 to fixed (0).
+        const int V=this->*O.Member;
+        Data+=FString::FromInt((O.Member==&Settings::TimeMode && V==0)?-1:V)+TEXT("\n");
+    }
     for(float Level:Volume)Data+=FString::FromInt(FMath::RoundToInt(Level*100.f))+TEXT("\n");
     FFileHelper::SaveStringToFile(Data,*Path(),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
@@ -61,13 +66,17 @@ void Settings::Load(){
     if(FFileHelper::LoadFileToStringArray(Data,*Path()) && Data.Num()==Starts[5]){
         int32 I=0;
         for(const Option& O:Options)this->*O.Member=FMath::Clamp(FCString::Atoi(*Data[I++]),O.Min,O.Max);
+        // Prior profiles saved 18:00 even if the player only changed audio.
+        if(Hour==5 && Rate==0 && Data[2]==TEXT("0"))TimeMode=2;
         for(float& Level:Volume)Level=FMath::Clamp(FCString::Atoi(*Data[I++]),0,100)*.01f;
     }
+    // Default to full internal resolution. Preserve explicit saved preferences.
+    if(Data.Num()!=Starts[5]){Cap=3;Screen=100;}
     int32 Index=2;
-    const TCHAR* Args=FCommandLine::Get();
+    const TCHAR* Args=DrivHub::Args();
     if(FParse::Value(Args,TEXT("U3Profile="),Index))Preset(Index);
     if(FParse::Value(Args,TEXT("U3Weather="),Index))Weather=FMath::Clamp(Index,0,7);
-    if(FParse::Value(Args,TEXT("U3Hour="),Index))Hour=FMath::Clamp(Index,0,8);
+    if(FParse::Value(Args,TEXT("U3Hour="),Index)){Hour=FMath::Clamp(Index,0,8);TimeMode=0;}
     if(FParse::Value(Args,TEXT("U3Camera="),Index))Camera=FMath::Clamp(Index,0,8);
     if(FParse::Value(Args,TEXT("U3Clock="),Index))TimeMode=FMath::Clamp(Index,0,2);
     if(FParse::Value(Args,TEXT("U3Rate="),Index))Rate=FMath::Clamp(Index,0,8);
@@ -79,9 +88,11 @@ void Settings::Apply(bool Display){
         S->SetGlobalIlluminationQuality(GI);S->SetReflectionQuality(Reflection);
         S->SetFoliageQuality(Plants);S->SetVisualEffectQuality(Air);S->SetPostProcessingQuality(FMath::Max(1,Profile));
         S->SetAntiAliasingQuality(Profile);S->SetVSyncEnabled(Vsync!=0);
-        S->SetFrameRateLimit(float(Caps[Cap]));S->SetResolutionScaleValueEx(float(FMath::Min(100,Screen)));
+        const bool Offscreen=FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
+        const float Limit=Offscreen?30.f:float(Caps[Cap]);
+        S->SetFrameRateLimit(Limit);S->SetResolutionScaleValueEx(float(FMath::Min(100,Screen)));
         S->ApplyNonResolutionSettings();
-        if(Display && !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))){
+        if(Display && !FParse::Param(DrivHub::Args(),TEXT("RenderOffscreen"))){
             if(Resolution)S->SetScreenResolution(Sizes[Resolution]);
             S->SetFullscreenMode(Fullscreen?EWindowMode::WindowedFullscreen:EWindowMode::Windowed);
             S->ApplyResolutionSettings(false);
@@ -106,6 +117,7 @@ FString Settings::Value(int I)const{
     const int K=Starts[Tab]+I;
     const Option& O=Options[K];
     const int V=this->*O.Member;
+    if(K==0 && TimeMode==2)return FString::Printf(TEXT("%02d:%02d"),LocalMinutes/60,LocalMinutes%60);
     if(K==0)return Hours[V];if(K==1)return Skies[V];if(K==2)return Clocks[V];
     if(K==3)return FString::FromInt(Times[V])+TEXT("x");
     if(K==4)return Cameras[V];if(K==10 || K>=18)return Profiles[V];
@@ -129,6 +141,7 @@ void Settings::Input(TFunctionRef<bool(const FKey&)> Pressed){
         const int K=Starts[Tab]+Row;const Option& O=Options[K];
         int32& V=this->*O.Member;V+=D*O.Step;
         if(V<O.Min)V=O.Max;else if(V>O.Max)V=O.Min;
+        if(K==0 && TimeMode==2)TimeMode=0;
         if(K==10)Preset(V);
         if(K>=10)Apply(K==11 || K==12);
     }

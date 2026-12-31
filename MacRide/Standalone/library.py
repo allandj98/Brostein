@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -10,11 +11,10 @@ feed, seed, out = map(Path, sys.argv[1:])
 repo = Path(__file__).resolve().parents[2]
 catalog = json.loads((feed / "catalog.json").read_text())
 dependencies = {r["id"]: r["depends"] for r in catalog["routes"]}
+mac_routes = runpy.run_path(str(repo / "MacRide/routes.py"))["mac_routes"]
 routes = [dict(r, depends=dependencies[r["id"]])
-          for r in json.loads((repo / "Ruter/katalog.json").read_text())["routes"]
-          if r["platform"] == "windows"]
-if len(routes) != 19 or len(dependencies) != 19:
-    raise ValueError("Expected the 19 Beta 3 routes")
+          for r in mac_routes(repo / "Ruter/katalog.json")]
+required = {dep for route in routes for dep in route["depends"]}
 objects = out / "objects"
 objects.mkdir(parents=True)
 files = {}
@@ -33,7 +33,11 @@ def add(path, source, expected=None):
 
 
 for item in catalog["packages"]:
-    add(item["path"], feed / item["sha256"], item)
+    if item["id"] in required:
+        add(item["path"], feed / item["sha256"], item)
+        required.remove(item["id"])
+if required:
+    raise ValueError(f"Missing Mac packages: {sorted(required)}")
 for name in ("tryvann.csv", "forest.pcm", "numbers.bgra", "oslo.json", "peloton.drv", "rider.drv"):
     add("Norge/DrivData/" + name, seed / "Content/DrivData" / name)
 for route in routes:

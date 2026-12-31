@@ -141,7 +141,10 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
             const bool Moving=!P.bPausedRide && !P.Traffic.Stopped();
             FString Out=FString::Printf(TEXT("D1|%.3f|%.3f|%d|%.1f|%.1f"),P.Metres,
                 Moving?P.Speed:0.,P.bReturning?-1:1,Moving?P.Rpm:0.,Moving?P.Power:0.);
-            if(bPrivate5A)Out=TEXT("D2|tryvann|")+Out.Mid(3);
+            if(bPrivate5A && P.OnRates()){
+                const int32 SplitMs=P.Rates.RoomClock(Moving && P.bSensorOnly && P.bLive && !P.bDropped && !P.bSensorCheck);
+                Out=TEXT("D3|calperates|")+Out.Mid(3)+FString::Printf(TEXT("|%d"),SplitMs);
+            }else if(bPrivate5A)Out=TEXT("D2|tryvann|")+Out.Mid(3);
             Out.ReplaceCharInline(TEXT(','),TEXT('.'));
             FTCHARToUTF8 Bytes(*Out);
             TSharedRef<FInternetAddr> To=Net->CreateInternetAddr();
@@ -160,11 +163,15 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
             if (Count<6 || Count>=int32(sizeof(Packet)) || From->GetPort()!=Port ||
                 From->ToString(false)!=TEXT("127.0.0.1") || std::memchr(Packet,0,Count)) continue;
             FUTF8ToTCHAR Input(reinterpret_cast<const ANSICHAR*>(Packet),Count);
-            Receive(FString(Input.Length(),Input.Get()),Now,End);
+            const FString FrameText(Input.Length(),Input.Get());
+            if(bPrivate5A && P.OnRates() && FrameText.StartsWith(TEXT("RATES|"))){
+                P.Rates.Read(FrameText.Mid(6),true);continue;
+            }
+            Receive(FrameText,Now,End);
         }
     }
     if (Now-LastRx>(bPrivate5A?1.3:2.) && Gate>=0.) Clear();
-    if (!Connected() && Gate<0.) return;
+    if (!Connected() && Gate<0.){if(P.OnRates())P.Rates.Room.Reset();return;}
     SecondsLeft=Gate==LastRx ? 0 : FMath::Max(1,FMath::CeilToInt32(Gate-Now));
     const double Step=FMath::Clamp(Dt,0.,.10);
     for (FPeer& Other:Peers)

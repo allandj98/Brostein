@@ -38,7 +38,7 @@ def prepare(src, pack):
         path = ROOT / name
         if name.startswith("DRIV-Kongsveien/Content/DrivData/"):
             dest = rides / pack["KONG"] / path.name
-        elif name.startswith("DRIV-Beta/Content/DrivData/") and path.suffix in (".bin", ".csv", ".gz"):
+        elif name.startswith("DRIV-Beta/Content/DrivData/") and path.suffix in (".bin", ".be", ".csv", ".gz"):
             dest = road / path.name.removesuffix(".gz")
         elif name.startswith("DRIV-Beta/Route/HamarSpania/") and name.endswith(".bin.gz"):
             dest = road / path.stem

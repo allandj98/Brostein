@@ -60,7 +60,7 @@ try{
     Send-TestCommand login 000000 -FailExpected
     Send-TestCommand login '123456|1'
     if(!$state.login -or !$state.remember -or $state.name -ne 'Allan'){throw 'Login failed'}
-    if($state.routes.Count -ne 20){throw "Unexpected count $($state.routes.Count) routes"}
+    if($state.routes.Count -ne 23){throw "Unexpected count $($state.routes.Count) routes"}
     foreach($route in $state.routes){if(!$route.profile.Count){throw "Missing profile $($route.id)"}}
     $norway=@($state.routes|Where-Object region -eq 'Norge')
     if($norway.Count -ne 17 -or 'enebakk' -notin $norway.id -or 'dawn-patrol' -notin $norway.id -or 'maridalen' -notin $norway.id -or 'ring3' -notin $norway.id -or 'sorkedalen' -notin $norway.id -or 'kopparen' -notin $norway.id -or 'Oslo' -in $state.routes.region){throw 'Invalid Norway route list'}
@@ -139,14 +139,14 @@ try{
         if($name -eq 'oslo-free'){continue}
         if($InProcess){
             Send-TestCommand ride $name
-            $world=switch($name){ {$_ -in 'tryvann','lysebotn-opp','lysebotn-sirdal','sirdal-lysebotn','ghettodromen','kopparen','sorkedalen','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-3-kings','oslo-spesial','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta'}{'DRIV-Beta'} kongsveien{'DRIV-Kongsveien'} default{throw "Unknown course $name"}}
+            $world=switch($name){ {$_ -in 'tryvann','lysebotn-opp','lysebotn-sirdal','sirdal-lysebotn','ghettodromen','kopparen','sorkedalen','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-3-kings','oslo-spesial','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','rvvblue','rvvyellow','rvvred'}{'DRIV-Beta'} kongsveien{'DRIV-Kongsveien'} default{throw "Unknown course $name"}}
             $key=Get-Content "$qa\last-session.txt" -Raw
             if($state.world -ne $world -or $state.gamePid -ne $PID -or $state.preview -or $state.playing -or
                !$state.rideArgs.Contains($key) -or $state.rideArgs -notmatch '-DrivAutoStart' -or
                $state.rideArgs -notmatch '-DrivManualWatts=251' -or $state.rideArgs -notmatch '-DrivBikeKg='){
                 throw "Incorrect ride request $name"
             }
-            if($name -in 'lysebotn-sirdal','sirdal-lysebotn','lysebotn-opp','ghettodromen','kopparen','sorkedalen','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-3-kings','oslo-spesial','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta'){
+            if($name -in 'lysebotn-sirdal','sirdal-lysebotn','lysebotn-opp','ghettodromen','kopparen','sorkedalen','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-3-kings','oslo-spesial','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','rvvblue','rvvyellow','rvvred'){
                 if(!$state.rideArgs.Contains("-DrivNorge=$name ")){throw "Missing course selection $name"}
             }
             [IO.File]::WriteAllText($key+'.ready','ready',$utf)

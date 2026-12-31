@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.4.3.0")]
+[assembly: AssemblyVersion("0.4.6.1")]
 [assembly: AssemblyProduct("DRIV")]
 [assembly: AssemblyTitle("DRIV Launcher")]
 static class Program {
@@ -15,19 +15,24 @@ static class Program {
     internal static bool qa;
     internal static string Route(Store s){
         string route=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")??Value("--route");
-        string[] keys={"Sorkedalen","Enebakk","Maridalen","DawnPatrol","Ring3","Oslo3Kings","OsloSpesial","HamarGasbu","HamarTangen","TorroxFrigiliana","TorroxCompeta","TorroxGranVuelta"};
-        string[] ids={"sorkedalen","enebakk","maridalen","dawn-patrol","ring3","oslo-3-kings","oslo-spesial","hamar-gasbu","hamar-tangen","torrox-frigiliana","torrox-competa","torrox-gran-vuelta"};
+        string[] keys={"Sorkedalen","Enebakk","Maridalen","DawnPatrol","Ring3","Oslo3Kings","OsloSpesial","HamarGasbu","HamarTangen","TorroxFrigiliana","TorroxCompeta","TorroxGranVuelta","RvvBlue","RvvYellow","RvvRed","CalpeCosta","CalpeVall","CalpeRates"};
+        string[] ids={"sorkedalen","enebakk","maridalen","dawn-patrol","ring3","oslo-3-kings","oslo-spesial","hamar-gasbu","hamar-tangen","torrox-frigiliana","torrox-competa","torrox-gran-vuelta","rvvblue","rvvyellow","rvvred","calpecosta","calpevall","calperates"};
         for(int i=0;i<keys.Length;i++)if(Arg("-Driv"+keys[i])!="")route=ids[i];
         return s.current.Find(route)!=null?route:s.current.Find(s.prefs.last)!=null?s.prefs.last:s.current.routes.First().id;
+    }
+    internal static bool StreamForLaunch(Store store,string route){
+        return Arg("--offline")=="" && Arg("--full")=="" &&
+            (Arg("--stream")!="" || (!qa && store.DefaultStream(route)));
     }
     internal static void Ready(){
         var file=Environment.GetEnvironmentVariable("DRIV_READY_FILE");
         if(!String.IsNullOrEmpty(file))File.WriteAllText(file,"ready");
     }
-    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action started){
+    internal static bool Preview {get{return qa && Arg("-RenderOffscreen")!="" && Arg("--gate-test")!="";}}
+    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action<int> started,string ticket=null,string mode=null){
         var cat=s.Prepare(id,stream,pin);
         string exe=Path.Combine(s.slot,@"Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe");
-        string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -preferNvidia -windowed -ResX=1440 -ResY=810 -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
+        string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -d3d11 -preferAMD -gpupreference=1 -windowed -ResX=1600 -ResY=900 -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
         bool test=Arg("-RenderOffscreen")!="";
         if(!test || Value("--select")!="")flags+=" -DrivSelect="+id;
         if(quick)flags+=" -DrivQuick";
@@ -38,6 +43,13 @@ static class Program {
         }
         foreach(string f in args)if(System.Text.RegularExpressions.Regex.IsMatch(f,@"^-(ResX|ResY)=[0-9]{3,4}$"))flags+=" "+f;
         var info=new ProcessStartInfo(exe,flags){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)};
+        info.EnvironmentVariables.Remove("DRIV_LAUNCH_MODE");
+        info.EnvironmentVariables.Remove("DRIV_MENU_TICKET");
+        if(ticket!=null && (mode=="profile" || mode=="guest")){
+            info.EnvironmentVariables["DRIV_MENU_TICKET"]=ticket;
+            info.EnvironmentVariables["DRIV_LAUNCH_MODE"]=mode;
+        }
+        info.EnvironmentVariables["DRIV_ROUTE_ORDER"]=s.prefs.routeOrder;
         info.EnvironmentVariables["DRIV_ACTIVE_ROUTES"]=s.MountRide(cat,id,stream);
         info.EnvironmentVariables["DRIV_STREAM_SIGNAL"]=stream?s.signal:"";
         info.EnvironmentVariables.Remove("DRIV_READY_FILE");
@@ -48,7 +60,7 @@ static class Program {
                 try{
                 s.Trace("game\t"+game.Id);
                 s.prefs.last=id;s.Save();
-                if(started!=null)started();
+                if(started!=null)started(game.Id);
                 s.Ride(game,cat,id,stream);
                 if(game.ExitCode!=0 && startedAt.Elapsed.TotalSeconds<18)FailedStart();
                 return game.ExitCode;
@@ -77,9 +89,8 @@ static class Program {
                 store.Unmount();
                 string route=Route(store);
                 if(Arg("--check")!=""){Ready();return 0;}
-                bool auto=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null || Arg("-RenderOffscreen")!="" || Arg("--play")!="" || Arg("--pin-only")!="" || Arg("--fetch-only")!="" ||
-                    (store.prefs.direct && Arg("--menu")=="" && (Control.ModifierKeys&Keys.Shift)==0);
-                if(auto){
+                bool auto=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null || Arg("-RenderOffscreen")!="" || Arg("--play")!="" || Arg("--pin-only")!="" || Arg("--fetch-only")!="";
+                if(auto && !Preview){
                     Ready();
                     try{store.RefreshForLaunch();}catch(Exception err){store.Trace("catalog\t"+err.Message);}
                     if(Arg("--all")!="")foreach(var card in store.current.routes)store.Prepare(card.id,false,true);
@@ -88,13 +99,14 @@ static class Program {
                         store.Prepare(route,false,Arg("--pin-only")!="",Arg("--repair-route")!="");return 0;
                     }
                     if(!qa)DrivCloud.Sync();
-                    bool offline=Arg("--offline")!="";
-                    bool stream=!offline && (Arg("--stream")!="" || (!qa && Arg("--full")=="" && store.DefaultStream(route)));
-                    int code=Play(store,route,stream,offline,Arg("--quick")!=""||store.prefs.direct,null);
+                    int code=Play(store,route,StreamForLaunch(store,route),Arg("--offline")!="",Arg("--quick")!=""||store.prefs.direct,null);
                     if(!qa)DrivCloud.Sync();
                     return code;
                 }
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                // Choose the first sorted ride for a fresh menu only. Preserve quick start and deep links.
+                if(String.IsNullOrEmpty(store.prefs.last) && Value("--route")=="" && Arg("-Driv")=="" && !Preview)
+                    route=Window.Ordered(store.current.routes,"",store.prefs.routeOrder).First().id;
                 Application.Run(new Window(store,route));
                 return 0;
             }

@@ -2,6 +2,9 @@
 #include "CoreMinimal.h"
 
 class ADrivPawn;
+class AActor;
+class USceneComponent;
+class UCameraComponent;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class USkyAtmosphereComponent;
@@ -18,6 +21,7 @@ struct FU3Scene
     TWeakObjectPtr<UExponentialHeightFogComponent> Mist;
     TWeakObjectPtr<UMaterialInstanceDynamic> Cloud;
     TWeakObjectPtr<USpotLightComponent> Lamp;
+    TWeakObjectPtr<UProceduralMeshComponent> Stars;
     TWeakObjectPtr<UPointLightComponent> Tail;
     struct Bounce { TWeakObjectPtr<UPointLightComponent> Light; float DayLux; };
     TArray<Bounce> PortraitLights;
@@ -40,6 +44,8 @@ struct FU3Scene
     int32 WaterLevel=0,Scan=0;
     double NextWet=0.;
     void Begin(ADrivPawn& P);
+    void PrepareSky(AActor& Owner,USceneComponent* Anchor);
+    void Illuminate(UCameraComponent& View,double Time,ADrivPawn* Ride=nullptr);
     void Light(ADrivPawn& P);
     void Paving(ADrivPawn& P,float Wet);
     void Camera(ADrivPawn& P,const FVector& Base,const FVector& Heading,FVector& Rig,FVector& Aim,double& Field);

@@ -11,7 +11,11 @@ static class StorageTests {
         Action<string> mode=x=>File.WriteAllText(control,x);
         try{
             mode("on");var s=new Store(slot,home);s.Refresh();
-            Require(s.current.routes.Length==19,"catalog");
+            Require(s.current.routes.Length==25,"catalog");
+            foreach(var loop in new[]{"rvvblue","rvvyellow","rvvred","calpecosta","calpevall","calperates"}){
+                var card=s.current.Find(loop);
+                Require(card!=null && card.step==0 && s.current.Parts(card).All(f=>File.Exists(Path.Combine(slot,"Seed",f.sha256))),loop+" included offline");
+            }
             bool low=false;try{Store.CheckFree(4100,5500);}catch(IOException){low=true;}Require(low,"low disk");
             s.Reset();s.Prepare("ghettodromen",false,false);Require(s.local>0 && s.downloaded==0,"offline starter");
             mode("bad");bool bad=false;try{s.Prepare("tryvann",false,false,true);}catch(InvalidDataException){bad=true;}

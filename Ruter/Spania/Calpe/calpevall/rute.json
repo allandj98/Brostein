@@ -1,0 +1,12 @@
+{
+  "id": "calpevall",
+  "description": "Fra Calpe ved Middelhavet inn i Vall de Pop. Følg veien gjennom landsbyer og videre langs de grønne fjellsidene.",
+  "course": "DRIV-Beta/Content/DrivData/calpevall.csv",
+  "sources": {
+    "Landskap": "DRIV-Beta/Content/DrivData/calpevall.bin",
+    "Vegetasjon": "DRIV-Beta/Content/DrivData/calpevall-green.bin",
+    "Bygninger og terreng": "DRIV-Beta/Content/DrivData",
+    "Skilt": "DRIV-Beta/Source/DrivOslo/CalpeSigns.inl",
+    "Sykkellag": "DRIV-Beta/Source/DrivOslo/CalpeCamp.inl"
+  }
+}

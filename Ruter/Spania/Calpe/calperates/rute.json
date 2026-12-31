@@ -1,0 +1,13 @@
+{
+  "id": "calperates",
+  "description": "Fra Calpe til Coll de Rates og tilbake. Den tidtatte stigningen begynner etter 29,726 km og er 6,5 km lang.",
+  "course": "DRIV-Beta/Content/DrivData/calperates.csv",
+  "sources": {
+    "Landskap": "DRIV-Beta/Content/DrivData/calperates.bin",
+    "Vegetasjon": "DRIV-Beta/Content/DrivData/calperates-green.bin",
+    "Bygninger og terreng": "DRIV-Beta/Content/DrivData",
+    "Skilt": "DRIV-Beta/Source/DrivOslo/CalpeSigns.inl",
+    "Sykkellag": "DRIV-Beta/Source/DrivOslo/CalpeCamp.inl",
+    "Tidtaking": "DRIV-Beta/Source/DrivOslo/CalpeRates.h"
+  }
+}

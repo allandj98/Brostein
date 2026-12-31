@@ -26,7 +26,7 @@ if(U3::Get().Open){
         }
     }
     if(S.Tab==0){
-        const TCHAR* Hint=S.TimeMode==2?TEXT("Klokka følger lokal tid i Norge og på det spanske fastlandet."):
+        const TCHAR* Hint=S.TimeMode==2?TEXT("Lyset følger dato og sted. Endre tid på døgnet for fast lys."):
             S.TimeMode==1?TEXT("Lyset følger tiden du har syklet. Klokka stopper ved pause."):
             TEXT("Lyset holder seg stabilt gjennom hele turen.");
         Label(Left+43,Top+380,Hint,Gold,16,660);

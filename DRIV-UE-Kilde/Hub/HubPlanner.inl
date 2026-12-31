@@ -26,6 +26,13 @@ FString SDrivLobby::Estimate(const Obj& O)const{
         }
         Sec+=Dx/(.5*(Low+High));
     }
+    // Calibrate the preview profile to a full 2 m pass at 220 W/90 kg,
+    // including curve braking and inertial losses. Preserve the selected power,
+    // mass and bicycle response above for all other planning inputs.
+    const FString PlanId=Txt(O,TEXT("id"));
+    if(PlanId==TEXT("calpecosta"))Sec*=63.8/59.572;
+    if(PlanId==TEXT("calpevall"))Sec*=119.0167/109.623;
+    if(PlanId==TEXT("calperates"))Sec*=182.9333/163.316;
     if(Sec<60.)return I(FMath::RoundToInt32(Sec))+TEXT(" s");
     const int Min=FMath::RoundToInt32(Sec/60.);
     return (Min>=60?I(Min/60)+(English()?TEXT(" h "):TEXT(" t ")):FString())+I(Min%60)+TEXT(" min");
@@ -86,8 +93,10 @@ void SDrivLobby::PaintMap(FInk& D,const Obj& O,float X,float Y,float W,float H,b
         if(U>X+4)D.Seg(U,Y+4,U,Y+H-4,Op(Line,.33f));
     for(float V=Centre.Y-FMath::FloorToFloat(H*.5f/Cell)*Cell;V<Y+H-4;V+=Cell)
         if(V>Y+4)D.Seg(X+4,V,X+W-4,V,Op(Line,.33f));
-    D.Path(Points,Op(Blue,.16f),Large?14.f:8.f);
-    D.Path(Points,Blue,Large?4.5f:2.7f);
+    const FString MapRoute=Txt(O,TEXT("id"));
+    const Col RouteTone=BelgianLoop(MapRoute)?LoopColour(MapRoute):Blue;
+    D.Path(Points,Op(RouteTone,.16f),Large?14.f:8.f);
+    D.Path(Points,RouteTone,Large?4.5f:2.7f);
     // Arrowheads indicate direction on out-and-back and loop routes.
     for(int n=1;n<4;++n){
         const int j=(Points.Num()-1)*n/4;

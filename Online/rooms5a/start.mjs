@@ -28,9 +28,10 @@ try {
     const mode=await ask('Velg 1–4');
     if(!['1','2','3','4'].includes(mode))throw Error('Ukjent valg.');
     const create=mode==='1'||mode==='3', lan=mode==='3'||mode==='4';
-    const course=await ask('1   Tryvann     2   Kongsveien');
-    if(!['1','2'].includes(course))throw Error('Ukjent rute.');
-    const route=course==='1'?'tryvann':'kongsveien';
+    const course=await ask('1   Tryvann     2   Kongsveien     3   Calpe / Coll de Rates');
+    if(!['1','2','3'].includes(course))throw Error('Ukjent rute.');
+    const route=course==='1'?'tryvann':course==='2'?'kongsveien':'calperates';
+    if(course==='3')console.log('Rommet viser beste tid per deltaker til verten lukker rommet. Logg inn og bruk rulle uten pause i bakken.');
     const name=await ask('Visningsnavn');
     if(!validName(name))throw Error('Skriv et navn på 1–18 tegn.');
     const host=lan ? await ask('Privat IPv4-adresse til verten') : local;
@@ -48,7 +49,7 @@ try {
     link=await openBridge({route,code,host,ca,name,udp:0,onStatus:console.log});
     const env={...process.env,DRIV_5A_ROUTE:route,DRIV_5A_UDP:String(link.udp)};
     delete env.DRIV_ROOM_CODE;
-    console.log('Velg '+(course==='1'?'Tryvann':'Kongsveien')+' som egen rute i DRIV. La dette vinduet stå åpent.');
+    console.log('Velg '+(course==='1'?'Tryvann':course==='2'?'Kongsveien':'Calpe / Coll de Rates')+' som egen rute i DRIV. La dette vinduet stå åpent.');
     rl.close();
     const child=spawn(game,[],{cwd:dir,env,stdio:'ignore'});
     const [exit]=await once(child,'exit');

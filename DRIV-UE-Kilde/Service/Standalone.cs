@@ -163,8 +163,26 @@ partial class Driv {
             foreach(string child in Directory.EnumerateFileSystemEntries(dir))NoLink(child);
         }
         Activate();
+        // A first local login in the launcher and one in the hub must use
+        // the same rider defaults. Never replace an existing rider's data.
+        if(!guest && passwordProfile!=null && id.profile==passwordProfile.profile &&
+           !File.Exists(Path.Combine(dir,"rytter.txt"))){
+            rider.Kg=passwordProfile.kg;
+            rider.Kit[8]=passwordProfile.cm;
+            Save();
+        }
     }
     void RestoreLocalProfile(){
+        // Only a guest can be selected by the launch flag. A profile launch
+        // must pass the same Windows-protected session check as a direct boot.
+        string mode=Environment.GetEnvironmentVariable("DRIV_LAUNCH_MODE");
+        if(mode=="guest"){
+            try{
+                LockProfiles();
+                OpenLocalProfile(null,false);
+            }catch(Exception ex){ReleaseLocalProfile();Error(ex.Message);}
+            return;
+        }
         if(!File.Exists(Remembered))return;
         try{
             LockProfiles();
@@ -174,7 +192,7 @@ partial class Driv {
                 byte[] plain=ProtectedData.Unprotect(Convert.FromBase64String(value),Purpose,DataProtectionScope.CurrentUser);
                 OpenLocalProfile(Verified(dutf.GetString(plain)),true);
             }catch(Exception){
-                File.Delete(Remembered);
+                if(mode!="profile")File.Delete(Remembered);
                 throw new InvalidDataException("Kunne ikke åpne lagret profil. Bruk en ny kode.");
             }
         }catch(Exception ex){ReleaseLocalProfile();Error(ex.Message);}
@@ -186,7 +204,6 @@ partial class Driv {
             LockProfiles();
             if(action=="guest"){
                 if(value.Length!=0)throw new InvalidDataException("Ugyldig gjestekommando.");
-                File.Delete(Remembered);
                 OpenLocalProfile(null,false);
             }else{
                 Identity id;
@@ -202,11 +219,6 @@ partial class Driv {
                 }
                 File.Delete(Remembered);
                 OpenLocalProfile(id,keep);
-                if(action=="localLogin" && !File.Exists(Path.Combine(dir,"rytter.txt"))){
-                    rider.Kg=passwordProfile.kg;
-                    rider.Kit[8]=passwordProfile.cm;
-                    Save();
-                }
                 if(remember){
                     byte[] encrypted=ProtectedData.Protect(dutf.GetBytes(json.Serialize(id)),Purpose,DataProtectionScope.CurrentUser);
                     WriteDiaryFile(Remembered,Convert.ToBase64String(encrypted));
@@ -216,7 +228,7 @@ partial class Driv {
     }
     void LogoutLocal(){
         try{
-            File.Delete(Remembered);
+            if(!guest)File.Delete(Remembered);
             Save();
         }finally{
             try{DisconnectAll();}finally{ReleaseLocalProfile();}

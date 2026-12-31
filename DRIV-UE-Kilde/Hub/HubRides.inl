@@ -17,10 +17,10 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     const bool Track=Route==TEXT("ghettodromen"),IsKopparen=Route==TEXT("kopparen");
     const bool Free=Yes(O,TEXT("free"));
     D.Button(652,117,254,46,Txt(Data,TEXT("equipmentName")),TEXT("bikes"),2,17);
-    if(CanChooseSurface(Route)){
+    if(!List.IsEmpty() && CanChooseSurface(Route)){
         D.Button(914,117,87,46,TEXT("Asfalt"),TEXT("surface:paved"),Gravel?0:1,16);
         D.Button(1008,117,78,46,TEXT("Grus"),TEXT("surface:gravel"),Gravel?1:0,16);
-    }else D.Label(1000,140,Track?TEXT("Trebane"):IsKopparen?TEXT("Asfalt + grus"):TEXT("Asfalt"),17,Muted,1,168,1);
+    }else if(!List.IsEmpty())D.Label(1000,140,Track?TEXT("Trebane"):IsKopparen?TEXT("Asfalt + grus"):BelgianLoop(Route)?TEXT("Asfalt + brostein"):TEXT("Asfalt"),17,Muted,1,168,1);
     const FString Source=CanRide(Data)?(Yes(Data,TEXT("live"))?FString(TEXT("Bluetooth")):I(int(Num(Data,TEXT("watts"))))+TEXT(" W")):
         (En?FString(TEXT("Power source")):FString(TEXT("Syklemodus")));
     D.RawButton(IsOslo()?1238:1096,117,IsOslo()?150:292,46,Source,TEXT("home"),0,17);
@@ -28,12 +28,14 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     auto Country=[&](float X,float Width,const FString& Name){
         D.RawButton(X,196,Width,42,Translate(Name),TEXT("region:")+Name,Collection.IsEmpty()&&Region==Name?1:0,16);
     };
-    Country(68,113,TEXT("Norge"));
-    Country(189,113,TEXT("Spania"));
-    D.RawButton(310,196,144,42,En?TEXT("Favorites"):TEXT("Favoritter"),TEXT("filter:favorites"),Collection==TEXT("favorites")?1:0,16);
-    D.RawButton(462,196,153,42,En?TEXT("Recent"):TEXT("Nylig kjørt"),TEXT("filter:recent"),Collection==TEXT("recent")?1:0,16);
+    Country(68,91,TEXT("Norge"));
+    Country(165,91,TEXT("Belgia"));
+    Country(262,91,TEXT("Spania"));
+    D.RawButton(359,196,120,42,En?TEXT("Favorites"):TEXT("Favoritter"),TEXT("filter:favorites"),Collection==TEXT("favorites")?1:0,16);
+    D.RawButton(485,196,130,42,En?TEXT("Recent"):TEXT("Nylig kjørt"),TEXT("filter:recent"),Collection==TEXT("recent")?1:0,16);
+    const auto& Order=DisplayOrder();
     auto SortButton=[&](float X,float Width,const TCHAR* Key,const TCHAR* Title){
-        const bool Active=RouteSort==Key;
+        const bool Active=Order.Key==Key;
         const bool Hover=D.Hit(X,246,Width,34,FString(TEXT("sort:"))+Key);
         const Col Tone=Active||Hover?Blue:Muted;
         if(Active||Hover)D.Box(X,246,Width,34,Op(Blue,.09f),7);
@@ -42,10 +44,10 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         auto Chevron=[&](float Y,float Dir){
             D.Path({{C-4,Y-Dir*2.f},{C,Y+Dir*2.f},{C+4,Y-Dir*2.f}},Tone,1.8f);
         };
-        if(Active)Chevron(263,(RouteSort==TEXT("done"))!=ReverseSort?1.f:-1.f);
+        if(Active)Chevron(263,Order.Descending?1.f:-1.f);
         else{Chevron(260,-1.f);Chevron(266,1.f);}
     };
-    D.RawLabel(96,263,En?TEXT("ROUTE"):TEXT("RUTE"),14,Muted,1);
+    SortButton(76,85,TEXT("title"),En?TEXT("ROUTE"):TEXT("RUTE"));
     SortButton(322,95,TEXT("length"),En?TEXT("LENGTH"):TEXT("LENGDE"));
     SortButton(419,96,TEXT("ascent"),En?TEXT("ASCENT"):TEXT("STIGNING"));
     SortButton(519,95,TEXT("done"),En?TEXT("DONE"):TEXT("FULLFØRT"));
@@ -58,13 +60,19 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         D.Button(281,123,43,36,TEXT("+"),TEXT("scroll:")+I(Limit));
     }
     if(!List.Num()){
+        if(Collection.IsEmpty()){
+            D.RawLabel(341,449,Translate(Region),26,Paper,1,510,1);
+            D.RawLabel(341,495,En?TEXT("No routes available yet."):TEXT("Ingen tilgjengelige ruter ennå."),18,Muted,0,510,1);
+            return;
+        }
         const bool Saved=Collection==TEXT("favorites");
         DrawFavorite(D,341,431,24,Saved?Gold:Blue,false);
         D.RawLabel(341,491,Saved?(En?TEXT("No favorites yet"):TEXT("Ingen favoritter ennå")):
             (En?TEXT("No recent rides"):TEXT("Ingen nylige turer")),24,Paper,1,510,1);
         D.RawLabel(341,532,Saved?(En?TEXT("Select the star beside a route."):TEXT("Trykk på stjernen ved en rute.")):
             (En?TEXT("Your saved rides appear here."):TEXT("Lagrede turer dukker opp her.")),17,Muted,0,510,1);
-        D.RawButton(220,586,242,48,En?TEXT("Explore routes"):TEXT("Se ruter"),TEXT("region:")+Region,2,17);
+        D.RawButton(220,586,242,48,En?TEXT("Explore routes"):TEXT("Se ruter"),TEXT("region:")+Txt(O,TEXT("region")),2,17);
+        return;
     }
     for(int j=0;j<Limit && List.IsValidIndex(Offset+j);++j){
         const Obj Item=List[Offset+j];
@@ -81,12 +89,14 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         if(Pick)D.Box(67,Y+3,3,H-6,Blue,2);
         const bool StarHover=D.Hit(72,Center-12,22,24,TEXT("favorite:")+Id);
         DrawFavorite(D,83,Center,8,Saved||StarHover?Gold:Op(Muted,.62f),Saved);
-        D.Label(100,Center,Txt(Item,TEXT("title")),Cards?18:16,Pick?Blue:Paper,1,227);
+        const bool Ronde=BelgianLoop(Id);
+        if(Ronde)D.Box(102,Center-5,10,10,LoopColour(Id),5);
+        D.Label(Ronde?120:100,Center,Txt(Item,TEXT("title")),Cards?18:16,Pick?Blue:Paper,1,Ronde?200:227);
         D.Label(398,Center,Id==TEXT("ghettodromen")?TEXT("250 m"):Txt(Item,TEXT("km"))+TEXT(" km"),16,Paper,1,70,2);
         D.RawLabel(493,Center,I(int(Num(Item,TEXT("ascent"))))+TEXT(" m"),15,Pick?Blue:Muted,1,80,2);
         if(Done)D.TickMark(561,Center,Mint);
         else D.Seg(557,Center,565,Center,Op(Muted,.5f));
-        if(Cards)D.Graph(87,Y+40,506,H-53,Items(Item,TEXT("profile")),Pick?Blue:Muted);
+        if(Cards)D.Graph(87,Y+40,506,H-53,Items(Item,TEXT("profile")),Ronde?LoopColour(Id):Pick?Blue:Muted);
     }
     D.Block(652,181,736,563,.97f);
     if(IsOslo()){
@@ -130,7 +140,10 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
             return;
         }
     }
-    D.Label(679,216,Txt(O,TEXT("title")),30,Paper,2,449);
+    if(BelgianLoop(Route)){
+        D.Box(680,201,5,30,LoopColour(Route),2);
+        D.RawLabel(698,216,TEXT("Ronde van Vlaanderen   /   ")+Txt(O,TEXT("title")),24,Paper,2,466);
+    }else D.Label(679,216,Txt(O,TEXT("title")),30,Paper,2,449);
     const bool Starred=Favorites.Contains(Route);
     const bool Highlight=D.Hit(1183,196,176,40,TEXT("favorite"));
     D.Box(1183,196,176,40,Highlight?Line:Starred?Op(Gold,.13f):Panel,11);
@@ -166,7 +179,7 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
     D.RawLabel(1338,534,I(PlanningWatts())+TEXT(" W   /   ")+Decimal(FCString::Atod(*Txt(Data,TEXT("kg"))))+TEXT(" kg"),17,Paper,1,160,2);
     D.Arrow(1349,534,Blue,1,4);
     if(!Free){
-        D.Graph(680,575,679,53,Items(O,TEXT("profile")),Blue);
+        D.Graph(680,575,679,53,Items(O,TEXT("profile")),BelgianLoop(Route)?LoopColour(Route):Blue);
         const float Scale=679.f/FMath::Max(1.f,float(Num(O,TEXT("length"))));
         auto MarkPeak=[&](float Metres){
             const float X=680+Scale*Metres;
@@ -180,6 +193,9 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         if(Route==TEXT("maridalen"))MarkPeak(8476);
         if(Route==TEXT("hamar-gasbu"))MarkPeak(14812);
         if(Route==TEXT("hamar-tangen")){MarkPeak(14894);MarkPeak(62064);}
+        if(Route==TEXT("calperates")){MarkPeak(36226);D.Seg(680+29726*Scale,628,680+36226*Scale,628,Gold,3);}
+        if(Route==TEXT("calpevall"))MarkPeak(45442);
+        if(Route==TEXT("calpecosta"))MarkPeak(17384);
         if(Route==TEXT("torrox-frigiliana"))MarkPeak(18620);
         if(Route==TEXT("torrox-competa"))MarkPeak(29462);
         if(Route==TEXT("torrox-gran-vuelta")){MarkPeak(18620);MarkPeak(39230);}
@@ -187,9 +203,11 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         if(Route==TEXT("ring3"))D.Seg(680+5020*Scale,628,680+11568*Scale,628,Gold,3);
         if(IsKopparen)D.Seg(680+4666*Scale,628,1359,628,Gold,3);
     }
-    if(Route==TEXT("enebakk"))
+    if(BelgianLoop(Route))
+        D.RawLabel(681,645,TEXT("Routen   /   Toerisme Oost-Vlaanderen     ·     © OpenStreetMap contributors / ODbL"),13,Muted,0,679);
+    else if(Route==TEXT("enebakk"))
         D.RawLabel(681,645,TEXT("IK Hero   /   Enebakk Rundt     ·     © OpenStreetMap-bidragsytere / ODbL"),13,Muted,0,679);
-    else if(Route.StartsWith(TEXT("torrox-")))
+    else if(Route.StartsWith(TEXT("torrox-")) || Route.StartsWith(TEXT("calpe")))
         D.RawLabel(681,645,TEXT("© OpenStreetMap contributors · ODbL   /   Copernicus DEM GLO-30 · EU, ESA"),13,Muted,0,679);
     else if(Route==TEXT("hamar-gasbu"))
         D.RawLabel(681,645,TEXT("© OpenStreetMap contributors / ODbL   ·   © Kartverket   ·   Strava 2246840"),13,Muted,0,679);

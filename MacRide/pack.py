@@ -3,15 +3,15 @@ from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import json
+import runpy
 import sys
 
 project, out = (Path(arg).resolve() for arg in sys.argv[1:])
 if project.name != "DRIV-Mac" or not project.is_dir() or out.is_relative_to(project):
     raise ValueError("Use a fresh DRIV-Mac project and a separate output directory")
 catalog = Path(__file__).resolve().parents[1] / "Ruter/katalog.json"
-ids = sorted(r["id"] for r in json.loads(catalog.read_bytes())["routes"] if r["platform"] == "windows")
-if len(ids) != 19 or len(set(ids)) != 19:
-    raise RuntimeError("Unexpected route set")
+mac_routes = runpy.run_path(str(Path(__file__).with_name("routes.py")))["mac_routes"]
+ids = sorted(r["id"] for r in mac_routes(catalog))
 out.mkdir(exist_ok=True, parents=True)
 archive = out / "DRIV-Mac-Project.zip"
 files = {}

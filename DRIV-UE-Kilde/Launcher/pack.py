@@ -9,14 +9,16 @@ from split_hamar import split
 RIDE = Path('Worlds/DRIV-Beta/DrivOslo/Content/Rides')
 ROAD = 'Norge/DrivData/'
 KONG = 'DRIV-Kongsveien/DrivData/'
-TITLES = {
+FLANDERS = {'rvvblue':'Blue Loop','rvvyellow':'Yellow Loop','rvvred':'Red Loop'}
+CALPE = {'calpecosta':'Calpe · La Fustera','calpevall':'Calpe · Vall de Pop','calperates':'Calpe · Coll de Rates'}
+TITLES = {**CALPE,
  'ghettodromen':'Ghettodromen','tryvann':'Tryvann','kongsveien':'Kongsveien',
  'hamar-gasbu':'Gåsbubakken','hamar-tangen':'Tangenrunden','torrox-frigiliana':'Nerja og Frigiliana',
  'torrox-competa':'Algarrobo og Cómpeta','torrox-gran-vuelta':'Gran Vuelta',
  'sorkedalen':'Sørkedalen – Tryvann','maridalen':'Maridalen','ring3':'Gressbanen – Maridalen',
  'oslo-3-kings':'Oslo 3 kings','oslo-spesial':'Oslo spesial','dawn-patrol':'Oslo Dawn Patrol',
  'enebakk':'Enebakk Rundt','kopparen':'Kopparen','lysebotn-opp':'Lysebotn Opp',
- 'lysebotn-sirdal':'Lysebotn – Sirdal','sirdal-lysebotn':'Sirdal – Lysebotn'
+ 'lysebotn-sirdal':'Lysebotn – Sirdal','sirdal-lysebotn':'Sirdal – Lysebotn', **FLANDERS
 }
 
 def geometry(route,service):
@@ -39,7 +41,8 @@ def geometry(route,service):
     line=[]
     for i in range(180):
         x,y,z=pts[round((len(pts)-1)*i/179)]
-        if route.startswith(('torrox-','hamar-')):x,y=y,x
+        if route in CALPE or route.startswith(('torrox-','hamar-')):x,y=y,x
+        if route in FLANDERS:y=-y
         line.append([round(x),round(y),round(z,1)])
     return dict(km=.25 if route=='ghettodromen' else (len(pts)-1)*.002,ascent=gain,line=line)
 
@@ -82,6 +85,12 @@ def build(src,out,feed,temp,sequence):
             for f in sorted((rides/KONG).iterdir()): files.append(asset(KONG+f.name))
         elif 'lysebotn' in route:
             region='Sirdal';atlas('lyse');road('lysebotn')
+        elif route in CALPE:
+            region='Calpe'; road(route); atlas('calpe')
+            model('calpe-relief.bin',route+'.bin',route+'-places.bin',route+'-green.bin')
+        elif route in FLANDERS:
+            region='Vlaanderen';road(route);model(route+'.be')
+            if (rides/'Maps/belgia.dmap').is_file():atlas('belgia')
         elif route=='kopparen':
             region='Fosen';atlas('kopparen');road(route);model('kopparen-land.bin')
         elif route.startswith(('torrox-','hamar-')):
@@ -106,18 +115,19 @@ def build(src,out,feed,temp,sequence):
             elif route!='tryvann':
                 road(route+'-scene')
                 if route=='enebakk':road('enebakk-roadside','enebakk-stops')
-        if route=='ghettodromen':
+        if route=='ghettodromen' or route in FLANDERS or route in CALPE:
             for pkg in entries.values():
+                if pkg['id'] not in files:continue
                 shutil.copyfile(feed/pkg['sha256'],out/'Seed'/pkg['sha256'])
-        obj=dict(id=route,title=title,country='Spania' if region=='Torrox' else 'Norge',
+        obj=dict(id=route,title=title,country='Belgia' if route in FLANDERS else 'Spania' if region in ('Torrox','Calpe') else 'Norge',
                  region=region,depends=files,step=step,updated=str(date.today()),**geometry(route,src/'Service'))
         routes.append(obj)
         print(route, obj['km'], obj['ascent'], len(files))
-    meta=dict(schema=1,platform='windows-x64',version='0.4.0.0',sequence=sequence,minGame='0.4.0.0',maxGame='0.4.99.99',
+    meta=dict(schema=1,platform='windows-x64',version='0.4.6.1',sequence=sequence,minGame='0.4.6.1',maxGame='0.4.99.99',
               packages=list(entries.values()),routes=routes)
     (out/'catalog.json').write_text(json.dumps(meta,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     shutil.copyfile(out/'catalog.json',feed/'catalog.json')
-    (out/'Versjon.txt').write_text('DRIV 0.4.0 · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
+    (out/'Versjon.txt').write_text('DRIV 0.4.6.1 · Windows x64 · Unreal Engine 5.9\n',encoding='utf-8')
 
 if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__)

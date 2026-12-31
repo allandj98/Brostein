@@ -13,6 +13,7 @@ $exe=Join-Path $Output 'DRIV-Unreal.exe'
 $relative=Join-Path $base 'Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe'
 if(!$Update -and ((Test-Path $assets) -or (Test-Path $exe))){throw 'Use fresh staging folder or -Update.'}
 if(!(Test-Path "$Service\Service.exe") -or !(Test-Path $Hub)){throw 'Build service and Hub before packaging.'}
+& "$PSScriptRoot\Join-RouteData.ps1"
 foreach($world in 'DRIV-Beta'){
     $from="$Worlds\$world"
     $to="$assets\Worlds\$world"
@@ -28,9 +29,16 @@ foreach($model in 'hamar-arena','hamar-flora','hamar-extra0','hamar-extra1','ham
     $mesh=Join-Path (Split-Path $PSScriptRoot) "DRIV-Beta\Content\DrivData\$model.bin"
     Copy-Item -LiteralPath $mesh -Destination $norway.FullName -Force
 }
-foreach($road in 'hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn','maridalen','maridalen-scene','dawn-patrol','dawn-patrol-scene','enebakk','enebakk-scene','enebakk-roadside','enebakk-stops','oslo-places','tryvann-lots','oslo-free','oslo-free-edges','oslo-free-nodes','oslo-free-scene','ring3','ring3-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
+foreach($road in 'calpecosta','calpevall','calperates','rvvblue','rvvyellow','rvvred','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','lysebotn','kopparen','sorkedalen','sorkedalen-scene','tryvann-tarn','maridalen','maridalen-scene','dawn-patrol','dawn-patrol-scene','enebakk','enebakk-scene','enebakk-roadside','enebakk-stops','oslo-places','tryvann-lots','oslo-free','oslo-free-edges','oslo-free-nodes','oslo-free-scene','ring3','ring3-scene','grefsen','grefsen-scene','ekeberg','ekeberg-scene','oslo-3-kings','oslo-3-kings-retur','oslo-spesial','oslo-spesial-retur'){
     $csv=Join-Path (Split-Path $PSScriptRoot) "DRIV-Beta\Content\DrivData\$road.csv"
     Copy-Item -LiteralPath $csv -Destination $norway.FullName -Force
+    if($road -like 'calpe*'){
+        foreach($ending in '.bin','-green.bin','-places.bin'){
+            Copy-Item (Join-Path (Split-Path $csv) ($road+$ending)) $norway.FullName -Force
+        }
+        if($road -eq 'calpecosta'){Copy-Item (Join-Path (Split-Path $csv) 'calpe-relief.bin') $norway.FullName -Force}
+    }
+    if($road -like 'rvv*'){Copy-Item -LiteralPath ([IO.Path]::ChangeExtension($csv,'.be')) -Destination $norway.FullName -Force}
 }
 Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'DRIV-Beta\Content\DrivData\oslo-horizon.bin') -Destination $norway.FullName -Force
 Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Web\Oslo.wav') -Destination "$assets\Worlds\DRIV-Beta\DrivOslo\Content\Rides\Norge\DrivData\Oslo.wav" -Force

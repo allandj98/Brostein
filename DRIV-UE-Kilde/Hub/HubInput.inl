@@ -93,6 +93,7 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("readysetup") && AwaitDevice && Yes(Data,TEXT("live"))){AwaitDevice=false;return;}
     if(K==TEXT("resume")){Recall(true);return;}
     if(K==TEXT("saveInterrupted")){Modal.Empty();Send(K);return;}
+    if(Current==Page::Routes && (K==TEXT("start") || K==TEXT("preview")) && RouteList().IsEmpty())return;
     if((K==TEXT("quickstart") || K==TEXT("start") || K==TEXT("preview")) && !Txt(Data,TEXT("resumeRoute")).IsEmpty()){
         Modal=TEXT("interrupted");return;
     }
@@ -118,23 +119,23 @@ void SDrivLobby::Act(FString Id){
         return;
     }
     if(K==TEXT("filter") && (V==TEXT("favorites") || V==TEXT("recent"))){
-        Collection=V;RouteSort.Empty();ReverseSort=false;OsloOptions=false;
+        Collection=V;RecentOrder={};OsloOptions=false;
         const auto List=RouteList();
         if(List.Num())SelectCourse(Txt(List[0],TEXT("id")));
         Go(Page::Routes);return;
     }
     if(K==TEXT("sort") && Current==Page::Routes && !Gallery.Zoom){
-        if(V!=TEXT("length") && V!=TEXT("ascent") && V!=TEXT("done"))return;
-        if(RouteSort!=V){RouteSort=V;ReverseSort=false;}
-        else if(!ReverseSort)ReverseSort=true;
-        else{RouteSort.Empty();ReverseSort=false;}
+        if(V!=TEXT("title") && V!=TEXT("length") && V!=TEXT("ascent") && V!=TEXT("done"))return;
+        auto& Order=Collection==TEXT("recent")?RecentOrder:CountryOrder;
+        if(Order.Key==V)Order.Descending=!Order.Descending;
+        else Order={V,V==TEXT("done") || V==TEXT("length")};
         RevealRoute();
         return;
     }
     if(K==TEXT("workshop")){StartFilm(true);return;}
     if(K==TEXT("exit")){
         if(!Service.IsValid() || !FPlatformProcess::IsProcRunning(Service) ||
-           CanExit(FPaths::FileExists(Root/TEXT("command.json"))))FPlatformMisc::RequestExit(false);
+           CanExit(FPaths::FileExists(Root/TEXT("command.json"))))RequestDrivExit();
         return;
     }
     if(K==TEXT("back")){
@@ -237,7 +238,7 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("community")){if(Route!=TEXT("tryvann")&&Route!=TEXT("kongsveien"))Route=TEXT("tryvann");Region=TEXT("Norge");Go(Page::Groups);return;}
     if(K==TEXT("scroll")){Scroll(FCString::Atoi(*V));return;}
     if(K==TEXT("region")){
-        if(Current!=Page::Routes || Gallery.Zoom || (V==Region && Collection.IsEmpty()) || (V!=TEXT("Norge") && V!=TEXT("Spania")))return;
+        if(Current!=Page::Routes || Gallery.Zoom || (V==Region && Collection.IsEmpty()) || (V!=TEXT("Norge") && V!=TEXT("Spania") && V!=TEXT("Belgia")))return;
         Collection.Empty();
         if(V==Region){RevealRoute();return;}
         const FString OldRegion=Region;
@@ -246,10 +247,12 @@ void SDrivLobby::Act(FString Id){
         for(const Obj& Item:RouteList()){
             const FString IdOnTab=Txt(Item,TEXT("id"));
             if(IdOnTab==TEXT("oslo-free"))continue;
-            if(NextRoute.IsEmpty() || IdOnTab==OtherRegionRoute)NextRoute=IdOnTab;
+            if(NextRoute.IsEmpty() || IdOnTab==RegionRoute.FindRef(V))NextRoute=IdOnTab;
         }
-        if(NextRoute.IsEmpty()){Region=OldRegion;return;}
-        OtherRegionRoute=Route;SelectCourse(NextRoute);
+        if(Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("region"))==OldRegion)
+            RegionRoute.Add(OldRegion,Route);
+        OsloOptions=false;
+        if(!NextRoute.IsEmpty())SelectCourse(NextRoute);
         RevealRoute();
         return;
     }
@@ -320,10 +323,25 @@ void SDrivLobby::Act(FString Id){
 }
 // Offscreen regression tests enter by the same actions as the visible widgets.
 void SDrivLobby::Test(double Now){
-    if(Now-StartTime>330){Write(QA/TEXT("timeout.txt"),I(Step)); FPlatformMisc::RequestExit(false);return;}
+    if(Now-StartTime>330){Write(QA/TEXT("timeout.txt"),I(Step)); RequestDrivExit();return;}
     if(Now<NextTest || FScreenshotRequest::IsScreenshotRequested() || Outbox.Num() || FPaths::FileExists(Root/TEXT("command.json")))return;
-    if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));FPlatformMisc::RequestExit(false);return;}
+    if(Step>=QAPlan.Num()){Write(QA/TEXT("done.txt"),I(Step));RequestDrivExit();return;}
     const FString A=QAPlan[Step];
+    if(A.StartsWith(TEXT("take "))){
+        if(!Watching || QA.IsEmpty())return;
+        if(CaptureStep!=Step){
+            const bool First=CaptureStep<0;
+            CaptureStep=Step;
+            const double T=FMath::Clamp(FCString::Atod(*A.Mid(5)),0.,FilmLength-.001);
+            const bool Cut=First || FMath::Abs(T-ExportTime)>.14;
+            ExportTime=T;
+            NextTest=Now+(First?.85:Cut?.35:.055);
+            return;
+        }
+        const FString Frame=FString::Printf(TEXT("garage-%04d.png"),Step);
+        FScreenshotRequest::RequestScreenshot(QA/Frame,true,false);
+        ++Step;NextTest=Now;return;
+    }
     if(A.StartsWith(TEXT("coach "))){
         if(!OnRoad || !Ready)return;
         const auto& Run=U2::Coach();
@@ -349,7 +367,7 @@ void SDrivLobby::Test(double Now){
     if(A.StartsWith(TEXT("audio "))){
         if(!QAKey.IsEmpty())return;
         const FString Actual=I(int(MusicOn))+TEXT(" ")+I(int(MasterOff));
-        if(A.Mid(6)!=Actual){Write(QA/TEXT("missing.txt"),A+TEXT(" got ")+Actual);FPlatformMisc::RequestExit(false);return;}
+        if(A.Mid(6)!=Actual){Write(QA/TEXT("missing.txt"),A+TEXT(" got ")+Actual);RequestDrivExit();return;}
         Write(QA/(TEXT("audio-")+I(Step)+TEXT(".txt")),Actual+TEXT(" ")+I(TrackCursor)+TEXT(" ")+I(TrackBytes.Num()));
     }
     if(A==TEXT("paused") && (!OnRoad || !Ready || !IsPaused || !Yes(Data,TEXT("playing"))))return;
@@ -383,6 +401,9 @@ void SDrivLobby::Test(double Now){
         TArray<FString> Fields;A.ParseIntoArrayWS(Fields);
         if(Fields.Num()!=3 || !OnRoad || !Ready || IsPaused ||
            RideMetres<FCString::Atod(*Fields[1]) || RideMetres>FCString::Atod(*Fields[2]))return;
+    }
+    if(A.StartsWith(TEXT("station "))){
+        Write(QA/(TEXT("km-")+I(Step)+TEXT(".txt")),Route+TEXT("|")+FString::Printf(TEXT("%.2f"),RideMetres)+TEXT("|")+I(int(RidePower)));
     }
     if(A==TEXT("road")){
         Write(QA/(TEXT("ride-")+I(Step)+TEXT(".txt")),WorldMode+TEXT(" ")+Decimal(RideMetres)+TEXT(" m ")+Decimal(RidePower)+TEXT(" W"));
@@ -418,7 +439,7 @@ void SDrivLobby::Test(double Now){
     }else if(A.StartsWith(TEXT("click "))){
         const FString Id=A.Mid(6);
         const auto* Found=Zones.FindByPredicate([Id](const FZone& Z){return Z.Id==Id;});
-        if(!Found){Write(QA/TEXT("missing.txt"),Id);FPlatformMisc::RequestExit(false);return;}
+        if(!Found){Write(QA/TEXT("missing.txt"),Id);RequestDrivExit();return;}
         Mouse=FVector2f(Found->X+2,Found->Y+2);
         Act(Under());Mouse=FVector2f(-1,-1);
     }else if(A.StartsWith(TEXT("act ")))Act(A.Mid(4));
