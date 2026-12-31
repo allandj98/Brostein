@@ -289,7 +289,8 @@ class SDrivLobby final : public SLeafWidget {
             PendingRide=true;
             if(!WasRiding && !OnRoad && !WaitingForImport && !Txt(Data,TEXT("rideArgs")).IsEmpty()){
                 const FString Course=Txt(Data,TEXT("route"),Route);
-                Parameters=Txt(Data,TEXT("rideArgs"))+ExtraOptions()+TEXT(" -DrivRoute=")+Course+
+                Parameters=Txt(Data,TEXT("rideArgs"))+ExtraOptions()+
+                    (Yes(Data,TEXT("guest"))?TEXT(" -DrivGuest"):TEXT(""))+TEXT(" -DrivRoute=")+Course+
                     TEXT(" -DrivGhost=")+I(Yes(Data,TEXT("preview"))?0:GhostMode())+TEXT(" -DrivGhostWatts=")+I(RivalW);
                 // The local 5A bridge is opt-in for exactly one course and process.
                 const FString RoomRoute=FPlatformMisc::GetEnvironmentVariable(TEXT("DRIV_5A_ROUTE"));

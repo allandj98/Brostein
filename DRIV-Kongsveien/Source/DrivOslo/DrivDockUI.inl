@@ -20,7 +20,8 @@
         const bool Valid=W>0 && H>0 && PC->GetMousePosition(X,Y) && X>=0 && X<W && Y>=0 && Y<H;
         const float Scale=ScaleFor(float(W),float(H));
         return D.Update(FPlatformTime::Seconds(),X/Scale-D.Left(W/Scale,P.bPausedRide),Y/Scale-D.Top(H/Scale,P.bPausedRide),
-            Valid,PC->WasInputKeyJustPressed(EKeys::LeftMouseButton),Escape,P.bPausedRide);
+            Valid,PC->WasInputKeyJustPressed(EKeys::LeftMouseButton),Escape,P.bPausedRide,
+            P.Seconds>0. && (P.Speed<.2 || P.Power<=0.));
     }
 
     inline bool CanShift(const ADrivPawn& P)
@@ -62,7 +63,7 @@
             const bool Switch=D.Pending==Action::Switch;
             Key(Row.Accept,D.Hover==Action::Confirm,true);
             const TCHAR* Accept=Switch ? (HasRide ? TEXT("Lagre og bytt") : TEXT("Bytt tur")) :
-                (HasRide ? TEXT("Lagre og avslutt") : TEXT("Avslutt"));
+                (HasRide ? TEXT("Avslutt og lagre") : TEXT("Avslutt"));
             Label(Left+Row.Accept.X+10,MidY-10,Accept,White,19.f,Row.Accept.W-20,true,true);
             const float Info=Left+Row.Accept.X+Row.Accept.W+6.f;
             const float Space=Left+Row.Back.X-6.f-Info;
@@ -70,7 +71,7 @@
                 FString::Printf(TEXT("%.2f km"),P.Session.MetresEarned*.001).Replace(TEXT("."),TEXT(",")) :
                 FString::Printf(TEXT("%.0f m"),P.Session.MetresEarned);
             Label(Info,MidY-21,HasRide ? Distance : FString(TEXT("Ingen distanse")),White,18.f,Space,true,true);
-            Label(Info,MidY+2,HasRide ? TEXT("Til dagboka") : TEXT("Ingen lagring"),Grey,15.f,Space,true);
+            Label(Info,MidY+2,HasRide ? TEXT("Til dagboka") : TEXT("Lagres ikke"),Grey,15.f,Space,true);
             Key(Row.Back,D.Hover==Action::Cancel);
             Label(Left+Row.Back.X,MidY-9,TEXT("Avbryt"),White,18.f,Row.Back.W,true,true);
             return;
@@ -120,6 +121,12 @@
                     if(((I+J)&1)==0) Box(Flag+2+I*4,MidY-10+J*4,4,4,White);
             Label(Flag+26,MidY-10,TEXT("Avslutt og lagre tur"),White,20.f,180.f,true,true);
         }
-        else Label(Left+Row.Save.X+8,MidY-9,HasRide?TEXT("Avslutt og lagre"):TEXT("Avslutt tur"),White,17.f,Row.Save.W-16,true,true);
+        else if (HasRide)
+            Label(Left+Row.Save.X+8,MidY-9,TEXT("Avslutt og lagre"),White,17.f,Row.Save.W-16,true,true);
+        else
+        {
+            Label(Left+Row.Save.X+8,MidY-19,TEXT("Avslutt tur"),White,17.f,Row.Save.W-16,true,true);
+            Label(Left+Row.Save.X+8,MidY+2,TEXT("Lagres ikke"),White,14.f,Row.Save.W-16,true);
+        }
     }
 

@@ -91,8 +91,8 @@ bool bReady=false, bCompleted=false, bCheck=false;
             $s=Patch-Source $s 'Label(A+139,Top+15,TEXT("F11"),Dim,13.f);' ('Label(A+139,Top+15,TEXT("F11"),Dim,13.f);'+[Environment]::NewLine+'        DrawPlayback(PC,P,X,Box,Label);')
         }
         'DrivDockUI.inl' {
-            $s=Patch-Source $s 'const bool HasRide=P.Session.MetresEarned>0.;' 'const bool HasRide=!P.Session.bAssisted && P.Session.MetresEarned>0.;'
-            $s=Patch-Source $s 'FString(TEXT("Ingen distanse"))' 'FString(P.Session.bAssisted ? TEXT("Testtur") : TEXT("Ingen distanse"))'
+            $s=Patch-Source $s 'const bool HasRide=P.Session.MetresEarned>0.;' 'const bool HasRide=!FParse::Param(DrivHub::Args(),TEXT("DrivGuest")) && !P.Session.bAssisted && P.Session.MetresEarned>0.;'
+            $s=Patch-Source $s 'FString(TEXT("Ingen distanse"))' 'FString(FParse::Param(DrivHub::Args(),TEXT("DrivGuest")) ? TEXT("Gjestetur") : P.Session.bAssisted ? TEXT("Testtur") : TEXT("Ingen distanse"))'
         }
         'DrivPausePanel.inl' {
             $s=Patch-Source $s 'const double Metres=Bike->Session.MetresEarned;' 'const double Metres=Bike->Session.bAssisted ? Bike->Distance : Bike->Session.MetresEarned;'
