@@ -1,0 +1,35 @@
+name: Check published Brostein Beta 4 launchers
+on:
+  push:
+    branches: [feature/brostein-049-frankrike]
+    paths: ['.github/workflows/brostein-release-check.yml']
+permissions:
+  contents: read
+jobs:
+  downloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch both launchers, source archive and checksums without cookies
+        run: |
+          set -euo pipefail
+          mkdir -p mac windows
+          curl -fsSL --retry 4 --retry-all-errors --proto '=https' --proto-redir '=https' 'https://github.com/allandj98/Brostein/releases/download/mac-stream-beta-4/DRIV-Xcode.zip' -o 'mac/DRIV-Xcode.zip'
+          curl -fsSL --retry 4 --retry-all-errors --proto '=https' --proto-redir '=https' 'https://github.com/allandj98/Brostein/releases/download/mac-stream-beta-4/DRIV-Launcher-Mac.zip' -o 'mac/DRIV-Launcher-Mac.zip'
+          curl -fsSL --retry 4 --retry-all-errors --proto '=https' --proto-redir '=https' 'https://github.com/allandj98/Brostein/releases/download/mac-stream-beta-4/SHA256SUMS.txt' -o 'mac/SHA256SUMS.txt'
+          curl -fsSL --retry 4 --retry-all-errors --proto '=https' --proto-redir '=https' 'https://github.com/allandj98/Brostein/releases/download/windows-stream-beta-4/DRIV-Launcher-Windows.exe' -o 'windows/DRIV-Launcher-Windows.exe'
+          curl -fsSL --retry 4 --retry-all-errors --proto '=https' --proto-redir '=https' 'https://github.com/allandj98/Brostein/releases/download/windows-stream-beta-4/SHA256SUMS.txt' -o 'windows/SHA256SUMS.txt'
+          sha256sum -c <<'SUMS'
+          5232da6ef58b9549bff8e47a45f4cd2d885eb16622059d4ae0754b7bc882c9a6  mac/DRIV-Xcode.zip
+          f30fc3bf3ec1a101ce708c972b41ff9cb623ec01cef9a4c4e5d72bc966821b92  mac/DRIV-Launcher-Mac.zip
+          8bda69b02b053fcddb68110955f89b6fd640a62c9c04935561ce28c1b3d7121a  mac/SHA256SUMS.txt
+          08bfafe7ad431a02b1081c6f02bebb385315accc9a922ecfb7914c316017d47e  windows/DRIV-Launcher-Windows.exe
+          ca7f3c214bb5a1e052934eb9dc456686c59e8a04b875426ff98dd1a84c35b0d8  windows/SHA256SUMS.txt
+          SUMS
+          (cd mac && sha256sum -c SHA256SUMS.txt)
+          (cd windows && sha256sum -c SHA256SUMS.txt)
+          wc -c mac/* windows/*
+          unzip -tq mac/DRIV-Launcher-Mac.zip
+          unzip -tq mac/DRIV-Xcode.zip
+          unzip -Z1 mac/DRIV-Launcher-Mac.zip | grep -E 'Brostein.app/Contents/(MacOS/Brostein|Resources/Tempo.png|Resources/project.json)$'
+          file windows/DRIV-Launcher-Windows.exe
