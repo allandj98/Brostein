@@ -358,6 +358,8 @@ private struct DrivMacApp: App {
         }.windowResizability(.contentMinSize)
 #if BROSTEIN_PACKAGED
         .commands { CreditCommands() }
+#endif
+#if BROSTEIN_PACKAGED
         Window("Kartkilder og kreditering",id:"credits") {
             ScrollView {
                 if let url = Bundle.main.url(forResource:"Kartkilder",withExtension:"txt"),
