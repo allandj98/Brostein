@@ -1,4 +1,4 @@
-"""Collect existing map and runtime notices for the 19-route pilot."""
+"""Collect existing map and runtime notices for the Mac pilot."""
 from pathlib import Path
 import sys
 import os
@@ -9,8 +9,12 @@ def credits(repo, game, *, flanders=False):
     installer = (repo / "DRIV-UE-Kilde/Installer/DRIV.txt").read_text(encoding="utf-8-sig")
     runtime = (game / "Contents/UE/NOTICES.txt").read_text(encoding="utf-8-sig")
     # Exclude Windows installation instructions and routes absent from the Mac catalog.
-    atlas, _ = atlas.split("\nCalpe / Marina Alta" if flanders else "\nBelgia - Ronde van Vlaanderen\n")
-    if os.getenv("BROSTEIN_FRANCE") == "1":
+    full = os.getenv("BROSTEIN_FULL_CATALOG") == "1"
+    if full:
+        atlas += "\n" + (repo / "DRIV-Beta/Route/Network49/Norge-kartdata.md").read_text()
+    else:
+        atlas, _ = atlas.split("\nCalpe / Marina Alta" if flanders else "\nBelgia - Ronde van Vlaanderen\n")
+    if full or os.getenv("BROSTEIN_FRANCE") == "1":
         atlas += "\n" + (repo / "DRIV-Beta/Route/Network49/Frankrike-kartdata.md").read_text()
     _, details = installer.split("KART OG KILDER    /    MAP DATA AND CREDITS\n")
     start, rest = details.split("\nOslo Free Ride (coming soon)\n")

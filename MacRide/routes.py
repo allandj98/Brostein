@@ -13,8 +13,13 @@ torrox-frigiliana torrox-competa torrox-gran-vuelta
 FLANDERS = frozenset(("rvvblue", "rvvred", "rvvyellow"))
 
 
-def mac_routes(catalog, *, flanders=False):
+CALPE = frozenset(('calpecosta', 'calpevall', 'calperates'))
+
+
+def mac_routes(catalog, *, flanders=False, full=False):
     supported = SUPPORTED | FLANDERS if flanders else SUPPORTED
+    if full:
+        supported = SUPPORTED | FLANDERS | CALPE
     cards = json.loads(catalog.read_bytes())["routes"]
     routes = [r for r in cards if r["platform"] == "windows" and r["id"] in supported]
     if len(routes) != len(supported) or {r["id"] for r in routes} != supported or len(SUPPORTED) != 19:

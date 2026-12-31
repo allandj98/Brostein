@@ -13,15 +13,17 @@ repo = Path(__file__).resolve().parents[2]
 catalog = json.loads((feed / "catalog.json").read_text())
 dependencies = {r["id"]: r["depends"] for r in catalog["routes"]}
 mac_routes = runpy.run_path(str(repo / "MacRide/routes.py"))["mac_routes"]
+full = os.getenv("BROSTEIN_FULL_CATALOG") == "1"
 routes = [dict(r, depends=dependencies[r["id"]])
-          for r in mac_routes(repo / "Ruter/katalog.json", flanders=os.getenv("BROSTEIN_FLANDERS") == "1")]
+          for r in mac_routes(repo / "Ruter/katalog.json", full=full, flanders=os.getenv("BROSTEIN_FLANDERS") == "1")]
 photos = {}
-if os.getenv("BROSTEIN_FRANCE") == "1":
+if full or os.getenv("BROSTEIN_FRANCE") == "1":
     network = repo / "DRIV-Beta/Route/Network49"
     metadata = {r["id"]: r for r in json.loads((network / "network47.json").read_bytes())}
     packages = {p["id"]: p for p in catalog["packages"]}
+    prefixes = ("fr-", "city-", "troll-", "geir-") if full else ("fr-",)
     for card in catalog["routes"]:
-        if not card["id"].startswith("fr-"):
+        if not card["id"].startswith(prefixes):
             continue
         for key in [card["id"], *card.get("variants", [])]:
             entry = metadata[key]
@@ -33,12 +35,16 @@ if os.getenv("BROSTEIN_FRANCE") == "1":
                 raise ValueError(key)
             heights = [float(row.split(b",")[2]) for row in rows]
             ascent = round(sum(max(0, b-a) for a, b in zip(heights, heights[1:])))
-            routes.append(dict(id=key, title=entry["name"], country="Frankrike", region=card["region"],
+            routes.append(dict(id=key, title=entry["name"], country=card["country"], region=card["region"],
                                description=entry["description"], platform="windows", distance_m=2*(len(rows)-1),
                                ascent_m=ascent, depends=card["depends"]))
             photos[key] = card["id"]
-    if len(photos) != 28:
+    if not full and len(photos) != 28:
         raise ValueError("Expected 16 French courses and 12 variants")
+if full:
+    expected = [key for card in catalog["routes"] for key in [card["id"], *card.get("variants", [])]]
+    if len(catalog["routes"]) != 50 or len(set(expected)) != 67 or sorted(expected) != sorted(r["id"] for r in routes):
+        raise ValueError("Expected all 50 courses and 17 variants exactly once")
 required = {dep for route in routes for dep in route["depends"]}
 objects = out / "objects"
 objects.mkdir(parents=True)

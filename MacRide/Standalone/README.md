@@ -75,6 +75,21 @@ export BROSTEIN_ASSETS="$inventory"
 
 Bare objekter med samsvarende navn, størrelse og SHA-256 på GitHub kan utelates fra diskbildet. Nye kart må være tilgjengelige før katalogen publiseres. Selve appen, spillmotoren, kontoopplysninger og treningshistorikk distribueres aldri med rutekatalogen.
 
+### Alle 50 hovedruter og 17 varianter
+
+Bruk en ren utsjekk med PowerShell 7, Git og verktøyene over. Sett `BROSTEIN_ASSETS` som vist over for å hente tilgjengelige kart fra GitHub. Fra repoets rot kan du bygge en selvstendig testpakke med følgende kommandoer i et nytt skall.
+
+~~~sh
+set -e
+work="$(mktemp -d)"
+python3 MacRide/Project/make_project.py "$work/seed"
+python3 MacRide/Bridge/patch.py "$work/seed"
+BROSTEIN_FULL_CATALOG=1 bash MacRide/Standalone/Cook.sh "/Users/Shared/Epic Games/UE_5.9" "$work/seed" "$work/build"
+echo "$work/build/release"
+~~~
+
+Prosjektgeneratoren rapporterer 19 opprinnelige ruter. Build.sh erstatter rutelisten ved pakking og kontrollerer hele katalogen mot Network49. Test spillet på en Mac uten utviklerverktøy før publisering. Kontroller alle fire land, manuell tur, fysisk rulle, frakoblet start og begge installasjonsbildene.
+
 ### Nye motorbygg
 
 For et nytt, kompatibelt spill fra 0.4.9-kildene kan byggemaskinen sette `BROSTEIN_FLANDERS=1` og/eller `BROSTEIN_FRANCE=1`. Byggeskriptet sjekker rutemarkører i spillfilen. Det gamle prosjektarkivet og den installerte 19-ruters piloten mangler disse. Et nytt Unreal-bygg og grafisk testing er nødvendig. Med begge valgene får man 38 hovedruter og 12 franske varianter. Oppdater også begge installasjonsbildene med riktig rutetall før distribusjon.
