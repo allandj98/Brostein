@@ -16,7 +16,8 @@ void ADrivPawn::SetupTraining()
     if(!Session.IsOpen() || Session.bCheck || bShowcase || Session.bStreetDemo)return;
     const double RoadLength2=(Path.Num()-1)*2.;
     U2::FCourseGates Gates2{0.,RoadLength2,RoadLength2,RoadLength2,false};
-    if(bHamar && !bHamarLong)Gates2={DrivGasbu::Foot,DrivGasbu::Gate,DrivGasbu::Decision,RoadLength2,true};
+    if(OnRates()){Gates2.Foot=FCalpeRates::Start;Gates2.Summit=FCalpeRates::Finish;}
+    else if(bHamar && !bHamarLong)Gates2={DrivGasbu::Foot,DrivGasbu::Gate,DrivGasbu::Decision,RoadLength2,true};
     else if(IsTryvann() || bValley){
         const double Approach2=bValley?Valley.Climb:0.;
         Gates2.Foot=Approach2+FDrivSegment::StartGate;
@@ -26,7 +27,8 @@ void ADrivPawn::SetupTraining()
     if(U2::Coach().Live.View==0)PanelMode=2;
     double Foot=0.,Gate=(Path.Num()-1)*2.;
 #if !0
-    if(bHamar && !bHamarLong){Foot=DrivGasbu::Foot;Gate=DrivGasbu::Gate;}
+    if(OnRates()){Foot=FCalpeRates::Start;Gate=FCalpeRates::Finish;}
+    else if(bHamar && !bHamarLong){Foot=DrivGasbu::Foot;Gate=DrivGasbu::Gate;}
     if(bFree)return;
 #endif
     Session.Ghost.Init(Session.File,FCommandLine::Get(),bSensorOnly,Session.bGravel,Foot,Gate);

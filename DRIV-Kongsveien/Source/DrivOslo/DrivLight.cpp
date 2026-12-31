@@ -11,6 +11,12 @@
 #include "DrivSkyArt.inl"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#if __has_include("../U3Scene.h")
+#include "../U3Scene.h"
+#include "ProceduralMeshComponent.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#endif
 
 void ADrivPawn::AddLighting()
 {
@@ -140,4 +146,18 @@ void ADrivPawn::AddLighting()
     PP.bOverride_ColorGainHighlights = true;
     PP.ColorGainHighlights = FVector4(1.031,1.01,.968,1.);
     Cam->PostProcessBlendWeight = 1.f;
+#if __has_include("../U3Scene.h")
+    // Kongsveien has its own pawn in the merged build. Share the live
+    // Oslo sky and headlight; leave the standalone photo utility intact.
+    if(!PhotoLight && GetWorld() && Cam && Rider){
+        auto SkyCycle=MakeShared<FU3Scene>();
+        SkyCycle->PrepareSky(*this,Rider.Get());
+        SkyCycle->Illuminate(*Cam.Get(),Seconds);
+        FTimerHandle ClockHandle;
+        GetWorld()->GetTimerManager().SetTimer(ClockHandle,
+            FTimerDelegate::CreateWeakLambda(this,[this,SkyCycle](){
+                if(Cam)SkyCycle->Illuminate(*Cam.Get(),Seconds);
+            }),.10f,true);
+    }
+#endif
 }

@@ -1,6 +1,6 @@
 // Exercise every physics step at the chosen manual wattage, including
 // hairpins and the turnaround. The test target counts both legs.
-if ((bKopparen || bValley || IsOsloNorth() || IsTryvann() || bEnebakk || bHamar || InSpain()) && !bSensorOnly && !bLive && !bPausedRide && bDataReady && Session.bReady &&
+if ((bKopparen || bValley || IsOsloNorth() || IsTryvann() || bEnebakk || bHamar || InSpain() || InFlanders()) && !bSensorOnly && !bLive && !bPausedRide && bDataReady && Session.bReady &&
     DrivManualWatts()>0 && DrivHub::TestDistance()>0.)
 {
     const double Target=bFree?DrivHub::TestDistance():FMath::Min(2.*RouteLength()-5.,DrivHub::TestDistance());

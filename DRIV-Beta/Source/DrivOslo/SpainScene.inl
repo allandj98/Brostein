@@ -2,13 +2,14 @@
 #include "SpainPlaces.inl"
 #include "SpainGreen.inl"
 #include "SpainSigns.inl"
+#include "CalpeSigns.inl"
 
 
 namespace DrivAxarquia
 {
     // Build tarmac between the surveyed stations and the shoulder
     // geometry. Use the same road crown and UV channels as the Oslo rides.
-    static void Pave(UProceduralMeshComponent* Part,const TArray<FVector>& Path,int32 Start,int32 End,const uint8* Info)
+    static void Pave(UProceduralMeshComponent* Part,const TArray<FVector>& Path,int32 Start,int32 End,const uint8* Info,bool SeparateSetts=false)
     {
         constexpr double Stations[]={-3.68,-3.34,-2.98,-2.64,-2.26,-1.52,-1.09,-.7,0.,
                                     .7,1.09,1.52,2.26,2.64,2.98,3.34,3.68};
@@ -41,7 +42,7 @@ namespace DrivAxarquia
                 Deck.Vertex(Path[I]+Right*(D*100.)+Up*H,Along,N,Color,S/5.12-UVBase+.095*Sweep,
                     D/5.12+.118*FMath::Sin(.129*S+.26*D),-.027-.056*Batch+.165*Wear-.089*Dust-.021*Ridge);
             }
-            if(I<End)for(int32 J=0;J<Stride-1;++J)
+            if(I<End && !(SeparateSetts && Info[12+4*I]))for(int32 J=0;J<Stride-1;++J)
             {
                 const int32 A=Row+J;
                 Deck.Quad(A,A+1,A+Stride+1,A+Stride);
@@ -80,6 +81,7 @@ namespace DrivAxarquia
         Geometry G;
         const int32 Count=Path.Num()-1;
         const uint8* Rows=Data+12;
+        const bool Blanca=Course.StartsWith(TEXT("calpe"));
         auto Signs=[&](const auto& Marks)
         {
             for(const Guide::Mark& M:Marks)
@@ -95,10 +97,24 @@ namespace DrivAxarquia
                     G.Box(Q+Right*(Side*M.Span*.32)-Z*1.55,Right*.043,Along*.04,Z*1.4,Tone(0x959b9b));
                 G.Box(Q,Right*(M.Span*.5+.04),Along*.048,Z*.34,EdgeColor);
                 G.Panel(Q-Along*.055,Right*(M.Span*.5-.015),Z*.285,-Along,FaceColor,FaceColor);
+                if(M.Summit && Course==TEXT("calperates")){
+                    const V Mid=Path[M.At]*.01;
+                    const double Span=Rows[4*M.At+3]*.02-.46;
+                    const C Chalk=Tone(0xfbf6df), Charcoal=Tone(0x25303a);
+                    for(int T=0;T<3;++T)for(int J=-12;J<12;++J){
+                        const V A=Mid+Along*((T-1)*.215)+Right*(Span*J/12.)+Z*.022;
+                        const V B=A+Right*(Span/12.);
+                        const C Ink2=((J+T+12)%2)?Chalk:Charcoal;
+                        G.Quad(A,B,B+Along*.216,A+Along*.216,Z,Ink2,Ink2);
+                    }
+                }
                 Lettering(G,Q-Along*.06,-Along,M.Span-.10,.036,M.Data,M.Strokes,Ink);
             }
         };
-        if(Course==TEXT("torrox-competa"))Signs(Guide::Competa);
+        if(Course==TEXT("calpecosta"))Signs(Marina::calpecosta);
+        else if(Course==TEXT("calpevall"))Signs(Marina::calpevall);
+        else if(Course==TEXT("calperates"))Signs(Marina::calperates);
+        else if(Course==TEXT("torrox-competa"))Signs(Guide::Competa);
         else if(Course==TEXT("torrox-gran-vuelta"))Signs(Guide::GranVuelta);
         else Signs(Guide::Frigiliana);
         for(uint32 I=0; I<U32(Data+8); ++I)
@@ -162,6 +178,55 @@ namespace DrivAxarquia
                         G.Quad(L-Joint-Out*.003,L+Joint-Out*.003,Curb+Joint-Out*.003,Curb-Joint-Out*.003,
                                -Out,Tone(0x5e5b54),Tone(0x827768));
                     }
+                    // Mediterranean roadsides in the Marina Alta and Axarquia. Keep clear of the
+                    // marked junctions and entrances and keep every stem off the road.
+                    if(!Junction && I>3 && I+3<Count && G.P.Num()<68000 &&
+                       (U-R).SizeSquared()<.008 && (Kind&1)==0 &&
+                       Rows[(I-3)*4+(Side<0?1:2)]==Edge && Rows[(I+2)*4+(Side<0?1:2)]==Edge){
+                        const int32 Rhythm=I+(Side<0?5:0);
+                        const V X=F.GetSafeNormal2D();
+                        const V Kerb=E-Out*.29+Z*.17;
+                        const bool Low=O.Z<(Blanca?100.:72.);
+                        if(Edge==1 && Low && Width<3.55 && Rhythm%14==4){
+                            const double Size=.59+.10*FMath::Cos(I*.43);
+                            G.Box(Kerb,Out*.27,X*.45,Z*.055,Tone(0x997d67));
+                            if(Blanca || Rhythm%42!=4)Grove::Palm(G,Kerb,Size,1.87*I);
+                            else Grove::Canopy(G,Kerb,.78,1.58*I,3u,false);
+                        }else if(Edge==1 && Rhythm%28==12){
+                            const C Iron=Tone(0x475860);
+                            G.Box(Kerb+Z*.34,Out*.103,X*.103,Z*.37,Iron);
+                            Grove::Timber(G,Kerb,Kerb+Z*5.18,.067,.038,Iron,Tone(0x839197),6);
+                            G.Box(Kerb+Z*5.19-Out*.49,Out*.54,X*.045,Z*.046,Iron);
+                            G.Box(Kerb+Z*5.14-Out*.91,Out*.30,X*.15,Z*.066,Iron);
+                            G.Box(Kerb+Z*5.067-Out*.91,Out*.26,X*.125,Z*.012,Tone(0xffebb3));
+                        }else if((Edge==0 || Edge==3) && Low && Rhythm%8==0 && Width<3.53){
+                            const V Shrub=E-Out*.22;
+                            const double Sz=.38+.15*FMath::Sin(I*2.73);
+                            Grove::Crown(G,Shrub+Z*Sz*.59,Sz*.97,Sz,I*.32,Tone(0x627136),6);
+                            if(Rhythm%24==0)for(int Bl=0;Bl<5;++Bl){
+                                const V Tip=Shrub+Z*Sz*(1.+.31*FMath::Sin(Bl*4.2))+X*(.127*(Bl-2))-Out*.22;
+                                Grove::Crown(G,Tip,.106,.112,Bl*.27,Tone(Bl%2?0xc24476:0xe783a4),4);
+                            }
+                        }else if(Edge==0 && !Low && Width<3.58 && Rhythm%5==2){
+                            // A rooted thyme / esparto tussock and exposed gravel.
+                            // The entire clump fits outside even the widest asphalt.
+                            const V Root=E-Out*.284-Z*.025;
+                            const double Size=.21+.087*FMath::Cos(I*3.21);
+                            Grove::Crown(G,Root+Z*Size*.6,Size,Size,I*.417,Tone(I%3?0x78824B:0x90914A),5);
+                            for(int32 Blade=-2;Blade<=2;++Blade){
+                                const V Stem=Root+X*(Blade*.068);
+                                const V Tip=Stem+Z*(.28+Size*.7)+X*(Blade*.104)+Out*(Size*.64);
+                                G.Tri(Stem-X*.045,Stem+X*.045,Tip,Tone(Blade%2?0xAB9F58:0x7C8745),-Out);
+                            }
+                            G.Box(Root+X*.36+Z*.039,Out*.108,X*.156,Z*.082,Tone(0xAD9779));
+                            G.Box(Root+X*.57+Z*.021,Out*.071,X*.083,Z*.062,Tone(0xD5BF99));
+                        }else if(Edge==0 && !Low && Rhythm%23==0){
+                            const V Pst=E-Out*.28;
+                            G.Box(Pst+Z*.40,Out*.053,X*.043,Z*.48,Tone(0xede8d4));
+                            G.Box(Pst+Z*.70,Out*.056,X*.046,Z*.11,Tone(0x2e383e));
+                            G.Box(Pst+Z*.70-X*.05,Out*.036,X*.012,Z*.066,Tone(Side>0?0xf0ac28:0xfcf8df));
+                        }
+                    }
                     if(Edge==2)
                     {
                         const V P=E-Out*.47,Q=D-Out2*.47;
@@ -183,10 +248,29 @@ namespace DrivAxarquia
                         G.Quad(P-Z*.45,Q-Z*.45,Q1,P1,-Out,Tone(0x887660),Tone(0xb8a487));
                         G.Quad(P1,Q1,Q1+Out2*.4,P1+Out*.4,Z,Tone(0xd5c5a6),Tone(0xcab897));
                         G.Quad(E,D,Q1+Out2*.4,P1+Out*.4,Out,Tone(0x927e64),Tone(0xb59d7a));
+                        // Staggered stone courses, mortar joints and mottled capstones.
+                        const C Mortar=Tone(0x887258);
+                        for(int32 Tier=0;Tier<3;++Tier){
+                            const double X0=.25+.12*(Tier%2)+.073*FMath::Sin(I*4.41+Tier);
+                            const double X1=.68+.108*(Tier%2)+.073*FMath::Cos(I*2.4+Tier);
+                            const double Blocks[]={.0,X0,X1,1.};
+                            const V Rise=Z*(Tier*.255);
+                            for(int32 Block=0;Block<3;++Block){
+                                const double T0=Blocks[Block]+.005,T1=Blocks[Block+1]-.005;
+                                const V Base=P-Out*.012,Rim=Q-Out2*.012;
+                                const V StoneA=Base+(Rim-Base)*T0+Rise;
+                                const V StoneB=Base+(Rim-Base)*T1+Rise;
+                                const C Ink=Multiply(Tone(Blanca?0xB39B80:0xB79273),
+                                    .92+.125*FMath::Sin(I*4.666+Tier*3.27+Block*1.52));
+                                G.Quad(StoneA,StoneB,StoneB+Z*.238,StoneA+Z*.238,-Out,Multiply(Ink,.87),Ink);
+                            }
+                        }
+                        G.Quad(P1-Out*.018-Z*.127,Q1-Out2*.018-Z*.127,Q1-Out2*.018,P1-Out*.018,-Out,
+                               Mortar,Tone(0xD4C5A9));
                         for(int32 K=1;K<=3;++K)
                         {
-                            double Ht=.26*K;
-                            V M=P+Z*Ht-Out*.008,N=Q+Z*Ht-Out2*.008;
+                            double Ht=.255*K-.017;
+                            V M=P+Z*Ht-Out*.014,N=Q+Z*Ht-Out2*.014;
                             G.Quad(M,N,N+Z*.019,M+Z*.019,-Out,Tone(0x776853),Tone(0x8d7a60));
                         }
                     }
@@ -212,7 +296,7 @@ bool ADrivPawn::LoadSpain()
     UMaterialInterface* Ground=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivGround.M_DrivGround"),nullptr,LOAD_NoWarn);
     const FString Core=FDrivDetailStream::Base(AxarquiaId+TEXT("-places"));
     const bool Split=!Core.IsEmpty();
-    if(!Horizon(Leaves.Get(),Path,Paint) ||
+    if(!Horizon(Leaves.Get(),Path,Paint,InCalpe()) ||
        !LoadPlaces(AxarquiaId,SpainTownBytes,Tiles,Split,Leaves.Get(),Paint) ||
        !LoadGreen(AxarquiaId,SpainGreenBytes,Tiles,Split,Leaves.Get(),Paint))return false;
     if(Split){
@@ -238,6 +322,7 @@ bool ADrivPawn::BuildSpainTile(int32 TileIndex,UProceduralMeshComponent* Destina
     using namespace DrivAxarquia;
     const int32 Begin=TileIndex*(TileLength/2);
     const int32 End=FMath::Min(Path.Num()-1,Begin+TileLength/2);
+    if(InFlanders()){BuildFlanders(TileIndex,Destination);return true;}
     Pave(Destination,Path,Begin,End,SpainBytes.GetData());
     RoadDetail(Destination,Path,Begin,End,SpainBytes.GetData(),AxarquiaId);
     if(SceneryStream){

@@ -15,7 +15,7 @@ FIELDS = ("id", "title", "region", "country", "description", "distance_m", "asce
 LOCAL = {"driv-kongsveien.drivdata." + f for f in
          ("rider.drv", "peloton.drv", "forest.pcm", "oslo.json", "numbers.bgra")}
 ROAD = "Norge/DrivData/"
-ALLOWED = re.compile(r"(?:Maps/[a-z0-9-]+\.dmap|(?:Norge|DRIV-Kongsveien)/DrivData/"
+ALLOWED = re.compile(r"(?:Norge/DrivData/rvv(?:blue|red|yellow)\.be|Maps/[a-z0-9-]+\.dmap|(?:Norge|DRIV-Kongsveien)/DrivData/"
                      r"[a-z0-9-]+(?:\.[0-9]{3}\.dhd|\.(?:bin|csv|base)))")
 
 
@@ -27,7 +27,7 @@ def build(feed, output, source, sequence):
     catalog = json.loads((feed / "catalog.json").read_bytes())
     meta = json.loads((ROUTES / "katalog.json").read_bytes())
     active = {r["id"]: r for r in meta["routes"] if r["platform"] == "windows"}
-    if len(active) != 19 or set(active) != {r["id"] for r in catalog["routes"]}:
+    if len(active) != 25 or set(active) != {r["id"] for r in catalog["routes"]}:
         raise ValueError("Unexpected route set")
     objects = output / "objects"
     objects.mkdir(parents=True)

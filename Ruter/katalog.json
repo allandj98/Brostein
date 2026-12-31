@@ -2,6 +2,54 @@
   "schema": 1,
   "routes": [
     {
+      "id": "rvvblue",
+      "country": "Belgia",
+      "region": "Vlaanderen",
+      "platform": "windows",
+      "title": "Blue Loop",
+      "distance_m": 80400,
+      "ascent_m": 990,
+      "description": "Start i Oudenaarde og følg Blue Loop mot brosteinen på Oude Kwaremont og de bratte bakkene i Flandern.",
+      "folder": "Belgia/Vlaanderen/rvvblue",
+      "course": "DRIV-Beta/Content/DrivData/rvvblue.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/rvvblue-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/rvvblue-2.jpg"
+      ]
+    },
+    {
+      "id": "rvvyellow",
+      "country": "Belgia",
+      "region": "Vlaanderen",
+      "platform": "windows",
+      "title": "Yellow Loop",
+      "distance_m": 102000,
+      "ascent_m": 1049,
+      "description": "Fra torget i Oudenaarde gjennom Wannegem-Lede. Hold farten over brosteinen på Huisepontweg.",
+      "folder": "Belgia/Vlaanderen/rvvyellow",
+      "course": "DRIV-Beta/Content/DrivData/rvvyellow.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/rvvyellow-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/rvvyellow-2.jpg"
+      ]
+    },
+    {
+      "id": "rvvred",
+      "country": "Belgia",
+      "region": "Vlaanderen",
+      "platform": "windows",
+      "title": "Red Loop",
+      "distance_m": 115800,
+      "ascent_m": 1783,
+      "description": "En lang runde fra Oudenaarde til Geraardsbergen og tilbake. På Muur går det bratt opp til kapellet på Oudenberg.",
+      "folder": "Belgia/Vlaanderen/rvvred",
+      "course": "DRIV-Beta/Content/DrivData/rvvred.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/rvvred-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/rvvred-2.jpg"
+      ]
+    },
+    {
       "id": "ghettodromen",
       "country": "Norge",
       "region": "Oslo",
@@ -255,6 +303,54 @@
       "photos": [
         "DRIV-UE-Kilde/RoutePhotos/sirdal-lysebotn-1.jpg",
         "DRIV-UE-Kilde/RoutePhotos/sirdal-lysebotn-2.jpg"
+      ]
+    },
+    {
+      "id": "calpecosta",
+      "country": "Spania",
+      "region": "Calpe",
+      "platform": "windows",
+      "title": "Calpe · La Fustera",
+      "distance_m": 26820,
+      "ascent_m": 464,
+      "description": "En kort tur fra Calpe langs Costa Blanca mot La Fustera. Veien veksler mellom bebyggelse og utsikt over Middelhavet.",
+      "folder": "Spania/Calpe/calpecosta",
+      "course": "DRIV-Beta/Content/DrivData/calpecosta.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/calpecosta-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/calpecosta-2.jpg"
+      ]
+    },
+    {
+      "id": "calpevall",
+      "country": "Spania",
+      "region": "Calpe",
+      "platform": "windows",
+      "title": "Calpe · Vall de Pop",
+      "distance_m": 53834,
+      "ascent_m": 779,
+      "description": "Fra Calpe ved Middelhavet inn i Vall de Pop. Følg veien gjennom landsbyer og videre langs de grønne fjellsidene.",
+      "folder": "Spania/Calpe/calpevall",
+      "course": "DRIV-Beta/Content/DrivData/calpevall.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/calpevall-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/calpevall-2.jpg"
+      ]
+    },
+    {
+      "id": "calperates",
+      "country": "Spania",
+      "region": "Calpe",
+      "platform": "windows",
+      "title": "Calpe · Coll de Rates",
+      "distance_m": 74374,
+      "ascent_m": 1418,
+      "description": "Fra Calpe til Coll de Rates og tilbake. Den tidtatte stigningen begynner etter 29,726 km og er 6,5 km lang.",
+      "folder": "Spania/Calpe/calperates",
+      "course": "DRIV-Beta/Content/DrivData/calperates.csv",
+      "photos": [
+        "DRIV-UE-Kilde/RoutePhotos/calperates-1.jpg",
+        "DRIV-UE-Kilde/RoutePhotos/calperates-2.jpg"
       ]
     },
     {

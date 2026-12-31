@@ -49,7 +49,7 @@ internal static class SharedFeed {
         var uri=new Uri(url);
         for(int step=0;step<4;step++){
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="DRIV-Launcher/0.4.3";
+            req.UserAgent="DRIV-Launcher/0.4.6";
             req.Timeout=asset?15000:4800;req.ReadWriteTimeout=asset?18000:4800;
             req.AllowAutoRedirect=false;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
@@ -88,7 +88,7 @@ internal static class SharedFeed {
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var e in doc.files)
             Require(e.size>0 && e.size<=67108864 && Hex.IsMatch(e.sha256) &&
-                !e.path.Contains("..") && Regex.IsMatch(e.path,@"\A(?:Norge/DrivData|DRIV-Kongsveien/DrivData|Maps|RoutePhotos|Profiles)/[a-z0-9_-]+(?:\.[0-9]{3})?\.(?:csv|dmap|bin|base|dhd|jpg|svg)\z")
+                !e.path.Contains("..") && (Store.IsFlandersScene(e.path) || Regex.IsMatch(e.path,@"\A(?:Norge/DrivData|DRIV-Kongsveien/DrivData|Maps|RoutePhotos|Profiles)/[a-z0-9_-]+(?:\.[0-9]{3})?\.(?:csv|dmap|bin|base|dhd|jpg|svg)\z"))
                 && paths.Add(e.path),"Ugyldig fil i kanalen");
         return doc;
     }
@@ -205,15 +205,28 @@ public sealed partial class Store {
         var original=signedBase;
         var next=new Catalog {schema=original.schema,platform=original.platform,version=original.version,
             minGame=original.minGame,maxGame=original.maxGame,sequence=-(int)(1+doc.sequence%2147483646L)};
+        // A signed local build can include Flanders before the shared
+        // channel does. Require the channel to cover all other routes.
+        var localOnly=original.routes.Where(r=>IsIncludedLoop(r.id) && !cards.ContainsKey(r.id)).ToArray();
+        var localFiles=new HashSet<string>(localOnly.SelectMany(r=>r.depends));
         next.packages=original.packages.Select(p=>{
+            if(localFiles.Contains(p.id) && !files.ContainsKey(p.id))return p;
+            if(IsFlandersScene(p.path)){
+                if(files.ContainsKey(p.id)){
+                    Ensure(files[p.id].sha256==p.sha256 && files[p.id].path==p.path && files[p.id].size==p.size);
+                    files.Remove(p.id);
+                }
+                return p;
+            }
             if(!Regex.IsMatch(p.path,@"\.(?:csv|dmap|bin|base|dhd)\z"))return p;
             var obj=files[p.id];
             Ensure(obj.path==p.path);files.Remove(p.id);
             if(obj.sha256==p.sha256){Ensure(obj.size==p.size);return p;}
             return new Part{id=p.id,path=p.path,size=obj.size,sha256=obj.sha256,version=obj.sha256.Substring(0,16)};
         }).ToArray();
-        Ensure(files.Count==0 && cards.Count==original.routes.Length);
+        Ensure(files.Count==0 && cards.Count+localOnly.Length==original.routes.Length);
         next.routes=original.routes.Select(r=>{
+            if(localOnly.Contains(r))return r;
             var info=cards[r.id];
             Ensure(info.platform=="windows" && info.depends.SequenceEqual(r.depends) && info.line.Length==180 &&
                 info.line.All(v=>v.Length==3 && v.All(x=>Math.Abs(x)<10000000)) && info.distance_m>0 && info.distance_m<=1000000 &&
@@ -230,6 +243,7 @@ public sealed partial class Store {
         var imageFolder=Path.Combine(home,"LivePhotos");Directory.CreateDirectory(imageFolder);
         var images=doc.files.Where(x=>x.path.StartsWith("RoutePhotos/",StringComparison.Ordinal)).ToDictionary(x=>x.path);
         foreach(var card in next.routes)for(int i=1;i<=2;i++){
+            if(IsIncludedLoop(card.id) && !doc.routes.Any(e=>e.id==card.id))continue;
             var name=card.id+"-"+i;
             var image=images["RoutePhotos/"+name+".jpg"];Ensure(image.size<=600000);
             var builtIn=Path.Combine(view,"RoutePhotos",name+".jpg");

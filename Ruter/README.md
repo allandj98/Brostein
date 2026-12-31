@@ -1,8 +1,16 @@
 # DRIV · Ruter
 
-Velg en av de 19 rutene i Unreal for Windows for å se spillbilder, trasé, høydeprofil og redigerbare kilder. Fjellrutene fra nettversjonen står for seg nederst.
+Velg en av de 25 rutene i Unreal for Windows for å se spillbilder, trasé, høydeprofil og redigerbare kilder. Fjellrutene fra nettversjonen står for seg nederst.
 
 [Endre eller bygge ruter](BIDRA.md) · [Katalog for apper](katalog.json) · [Fritt rutevalg i Oslo under utvikling](../DRIV-Beta/Route/FreeRide/)
+
+## Belgia
+
+| Område | Rute | Distanse | Stigning |
+| --- | --- | ---: | ---: |
+| Vlaanderen | [Blue Loop](Belgia/Vlaanderen/rvvblue/) | 80,4 km | 990 m |
+| Vlaanderen | [Yellow Loop](Belgia/Vlaanderen/rvvyellow/) | 102 km | 1049 m |
+| Vlaanderen | [Red Loop](Belgia/Vlaanderen/rvvred/) | 115,8 km | 1783 m |
 
 ## Norge
 
@@ -29,6 +37,9 @@ Velg en av de 19 rutene i Unreal for Windows for å se spillbilder, trasé, høy
 
 | Område | Rute | Distanse | Stigning |
 | --- | --- | ---: | ---: |
+| Calpe | [Calpe · La Fustera](Spania/Calpe/calpecosta/) | 26,82 km | 464 m |
+| Calpe | [Calpe · Vall de Pop](Spania/Calpe/calpevall/) | 53,834 km | 779 m |
+| Calpe | [Calpe · Coll de Rates](Spania/Calpe/calperates/) | 74,374 km | 1418 m |
 | Torrox | [Nerja og Frigiliana](Spania/Torrox/torrox-frigiliana/) | 30,706 km | 700 m |
 | Torrox | [Algarrobo og Cómpeta](Spania/Torrox/torrox-competa/) | 45,952 km | 834 m |
 | Torrox | [Gran Vuelta](Spania/Torrox/torrox-gran-vuelta/) | 68,17 km | 1332 m |

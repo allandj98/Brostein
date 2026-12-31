@@ -32,14 +32,14 @@ public sealed class Catalog {
     public static Catalog Read(byte[] data,string signature,string key){
         if(data.Length>4194304 || !Trust.Verify(data,signature,key))throw new InvalidDataException("Ugyldig signatur på rutekatalogen.");
         var c=Store.Json().Deserialize<Catalog>(Encoding.UTF8.GetString(data));
-        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.4.0.0");
+        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.4.6.1");
         if(c.schema!=1 || c.sequence<1 || c.platform!="windows-x64" || new Version(c.minGame)>game || new Version(c.maxGame)<game)
             throw new InvalidDataException("Rutekatalogen krever en annen spillversjon.");
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ids=new HashSet<string>();
         foreach(var p in c.packages){
             if(!Regex.IsMatch(p.sha256,@"\A[0-9a-f]{64}\z") || p.size<1 || p.size>1073741824 ||
-                !Regex.IsMatch(p.path,@"\A(?:Norge/DrivData|DRIV-Kongsveien/DrivData|Maps)/[a-z0-9_-]+(?:\.[0-9]{3}\.dhd|\.(?:base|csv|bin|drv|dmap|pcm|json|bgra))\z") ||
+                (!Store.IsFlandersScene(p.path) && !Regex.IsMatch(p.path,@"\A(?:Norge/DrivData|DRIV-Kongsveien/DrivData|Maps)/[a-z0-9_-]+(?:\.[0-9]{3}\.dhd|\.(?:base|csv|bin|drv|dmap|pcm|json|bgra))\z")) ||
                 !ids.Add(p.id) || !paths.Add(p.path) || p.version!=p.sha256.Substring(0,16))
                 throw new InvalidDataException("Ugyldig innhold i rutepakke.");
         }
@@ -55,6 +55,7 @@ public sealed class Catalog {
     }
 }
 public sealed class Choices {
+    public string routeOrder="longest";
     public string last="",location="",server="";
     public int limit=1024;
     public List<string> pinned=new List<string>(),auto=new List<string>();
@@ -68,6 +69,13 @@ public sealed partial class Store {
     public Catalog current;
     // Set only after the signed catalog has been loaded and the shared channel selected.
     Func<Part,string,bool> fetchLive;
+    internal static bool IsIncludedLoop(string id){
+        return id=="calpecosta" || id=="calpevall" || id=="calperates" || id=="rvvblue" || id=="rvvyellow" || id=="rvvred";
+    }
+    internal static bool IsFlandersScene(string path){
+        return path=="Norge/DrivData/rvvblue.be" || path=="Norge/DrivData/rvvyellow.be" ||
+               path=="Norge/DrivData/rvvred.be";
+    }
     public bool DefaultStream(string id){
         var card=current.Find(id);
         return card!=null && card.step>0 && !prefs.pinned.Contains(id);
@@ -106,6 +114,8 @@ public sealed partial class Store {
         key=File.ReadAllText(Path.Combine(slot,@"..\..\DRIV-Release.pub"));
         string config=Path.Combine(home,"choices.json");
         prefs=File.Exists(config)?Json().Deserialize<Choices>(File.ReadAllText(config)):new Choices();
+        if(!new[]{"longest","shortest","climb","leastClimb","name","nameReverse"}.Contains(prefs.routeOrder))
+            prefs.routeOrder="longest";
         if(string.IsNullOrWhiteSpace(prefs.location))prefs.location=home;
         Directory.CreateDirectory(Cache);
         string path=Path.Combine(slot,"catalog.json");
@@ -289,7 +299,7 @@ public sealed partial class Store {
         string list=Path.Combine(slot,".mounted");
         if(!File.Exists(list))return;
         foreach(string path in File.ReadAllLines(list)){
-            if(!Regex.IsMatch(path,@"\A(?:Maps|DRIV-Kongsveien/DrivData|Norge/DrivData)/[a-z0-9_-]+(?:\.[0-9]{3}\.dhd|\.(?:base|csv|bin|drv|dmap|pcm|json|bgra))\z"))continue;
+            if(!IsFlandersScene(path) && !Regex.IsMatch(path,@"\A(?:Maps|DRIV-Kongsveien/DrivData|Norge/DrivData)/[a-z0-9_-]+(?:\.[0-9]{3}\.dhd|\.(?:base|csv|bin|drv|dmap|pcm|json|bgra))\z"))continue;
             File.Delete(Path.Combine(view,path));File.Delete(Path.Combine(view,path)+".new");
         }
         File.Delete(list);
@@ -300,8 +310,18 @@ public sealed partial class Store {
         var targets=new Dictionary<string,Part>();
         var active=new List<string>();
         foreach(var r in c.routes.OrderBy(x=>x.id==id?0:1)){
-            if(r.id!=id && (stream || !Available(c,r.id,true)))continue;
             var files=c.Parts(r).ToArray();
+            if(r.id!=id){
+                // The three compact circuits ship together. They can also be
+                // selected in Unreal after a different route was launched.
+                if(IsIncludedLoop(r.id) && !Available(c,r.id,true) &&
+                    files.All(p=>File.Exists(Path.Combine(slot,"Seed",p.sha256)))){
+                    try{
+                        foreach(var p in files)Obtain(p);
+                    }catch(IOException){continue;}
+                }
+                if((stream && !IsIncludedLoop(r.id)) || !Available(c,r.id,true))continue;
+            }
             foreach(var p in files)targets[p.path]=p;
             active.Add(r.id);
         }

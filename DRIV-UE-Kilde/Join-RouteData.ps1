@@ -4,6 +4,12 @@ param()
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $parts=[ordered]@{
+    'DRIV-Beta/Content/DrivData/calpe-relief.bin'=10
+    'DRIV-Beta/Content/DrivData/calpecosta-places.bin'=2
+    'DRIV-Beta/Content/DrivData/calperates-places.bin'=2
+    'DRIV-Beta/Content/DrivData/calpevall-places.bin'=2
+    'DRIV-Beta/Route/Atlas/Maps/belgia.dmap'=5
+    'DRIV-Beta/Route/Atlas/Maps/calpe.dmap'=2
     'DRIV-Beta/Route/Atlas/Maps/oslo.dmap'=3
     'DRIV-Beta/Route/HamarSpania/hamar-gasbu.bin.gz'=2
 }

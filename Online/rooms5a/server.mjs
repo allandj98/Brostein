@@ -1,5 +1,6 @@
 // One private room per process. Nothing is persisted; no profiles or synthetic riders.
 import net from 'node:net';
+import { RatesBoard } from './rates.mjs';
 import tls from 'node:tls';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -11,9 +12,11 @@ export class Room {
   #members = new Map();
   #next = 1;
   #code;
+  #rates;
   constructor(route, code) {
     if (!validRoute(route) || !validCode(code)) throw Error('Ugyldig rute eller romkode.');
     this.route = route;
+    if(route==='calperates')this.#rates=new RatesBoard();
     this.#code = code;
   }
   maintain(now) {
@@ -35,14 +38,16 @@ export class Room {
     return rider;
   }
   away(rider) {
+    this.#rates?.reset(rider);
     rider.p = null; // Keep only the reconnect slot for a short outage.
   }
   leave(rider) {
     if (this.#members.get(rider.key) === rider) this.#members.delete(rider.key);
   }
-  sample(rider, p, now) {
+  sample(rider, p, now, ms=-1) {
     if (!rider || this.#members.get(rider.key) !== rider ||
         now - rider.last > REJOIN_MS || !validPoint(p, this.route)) return false;
+    this.#rates?.sample(rider,p,ms,now);
     rider.last = now;
     rider.p = p;
     return true;
@@ -57,7 +62,7 @@ export class Room {
       nearby.push({distance:loop ? Math.min(delta, end - delta) : delta, other});
     }
     nearby.sort((a,b) => a.distance - b.distance || a.other.id - b.other.id);
-    return {online:1 + nearby.length, peers:nearby.slice(0, MAX_VISIBLE)
+    return {...(this.#rates ? {rates:this.#rates.best(rider)} : {}),online:1 + nearby.length, peers:nearby.slice(0, MAX_VISIBLE)
       .map(({other:r}) => [r.id, r.name, ...r.p])};
   }
 }
@@ -85,7 +90,7 @@ export async function openServer({route='tryvann', port=45670, host='127.0.0.1',
       }
       if (now < next) return; // Never queue work when a bridge sends too often.
       next = now + 100;
-      if (!room.sample(rider, request.p, now)) return socket.destroy();
+      if (!room.sample(rider, request.p, now, request.ms)) return socket.destroy();
       send(socket, room.snapshot(rider, now));
     });
   };

@@ -1,0 +1,11 @@
+{
+  "id": "rvvblue",
+  "description": "Start i Oudenaarde og følg Blue Loop mot brosteinen på Oude Kwaremont og de bratte bakkene i Flandern.",
+  "course": "DRIV-Beta/Content/DrivData/rvvblue.csv",
+  "sources": {
+    "Landskap og brostein": "DRIV-Beta/Content/DrivData/rvvblue.be",
+    "Bakker": "DRIV-Beta/Source/DrivOslo/FlandersHills.inl",
+    "Publikum og løype": "DRIV-Beta/Source/DrivOslo/FlandersScene.inl",
+    "Støv": "DRIV-Beta/Source/DrivOslo/FlandersDust.inl"
+  }
+}

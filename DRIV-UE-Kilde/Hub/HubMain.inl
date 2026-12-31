@@ -1,5 +1,6 @@
 void SDrivLobby::Paint(FInk& D)const{
     double T=FPlatformTime::Seconds();
+    if(ExportTime>=0. && !QA.IsEmpty())return;
     if(PendingRide || Watching){
         // Only the cinematic and its playback controls should intercept input.
         D.Zones.Reset();
@@ -10,7 +11,7 @@ void SDrivLobby::Paint(FInk& D)const{
         const FString Where=Txt(Find(Items(Data,TEXT("routes")),Txt(Data,TEXT("route"))),TEXT("title"));
         D.Label(1380,54,Watching?Txt(Data,TEXT("avatar")):Where,20,Paper,1,720,2);
         if(FilmTime>=0.){
-            const TCHAR* Shot[]={TEXT("Justerer setet"),TEXT("Strammer styret"),TEXT("Sjekker forhjulet"),
+            const TCHAR* Shot[]={TEXT("Justerer setet"),TEXT("Strammer styret"),TEXT("Tar på sykkelskoene"),
                 TEXT("Renser kjedet"),TEXT("Pumper opp dekket"),TEXT("Sjekker dekktrykket")};
             const int32 Index=FMath::Clamp(int32(ClipTime/4.),0,5);
             D.Label(60,677,Watching?TEXT("I GARASJEN"):TEXT("GJØR KLAR TUREN"),15,Blue,1);
@@ -18,7 +19,7 @@ void SDrivLobby::Paint(FInk& D)const{
             if(!FullFilm)D.Button(927,683,226,56,TEXT("Se hele filmen"),TEXT("whole"),2,17);
             D.Button(1168,683,214,56,Watching?TEXT("Til garasjen"):TEXT("Hopp over"),TEXT("skip"),1,18);
             D.Box(60,768,1320,4,Op(Paper,.28f),2);
-            D.Box(60,768,1320*FMath::Clamp(FilmTime/(FullFilm?FilmLength:4.),0.,1.),4,Blue,2);
+            if(FullFilm)D.Box(60,768,1320*FMath::Clamp(FilmTime/FilmLength,0.,1.),4,Blue,2);
         }else{
             D.Label(60,726,WaitingForImport?TEXT("Avslutter turen"):TEXT("Laster ruten"),36,Paper,2);
         }

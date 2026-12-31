@@ -56,7 +56,7 @@ foreach($name in 'Konto','Nett','DagbokLager','DagbokTall','Fit','FtmsStyring','
     Copy-Item -LiteralPath "$legacy\$name.cs" -Destination $src
 }
 Copy-Item -LiteralPath "$root\DRIV-Beta\Bridge\DrivSensor.cs" -Destination $src
-foreach($name in 'Backend','Sensors','Recovery','Game','Groups','RideProgress'){
+foreach($name in 'Backend','Sensors','Recovery','Game','Groups','RideProgress','CalpeRates'){
     if($Standalone -and $name -in 'Game','Groups'){continue}
     Copy-Item -LiteralPath "$PSScriptRoot\$name.cs" -Destination $src
 }
@@ -169,7 +169,7 @@ foreach($name in 'DRIV-Beta','DRIV-Kongsveien'){
     $path="$app\$name\Content\DrivData"
     $null=New-Item -ItemType Directory -Path $path -Force
     if($name -eq 'DRIV-Beta'){
-        foreach($road in 'hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','lysebotn','kopparen','sorkedalen','tryvann-tarn','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-free-edges','oslo-3-kings','oslo-spesial'){
+        foreach($road in 'rvvblue','rvvyellow','rvvred','calpecosta','calpevall','calperates','hamar-gasbu','hamar-tangen','torrox-frigiliana','torrox-competa','torrox-gran-vuelta','lysebotn','kopparen','sorkedalen','tryvann-tarn','maridalen','ring3','dawn-patrol','enebakk','oslo-free','oslo-free-edges','oslo-3-kings','oslo-spesial'){
             $csv="$root\$name\Content\DrivData\$road.csv"
             if(Test-Path -LiteralPath $csv){Copy-Item -LiteralPath $csv -Destination $path}
         }

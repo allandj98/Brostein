@@ -1,3 +1,7 @@
+    // Only the main world has a timed Coll de Rates segment.
+    template <typename PawnT> inline auto OnCollDeRates(const PawnT& Rider,int) -> decltype(Rider.OnRates()) {return Rider.OnRates();}
+    template <typename PawnT> inline bool OnCollDeRates(const PawnT&,long) {return false;}
+
     // Shared by both packaged worlds. The finish display never changes the
     // simulation. Snapshot results at the line, even if the road continues.
     inline void Draw(const DrivMarine::FPainter& P,const ADrivPawn& Ride,float W,float Top,double CaptureTime=-1.)
@@ -66,7 +70,10 @@
         for(int32 I=0;I<5;++I)for(int32 J=0;J<3;++J)if((I+J)%2==0)
             P.Rect(X+25+I*6,Y+20+J*6,6,6,Accent,0);
         FString Title;
-        if(Badge.Climb)
+        const bool RatesFinish=Badge.Climb && OnCollDeRates(Ride,0);
+        if(RatesFinish)
+            Title=TEXT("COLL DE RATES");
+        else if(Badge.Climb)
             Title=FString(English?TEXT("GÅSBU   /   EFFORT "):TEXT("GÅSBU   /   DRAG "))+FString::FromInt(Badge.Number);
         else if(S.bTrack)Title=English?TEXT("LAP COMPLETE"):TEXT("RUNDE FULLFØRT");
         else Title=English?TEXT("ROUTE COMPLETE"):TEXT("RUTE FULLFØRT");
@@ -97,6 +104,7 @@
                     (English?TEXT(" ahead of Ghost"):TEXT(" foran Ghost")):(English?TEXT(" behind Ghost"):TEXT(" bak Ghost")));
             if(Badge.Gap<-.05)Tone=Fade(DrivMarine::Pulse,Alpha);
         }
+        else if(RatesFinish)Notice=English?TEXT("K   Leaderboard"):TEXT("K   Resultatliste");
         else if(Badge.Climb)Notice=English?TEXT("E   Choose another climb"):TEXT("E   Ta ett drag til");
         else if(Ride.bPausedRide)Notice=English?TEXT("Save or review the ride below"):TEXT("Se resultatene og lagre økta under");
         else Notice=English?TEXT("Keep riding or pause to save"):TEXT("Sykle videre eller ta pause for å lagre");

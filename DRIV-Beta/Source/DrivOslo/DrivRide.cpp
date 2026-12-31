@@ -24,6 +24,7 @@ void ADrivPawn::ResetRide(double Start)
 {
     if(Journal.Enabled && (Start>0. || Distance>0.))Journal.Eligible=false;
     Traffic.Reset(*this);
+    if(OnRates())Rates.Clock.Reset(Start!=0. || Distance>0.);
     Session.BeginLeg();
     if (!(Start >= 0. && Start <= RouteLength())) Start = 0.;
     // A jump is a discontinuity even if we are paused. Do not reproject
@@ -190,6 +191,14 @@ void ADrivPawn::MoveRide(double Dt)
     if(bFree) Session.Advance(PreviousDistance,Distance,1.e12,Dt,1.,HeightChange,Power,false,0.,false);
     else Session.Advance(Old,Metres,End,Dt-Tail,LaneScale,HeightChange,
         Power,bReturning,!bValley && !bHamar && ClimbTimer.bFinished?ClimbTimer.Elapsed:0.,!IsTryvann());
+    if(OnRates() && !bShowcase && !bBatchPhotos && !IsPhotoTour()){
+        const bool Measured=Rates.SignedSensor && bSensorOnly && bLive && !bDropped && !bSensorCheck &&
+            Session.IsOpen() && Session.bReady && Session.bTrainer && Session.Stream.bEnabled &&
+            !Session.bCheck && !Session.bStreetDemo && !Session.Resumed && !bReturning &&
+            Session.Progress.bStarted && Session.Progress.Last==Metres;
+        if(Rates.Clock.Advance(Old,Metres,Dt,Power,Session.MovingTime-Dt,Measured))
+            Rates.Clock.Confirm(Session.Ghost.ResultTime,Session.Ghost.ResultMetres);
+    }
     if(TurnUp){
         // The descent has already counted in full. Keep the fraction of the
         // step beyond the junction and only rebase uninterrupted progress.
@@ -215,6 +224,7 @@ void ADrivPawn::MoveRide(double Dt)
         if(CityEvent==1 && Lap==2){
             Journal.Coffee=true;bPausedRide=true;Speed=0.;Session.SaveTotals();LastSent=-100.;
         }
+        if(OnRates())Rates.Clock.Reset(false);
         Session.NextLap();
         const double StartScale=IsOsloLoop()?FMath::Clamp((LaneAt(1.)-LaneAt(-1.)).Size()*.005,.70,1.30):1.;
         Metres=Carry/StartScale;
@@ -294,7 +304,7 @@ void ADrivPawn::UpdatePhotos(float Delta, bool bToggle)
     const double RaceViews[]={0.,2100.,8330.,15400.,23800.,31600.,38100.,50200.,62050.,RouteLength()-10028.,RouteLength()-1030.,RouteLength()-44.};
     const double HFoot=bHamarLong?53371.:DrivGasbu::Foot;
     const double HViews[]={1.,52.,114.,386.,bHamarLong?10730.:925.,bHamarLong?23012.:3200.,HFoot-75.,HFoot+80.,HFoot+3420.,bHamarLong?61911.:DrivGasbu::Gate-33.,RouteLength()-403.,RouteLength()-65.};
-    const double* Marks=InSpain()?SpainViews():bHamar?HViews:Tour.Active ? Tour.Views() : bEnebakk ? RaceViews : bDawn ? FDrivValley::DawnPhotos() : bMaridalen ? North : bRing3 ? Express : bValley ? ValleyMarks : bKopparen ? KopparenMarks : OsloMarks;
+    const double* Marks=InFlanders()?RondeViews():InSpain()?SpainViews():bHamar?HViews:Tour.Active ? Tour.Views() : bEnebakk ? RaceViews : bDawn ? FDrivValley::DawnPhotos() : bMaridalen ? North : bRing3 ? Express : bValley ? ValleyMarks : bKopparen ? KopparenMarks : OsloMarks;
     constexpr int32 Count = UE_ARRAY_COUNT(OsloMarks);
     const int32 PreviousIndex=PhotoIndex;
     if (bLive || bDropped)
@@ -493,6 +503,7 @@ void ADrivPawn::Tick(float DeltaTime)
                     const double Sites[]={1.,375.,bHamarLong?23008.:3200.,bHamarLong?53300.:DrivGasbu::Foot-50.,bHamarLong?61864.:DrivGasbu::Gate-80.};
                     Metres=Sites[Showcase.Index];
                 }
+                if (!bSurvey && InFlanders())Metres=RondeViews()[1+Showcase.Index*2];
                 if (!bSurvey && InSpain())Metres=SpainViews()[1+Showcase.Index*2];
                 if (!bSurvey && bDawn)Metres=FDrivValley::DawnPhotos()[1+Showcase.Index*2];
                 if (!bSurvey && Tour.Active)Metres=Tour.Views()[1+Showcase.Index*2];
@@ -745,6 +756,12 @@ void ADrivPawn::Tick(float DeltaTime)
                 UE_LOG(LogTemp,Warning,TEXT("DRIV: Could not finish session, keeping ride paused."));
                 return;
             }
+            if(OnRates() && Rates.SignedSensor && Rates.Clock.BestMs>0 && Session.bTrainer && !Session.Resumed){
+                const FString NoteRates=FString::Printf(TEXT("calperates-1|%s|%d|%d|%.6f|%d|%.6f|%.6f"),
+                    *FPaths::GetCleanFilename(Session.File),FCalpeRates::Start,FCalpeRates::Finish,
+                    Rates.Clock.BestStart,Rates.Clock.BestMs,Rates.Clock.BestEnd,Rates.Clock.BestRoad).Replace(TEXT(","),TEXT("."));
+                Session.Write(TEXT(".rates"),*NoteRates);
+            }
             Dock.bExiting=true;
 #if WITH_EDITOR
             if (VerifyDock && SwitchRoute) UE_LOG(LogTemp,Display,TEXT("DRIV DOCK PASS"));
@@ -784,6 +801,7 @@ void ADrivPawn::Tick(float DeltaTime)
             LastSent = -100.;
             if (DrivManualWatts()<0) ReadDevice();
         }
+        if(OnRates() && Pressed(EKeys::K))Rates.Pinned=!Rates.Pinned;
         if(Pressed(EKeys::Tab))Journal.Map=(Journal.Map+1)%3;
         if(InOslo()){
             if(!bPausedRide)Journal.Coffee=false;
@@ -857,7 +875,7 @@ void ADrivPawn::Tick(float DeltaTime)
             if (!bFree && !bTrack && !GroupRide.Active())
             {
                 if (Pressed(EKeys::T)) ResetRide(RouteLength()-300.);
-                if (Pressed(EKeys::J)) ResetRide(InSpain()?SpainViews()[4]:bHamar?(bHamarLong?53371.:DrivGasbu::Foot):Tour.Active?Tour.Climb():bEnebakk ? RouteLength()-10035. : bDawn ? FDrivValley::DawnPhotos()[7] : bRing3 ? 6400. : bMaridalen ? 8380. : bValley ? Valley.Climb-30. : bKopparen ? Kopparen::GravelStart-20. : bLyse ? RouteLength()*.5 : 2520.);
+                if (Pressed(EKeys::J)) ResetRide(InFlanders()?RondeViews()[1]:InSpain()?SpainViews()[4]:bHamar?(bHamarLong?53371.:DrivGasbu::Foot):Tour.Active?Tour.Climb():bEnebakk ? RouteLength()-10035. : bDawn ? FDrivValley::DawnPhotos()[7] : bRing3 ? 6400. : bMaridalen ? 8380. : bValley ? Valley.Climb-30. : bKopparen ? Kopparen::GravelStart-20. : bLyse ? RouteLength()*.5 : 2520.);
                 const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
                 const double Dal[]={1150.,Valley.Skanse-65.,Valley.Foot+20.,Valley.Top-105.,Valley.Climb-36.,Valley.Climb+2560.};
                 const double North[]={990.,3020.,4370.,8400.,11940.,12528.};
@@ -868,13 +886,14 @@ void ADrivPawn::Tick(float DeltaTime)
                 const double Oslo[]={740.,1310.,2150.,2890.,4670.,5006.};
                 const double Lyse[]={740.,1750.,4230.,7080.,RouteLength()*.60,RouteLength()*.85};
                 for (int32 K=0;K<6;++K)
-                    if (Pressed(Keys[K])) ResetRide(InSpain()?SpainViews()[K*2+1]:bHamar?HStops[K]:Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
+                    if (Pressed(Keys[K])) ResetRide(InFlanders()?RondeViews()[K*2+1]:InSpain()?SpainViews()[K*2+1]:bHamar?HStops[K]:Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
             }
             Power=DemoWatts;
         }
     }
     UpdateForest();
     if (IsTryvann() && !CityEvent) Traffic.Tick(*this,DeltaTime);
+    if(OnRates() && (bPausedRide || bDropped || !bLive || Traffic.Stopped()))Rates.Clock.Stop();
     TrainingFrame();
     if (!bPausedRide && !Traffic.Stopped())
     {

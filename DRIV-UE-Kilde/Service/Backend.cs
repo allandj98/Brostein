@@ -174,7 +174,7 @@ partial class Driv {
         Directory.CreateDirectory(dir);
         kit=Outfit.Catalog(Path.Combine(Home,"Utstyr.csv"));
         rider=Rider.Read(dir);
-        routes=Course.Load(Root,dir).Where(c=>c.Region=="Norge"||c.Region=="Spania").ToList();
+        routes=Course.Load(Root,dir).Where(c=>c.Region=="Norge"||c.Region=="Spania"||c.Region=="Belgia").ToList();
         selected=routes.Find(c=>c.Id==rider.Last)??routes.First();
         career=new Karriere(dir,Home,routes);
         ResetExtras();

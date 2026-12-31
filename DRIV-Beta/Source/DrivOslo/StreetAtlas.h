@@ -98,7 +98,7 @@ class FStreetAtlas
 public:
     static FVector2D North(const FString& AreaId,const FVector& Ahead,const FVector& Side)
     {
-        if(AreaId==TEXT("kopparen"))return FVector2D(-Side.Y,Ahead.Y);
+        if(AreaId==TEXT("belgia") || AreaId==TEXT("kopparen"))return FVector2D(-Side.Y,Ahead.Y);
         if(AreaId==TEXT("hamar") || AreaId==TEXT("lyse") || AreaId.StartsWith(TEXT("torrox-")))return FVector2D::ZeroVector;
         return FVector2D(Side.X,-Ahead.X);
     }

@@ -36,7 +36,7 @@ Copy-Item "$slot\catalog.json.sig" "$root\Feed"
 Copy-Item "$ue\Installer\DRIV.txt" $portable -Force
 $rooms="$slot\Online\rooms5a"
 $null=[IO.Directory]::CreateDirectory($rooms)
-foreach($file in 'README.md','bridge.mjs','protocol.mjs','server.mjs','start.mjs'){Copy-Item "$repo\Online\rooms5a\$file" $rooms -Force}
+foreach($file in 'README.md','bridge.mjs','protocol.mjs','rates.mjs','server.mjs','start.mjs'){Copy-Item "$repo\Online\rooms5a\$file" $rooms -Force}
 & "$PSScriptRoot\Build.ps1" -Slot $slot
-& "$ue\Update\Build.ps1" -Output $portable -PublicKey $PublicKey -Version 0.4.0.0 -Channel $Channel -Feed $ReleaseUrl
-& "$ue\Installer\Build.ps1" -Source $portable -Output "$root\Setup" -WorkRoot "$root\Installer" -Version 0.4.0.0
+& "$ue\Update\Build.ps1" -Output $portable -PublicKey $PublicKey -Version 0.4.6.1 -Channel $Channel -Feed $ReleaseUrl
+& "$ue\Installer\Build.ps1" -Source $portable -Output "$root\Setup" -WorkRoot "$root\Installer" -Version 0.4.6.1

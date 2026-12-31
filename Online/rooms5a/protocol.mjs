@@ -2,9 +2,11 @@
 // Version changes whenever a route's station coordinates change. A room is one
 // course revision, independent of the older web server's timed segments.
 import { parseArgs } from 'node:util';
+import { rates, validMs } from './rates.mjs';
 import { isIPv4 } from 'node:net';
 
 export const courses = Object.freeze({
+  calperates:rates,
   tryvann: {version:'5a-tryvann-tower-1', end:6012, loop:false},
   kongsveien: {version:'5a-kongsveien-1', end:8964, loop:true},
 });
@@ -28,6 +30,27 @@ export function readSample(text, route) {
   const p = fields.map(Number);
   if (p[3] === -1) p[3] = 0; // Cadence sensor unavailable.
   return validPoint(p, route) ? p : null;
+}
+
+// D3 exists only on this course. -1 explicitly disqualifies simulated,
+ // guest, paused, assisted or interrupted rides from the room standings.
+export function readRates(text) {
+  const [tag, route, ...data] = text.split('|');
+  const value=data.pop();
+  if (tag!=='D3' || route!=='calperates' || !/^(?:-1|[0-9]{1,9})$/.test(value) || +value>604800000) return null;
+  const p=readSample(['D2',route,...data].join('|'),route);
+  return p ? {p,ms:+value} : null;
+}
+export function ratesFrame(rows) {
+  if (!Array.isArray(rows) || rows.length>4) return null;
+  const output=[];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length!==4) return null;
+    const [id,ms,self,name]=row;
+    if(!Number.isSafeInteger(id) || id<1 || !validMs(ms) || (self!==0 && self!==1) || !validName(name)) return null;
+    output.push(row.join('|'));
+  }
+  return 'RATES|'+output.join('\n');
 }
 
 // G1 is parsed in DrivGroupRide.cpp. Only visible occupants enter the frame.
@@ -89,7 +112,7 @@ export function cli(bridge) {
     values[k] = +values[k];
   }
   values.route ??= 'tryvann';
-  if (!validRoute(values.route)) throw Error('Velg --route tryvann eller kongsveien.');
+  if (!validRoute(values.route)) throw Error('Velg --route tryvann, kongsveien eller calperates.');
   if (bridge && !validName(values.name)) throw Error('Bruk --name og et kallenavn på 1–18 tegn.');
   values.code = process.env.DRIV_ROOM_CODE;
   if ((bridge || values.code !== undefined) && !validCode(values.code))

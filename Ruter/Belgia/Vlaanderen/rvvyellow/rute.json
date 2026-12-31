@@ -1,0 +1,11 @@
+{
+  "id": "rvvyellow",
+  "description": "Fra torget i Oudenaarde gjennom Wannegem-Lede. Hold farten over brosteinen på Huisepontweg.",
+  "course": "DRIV-Beta/Content/DrivData/rvvyellow.csv",
+  "sources": {
+    "Landskap og brostein": "DRIV-Beta/Content/DrivData/rvvyellow.be",
+    "Bakker": "DRIV-Beta/Source/DrivOslo/FlandersHills.inl",
+    "Publikum og løype": "DRIV-Beta/Source/DrivOslo/FlandersScene.inl",
+    "Støv": "DRIV-Beta/Source/DrivOslo/FlandersDust.inl"
+  }
+}

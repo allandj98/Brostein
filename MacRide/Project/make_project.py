@@ -5,7 +5,6 @@ Default: the launcher will supply the live CSV, binary terrain and map files.
 Neither mode copies an engine, local app state, Fab products or compiled game code.
 """
 import argparse
-import json
 from pathlib import Path
 import re
 import runpy
@@ -109,9 +108,8 @@ def content(temp, project, offline):
     for name in sorted(TRACKED):
         if name.startswith(f"{BETA}/Content/DrivMaterials/") and name.endswith(".uasset"):
             place(name, assets / "DrivMaterials" / Path(name).name)
-    cards = json.loads(original("Ruter/katalog.json").read_bytes())["routes"]
-    routes = [r["id"] for r in cards if r["platform"] == "windows"]
-    need(len(set(routes)) == len(routes) == 19, "Unexpected Unreal route catalog")
+    mac_routes = runpy.run_path(str(original("MacRide/routes.py")))["mac_routes"]
+    routes = [r["id"] for r in mac_routes(original("Ruter/katalog.json"))]
     mode = (project / "Source/DrivOslo/DrivGameMode.cpp").read_text(encoding="utf-8")
     for route in routes:
         need(re.fullmatch("[a-z0-9-]+", route), "Unexpected route key")
