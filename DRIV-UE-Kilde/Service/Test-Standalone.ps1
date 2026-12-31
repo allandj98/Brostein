@@ -384,7 +384,16 @@ try{
     Complete-DrivRide 1 2 -Aero '20'
     $rideA=$state.statsId
     Stop-DrivTest
+    # Simulate a remembered profile written by a pre-domain-change client.
+    # This runs only in StandaloneQA after the release-package path returns.
+    Add-Type -AssemblyName System.Security
+    $legacyScope=$utf.GetBytes('DRIV/Windows/v1/https://driv-allan.lovable.app/api/driv/claim')
+    $oldProfile=$utf.GetBytes((@{profile=('a'*64);nickname='Lik rytter'} | ConvertTo-Json -Compress))
+    $fixture=[Security.Cryptography.ProtectedData]::Protect($oldProfile,$legacyScope,[Security.Cryptography.DataProtectionScope]::CurrentUser)
+    Write-DrivText "$data\profile.dat" ([Convert]::ToBase64String($fixture))
     Start-DrivTest
+    Assert-DrivQA ($state.login -and $state.remember -and $state.diary.Count -eq 1 -and $state.kg -eq '87.5') 'Pre-domain profile did not reopen.'
+    Write-Host 'PASS pre-domain profile and existing ride restored.'
     Assert-DrivBaseBike 2
     Assert-DrivQA ($state.avatar -eq 'Nord') 'Bike selection changed avatar.'
     Stop-DrivTest

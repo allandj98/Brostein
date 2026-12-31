@@ -37,6 +37,7 @@ public static class DrivCloud
     }
 
     static readonly UTF8Encoding Utf=new UTF8Encoding(false,true);
+    // ProfileScope is a permanent storage identifier, not the current website.
     const string LocalScope="DRIV/local-user/v1", CloudScope="DRIV/cloud/v1",
                  ProfileScope="DRIV/Windows/v1/https://driv-allan.lovable.app/api/driv/claim";
     const string Waiting="Venter på synk", OnDisk="Lagret på PC", Synced="Synkronisert";

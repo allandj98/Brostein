@@ -1,5 +1,7 @@
 """Verify the two public download buttons, including bytes after redirects."""
 import hashlib
+import json
+from pathlib import Path
 from html.parser import HTMLParser
 import sys
 import urllib.parse
@@ -7,11 +9,17 @@ import urllib.request
 import zipfile
 import io
 
-ORIGIN = "https://driv-allan.lovable.app"
-ASSETS = {
-    "DRIV-Launcher-Mac.zip": (700210, "e5456e2423474034f29a859de839b56a2eadd36ffc7c7a54f2acb69ca17d9a11"),
-    "DRIV-Launcher-Windows.exe": (134656, "5e6d3ac3b4abf4934f5db0b30cdd4669a63435ceb2fcc0285dbf1b6ef1747356"),
-}
+SETTINGS = json.loads((Path(__file__).resolve().parents[1] / "settings/site.json").read_text(encoding="utf-8"))
+ORIGIN = SETTINGS["website"]
+PATHS = SETTINGS["paths"]
+DOWNLOADS = SETTINGS["downloads"]
+
+
+def asset(platform, name):
+    release = DOWNLOADS[platform]
+    file = release["files"][name]
+    url = f"https://github.com/allandj98/DRIV/releases/download/{release['tag']}/{name}"
+    return url, file["bytes"], file["sha256"]
 
 
 PHOTOS = {
@@ -68,15 +76,14 @@ def main():
     html = Anchors()
     html.feed(page)
     print("Landing page", len(page), "characters and", len(html.links), "links")
-    for name, (size, digest) in ASSETS.items():
-        platform = "windows" if "Windows" in name else "mac"
+    for platform, name in (("mac", "DRIV-Launcher-Mac.zip"), ("windows", "DRIV-Launcher-Windows.exe")):
+        expected, size, digest = asset(platform, name)
         hrefs = {href for href, label in html.links if platform in (label + " " + href).lower()
                  and href and not href.startswith("#")}
         valid = []
         for href in hrefs:
             url = urllib.parse.urljoin(ORIGIN + "/", href)
-            tag = "mac-stream-beta-3" if platform == "mac" else "windows-stream-beta-3"
-            if url == "https://github.com/allandj98/DRIV/releases/download/" + tag + "/" + name:
+            if url == expected:
                 valid.append(url)
         if not valid:
             raise ValueError("No working download link in HTML for " + platform)
@@ -95,9 +102,9 @@ def main():
 
     links = set(href for href, _ in html.links)
     for url, size, digest in (
-        ("https://github.com/allandj98/DRIV/releases/download/mac-stream-beta-3/DRIV-Xcode.zip", 56658, "e387bd76d1cfde562c2258fe283b9074a1833b53021121bbc6127e7ac2605beb"),
-        ("https://github.com/allandj98/DRIV/releases/download/mac-stream-beta-3/SHA256SUMS.txt", 169, "a47f550e8cee0faefc1ac6dff739e6884acbed4a48fd446b6f0bcabe48d656af"),
-        ("https://github.com/allandj98/DRIV/releases/download/windows-stream-beta-3/SHA256SUMS.txt", 92, "3dae8c78131d5a1f71be68aafac4af20cd9d80a4c5af5bc5c9d025822a5bc4c6"),
+        asset("mac", "DRIV-Xcode.zip"),
+        asset("mac", "SHA256SUMS.txt"),
+        asset("windows", "SHA256SUMS.txt"),
     ):
         if url not in links:
             raise ValueError("Missing Xcode project or checksum link")
@@ -114,12 +121,12 @@ def main():
         "https://developer.apple.com/xcode/resources/",
         "https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine",
         "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components",
-        "https://github.com/allandj98/DRIV/releases/download/mac-stream-beta-3/SHA256SUMS.txt",
-        "https://github.com/allandj98/DRIV/releases/download/windows-stream-beta-3/SHA256SUMS.txt",
+        asset("mac", "SHA256SUMS.txt")[0],
+        asset("windows", "SHA256SUMS.txt")[0],
     }
     if not required.issubset(links) or "Unreal Engine 5.9" not in page or "Metal Toolchain" not in page:
         raise ValueError("Missing Mac requirements or hashes")
-    if "/spill" in links or any("DRIV-Nett.html" in href for href in links):
+    if PATHS["play"] in links or any("DRIV-Nett.html" in href for href in links):
         raise ValueError("Unexpected browser game link")
     print("PASS Unreal, Xcode and Metal links, both checksums, no browser game link")
     if page.count("data-ride=") != 19:
@@ -129,9 +136,9 @@ def main():
         if path not in page or hashlib.sha256(fetch(ORIGIN + path, 600_000)).hexdigest() != digest:
             raise ValueError("Image mismatch " + name)
     print("PASS 19 routes and 8 screenshots")
-    if not any(href == "/kontroller" for href, _ in html.links):
+    if not any(href == PATHS["controls"] for href, _ in html.links):
         raise ValueError("Controls tab missing")
-    controls = fetch(ORIGIN + "/kontroller", 4_000_000).decode()
+    controls = fetch(ORIGIN + PATHS["controls"], 4_000_000).decode()
     if "Zwift Bike" not in controls or "Cycling Power" not in controls or "b32a200aa5f4725b0c8c5ce6d9375525b201a7f6/Downloads/Streaming.md" not in controls:
         raise ValueError("Controls page missing")
     print("PASS Controls tab")

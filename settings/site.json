@@ -1,0 +1,41 @@
+{
+  "website": "https://driv-allan.lovable.app",
+  "paths": {
+    "account": "/konto",
+    "play": "/spill",
+    "controls": "/kontroller",
+    "claim": "/api/driv/claim"
+  },
+  "downloads": {
+    "mac": {
+      "tag": "mac-stream-beta-3",
+      "files": {
+        "DRIV-Xcode.zip": {
+          "bytes": 56658,
+          "sha256": "e387bd76d1cfde562c2258fe283b9074a1833b53021121bbc6127e7ac2605beb"
+        },
+        "SHA256SUMS.txt": {
+          "bytes": 169,
+          "sha256": "a47f550e8cee0faefc1ac6dff739e6884acbed4a48fd446b6f0bcabe48d656af"
+        },
+        "DRIV-Launcher-Mac.zip": {
+          "bytes": 700210,
+          "sha256": "e5456e2423474034f29a859de839b56a2eadd36ffc7c7a54f2acb69ca17d9a11"
+        }
+      }
+    },
+    "windows": {
+      "tag": "windows-stream-beta-3",
+      "files": {
+        "SHA256SUMS.txt": {
+          "bytes": 92,
+          "sha256": "3dae8c78131d5a1f71be68aafac4af20cd9d80a4c5af5bc5c9d025822a5bc4c6"
+        },
+        "DRIV-Launcher-Windows.exe": {
+          "bytes": 134656,
+          "sha256": "5e6d3ac3b4abf4934f5db0b30cdd4669a63435ceb2fcc0285dbf1b6ef1747356"
+        }
+      }
+    }
+  }
+}
