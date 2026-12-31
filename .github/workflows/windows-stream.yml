@@ -39,14 +39,14 @@ jobs:
           retention-days: 3
   publish:
     needs: windows
-    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/feature/route-stream-3' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-windows]')
+    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/feature/route-stream-3' && !github.event.deleted && contains(github.event.head_commit.message, '[publish-windows]')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
       actions: read
       contents: write
     env:
-      GH_REPO: allandj98/DRIV
+      GH_REPO: ${{ github.repository }}
       TAG: windows-stream-beta-3
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
