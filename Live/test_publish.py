@@ -29,7 +29,7 @@ class LiveTests(unittest.TestCase):
                                    files=self.inputs, routes=[dict(id="test")])).encode()
         (self.output / "live.json").write_bytes(self.raw)
         self.enterContext(patch.dict(os.environ, {
-            "GITHUB_REPOSITORY": publish.REPO, "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REPOSITORY": "allandj98/Brostein", "GITHUB_EVENT_NAME": "push",
             "GITHUB_REF": "refs/heads/driv-live", "GITHUB_SHA": self.source,
             "GITHUB_RUN_ID": str(self.run),
         }, clear=True))
@@ -111,7 +111,8 @@ class LiveTests(unittest.TestCase):
     def test_wrong_event_or_branch(self):
         for name, value in [("GITHUB_EVENT_NAME", "pull_request"),
                             ("GITHUB_REF", "refs/heads/main"),
-                            ("GITHUB_REPOSITORY", "other/DRIV")]:
+                            ("GITHUB_REPOSITORY", "other/Brostein"),
+                            ("GITHUB_REPOSITORY", "allandj98/DRIV")]:
             with patch.dict(os.environ, {name: value}), self.assertRaises(RuntimeError):
                 publish.publish(self.output)
         self.assertFalse(self.assets or self.writes)

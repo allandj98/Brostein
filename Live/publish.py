@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "allandj98/DRIV"
+REPO = "allandj98/Brostein"
 TAG = "driv-data-1"
 CHANNEL = "driv-live"
 POINTER = "driv-feed"
