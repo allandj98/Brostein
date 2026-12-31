@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +27,8 @@ class ReportTests(unittest.TestCase):
                     folder = root / f'{scenario}-{run}'
                     folder.mkdir()
                     meta = dict(scenario=scenario, run=run, process=7, build='test',
+                                device='TEST-RIDER-123', notes='FREE-TEXT-MARKER',
+                                future={'token': 'TEST-CREDENTIAL-456'},
                                 loadSeconds=None if scenario == 'menu' else run)
                     (folder / 'run.json').write_text(json.dumps(meta), encoding='utf-8-sig')
                     (folder / 'frames.csv').write_text(
@@ -34,7 +38,23 @@ class ReportTests(unittest.TestCase):
             output = report(root)
             self.assertEqual(output.count('| median |'), 4)
             self.assertIn('50-60 min: 6.0', output)
+            share = report(root, share=True)
+            self.assertEqual(share, output.split('\n\n', 1)[1])
+            for marker in ('TEST-RIDER-123', 'FREE-TEXT-MARKER', 'TEST-CREDENTIAL-456'):
+                self.assertIn(marker, output)
+                self.assertNotIn(marker, share)
             meta['build'] = 'other'
             (folder / 'run.json').write_text(json.dumps(meta))
             with self.assertRaisesRegex(ValueError, 'Configuration'):
                 report(root)
+
+            with self.assertRaisesRegex(ValueError, 'Configuration'):
+                report(root, share=True)
+
+    def test_share_error_omits_path(self):
+        with tempfile.TemporaryDirectory(prefix='PRIVATE-MARKER') as root:
+            result = subprocess.run([sys.executable, str(Path(__file__).with_name('ride_report.py')),
+                                     root, '--share'], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, '')
+            self.assertNotIn('PRIVATE-MARKER', result.stderr)

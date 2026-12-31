@@ -1,4 +1,5 @@
 """Summarize a single Windows benchmark series without mixing configurations."""
+import argparse
 import csv
 import json
 import math
@@ -53,7 +54,7 @@ def read_run(folder, scenario, run):
     return meta, result + [load], memory
 
 
-def report(root):
+def report(root, *, share=False):
     config = None
     lines = ['| Scenario | Run | FPS | p50 ms | p95 ms | p99 ms | Private MiB start | Peak | End | Delta | Peak WS MiB | Load s |',
              '|' + '---|' * 12]
@@ -76,8 +77,20 @@ def report(root):
     for start in range(0, 3600, 600):
         chunk = [p / MIB for t, p, _ in memory if start <= t < start + 600]
         lines.append(f'- {start//60}-{start//60+10} min: {statistics.median(chunk):.1f}')
-    return json.dumps(config, indent=2) + '\n\n' + '\n'.join(lines)
+    # Compare all configuration fields locally, but publish only fixed labels
+    # and calculated numbers. New metadata fields stay private by default.
+    summary = '\n'.join(lines)
+    return summary if share else json.dumps(config, indent=2) + '\n\n' + summary
 
 
 if __name__ == '__main__':
-    print(report(Path(sys.argv[1])))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('--share', action='store_true', help='Only fixed labels and numeric results')
+    args = parser.parse_args()
+    try:
+        print(report(args.folder, share=args.share))
+    except (OSError, ValueError, KeyError, TypeError, csv.Error, OverflowError):
+        if not args.share:
+            raise
+        sys.exit('Invalid measurement series. Review the original locally.')
