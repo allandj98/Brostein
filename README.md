@@ -11,7 +11,9 @@ Brostein er et norsk sykkelspill utviklet av Allan. Noen filnavn og lagringsnøk
 | [Beta 5](https://github.com/allandj98/Brostein/releases/tag/mac-stream-beta-5) | Brostein.app gir tilgang til 35 hovedruter og 12 franske varianter | Unreal Engine 5.9, Xcode og Metal-verktøy på spillerens Mac |
 | [Brostein.app, lokal pilot med 19 ruter](MacRide/Standalone/README.md) | Et ferdigpakket spill fra Finder på Apple Silicon | Lokal testpakke for macOS 14 eller nyere. Ingen lokal kompilering ved start |
 
-I den lokale piloten ble alle 19 rutestartene prøvd grafisk med 180 W i gjestemodus. Se [målingene på Kongsveien](docs/Ytelse-Mac.md). Spillet startet fra en utpakket ZIP og kunne avsluttes og startes på nytt. Testmaskinen hadde utviklerverktøy installert. Den lokale pakken er ikke godkjent for distribusjon. Behold kravene for Mac Beta 5 på nedlastingssiden til [ren Mac er testet](https://github.com/allandj98/Brostein/issues/94).
+[Skal du bytte Mac?](docs/Bytte-Mac.md) Test den private DMG-en før du installerer utviklerverktøy.
+
+I en tidligere ZIP av den lokale piloten ble alle 19 rutestartene prøvd grafisk med 180 W i gjestemodus. Se [målingene på Kongsveien](docs/Ytelse-Mac.md). Spillet startet fra en utpakket ZIP og kunne avsluttes og startes på nytt. Testmaskinen hadde utviklerverktøy installert. Den lokale pakken er ikke godkjent for distribusjon. Behold kravene for Mac Beta 5 på nedlastingssiden til [ren Mac er testet](https://github.com/allandj98/Brostein/issues/94).
 
 [MacRide](MacRide/) inneholder Swift-koden. Kontroller hvilken gren veiledningen gjelder for. [Beta 3](https://github.com/allandj98/Brostein/pull/87) er utgangspunktet for piloten. Se [bygge- og Finder-test](.agents/skills/brostein-mac/SKILL.md) og [sammenligning av Unreal-grafikk og ytelse](.agents/skills/brostein-unreal-check/SKILL.md).
 
