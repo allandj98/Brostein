@@ -46,7 +46,7 @@ export function plan(dir, settings) {
         throw Error('Invalid size or SHA-256 for ' + name);
     }
   }
-  const repo = 'https://github.com/allandj98/DRIV/releases/';
+  const repo = 'https://github.com/allandj98/Brostein/releases/';
   const download = (platform, name) => repo + 'download/' + downloads[platform].tag + '/' + name;
   const changes = [];
   function render(path, entries) {
@@ -62,7 +62,7 @@ export function plan(dir, settings) {
   render('README.md', [
     [/(\[Åpne nettstedet\]\()[^)]+/gu, site + '/'],
     [/(\[spille i nettleseren\]\()[^)]+/gu, site + paths.play],
-    [/(\[Beta 3\]\(https:\/\/github\.com\/allandj98\/DRIV\/releases\/tag\/)[^)]+/gu, downloads.mac.tag],
+    [/(\[Beta \d+\]\(https:\/\/github\.com\/allandj98\/Brostein\/releases\/tag\/)[^)]+/gu, downloads.mac.tag],
   ]);
   render('Downloads/Streaming.md', [
     [/(\[DRIV-Xcode\.zip\]\()[^)]+/g, download('mac', 'DRIV-Xcode.zip')],

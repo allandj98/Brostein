@@ -8,32 +8,32 @@
   },
   "downloads": {
     "mac": {
-      "tag": "mac-stream-beta-3",
+      "tag": "mac-stream-beta-5",
       "files": {
         "DRIV-Xcode.zip": {
-          "bytes": 56658,
-          "sha256": "e387bd76d1cfde562c2258fe283b9074a1833b53021121bbc6127e7ac2605beb"
+          "bytes": 1168400,
+          "sha256": "c81900a302aff7a748df83140c0c6814705a5bbe968892458671c3bfe1b8f94f"
         },
         "SHA256SUMS.txt": {
           "bytes": 169,
-          "sha256": "a47f550e8cee0faefc1ac6dff739e6884acbed4a48fd446b6f0bcabe48d656af"
+          "sha256": "584d1e2f093be22c5271708e7251b227499f035fc6610d80053d34726bcdea3b"
         },
         "DRIV-Launcher-Mac.zip": {
-          "bytes": 700210,
-          "sha256": "e5456e2423474034f29a859de839b56a2eadd36ffc7c7a54f2acb69ca17d9a11"
+          "bytes": 1885663,
+          "sha256": "f51a1e4cd32c3fdf212c17ae2586a59412acb6cd3a435205aaa36db27915b427"
         }
       }
     },
     "windows": {
-      "tag": "windows-stream-beta-3",
+      "tag": "windows-stream-beta-4",
       "files": {
         "SHA256SUMS.txt": {
           "bytes": 92,
-          "sha256": "3dae8c78131d5a1f71be68aafac4af20cd9d80a4c5af5bc5c9d025822a5bc4c6"
+          "sha256": "ca7f3c214bb5a1e052934eb9dc456686c59e8a04b875426ff98dd1a84c35b0d8"
         },
         "DRIV-Launcher-Windows.exe": {
-          "bytes": 134656,
-          "sha256": "5e6d3ac3b4abf4934f5db0b30cdd4669a63435ceb2fcc0285dbf1b6ef1747356"
+          "bytes": 244736,
+          "sha256": "08bfafe7ad431a02b1081c6f02bebb385315accc9a922ecfb7914c316017d47e"
         }
       }
     }

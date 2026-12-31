@@ -1,6 +1,6 @@
-# Brostein · DRIV
+# Brostein
 
-Brostein er et norsk sykkelspill utviklet av Allan. DRIV er navnet på spillrepoet og brukes fortsatt i prosjekter, filnavn og tjenester. Her ligger Unreal Engine 5.9-klientene, ruter, sensorbroer og nettspillet. Vi prioriterer Unreal for videre spillgrafikk.
+Brostein er et norsk sykkelspill utviklet av Allan. Noen filnavn og lagringsnøkler beholder navnet DRIV slik at tidligere installasjoner og profiler fortsatt fungerer. Her ligger Unreal Engine 5.9-klientene, ruter, sensorbroer og nettspillet. Vi prioriterer Unreal for videre spillgrafikk.
 
 **Skal du sykle?** [Åpne nettstedet](https://driv-allan.lovable.app/) for nedlastinger og krav. Du kan også [spille i nettleseren](https://driv-allan.lovable.app/spill). Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
 
@@ -8,16 +8,18 @@ Brostein er et norsk sykkelspill utviklet av Allan. DRIV er navnet på spillrepo
 
 | Leveranse | Hva starter du? | Hva trenger du? |
 |---|---|---|
-| [Beta 3](https://github.com/allandj98/DRIV/releases/tag/mac-stream-beta-3) | En launcher som klargjør prosjekt og ruter | Unreal Engine 5.9, Xcode og Metal-verktøy på spillerens Mac |
+| [Beta 5](https://github.com/allandj98/Brostein/releases/tag/mac-stream-beta-5) | Brostein.app gir tilgang til 35 hovedruter og 12 franske varianter | Unreal Engine 5.9, Xcode og Metal-verktøy på spillerens Mac |
 | [Brostein.app, lokal pilot med 19 ruter](MacRide/Standalone/README.md) | Et ferdigpakket spill fra Finder på Apple Silicon | Lokal testpakke for macOS 14 eller nyere. Ingen lokal kompilering ved start |
 
-Alle 19 rutestartene ble prøvd grafisk med 180 W i gjestemodus. Se [målingene på Kongsveien](docs/Ytelse-Mac.md). Spillet startet fra en utpakket ZIP og kunne avsluttes og startes på nytt. Testmaskinen hadde utviklerverktøy installert. Den lokale pakken er ikke godkjent for distribusjon. Behold kravene for Beta 3 på nedlastingssiden til [ren Mac er testet](https://github.com/allandj98/DRIV/issues/94).
+I den lokale piloten ble alle 19 rutestartene prøvd grafisk med 180 W i gjestemodus. Se [målingene på Kongsveien](docs/Ytelse-Mac.md). Spillet startet fra en utpakket ZIP og kunne avsluttes og startes på nytt. Testmaskinen hadde utviklerverktøy installert. Den lokale pakken er ikke godkjent for distribusjon. Behold kravene for Mac Beta 5 på nedlastingssiden til [ren Mac er testet](https://github.com/allandj98/Brostein/issues/94).
 
-[MacRide](MacRide/) inneholder Swift-koden. Kontroller hvilken gren veiledningen gjelder for. [Beta 3](https://github.com/allandj98/DRIV/pull/87) er utgangspunktet for piloten. Se [bygge- og Finder-test](.agents/skills/brostein-mac/SKILL.md) og [sammenligning av Unreal-grafikk og ytelse](.agents/skills/brostein-unreal-check/SKILL.md).
+[MacRide](MacRide/) inneholder Swift-koden. Kontroller hvilken gren veiledningen gjelder for. [Beta 3](https://github.com/allandj98/Brostein/pull/87) er utgangspunktet for piloten. Se [bygge- og Finder-test](.agents/skills/brostein-mac/SKILL.md) og [sammenligning av Unreal-grafikk og ytelse](.agents/skills/brostein-unreal-check/SKILL.md).
 
 ## Windows og ruter
 
-**[Oppdatering 4 for Windows](docs/Oppdatering4.md)** har en egen launcher, 19 ruter, lokale profiler, treningsdagbok og nedlasting for bruk uten nett. Se [rutedata](docs/Rutedata4.md) og [byggeveiledningen](docs/Windows.md) før første bygg. Kildekoden inneholder ingen installasjonsfil, private signeringsnøkler eller aktiv skytjeneste.
+[Beta 4 for Windows](Downloads/Streaming.md#windows) åpner en eksisterende spillinstallasjon i 0.4-serien. Ruteutvalget følger den installerte spillversjonen. Windows 0.4.8.0 og nyere har 50 hovedruter, inkludert 16 i Frankrike med 12 ekstra varianter. På [Mac Beta 5](Downloads/Streaming.md#mac) velger du **Frankrike** og en rute i appen. Brostein henter og kontrollerer alle de 16 franske rutene og 12 variantene første gang. [Kildekode for Mac Beta 5](https://github.com/allandj98/Brostein/tree/c2ad325734b02d2202853acacb11469f3db38545).
+
+Den opprinnelige [oppdatering 4 for Windows](docs/Oppdatering4.md) innførte egen launcher, 19 ruter, lokale profiler, treningsdagbok og nedlasting for bruk uten nett. Se [rutedata](docs/Rutedata4.md) og [byggeveiledningen](docs/Windows.md) før første bygg. Kildekoden inneholder ingen installasjonsfil, private signeringsnøkler eller aktiv skytjeneste.
 
 **[Ruter](Ruter/)** samler kjørelinjer, spillbilder, høydeprofiler og kilder. Du kan også [bygge Windows-rutepakkene fra Git](Ruter/BIDRA.md) uten å installere Unreal.
 
@@ -42,9 +44,9 @@ Ved avslutningen av fase 1 var **11 av 12 punkter** fra [arkitekturgjennomgangen
 - **Windows** kan gjenopprette en tur fra et kontrollpunkt og fortsette med andre turer hvis én feiler. Ved full kommandokø får spilleren beskjed, og det er reservert plass til meldinger om turstart og retur.
 - **Nettspillet** beskytter turhistorikken når flere faner er åpne. Spilleren kan prøve å lagre på nytt ved skrivefeil. [Faste rute-ID-er](docs/Utvikling.md#rute-id-i-nettdagboken) bevarer rutenavn i dagboken når menyen endres.
 - **Bygg og test** omfatter 21 frittstående C++-tester, en spillerreise i Chrome og Windows-kontroller av C#-tjenesten og genererte kildefiler. Ved endringer i felles turkode kan du [sammenligne de tre Unreal-verdenene](docs/Unreal-verdener.md).
-- **Fellesturer** ble [testet lokalt](https://github.com/allandj98/DRIV/pull/29) med opptil 128 simulerte ryttere i fire rom. Alle 117 100 posisjonsoppdateringer i den endelige serien på Node 24 og 26 besto kontrollene. Produksjonskapasiteten er fortsatt ukjent.
+- **Fellesturer** ble [testet lokalt](https://github.com/allandj98/Brostein/pull/29) med opptil 128 simulerte ryttere i fire rom. Alle 117 100 posisjonsoppdateringer i den endelige serien på Node 24 og 26 besto kontrollene. Produksjonskapasiteten er fortsatt ukjent.
 
-**Gjenstår i [#14](https://github.com/allandj98/DRIV/issues/14)**. Følg [måleplanen for Windows](docs/Ytelse.md) for å registrere bildetider, minnebruk og lastetid i det pakkede spillet. Fysisk rulle og samspill mellom flere PC-er må også prøves separat.
+**Gjenstår i [#14](https://github.com/allandj98/Brostein/issues/14)**. Følg [måleplanen for Windows](docs/Ytelse.md) for å registrere bildetider, minnebruk og lastetid i det pakkede spillet. Fysisk rulle og samspill mellom flere PC-er må også prøves separat.
 
 ## Hva trenger du for å bidra?
 
