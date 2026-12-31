@@ -8,19 +8,15 @@
   },
   "downloads": {
     "mac": {
-      "tag": "mac-stream-beta-5",
+      "tag": "mac-pilot-f4ab80b",
       "files": {
-        "DRIV-Xcode.zip": {
-          "bytes": 1168400,
-          "sha256": "c81900a302aff7a748df83140c0c6814705a5bbe968892458671c3bfe1b8f94f"
+        "Brostein-Mac-f4ab80b.dmg": {
+          "bytes": 810786816,
+          "sha256": "0d94813c2bd14d8a188a1c7d6e3b972647e05fdfa207603c133fdacbdf1aeda0"
         },
-        "SHA256SUMS.txt": {
-          "bytes": 169,
-          "sha256": "584d1e2f093be22c5271708e7251b227499f035fc6610d80053d34726bcdea3b"
-        },
-        "DRIV-Launcher-Mac.zip": {
-          "bytes": 1885663,
-          "sha256": "f51a1e4cd32c3fdf212c17ae2586a59412acb6cd3a435205aaa36db27915b427"
+        "Brostein-Mac-f4ab80b.sha256": {
+          "bytes": 91,
+          "sha256": "4488a4fc4f1b445d215b726551bcf5de28ae8ec339096dcab1c7757c1712ab44"
         }
       }
     },

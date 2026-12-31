@@ -1,4 +1,8 @@
-# DRIV · nedlastinger
+# Brostein · nedlastinger
+
+[Last ned den selvstendige Mac-appen eller startprogrammet for Windows](Streaming.md).
+
+## Tidligere testversjoner
 
 [Windows x64](https://github.com/allandj98/DRIV/releases/download/launcher-beta-1/DRIV-Launcher-Windows.exe) · [Mac](https://github.com/allandj98/DRIV/releases/download/launcher-beta-1/DRIV-Launcher-Mac.zip) · [Kontrollsummer](https://github.com/allandj98/DRIV/releases/download/launcher-beta-1/SHA256SUMS.txt)
 

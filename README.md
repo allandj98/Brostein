@@ -12,6 +12,7 @@ Brostein er et norsk sykkelspill utviklet av Allan. Noen filnavn og lagringsnøk
 
 | Leveranse | Hva starter du? | Hva trenger du? |
 |---|---|---|
+| [Mac-pilot](https://github.com/allandj98/Brostein/releases/tag/mac-pilot-f4ab80b) | 50 hovedruter og 17 varianter med innebygd spillmotor | Apple Silicon og macOS 14+. Gatekeeper kan blokkere denne ikke-notariserte testversjonen. |
 | [Beta 5](https://github.com/allandj98/Brostein/releases/tag/mac-stream-beta-5) | Brostein.app gir tilgang til 35 hovedruter og 12 franske varianter | Unreal Engine 5.9, Xcode og Metal-verktøy på spillerens Mac |
 | [Brostein.app, lokal pilot med 19 ruter](MacRide/Standalone/README.md) | Et ferdigpakket spill fra Finder på Apple Silicon | Lokal testpakke for macOS 14 eller nyere. Ingen lokal kompilering ved start |
 
