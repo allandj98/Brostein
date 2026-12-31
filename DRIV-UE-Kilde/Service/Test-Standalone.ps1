@@ -449,6 +449,34 @@ try{
     Write-DrivText ($keys.final+'.ride') 'DRIV1|0|900|10|20|0|100|1'
     [IO.File]::SetLastWriteTimeUtc($keys.partial+'.checkpoint',[DateTime]::UtcNow.AddMinutes(-2))
     [IO.File]::SetLastWriteTimeUtc($keys.locked+'.ride',[DateTime]::UtcNow.AddMinutes(-1))
+    # Only the local mock reaches this block. Kill the exact test process,
+    # leaving a marked guest session alongside a remembered profile and receipts.
+    Assert-DrivQA (!$ReleasePackage -and (Test-Path -LiteralPath "$ipc\qa.local")) 'Expected isolated mock.'
+    $rememberedHash=(Get-FileHash -LiteralPath "$data\profile.dat").Hash
+    $checkpointHash=(Get-FileHash -LiteralPath ($keys.partial+'.checkpoint')).Hash
+    Start-DrivTest 'guest'
+    Assert-DrivQA ($state.guest -and !$state.diary.Count) 'Expected an isolated guest.'
+    $activeGuests=@(Get-ChildItem -LiteralPath "$data\Guests" -Directory -Force)
+    Assert-DrivQA ($activeGuests.Count -eq 1) 'Expected one active guest.'
+    $guestPath=$activeGuests[0].FullName
+    Assert-DrivQA ([IO.File]::Exists("$guestPath\.driv-guest")) 'Missing guest marker.'
+    Write-DrivText "$guestPath\interrupted.checkpoint" $partial
+    $untagged=Join-Path "$data\Guests" ([guid]::NewGuid().ToString('N'))
+    $null=New-Item -ItemType Directory -Path $untagged
+    Write-DrivText "$untagged\keep.txt" 'fixture'
+    $proc.Kill()
+    Assert-DrivQA ($proc.WaitForExit(6000)) 'Interrupted mock did not exit.'
+    Assert-DrivQA ([IO.File]::Exists("$guestPath\interrupted.checkpoint")) 'Guest fixture did not survive interruption.'
+    Assert-DrivQA ([IO.File]::Exists("$ipc\state.json")) 'Expected the QA state file before restart.'
+    Start-DrivTest 'guest'
+    Assert-DrivQA ($state.guest -and !$state.diary.Count -and ![IO.Directory]::Exists($guestPath)) 'Interrupted guest was reused or retained.'
+    Assert-DrivQA ([IO.File]::Exists("$untagged\keep.txt")) 'Unmarked directory was removed.'
+    Stop-DrivTest
+    Assert-DrivQA ((Get-FileHash -LiteralPath "$data\profile.dat").Hash -eq $rememberedHash) 'Guest restart changed profile.'
+    Assert-DrivQA ((Get-FileHash -LiteralPath ($keys.partial+'.checkpoint')).Hash -eq $checkpointHash) 'Guest restart changed a profile checkpoint.'
+    [IO.File]::Delete("$untagged\keep.txt")
+    [IO.Directory]::Delete($untagged,$false)
+    Write-Host 'PASS forced guest interruption, stale marked folder cleanup on restart and preservation of profile, checkpoint and unmarked folder.'
     $lock=[IO.File]::Open($keys.locked+'.ride','Open','Read','None')
     try{
         Start-DrivTest
