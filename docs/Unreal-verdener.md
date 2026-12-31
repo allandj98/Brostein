@@ -15,6 +15,31 @@ Som i [arkitekturauditen](Arkitekturaudit.md) teller vi alle lokale .cpp-, .h- o
 |---|---:|---:|---:|---:|---:|---:|
 | 0.2.2 (03b6710) | 92 | 88 | 78 | 50 | 25 | 25 |
 | 0.2.3 (3e903b2) | 111 | 88 | 77 | 50 | 25 | 25 |
+| 7dc8425 | 197 | 98 | 78 | 51 | 16 | 35 |
+
+## Vurdering etter fase 1 (#36)
+
+Sammenligningen på 7dc8425 viser ni færre identiske filer enn i 0.2.3. Det er ti flere ulikheter blant felles filnavn. Verdenene har også 191 navn som mangler i minst én verden. Bruk resultatet som utgangspunkt for gjennomgang. Ulikt filinnhold kan være tilsiktet.
+
+**Behold separate kopier inntil Windows-prøvene i #14 og #33 er gjennomført.** Første kandidat til deling er `DrivBikePhysics.h`. Den er identisk i alle tre verdener og avhenger bare av `<cmath>`. Én kilde vil gjøre det enklere å endre rullemotstand, vekt og luftmotstand likt. Selve valget av underlag og sykkel må fortsatt ligge i hver verden. Behold særlig overgangen til grus på Kopparen og Solara sitt sykkelvalg.
+
+En ny delt include-sti vil påvirke selvstendige Unreal-prosjekter og bygg som kopierer ut enkeltmoduler. Ved en senere endring bør bygget kopiere samme kilde til hvert modulområde før `Merge-Worlds.ps1` endrer inkluderingsnavn og typer. Kontroller også Mac-prosjektet. Hold flyttingen i en egen commit som kan reverseres for å gjenopprette alle tre lokale filer og forrige byggesteg samtidig.
+
+### Kontroll av fysikk i hver verden
+
+Kjør fra roten i Bash med Clang. Bare inkluderingsstien endres i testkoden som sendes til kompilatoren.
+
+```bash
+set -e
+testdir=$(mktemp -d)
+for world in DRIV-Beta DRIV-Kongsveien Solara; do
+    sed 's|../Source/DrivOslo/DrivBikePhysics.h|DrivBikePhysics.h|' DRIV-Beta/Tests/test_bike_physics.cpp |
+        clang++ -std=c++20 -I"$world/Source/DrivOslo" -x c++ - -o "$testdir/$world"
+    "$testdir/$world"
+done
+```
+
+Alle tre besto lokalt på macOS med 90 kg og 251 W. Testen kontrollerer de tre syklene på asfalt og grus, negativ stigning, null watt og ugyldig sykkelvalg. Gjenta også testplanen nedenfor i pakkede bygg før eventuell deling.
 
 ## Særregler i 0.2.3
 
