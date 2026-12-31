@@ -104,8 +104,61 @@ partial class DrivSensor {
             EndForward();
         }
     }
+    static void CheckGearRange(){
+        // Reference: 90 kg rider, 8 kg road bike and dry tarmac. Values
+        // below are FTMS grades in hundredths of a percentage point.
+        Check(GradeRide.Geared(1600,1,4.5,98)==286,"steep climb in first gear");
+        Check(GradeRide.Geared(1000,1,4.5,98)==152,"ten percent climb in first gear");
+        Check(GradeRide.Geared(-200,24,4.5,98)==84,"slow descent in high gear");
+        Check(GradeRide.Geared(-200,24,8.5,98)==718,"descent in high gear");
+        Check(GradeRide.Geared(-200,24,13.5,98)==1600,"high gear still capped");
+        foreach(double speed in new[]{0.0,4.5,8.5,13.5,20.0})
+        foreach(double mass in new[]{43.0,98.0,208.0})
+        foreach(int road in new[]{-200,-25,0,600,1200,1600}){
+            int previous=-201;
+            for(int gear=1;gear<=24;gear++){
+                int load=GradeRide.Geared(road,gear,speed,mass);
+                Check(load>=previous && load>=-200 && load<=1600,"bounded gear range");
+                Check(gear!=12 || load==road,"neutral gear preserves road grade");
+                previous=load;
+            }
+        }
+    }
+    static void CheckButtonPriority(){
+        var target=new GradeRide(Guid.NewGuid().ToString("N"),100);
+        RideBars.ClearKeys();
+        try{
+            using(var sink=new UdpClient(new IPEndPoint(IPAddress.Loopback,0)))
+            using(var tx=new UdpClient(new IPEndPoint(IPAddress.Loopback,0))){
+                var dest=(IPEndPoint)sink.Client.LocalEndPoint;
+                var from=new IPEndPoint(IPAddress.Loopback,0);
+                sink.Client.ReceiveTimeout=1000;
+                Action<int,string> expect=(t,payload)=>{
+                    target.Buttons(tx,dest,t);
+                    var packet=Encoding.ASCII.GetString(sink.Receive(ref from));
+                    Check(packet.Length==58 && packet.Substring(39,10)==payload &&
+                          packet.Substring(54,4)==t.ToString("X4"),"priority controller edge "+t);
+                };
+                expect(100,"0000000000");
+                target.Buttons(tx,dest,105); // unchanged state must not emit a packet
+                RideBars.PublishKeys(1<<8);
+                expect(115,"0010000100");
+                RideBars.PublishKeys(0);
+                expect(130,"0000000000");
+                RideBars.PublishKeys(1<<8);
+                expect(145,"0010000100");
+                RideBars.PublishKeys(1<<8);
+                target.Buttons(tx,dest,160); // same hold, no duplicate edge
+                expect(195,"0010000000");
+                RideBars.PublishKeys(0);
+                RideBars.PublishKeys(1<<12);
+                RideBars.PublishKeys(0);
+                expect(210,"0000001000"); // short tap between local polls
+            }
+        }finally{RideBars.ClearKeys();}
+    }
     static void TestGears(){
-        CheckRidePaddles();
+        CheckRidePaddles();CheckGearRange();CheckButtonPriority();
         var endpoint=new IPEndPoint(IPAddress.Loopback,47639);
         var manual=new ProcessStartInfo();
         GradePercent=100;BeginForward(manual,false);

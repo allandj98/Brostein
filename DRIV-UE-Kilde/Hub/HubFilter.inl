@@ -83,6 +83,42 @@
         for(const auto& Key:Names)Sorted.AddUnique(Key);
         return Sorted;
     }
+    // Keep the area popup, quick choices and route list in the same geographic order.
+    // Areas not yet in the menu stay accessible when a new catalog is installed.
+    static int32 AreaRank(const FString& Key){
+        static const TArray<FString> Order={
+            TEXT("oslo"),TEXT("hamar"),TEXT("fosen"),TEXT("sirdal"),TEXT("troll"),TEXT("geir"),
+            TEXT("flanders"),TEXT("calpe"),TEXT("torrox"),TEXT("paris"),TEXT("roubaix"),
+            TEXT("azur"),TEXT("ventoux"),TEXT("oisans"),TEXT("galibier")};
+        const int32 Idx=Order.IndexOfByKey(Key);
+        return Idx==INDEX_NONE?Order.Num():Idx;
+    }
+    static FString AreaLabel(const FString& Key){
+        if(Key.IsEmpty())return English()?TEXT("All"):TEXT("Alle");
+        if(Key==TEXT("oslo"))return TEXT("Oslo");
+        if(Key==TEXT("troll"))return TEXT("Trollstigen");
+        if(Key==TEXT("geir"))return TEXT("Geiranger");
+        if(Key==TEXT("sirdal"))return TEXT("Lysebotn");
+        if(Key==TEXT("paris"))return TEXT("Paris");
+        if(Key==TEXT("roubaix"))return TEXT("Roubaix");
+        if(Key==TEXT("azur"))return TEXT("Nice");
+        if(Key==TEXT("ventoux"))return TEXT("Ventoux");
+        if(Key==TEXT("oisans"))return TEXT("Oisans");
+        if(Key==TEXT("galibier"))return TEXT("Galibier");
+        return AreaTitle(Key);
+    }
+    static TArray<FString> FolderAreas(const TArray<Obj>& Courses){
+        TArray<FString> Keys;
+        for(const auto& It:Courses){
+            const FString Name=AreaOf(It);
+            if(!Name.IsEmpty())Keys.AddUnique(Name);
+        }
+        Keys.Sort([](const FString& A,const FString& B){
+            const int32 Left=AreaRank(A),Right=AreaRank(B);
+            return Left==Right?A.Compare(B)<0:Left<Right;
+        });
+        return Keys;
+    }
     int VentouxProgress()const{
         TArray<FString> Climbed;
         for(const auto& It:Items(Data,TEXT("routes"))){
@@ -182,6 +218,22 @@
                 return Order.Descending?Value(A)>Value(B):Value(A)<Value(B);
             });
         }
+        // A stable pass groups each route family without altering the rider's
+        // choice of length, altitude, time or name inside an area. Recent stays chronological.
+        if(List.Num()>1 && Area.IsEmpty()){
+            const auto Nations=Countries();
+            const auto Districts=FolderAreas(List);
+            TMap<FString,int32> Ranks;
+            for(const Obj& It:List){
+                const int32 C=Nations.IndexOfByKey(CountryOf(It));
+                const int32 A=Districts.IndexOfByKey(AreaOf(It));
+                Ranks.Add(Txt(It,TEXT("id")),(C==INDEX_NONE?Nations.Num():C)*(Districts.Num()+1)
+                    +(A==INDEX_NONE?Districts.Num():A));
+            }
+            List.StableSort([&Ranks](const Obj& A,const Obj& B){
+                return Ranks.FindRef(Txt(A,TEXT("id")))<Ranks.FindRef(Txt(B,TEXT("id")));
+            });
+        }
         return List;
     }
     int32 SelectionIndex(const TArray<Obj>& List)const{
@@ -191,7 +243,14 @@
         const auto List=RouteList();
         const int32 Limit=RoutesPerPage(),Selected=SelectionIndex(List);
         if(Reset || Selected<0)Offset=0;
-        if(Selected>=0 && (Selected<Offset || Selected>=Offset+Limit))Offset=Selected;
+        if(Selected>=0 && (Selected<Offset || Selected>=Offset+Limit)){
+            Offset=Selected;
+            // Opening a route directly should show its neighbours in the same area.
+            if(Reset && Collection!=TEXT("recent")){
+                const FString Key=AreaOf(List[Selected]);
+                while(Offset>0 && Selected-Offset+1<Limit && AreaOf(List[Offset-1])==Key)--Offset;
+            }
+        }
         Offset=FMath::Clamp(Offset,0,FMath::Max(0,List.Num()-Limit));
     }
     void StepRoute(int32 Delta){

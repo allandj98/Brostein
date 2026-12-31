@@ -252,7 +252,7 @@ class SDrivLobby final : public SLeafWidget {
             Pin.Empty();Keep=false;ClearPassword();LocalUser.Empty();
             Route=LastPick.IsEmpty()?Txt(Data,TEXT("route"),TEXT("tryvann")):LastPick;
             if(Route==TEXT("oslo-free") || !Find(Items(Data,TEXT("routes")),Route).IsValid())Route=TEXT("tryvann");
-            Region.Empty();SelectCourse(Route);
+            Region=CountryOf(Find(Items(Data,TEXT("routes")),Route));SelectCourse(Route);
             if(Txt(Data,TEXT("resumeRoute")).IsEmpty() && !OpenCourse.IsEmpty() && Find(Items(Data,TEXT("routes")),OpenCourse).IsValid()){
                 SelectCourse(OpenCourse);Region=CountryOf(Find(Items(Data,TEXT("routes")),Route));OsloOptions=false;RevealRoute(true);SavedOffset=Offset;
                 if(FParse::Param(FCommandLine::Get(),TEXT("DrivQuick")) && Txt(LastSetup,TEXT("route"))==Route){
