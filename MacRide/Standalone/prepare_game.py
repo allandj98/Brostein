@@ -41,6 +41,16 @@ if text.count(old_root) != 1 or text.count(fallback) != 1:
 bridge.write_text(text.replace(old_root, 'const char* Root = std::getenv("BROSTEIN_SENSOR_ROOT");')
                   .replace(fallback, 'if (!Root || !*Root) return -1;'))
 
+# Swift owns the route menu. The packaged helper never opens SDrivLobby,
+# so its PumpShutdown cannot process an exit queued by either world.
+hub = bridge.parent / "DrivHub.cpp"
+source = hub.read_text()
+if "PumpShutdown" in source:
+    queued = "if(PendingShutdown==0)PendingShutdown=1;"
+    if source.count(queued) != 1:
+        raise ValueError("Unexpected Mac helper shutdown path")
+    hub.write_text(source.replace(queued, "FPlatformMisc::RequestExit(false);"))
+
 # Both packaged worlds use Swift's diary, without a Windows service session.
 here = Path(__file__).resolve().parent
 dock = (here.parents[1] / "DRIV-Beta/Source/DrivOslo/DrivDock.h").read_text()
