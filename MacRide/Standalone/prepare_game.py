@@ -27,3 +27,14 @@ for path in (dest / "Source/DrivOslo").rglob("*"):
         if "FPaths::ProjectContentDir()" in text:
             path.write_text(text.replace("FPaths::ProjectContentDir()",
                 'FPlatformMisc::GetEnvironmentVariable(TEXT("BROSTEIN_CONTENT"))'))
+
+# macOS replaces TMPDIR when starting a sandboxed helper. Keep the canonical
+# parent, owner, mode and no-follow checks in the seed's bridge.
+bridge = dest / "Source/DrivOslo/DrivMacBridge.h"
+text = bridge.read_text()
+old_root = 'const char* Root = std::getenv("TMPDIR");'
+fallback = 'if (!Root || !*Root) Root = "/tmp";'
+if text.count(old_root) != 1 or text.count(fallback) != 1:
+    raise ValueError("Unexpected Mac sensor directory check")
+bridge.write_text(text.replace(old_root, 'const char* Root = std::getenv("BROSTEIN_SENSOR_ROOT");')
+                  .replace(fallback, 'if (!Root || !*Root) return -1;'))
