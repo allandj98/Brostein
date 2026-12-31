@@ -1,9 +1,9 @@
-DRIV    /    WINDOWS x64    /    BETA 0.4.0
+BROSTEIN    /    WINDOWS x64    /    BETA 0.4.9
 
 NORSK
 
-Åpne DRIV Unreal i Start-menyen eller start DRIV-Unreal.exe.
-Velg rute og trykk SPILL. Ghettodromen følger med installasjonen.
+Åpne Brostein i Start-menyen eller start DRIV-Unreal.exe.
+Trykk Start Brostein og velg rute. Ghettodromen følger med installasjonen.
 Spill nå henter alle delene av valgt rute før start. Velg nedlasting
 for offline bruk for å beholde hele ruten. Strøm underveis henter
 detaljer mens du sykler på ruter som støtter dette. Nye ruter krever
@@ -23,7 +23,7 @@ Bruk Dagbok for å se turer og eksportere FIT.
 Under Norge finner du begge Hamar-rundene fra Vikingskipet. På den korte
 runden kan du trykke E de siste 350 meterne før Gåsbu for å gjenta bakken.
 Under Spania starter alle tre rundene ved Camping El Pino i Torrox.
-Norge viser 17 rader. Velg blant 16 ruter. Oslo Free Ride er merket
+Oslo Free Ride er merket
 Kommer snart og kan ikke velges. Klikk på bildene for å se dem større.
 Oslo Dawn Patrol går fra Dildonissen via Svartskog og tilbake (35,56 km).
 Ved Tryvann og Grefsenkollen veksler U mellom fjorden, Bjørvika,
@@ -90,14 +90,14 @@ Start en ny tur for å lagre igjen. Spoling er av ved bruk av rulle.
 
 Profilen og treningsdagboka ligger i %LOCALAPPDATA%\DRIV-Unreal.
 Lokale og synkroniserte turer i Windows er atskilt fra nettspillet.
-Lukk spillet før du oppdaterer eller avinstallerer. Velg DRIV i
+Lukk spillet før du oppdaterer eller avinstallerer. Velg Brostein i
 Installerte apper i Windows eller åpne Avinstaller.exe i spillmappen.
 Profil, treningsdagbok, eksporterte turer og rutelager beholdes.
 
 ENGLISH
 
-Open DRIV Unreal from the Start menu or run DRIV-Unreal.exe.
-Select a route and click SPILL. The installer includes Ghettodromen.
+Open Brostein from the Start menu or run DRIV-Unreal.exe.
+Click Start Brostein and select a route. The installer includes Ghettodromen.
 Spill nå fetches the full route before launch. Choose offline download
 to keep a route or Strøm underveis to fetch scenery as you ride on
 supported routes. Additional routes need a configured route server or
@@ -115,7 +115,7 @@ Press Esc to save a ride. Customize your rider in the garage.
 Both Hamar rides start at Vikingskipet. On the shorter course, press E
 in the last 350 metres before the Gåsbu summit to repeat the climb.
 All three Spain loops begin at Camping El Pino in Torrox.
-Norway lists 17 routes. Choose from 16 playable courses. Oslo Free Ride
+Oslo Free Ride
 is marked Coming soon. Click a route picture to enlarge it.
 Oslo Dawn Patrol runs from Dildonissen via Svartskog and back (35.56 km).
 At Tryvann and Grefsenkollen, press U to cycle through views of the
@@ -182,7 +182,7 @@ ride a test without saving, XP or records. Start a new ride to save again.
 Fast-forward is unavailable with a trainer.
 
 Local profiles and rides stay in %LOCALAPPDATA%\DRIV-Unreal.
-Windows progress is separate from the browser game. Close DRIV before
+Close Brostein before
 updating or removing it. Use Installed apps in Windows or launch
 Avinstaller.exe inside the game directory. Profiles, training history,
 exported rides and downloaded routes stay on the PC.
@@ -296,7 +296,7 @@ Kongsveien compared with segment 632847.
 https://veloviewer.com/segments/2264963
 https://veloviewer.com/segments/632847
 
-DRIV uses Unreal® Engine. Unreal® is a trademark or registered trademark
+Brostein uses Unreal® Engine. Unreal® is a trademark or registered trademark
 of Epic Games, Inc. in the United States of America and elsewhere.
 Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
 

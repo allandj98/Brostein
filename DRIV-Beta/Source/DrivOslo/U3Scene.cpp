@@ -37,7 +37,15 @@ static double LocalHour(const FDateTime& Now){
 static void SunPosition(const FDateTime& Now,const ADrivPawn* Ride,double& Height,double& Azimuth){
     double Latitude=59.92,Longitude=10.73;
     if(Ride){
-        if(Ride->InCalpe()){Latitude=38.66;Longitude=.02;}
+        if(Ride->InNetwork() && Ride->Network->French){
+            const FString& RegionFR=Ride->Network->Map;
+            if(RegionFR==TEXT("paris48")){Latitude=48.87;Longitude=2.33;}
+            else if(RegionFR==TEXT("roubaix48")){Latitude=50.5;Longitude=3.17;}
+            else if(RegionFR==TEXT("azur48")){Latitude=43.75;Longitude=7.37;}
+            else if(RegionFR==TEXT("ventoux48")){Latitude=44.16;Longitude=5.28;}
+            else {Latitude=45.16;Longitude=6.26;}
+        }
+        else if(Ride->InCalpe()){Latitude=38.66;Longitude=.02;}
         else if(Ride->InSpain()){Latitude=36.77;Longitude=-3.96;}
         else if(Ride->InFlanders()){Latitude=50.81;Longitude=3.66;}
         else if(Ride->bKopparen){Latitude=63.78;Longitude=9.80;}
@@ -99,6 +107,12 @@ static UProceduralMeshComponent* NightSky(UCameraComponent& View){
 static double Shelter(const ADrivPawn& P){
     const double D=P.Tour.Active?P.Tour.RingAt(P.Metres,P.bReturning):P.bRing3?P.Metres:-1.;
     auto Tunnel=[D](double A,double B){return FMath::SmoothStep(A-10.,A+5.,D)*(1.-FMath::SmoothStep(B-5.,B+10.,D));};
+    if(P.InNetwork() && P.Network->French){
+        double Cover=0.;
+        for(const auto& M:P.Network->Places)if(M.Kind==TEXT("tunnel") && P.Network->Map==TEXT("azur48"))
+            Cover=FMath::Max(Cover,1.-FMath::SmoothStep(11.,25.,FMath::Abs(M.S-P.Metres)));
+        return Cover;
+    }
     if(P.bHamar)return 1.-FMath::SmoothStep(62.,108.,FMath::Min(P.Metres,P.RouteLength()-P.Metres));
     if(P.bLyse){
         const double M=P.bReverse?P.RouteLength()-P.Metres:P.Metres;
@@ -111,6 +125,7 @@ static double Shelter(const ADrivPawn& P){
 
 void FU3Scene::Begin(ADrivPawn& P){
     auto& S=U3::Get();
+    if(P.InNetwork() && P.Network->French)S.Load(); // the lobby can start several rides in the same process
     S.Apply();
     P.CameraMode=S.Camera;
     PrepareSky(P,P.Rider.Get());
@@ -161,6 +176,19 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     double Height=(Spain?58.:46.)*Twilight+4.1;
     double Azimuth=143.+(Day-18.)*15.+(Spain?6.:Hamar?-6.:0.);
     if(S.TimeMode==2)U3Sky::SunPosition(UTC,Ride,Height,Azimuth);
+    if(Ride && Ride->InNetwork() && Ride->Network->French){
+        const auto& NetworkFR=*Ride->Network;
+        // Light the Paris finish progressively, independent of test jumps,
+        // keeping dusk readable on city walls and out of the pitch-black range.
+        if(NetworkFR.FrNight && NetworkFR.Map==TEXT("paris48")){
+            const double Evening=FMath::SmoothStep(5.,1090.,T);
+            Height=FMath::Lerp(12.,-5.6,Evening);
+            Azimuth=FMath::Lerp(144.,162.,Evening);
+        }else if(S.TimeMode==0 && S.Hour==5){
+            Height=NetworkFR.Map==TEXT("paris48")?19.:
+                NetworkFR.Map==TEXT("roubaix48")?15.:NetworkFR.Map==TEXT("azur48")?16.:21.;
+        }
+    }
     const double Golden=1.-FMath::SmoothStep(6.,28.,Height);
     const double Moon=1.-FMath::SmoothStep(-9.,2.,Height);
     // Reuse the single atmosphere light for a cool moon, avoiding a second

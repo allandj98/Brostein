@@ -79,6 +79,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Ny mappe utenfor prosjektet")
     parser.add_argument("--sequence", required=True, type=int, help="Katalognummer")
+    parser.add_argument("--network49", action="store_true", help="Pakk også rutene i Norge og Frankrike fra 0.4.9")
     args = parser.parse_args()
     output = args.output.resolve()
     if not 1 <= args.sequence <= 2147483647:
@@ -91,8 +92,14 @@ def main():
         tmp = Path(work)
         src, feed = tmp / "src", tmp / "feed"
         prepare(src, pack)
-        pack["build"](src, tmp / "slot", feed, tmp / "chunks", args.sequence)
-        routes, objects = check(feed, pack["TITLES"])
+        pack["build"](src, tmp / "slot", feed, tmp / "chunks", args.sequence,
+                      include_network=args.network49)
+        # The shared catalog still describes the 25 original desktop routes.
+        titles = list(pack["TITLES"])
+        if args.network49:
+            extra = ROOT / "DRIV-Beta/Route/Network49/catalog49.json"
+            titles.extend(r["id"] for r in json.loads(extra.read_bytes())["routes"])
+        routes, objects = check(feed, titles)
         feed.rename(output)
     print(f"Usignert katalog med {routes} ruter og {objects} objekter i {output}")
 

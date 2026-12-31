@@ -342,7 +342,9 @@ const images={};
 for(const r of routes){
  r.shots=[1,2].map(i=>{
   const key=r.id+'-'+i;
-  const bytes=readFileSync(join(r.alpine?join(import.meta.dirname,'mountains'):r.race?import.meta.dirname:photos,key+'.jpg'));
+  // Keep the embedded web build reproducible when desktop artwork changes independently.
+  const previewDir=['enebakk','ghettodromen','hamar-gasbu'].includes(r.id)?join(import.meta.dirname,'route-archive'):photos;
+  const bytes=readFileSync(join(r.alpine?join(import.meta.dirname,'mountains'):r.race?import.meta.dirname:previewDir,key+'.jpg'));
   assert.equal(bytes.readUInt16BE(0),0xffd8);
   images[key]=bytes.toString('base64');
   return key

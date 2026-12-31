@@ -14,7 +14,7 @@ assert root.name.startswith("test-") and (root / "qa.pub").is_file()
 install = root / "Empty folder"
 app = install / "App"
 exe = app / "DRIV-Unreal.exe"
-setup = root / "Setup/DRIV-Setup.exe"
+setup = root / "Setup/Brostein-Setup.exe"
 store = app / "DRIV-Spill"
 slot = store / "U4"
 pointer = store / "active-u4.json"

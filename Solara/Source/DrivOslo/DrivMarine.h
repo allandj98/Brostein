@@ -12,11 +12,11 @@ namespace DrivMarine
     {
         return FLinearColor::FromSRGBColor(FColor(uint8(Rgb>>16),uint8(Rgb>>8),uint8(Rgb))).CopyWithNewOpacity(Alpha);
     }
-    inline const FLinearColor Ink=Tint(0x081c40,.956f), Card=Tint(0x091f44,.987f),
-        Stroke=Tint(0x315381), Face=Tint(0x1b3966), Hot=Tint(0x2b5086), Soft=Tint(0x14305a),
-        White=Tint(0xf6faff), Secondary=Tint(0xb8cfea), Accent=Tint(0x7dd9ff),
-        Primary=Tint(0x2466e9), Selected=Tint(0x347bff), Positive=Tint(0x76e7c9),
-        Pulse=Tint(0xff94a6), Inactive=Tint(0x829bbe);
+    inline const FLinearColor Ink=Tint(0x171717,.956f), Card=Tint(0x202020,.987f),
+        Stroke=Tint(0x434343), Face=Tint(0x2c2c2c), Hot=Tint(0x414141), Soft=Tint(0x292929),
+        White=Tint(0xf0efec), Secondary=Tint(0xb8b7b2), Accent=Tint(0xe3e1db),
+        Primary=Tint(0x44483e), Selected=Tint(0x53594b), Positive=Tint(0xbcf577),
+        Pulse=Tint(0xff94a6), Inactive=Tint(0x93928e);
     constexpr int SheetW=2048,SheetH=256,DigitsH=144,MaskX=8,MaskY=152,R=48;
 
     // Add a white alpha mask under the existing figures in the same texture.

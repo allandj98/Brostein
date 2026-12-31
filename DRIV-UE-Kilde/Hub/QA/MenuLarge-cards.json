@@ -1,0 +1,517 @@
+{
+  "catalogue": 28,
+  "mains": 16,
+  "cards": [
+    {
+      "step": 10,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 18,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "France.png",
+      "correlation": [
+        0.999,
+        0.887
+      ]
+    },
+    {
+      "step": 23,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Area-paris.png",
+      "correlation": [
+        0.999,
+        0.887
+      ]
+    },
+    {
+      "step": 27,
+      "selection": "fr-enfer",
+      "card": "fr-enfer",
+      "source": "fr-enfer",
+      "sides": 0,
+      "concrete": 800,
+      "screenshot": "Area-roubaix.png",
+      "correlation": [
+        0.999,
+        0.958
+      ]
+    },
+    {
+      "step": 31,
+      "selection": "fr-corniches",
+      "card": "fr-corniches",
+      "source": "fr-corniches",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Area-azur.png",
+      "correlation": [
+        0.999,
+        0.953
+      ]
+    },
+    {
+      "step": 35,
+      "selection": "fr-sault",
+      "card": "fr-sault",
+      "source": "fr-sault",
+      "sides": 0,
+      "concrete": 96,
+      "screenshot": "Area-ventoux.png",
+      "correlation": [
+        0.999,
+        0.924
+      ]
+    },
+    {
+      "step": 39,
+      "selection": "fr-balcons",
+      "card": "fr-balcons",
+      "source": "fr-balcons",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Area-oisans.png",
+      "correlation": [
+        0.999,
+        0.905
+      ]
+    },
+    {
+      "step": 43,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Area-galibier.png",
+      "correlation": [
+        0.999,
+        0.894
+      ]
+    },
+    {
+      "step": 48,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 52,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 56,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 60,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 64,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 68,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 72,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 76,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 80,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 84,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 88,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 92,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 96,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 100,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 103,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 105,
+      "selection": "fr-galibier",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 107,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 109,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 112,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 114,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 116,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 118,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 123,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 127,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 131,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 137,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 142,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 146,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 149,
+      "selection": "fr-champs-4",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-champs-4.png",
+      "correlation": [
+        0.999,
+        0.887
+      ]
+    },
+    {
+      "step": 152,
+      "selection": "fr-grand-seine",
+      "card": "fr-grand-final",
+      "source": "fr-grand-final",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-grand-seine.png",
+      "correlation": [
+        0.998,
+        0.827
+      ]
+    },
+    {
+      "step": 155,
+      "selection": "fr-arenberg",
+      "card": "fr-enfer",
+      "source": "fr-enfer",
+      "sides": 0,
+      "concrete": 800,
+      "screenshot": "Variant-arenberg.png",
+      "correlation": [
+        0.999,
+        0.958
+      ]
+    },
+    {
+      "step": 158,
+      "selection": "fr-riviera-retour",
+      "card": "fr-riviera",
+      "source": "fr-riviera",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-riviera-retour.png",
+      "correlation": [
+        0.999,
+        0.926
+      ]
+    },
+    {
+      "step": 161,
+      "selection": "fr-madone-monaco",
+      "card": "fr-madone",
+      "source": "fr-madone",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-madone-monaco.png",
+      "correlation": [
+        0.999,
+        0.93
+      ]
+    },
+    {
+      "step": 164,
+      "selection": "fr-bedoin-retour",
+      "card": "fr-bedoin",
+      "source": "fr-bedoin",
+      "sides": 0,
+      "concrete": 239,
+      "screenshot": "Variant-bedoin-retour.png",
+      "correlation": [
+        0.999,
+        0.903
+      ]
+    },
+    {
+      "step": 167,
+      "selection": "fr-malaucene-retour",
+      "card": "fr-malaucene",
+      "source": "fr-malaucene",
+      "sides": 0,
+      "concrete": 239,
+      "screenshot": "Variant-malaucene-retour.png",
+      "correlation": [
+        0.998,
+        0.928
+      ]
+    },
+    {
+      "step": 170,
+      "selection": "fr-sault-retour",
+      "card": "fr-sault",
+      "source": "fr-sault",
+      "sides": 0,
+      "concrete": 239,
+      "screenshot": "Variant-sault-retour.png",
+      "correlation": [
+        0.999,
+        0.924
+      ]
+    },
+    {
+      "step": 173,
+      "selection": "fr-telegraphe-valloire",
+      "card": "fr-telegraphe",
+      "source": "fr-telegraphe",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-telegraphe-valloire.png",
+      "correlation": [
+        0.999,
+        0.922
+      ]
+    },
+    {
+      "step": 176,
+      "selection": "fr-telegraphe-galibier",
+      "card": "fr-telegraphe",
+      "source": "fr-telegraphe",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-telegraphe-galibier.png",
+      "correlation": [
+        0.999,
+        0.922
+      ]
+    },
+    {
+      "step": 179,
+      "selection": "fr-galibier-double",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-galibier-double.png",
+      "correlation": [
+        0.999,
+        0.894
+      ]
+    },
+    {
+      "step": 182,
+      "selection": "fr-galibier-valloire",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0,
+      "screenshot": "Variant-galibier-valloire.png",
+      "correlation": [
+        0.999,
+        0.894
+      ]
+    },
+    {
+      "step": 191,
+      "selection": "fr-galibier-valloire",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 194,
+      "selection": "fr-galibier-valloire",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 196,
+      "selection": "fr-galibier-valloire",
+      "card": "fr-galibier",
+      "source": "fr-galibier",
+      "sides": 0,
+      "concrete": 0
+    },
+    {
+      "step": 202,
+      "selection": "fr-champs",
+      "card": "fr-champs",
+      "source": "fr-champs",
+      "sides": 0,
+      "concrete": 0
+    }
+  ]
+}

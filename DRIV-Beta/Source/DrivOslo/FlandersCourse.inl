@@ -73,8 +73,12 @@ inline double Width(double S){return Drawing->Half(S);}
 inline bool Stones(double S){return FFlandersCourse::Amount(Drawing->Setts,S,0.)>0.;}
 inline bool Race(double S){return FFlandersCourse::Amount(Drawing->Event,S,0.)>0.;}
 }
-bool ADrivPawn::OnCobbles()const{return Ronde && FFlandersCourse::Amount(Ronde->Setts,Metres,0.)>0.;}
+bool ADrivPawn::OnCobbles()const{return InNetwork()?Network->At(Metres).Rock>0:Ronde && FFlandersCourse::Amount(Ronde->Setts,Metres,0.)>0.;}
 double ADrivPawn::CobblesMotion()const{
+    if(InNetwork()){
+        const auto& Road=Network->At(Metres);
+        return bPausedRide?0.:Road.Rock*.18*FMath::SmoothStep(.12,2.,Speed)*FMath::SmoothStep(0.,1.5,FMath::Min(Metres-Road.A,Road.B-Metres));
+    }
     if(!Ronde || bPausedRide || Speed<.12)return 0.;
     // Make the surface perceptible even at climbing speeds on the steep
     // Muur. Both transitions occur strictly inside the recorded sector.

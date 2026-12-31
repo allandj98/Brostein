@@ -84,12 +84,7 @@ void CutTrim(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* Swatc
             constexpr uint32 Ink[]={0x511323,0xb95b26,0xffaf5b,0xffd992,0xffc376,0xbd693e,0x531426};
             Pin(S*(1.741+A),.751+.020*D,HeightCm,Ink[Q],true);
         },S<0.);
-        // Printed pair of slashes on the underlayer. Wrap at the UV join.
-        Panel(15,3,[&](double T,int32 Q){
-            const double X=.046*S+.017*(Q-1.5)+.064*(T-.5);
-            const double F=X>0.?X-2.:X+2.;
-            Pin(F,.695+.121*T,.066,Q==0?0x691220:0x8f1425);
-        });
+
         // Curved shoulder piping and dark rolled lower seam.
         Panel(42,4,[&](double T,int32 Q){
             constexpr double W[]={-.022,-.012,.0,.006,.012};
@@ -107,14 +102,23 @@ void CutTrim(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* Swatc
         constexpr uint32 Ink[]={0x481922,0xcb773e,0xffc478,0x804323,0xffc478,0xd98742,0x6a3020};
         Pin(X>0.?X-2.:X+2.,.277+.063*T,.24+.22*T,Ink[Q],true);
     });
-    // Double-slash DRIV applique. Its bevel remains visible from chase view.
+    // Three woven facets of the cobble badge sit above the wordmark.
+    // The local pins move with the jacket mesh, even when the zip opens.
+    Panel(8,8,[&](double T,int32 Q){
+        const double X=(Q-4.)*.25;
+        const double Depth=1.-std::abs(X)*.95;
+        Pin(.157*X,.615+.047*Depth*(2.*T-1.),.158,
+            (Q==2 && T>.45 && T<.76) || (Q==6 && T<.36)?0xa6a69f:0xf0efec);
+    });
     for(double S:{-1.,1.}){
-        Panel(20,6,[&](double T,int32 Q){
-            constexpr double W[]={-.072,-.062,-.048,.0,.047,.061,.073};
-            constexpr uint32 Ink[]={0x4c1820,0xc36236,0xffda91,0xfff2c9,0xffdfa9,0xb74a24,0x671329};
-            Pin(.093*S+W[Q]+.147*(T-.5),.502+.173*T,Q==0||Q==6?.092:.19,Ink[Q]);
-        });
+        Panel(9,8,[&](double T,int32 Q){
+            const double X=Q*.125;
+            Pin(S*X*(.145+.012*T),.504+.046*X+(.064-.003*X)*T,.161,
+                S<0.?(Q==5 && T>.48 && T<.82?0x343535:0x565650):
+                     (Q==4 && T>.34 && T<.68?0x92918a:0xc4c3bd));
+        },S<0.);
     }
+
     // A horizontal rear stowage welt, flanked by folded gussets. The rim
     // stretches over exactly the same surface as the lower back.
     Panel(54,7,[&](double T,int32 Q){
@@ -125,7 +129,7 @@ void CutTrim(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* Swatc
         Pin(.568*U,.239-.025*U*U+D[Q],Levels[Q],Dye[Q]);
     },true);
     Panel(7,4,[&](double T,int32 Q){
-        constexpr uint32 Dye[]={0x331629,0xd97625,0xffe5a3,0xfdae52,0x56141f};
+        constexpr uint32 Dye[]={0x202120,0x686963,0xbcf577,0xbcf577,0x202120};
         Pin(.384+.117*T,.222+.004*(Q-2),.227,Dye[Q],true);
     },true);
     for(double S:{-1.,1.}){
@@ -171,33 +175,18 @@ void CutTrim(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* Swatc
             Pin(S*1.97*T,D[Q],Q==5?.145:.082,Dye[Q]);
         },S>0.);
     }
-    // Embroidered DRIV lettering. Sections in the local 22 by 6 patch
-    // coordinate system trace the counterforms in D and R.
-    auto Letter=[&](double X0,double X1,double X2,double X3,double Y0,double Y1){
-        Panel(4,5,[&](double T,int32 Q){
-            const double Y=Y0+(Y1-Y0)*T;
-            const double L=X0+(X2-X0)*T,R=X1+(X3-X1)*T;
-            const double X=L+(R-L)*Q/5.+.196*(Y-3.)-10.75;
-            const double U=.0284*X;
-            const double V=.366+.01665*Y-.038*U*U;
-            constexpr uint32 Dye[]={0xffcf91,0xffebb9,0xfff0c4,0xffefbf,0xffe5b1,0xffce8f};
-            Pin(U,V,.181,Dye[Q]);
+    // The same Tempo artwork as the frame, pinned to the jersey grid.
+    #include "BrosteinFoil.inl"
+    for(const auto& Glyph:BrosteinFoil){
+        Panel(3,2,[&](double T,int32 Q){
+            const double Y=50.-(Glyph.U+(Glyph.T-Glyph.U)*T);
+            const double L=Glyph.A+(Glyph.L-Glyph.A)*T;
+            const double R=Glyph.B+(Glyph.R-Glyph.B)*T;
+            const double U=.00151*(L+(R-L)*.5*Q-293.+.249328*Y);
+            Pin(U,.413+.00114*Y-.038*U*U,.165,0xf0efec);
         });
-    };
-    Letter(0,4.34,0,5.4,0,1.31);
-    Letter(0,1.44,0,1.44,1.31,4.69);
-    Letter(3.88,5.4,3.88,5.4,1.31,4.69);
-    Letter(0,5.4,0,4.34,4.69,6);
-    Letter(6.25,7.73,6.25,7.73,0,2.11);
-    Letter(10.14,11.94,8.71,10.42,0,2.11);
-    Letter(6.25,10.42,6.25,11.53,2.11,3.35);
-    Letter(6.25,7.73,6.25,7.73,3.35,4.69);
-    Letter(10.09,11.53,10.09,11.53,3.35,4.69);
-    Letter(6.25,11.53,6.25,10.59,4.69,6.);
-    Letter(12.68,14.28,12.68,14.28,0.,6.);
-    Letter(17.03,19.31,16.26,20.08,0.,2.16);
-    Letter(16.26,18.17,14.96,16.87,2.16,6.);
-    Letter(18.17,20.08,19.48,21.39,2.16,6.);
+    }
+
 
     // Leg grippers are part of the shorts and remain in place when the
     // jacket opens. They use each knee's own ring rather than a rigid band.
@@ -281,20 +270,25 @@ void CutTrim(const FDrivMotion& Clip,TArray<FVector2D>* UV,TArray<FColor>* Swatc
                 SleevePin(Mid+Sign*U,2.16-.27*S+6.61*T,.128+.061*(Q==2),Dye[Q]);
             },Sign*S<0.);
         }
-        // Patch and matching two slashes on the outside of each sleeve.
+        // Small cobble patch on the outer sleeve.
         Panel(8,8,[&](double T,int32 Q){
             const double Y=T*2.-1.,X=(Q-4.)*.25;
             const double A=1.26*X*(1.-.15*Y*Y);
             const double B=.14*X+Y*(.87-.113*X*X);
             const bool Rim=Q==0||Q==8||T==0.||T==1.;
-            SleevePin(Mid+A,6.76+B,Rim?.077:.168,Rim?0x85202b:0x251829);
+            SleevePin(Mid+A,6.76+B,Rim?.077:.168,Rim?0x585954:0x202120);
         });
         for(double S:{-1.,1.}){
-            Panel(6,3,[&](double T,int32 Q){
-                SleevePin(Mid+.309*S+.135*(Q-1.5)+Sign*(.22-.44*T),6.27+1.004*T,.265,
-                    Q==0?0xffb648:0xffe9bc);
-            });
+            Panel(5,4,[&](double T,int32 Q){
+                const double X=.25*Q;
+                SleevePin(Mid+S*.79*X,6.11+.33*X+.55*T,.25,S<0.?0x8a8983:0xb9b8b1);
+            },S<0.);
         }
+        Panel(6,6,[&](double T,int32 Q){
+            const double X=(Q-3.)/3.;
+            SleevePin(Mid+.79*X,6.99+.35*(1.-.96*std::abs(X))*(2.*T-1.),.25,0xf0efec);
+        });
+
         // Contrasting outer forearm panel, with topstitch on both sides.
         for(double S:{-1.,1.}){
             Panel(17,4,[&](double T,int32 Q){

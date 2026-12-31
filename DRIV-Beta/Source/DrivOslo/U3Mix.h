@@ -15,6 +15,7 @@ struct FU3Mix
     struct Controls {
         double Speed=0., Rpm=0., Drive=0., Load=0., Standing=0., Brake=0., Near=1.;
         double Rain=0., Wet=0., High=0., Hall=0., Bore=0., Night=0., City=0., Stream=0., Shore=0., Farm=0.;
+        double Pavement=0., Chime=0.;
         double Wind=0., Forest=0., Cafe=0., BikePan=0., Crowd=0., CrowdPan=0.;
         bool Spanish=false, Gravel=false, Track=false;
         int Bike=0;
@@ -76,6 +77,7 @@ struct FU3Mix
         CrowdChant,CrowdChant2,Call,Clap,Signal,DropTone;
     Filter Air1,Air2,Air3,Tire,Tire2,Sand,Terra,Trees,Hiss,Water,Engine,Roar,Murmur,Group,
         Wind,Van,Crowd,Voices,Near,Grains,Wet,Brake,Pedals,Coasting;
+    Wave ChimeA,ChimeB,ChimeC;
     double GravelBurst=0.,Bump=0.,ShiftLevel=0.,Drop=0.,Applause=0.,BirdWait=.9,BirdAge=2.,
         BirdPan=0.,BirdRoot=2380.,CallWait=4.,CallAge=3.,SignalAge=1.,SignalPitch=0.,PackDir=0.,
         CarDir=0.,EngineRate=1.,TrainingGain=0.,CrowdDir=0.,WheelDir=0.,ForestGain=0.;
@@ -107,7 +109,7 @@ struct FU3Mix
             for(int B=0;B<8;++B)Gain[B]+=.0018*(C.Bus[B]-Gain[B]);
             const double X=Noise(),Y=Noise(),Z=Noise(),Q=Noise();
             const double Close=Near.Step(C.Near,.00058);
-            const double Rough=Grains.Step(C.Gravel?1.:0.,.00084);
+            const double Rough=Grains.Step(C.Pavement>0.?C.Pavement:C.Gravel?1.:0.,.00084);
             const double WaterFilm=Wet.Step(C.Wet,.00034);
             const double StoppedPedals=Coasting.Step(C.Rpm<1. && !C.Track?Moving:0.,.0011);
             const double Tractive=Pedals.Step(Driven,.0015);
@@ -168,7 +170,8 @@ struct FU3Mix
             if((CallWait-=Dt)<=0.){CallWait=9.+4.*Q;CallAge=0.;}
             const double Pasture=CallAge<.48?C.Farm*.009*Unit(CallAge*60.)*(1.-CallAge/.48)
                 *(.71*Bell.Step(1137.)+.42*Animal.Step(1674.)):0.;
-            const double Wild=Gain[3]*Outdoors*(Leaves*(.026+.013*Swell)+Insects+Rain+Stream+Pasture);
+            const double Chimes=C.Chime>0.?C.Chime*.061*(.68*ChimeA.Step(921.)+.31*ChimeB.Step(1189.)+.25*ChimeC.Step(2742.)):0.;
+            const double Wild=Gain[3]*Outdoors*(Chimes+Leaves*(.026+.013*Swell)+Insects+Rain+Stream+Pasture);
             ForestGain+=.00064*(C.Forest*Outdoors*Day-ForestGain);
             const double Bed=ForestGain*Gain[3]*.158/32768.;
             const double L=Ambience?Bed*Ambience[2*I]:0.,R=Ambience?Bed*Ambience[2*I+1]:0.;

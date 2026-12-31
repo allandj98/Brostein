@@ -237,7 +237,7 @@ void FDrivTraffic::UpdateVerge(ADrivPawn& P,int32 Vegetation,int32 Cars,int32 Cr
     using namespace DrivVerge;
     // Tour and free ride can replace the active lane with a composite or
     // one-way line. Never assume that such a line is the pavement centre.
-    if(P.bTrack || P.bFree || P.Tour.Active || P.Path.Num()<3)return;
+    if(P.bTrack || P.bFree || P.Tour.Active || P.Path.Num()<3 || (P.InNetwork() && P.Network->French))return;
     Vegetation=FMath::Clamp(Vegetation,0,4);
     Cars=FMath::Clamp(Cars,0,4);
     Crowd=FMath::Clamp(Crowd,0,4);

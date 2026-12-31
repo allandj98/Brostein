@@ -5,9 +5,9 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.4.6.1")]
-[assembly: AssemblyProduct("DRIV")]
-[assembly: AssemblyTitle("DRIV Launcher")]
+[assembly: AssemblyVersion("0.4.9.0")]
+[assembly: AssemblyProduct("Brostein")]
+[assembly: AssemblyTitle("Brostein")]
 static class Program {
     internal static string[] args;
     internal static string Arg(string name){return args.FirstOrDefault(x=>x.StartsWith(name,StringComparison.OrdinalIgnoreCase))??"";}
@@ -29,19 +29,22 @@ static class Program {
         if(!String.IsNullOrEmpty(file))File.WriteAllText(file,"ready");
     }
     internal static bool Preview {get{return qa && Arg("-RenderOffscreen")!="" && Arg("--gate-test")!="";}}
-    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action<int> started,string ticket=null,string mode=null){
+    internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action<int> started,string ticket=null,string mode=null,bool fromList=false){
         var cat=s.Prepare(id,stream,pin);
         string exe=Path.Combine(s.slot,@"Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe");
-        string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -d3d11 -preferAMD -gpupreference=1 -windowed -ResX=1600 -ResY=900 -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
+        string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -d3d11 -preferAMD -gpupreference=1 -windowed -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
         bool test=Arg("-RenderOffscreen")!="";
-        if(!test || Value("--select")!="")flags+=" -DrivSelect="+id;
+        if(fromList || (test ? Value("--select")!="" : (Value("--route")!="" || Arg("-Driv")!="" || quick || Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null)))flags+=" -DrivSelect="+id;
         if(quick)flags+=" -DrivQuick";
         if(test){
             if(!qa || String.IsNullOrWhiteSpace(Value("-DrivHubTest")) || String.IsNullOrWhiteSpace(Value("-UserDir")))
                 throw new InvalidOperationException("Test krever egen profil og mappe.");
             flags+=" -nosound -unattended -NoCrashDialog -RenderOffscreen -DrivHubTest=\""+Value("-DrivHubTest")+"\" -UserDir=\""+Value("-UserDir")+"\"";
         }
-        foreach(string f in args)if(System.Text.RegularExpressions.Regex.IsMatch(f,@"^-(ResX|ResY)=[0-9]{3,4}$"))flags+=" "+f;
+        foreach(string axis in new[]{"ResX","ResY"}){
+            var choice=Array.Find(args,f=>System.Text.RegularExpressions.Regex.IsMatch(f,"^-"+axis+"=[0-9]{3,4}$"));
+            flags+=" "+(choice??(axis=="ResX"?"-ResX=1600":"-ResY=900"));
+        }
         var info=new ProcessStartInfo(exe,flags){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)};
         info.EnvironmentVariables.Remove("DRIV_LAUNCH_MODE");
         info.EnvironmentVariables.Remove("DRIV_MENU_TICKET");
@@ -54,7 +57,7 @@ static class Program {
         info.EnvironmentVariables["DRIV_STREAM_SIGNAL"]=stream?s.signal:"";
         info.EnvironmentVariables.Remove("DRIV_READY_FILE");
         try{
-            s.stage="Åpner DRIV";
+            s.stage="Åpner Brostein";
             var startedAt=Stopwatch.StartNew();
             using(var game=Process.Start(info)){
                 try{
@@ -74,6 +77,17 @@ static class Program {
         if(!string.IsNullOrEmpty(flag))File.WriteAllText(flag,"failed");
     }
 
+    // Named mutexes are scoped to a logon session. A second session must
+    // never unmount the files underneath the first rider on this install.
+    static FileStream AcquireRideLock(){
+        string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"..\ride-u4.lock");
+        try{return File.Open(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+        catch(IOException e){
+            int code=e.HResult&65535;
+            if(code==32 || code==33)return null;
+            throw;
+        }
+    }
     [STAThread]
     static int Main(string[] options){
         args=options;
@@ -83,12 +97,24 @@ static class Program {
         home=Path.Combine(home,"Launcher");
         try{
             bool owner;
-            using(var gate=new Mutex(true,@"Local\DRIV.Windows.Launcher.4",out owner)){
-                if(!owner||Process.GetProcessesByName("DrivOslo-Win64-Shipping").Length>0)return 16;
+            using(var gate=new Mutex(true,@"Local\DRIV.Windows.Launcher.4",out owner))
+            using(var installLock=owner?AcquireRideLock():null){
+                if(!owner||installLock==null||Process.GetProcessesByName("DrivOslo-Win64-Shipping").Length>0){
+                    // Busy is a launcher status, not a failed game. Verify this slot's signed
+                    // catalogue before reporting it, without touching the other ride or its cache.
+                    var slot=AppDomain.CurrentDomain.BaseDirectory;
+                    string catalogPath=Path.Combine(slot,"catalog.json");
+                    Catalog.Read(File.ReadAllBytes(catalogPath),File.ReadAllText(catalogPath+".sig"),
+                        File.ReadAllText(Path.Combine(slot,@"..\..\DRIV-Release.pub")));
+                    Ready();
+                    if(!qa && Arg("--silent")=="" && Arg("--check")=="")
+                        System.Windows.Forms.MessageBox.Show("Brostein er allerede åpent. Vent til spillet er lukket og prøv igjen.","Brostein");
+                    return 16;
+                }
                 var store=new Store(AppDomain.CurrentDomain.BaseDirectory,home);
-                store.Unmount();
                 string route=Route(store);
                 if(Arg("--check")!=""){Ready();return 0;}
+                store.Unmount();
                 bool auto=Environment.GetEnvironmentVariable("DRIV_5A_ROUTE")!=null || Arg("-RenderOffscreen")!="" || Arg("--play")!="" || Arg("--pin-only")!="" || Arg("--fetch-only")!="";
                 if(auto && !Preview){
                     Ready();
@@ -112,7 +138,7 @@ static class Program {
             }
         }catch(Exception ex){
             if(qa){Directory.CreateDirectory(home);File.WriteAllText(Path.Combine(home,"error.txt"),ex.ToString());}
-            else MessageBox.Show(ex.Message,"DRIV",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            else MessageBox.Show(ex.Message,"Brostein",MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         }
     }

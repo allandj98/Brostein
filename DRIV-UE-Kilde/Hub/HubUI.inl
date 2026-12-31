@@ -1,3 +1,4 @@
+#include "HubCatalogue.inl"
 enum class EScreen { Welcome, TrainingProfile, Home, Sensor, Routes, Groups, Garage, Journal, Stats, Career, Account, Exit, Training };
 using Page=EScreen;
 class SDrivLobby final : public SLeafWidget {
@@ -17,11 +18,28 @@ class SDrivLobby final : public SLeafWidget {
     void PaintControls(FInk& D)const;
     Obj Data;
     FRouteGallery Gallery;
+    TStrongObjectPtr<UTexture2D> Wordmark;
+    FSlateBrush Tempo;
+    void LoadWordmark(){
+        TArray<uint8> Pixels;
+        const FString File=FPaths::ProjectContentDir()/TEXT("Rides/Tempo.bgra");
+        if(!FFileHelper::LoadFileToArray(Pixels,*File) || Pixels.Num()!=840*178*4)return;
+        Wordmark.Reset(UTexture2D::CreateTransient(840,178,PF_B8G8R8A8));
+        if(!Wordmark.IsValid() || !Wordmark->GetPlatformData())return;
+        FTexture2DMipMap& Level=Wordmark->GetPlatformData()->Mips[0];
+        void* Dest=Level.BulkData.Lock(LOCK_READ_WRITE);
+        FMemory::Memcpy(Dest,Pixels.GetData(),Pixels.Num());
+        Level.BulkData.Unlock();
+        Wordmark->Filter=TF_Bilinear;
+        Wordmark->UpdateResource();
+        Tempo.SetResourceObject(Wordmark.Get());
+        Tempo.DrawAs=ESlateBrushDrawType::Image;
+    }
     mutable TArray<FZone> Zones;
     FVector2f Mouse=FVector2f(-1,-1);
     FString Pressed, Watt=TEXT("250"), Route=TEXT("tryvann"), Field, Entry, Toast, LastNotice, Filter, SelectedRide, Modal, Pin;
     TMap<FString,FString> RegionRoute;
-    FString Region=TEXT("Norge"),LastAction,ActionValue, LastFinished;
+    FString LastAction,ActionValue, LastFinished;
     FString LocalUser;
     TCHAR LocalPassword[128]={};
     int32 SecretLength=0;
@@ -38,18 +56,21 @@ class SDrivLobby final : public SLeafWidget {
     int Offset=0, Category=0, Metric=0, GroupDelay=5, GroupCapacity=12, Mode=0, GearOffset=0, JournalOffset=0;
     bool Gravel=false;
     FString OpenCourse;
-    int RoutesPerPage() const {return 17;}
+    int RoutesPerPage() const {return 7;}
     bool OsloOptions=false;
     int Sky=0,Season=0,Outing=0,Origin=0;
     bool Drone=true;
+    bool FrRace=true,FrNight=false,FrSteady=false;
+    int FrWarmup=0,FrWarmupW=160;
     TArray<FString> Favorites, Recent;
-    FString Collection, PendingSetup;
+    FString PendingSetup;
     Obj LastSetup;
     int Rival=-1, RivalW=350, PlanW=-1;
     bool AwaitDevice=false, RideRemembered=false;
     FString HomeRoute()const;
     int BikeIndex()const;
-    int GhostMode()const{return Rival>=0?Rival:0;}
+    bool PersonalTimesOnly()const{return FrenchRoad(Find(Items(Data,TEXT("routes")),Route));}
+    int GhostMode()const{return Rival<0 || (Rival==5 && PersonalTimesOnly())?0:Rival;}
     FString RivalName(int Choice)const;
     void ReadRoutePrefs();
     void WriteRoutePrefs();
@@ -67,6 +88,17 @@ class SDrivLobby final : public SLeafWidget {
         return Route==TEXT("tryvann") || Route==TEXT("sorkedalen") || Route==TEXT("maridalen") || Route==TEXT("ring3") || Route==TEXT("oslo-3-kings") || Route==TEXT("oslo-spesial") || Route==TEXT("enebakk") || Route==TEXT("dawn-patrol");
     }
     FString ExtraOptions()const{
+        if(FrenchRoad(Find(Items(Data,TEXT("routes")),Route))){
+            // A recovery must continue at its saved metre. A preview has no
+            // training clock and must not wait for an indoor warm-up.
+            const int IndoorSeconds=CanWarmUpIndoors(Route) && !Yes(Data,TEXT("preview")) &&
+                !Txt(Data,TEXT("rideArgs")).Contains(TEXT("-DrivResume"))?FrWarmup:0;
+            const bool Night=FrNight && AreaOf(Find(Items(Data,TEXT("routes")),Route))==TEXT("paris");
+            const int WeatherCode[]={0,3,5,1};
+            return FString::Printf(TEXT(" -CityEvent=0 -CityWeather=%d -CitySeason=%d -CityDrone=%d -FrRace=%d -FrNight=%d -FrSteady=%d -FrWarmup=%d -FrWarmupW=%d -U3Weather=%d -U3Hour=5 -U3Clock=0"),
+                Sky,Season,int(Drone),int(FrRace),int(Night),int(FrSteady),IndoorSeconds,FrWarmupW,WeatherCode[FMath::Clamp(Sky,0,3)])+(Sky==0?TEXT(" -DrivDusk"):TEXT(""));
+        }
+        if(NorwayExtension(Route))return FString::Printf(TEXT(" -CityEvent=0 -CityWeather=%d -CitySeason=%d -CityDrone=%d"),Sky,Season,int(Drone))+(Sky==0?TEXT(" -DrivDusk"):TEXT(""));
         if(!IsOslo())return Route==TEXT("ghettodromen")?FString():FString(TEXT(" -DrivDusk"));
         const bool Solo=Route==TEXT("enebakk");
         // Dry rides hold the same low evening sun. Dawn Patrol has its own sunrise.
@@ -75,62 +107,7 @@ class SDrivLobby final : public SLeafWidget {
             Solo?0:Outing,Sky,Season,Origin,int(Drone))+
             (Evening?TEXT(" -DrivDusk"):TEXT(""));
     }
-    struct FRouteOrder {
-        FString Key;
-        bool Descending=false;
-    };
-    FRouteOrder CountryOrder{TEXT("length"),true},RecentOrder;
-    const FRouteOrder& DisplayOrder()const{
-        return Collection==TEXT("recent")?RecentOrder:CountryOrder;
-    }
-    void ResetRouteOrder(){
-        const FString Order=FPlatformMisc::GetEnvironmentVariable(TEXT("DRIV_ROUTE_ORDER"));
-        CountryOrder={TEXT("length"),Order!=TEXT("shortest")};
-        if(Order==TEXT("climb") || Order==TEXT("leastClimb"))CountryOrder={TEXT("ascent"),Order==TEXT("climb")};
-        if(Order==TEXT("name") || Order==TEXT("nameReverse"))CountryOrder={TEXT("title"),Order==TEXT("nameReverse")};
-        RecentOrder={};
-    }
-    TArray<Obj> RouteList()const{
-        TArray<Obj> List;
-        Obj ComingSoon;
-        for(const auto& It:Items(Data,TEXT("routes"))){
-            const Obj O=It->AsObject();
-            const FString Id=Txt(O,TEXT("id"));
-            if(Collection.IsEmpty()?Txt(O,TEXT("region"))==Region:
-               Collection==TEXT("recent")?Recent.Contains(Id):Favorites.Contains(Id)){
-                if(Id==TEXT("oslo-free"))ComingSoon=O;
-                else List.Add(O);
-            }
-        }
-        if(Collection==TEXT("recent"))List.StableSort([this](const Obj& A,const Obj& B){
-            return Recent.IndexOfByKey(Txt(A,TEXT("id")))<Recent.IndexOfByKey(Txt(B,TEXT("id")));
-        });
-        // Sort a view of the original catalogue. Equal values keep their
-        // original order, even when switching from another sort criterion.
-        const auto& Order=DisplayOrder();
-        if(Order.Key==TEXT("title")){
-            List.StableSort([&](const Obj& A,const Obj& B){
-                const int Result=Txt(A,TEXT("title")).Compare(Txt(B,TEXT("title")),ESearchCase::IgnoreCase);
-                return Order.Descending?Result>0:Result<0;
-            });
-        }else if(!Order.Key.IsEmpty()){
-            const bool Completion=Order.Key==TEXT("done");
-            auto Value=[&](const Obj& O){
-                return Completion?double(Yes(O,TEXT("done"))):Num(O,*Order.Key);
-            };
-            List.StableSort([&](const Obj& A,const Obj& B){
-                return Order.Descending?Value(A)>Value(B):Value(A)<Value(B);
-            });
-        }
-        if(ComingSoon)List.Add(ComingSoon);
-        return List;
-    }
-    void RevealRoute(){
-        const auto List=RouteList();
-        const int32 Limit=RoutesPerPage();
-        const int32 Selected=List.IndexOfByPredicate([this](const Obj& O){return Txt(O,TEXT("id"))==Route;});
-        Offset=FMath::Min((FMath::Max(0,Selected)/Limit)*Limit,FMath::Max(0,List.Num()-Limit));
-    }
+#include "HubFilter.inl"
     bool Keep=false, PendingRide=false, ResetText=false, Seen=false, AutoFocus=true, Authorizing=false;
     bool FullFilm=false, SkipFilm=false, Watching=false;
     // A private event per launch. Only signal after Slate draws the actual
@@ -191,7 +168,7 @@ class SDrivLobby final : public SLeafWidget {
         return Id==TEXT("rvvyellow")?Col(1.f,.68f,.025f):Id==TEXT("rvvred")?Col(1.f,.075f,.065f):Col(.04f,.34f,1.f);
     }
     static bool CanChooseSurface(const FString& Id){
-        return Id!=TEXT("ghettodromen") && Id!=TEXT("kopparen") && !FixedAsphalt(Id) && !BelgianLoop(Id);
+        return !Id.StartsWith(TEXT("fr-")) && !NorwayExtension(Id) && !Id.StartsWith(TEXT("custom-")) && Id!=TEXT("ghettodromen") && Id!=TEXT("kopparen") && !FixedAsphalt(Id) && !BelgianLoop(Id);
     }
     FString CourseRequest(const FString& Id) const {
         return Gravel && CanChooseSurface(Id) ? Id+TEXT("|gravel") : Id;
@@ -216,7 +193,7 @@ class SDrivLobby final : public SLeafWidget {
             if(OnRoad)Leave(true);
             if(!Bad || ToastUntil<FPlatformTime::Seconds()){
                 FString Problem=Txt(Data,TEXT("error"));
-                Note(Problem.IsEmpty()?TEXT("Testtjenesten stoppet. Lukk andre DRIV-vinduer og start på nytt."):Problem,true);
+                Note(Problem.IsEmpty()?TEXT("Testtjenesten stoppet. Lukk andre Brostein-vinduer og start på nytt."):Problem,true);
             }
             if(PendingRide || WaitingForImport || Watching)Reveal();
             Watching=Authorizing=false;
@@ -270,13 +247,14 @@ class SDrivLobby final : public SLeafWidget {
             if(WasIn){Filter.Empty();SelectedRide.Empty();Product.Empty();Entry.Empty();LastFinished.Empty();Toast.Empty();ToastUntil=0.;Outbox.Reset();Parameters.Empty();FilmKit.Empty();Rpe=0;}
         }else if(!WasIn){
             ResetRouteOrder();RegionRoute.Empty();OsloOptions=false;Outing=0;Origin=0;Sky=0;Season=0;Drone=true;
+            FrRace=true;FrNight=false;FrSteady=false;FrWarmup=0;FrWarmupW=160;
             ReadRoutePrefs();UpdateRecent();
             Pin.Empty();Keep=false;ClearPassword();LocalUser.Empty();
-            Route=Txt(Data,TEXT("route"),TEXT("tryvann"));
+            Route=LastPick.IsEmpty()?Txt(Data,TEXT("route"),TEXT("tryvann")):LastPick;
             if(Route==TEXT("oslo-free") || !Find(Items(Data,TEXT("routes")),Route).IsValid())Route=TEXT("tryvann");
-            Region=Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("region"),TEXT("Norge"));
+            Region.Empty();SelectCourse(Route);
             if(Txt(Data,TEXT("resumeRoute")).IsEmpty() && !OpenCourse.IsEmpty() && Find(Items(Data,TEXT("routes")),OpenCourse).IsValid()){
-                Route=OpenCourse; Region=Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("region"),TEXT("Norge")); OsloOptions=false;
+                SelectCourse(OpenCourse);Region=CountryOf(Find(Items(Data,TEXT("routes")),Route));OsloOptions=false;RevealRoute(true);SavedOffset=Offset;
                 if(FParse::Param(FCommandLine::Get(),TEXT("DrivQuick")) && Txt(LastSetup,TEXT("route"))==Route){
                     Go(Page::Home);Recall(false);
                 }else Go((Txt(Data,TEXT("mode"))==TEXT("manual")||Yes(Data,TEXT("live")))?Page::Routes:Page::Home);
@@ -323,9 +301,10 @@ class SDrivLobby final : public SLeafWidget {
     }
     void Go(Page Target){
         if(Target!=Page::Sensor){AwaitDevice=false;PendingSetup.Empty();}
+        if(Current==Page::Routes)SavedOffset=Offset;
         if(Current!=Target){Previous=Current;Category=GearOffset=0;}
         Current=Target;Field.Empty();Modal.Empty();Offset=0;ToastUntil=0.;
-        if(Target==Page::Routes)RevealRoute();
+        if(Target==Page::Routes){Offset=SavedOffset;Scroll(0);}
         if(Target==Page::Groups)Send(TEXT("groups"));
         if(Target==Page::Garage){GarageAngle=1.58;Lens=0;}
     }
@@ -375,6 +354,7 @@ class SDrivLobby final : public SLeafWidget {
 public:
     SLATE_BEGIN_ARGS(SDrivLobby){} SLATE_END_ARGS()
     void Construct(const FArguments&){
+        LoadWordmark();
         StartTime=FPlatformTime::Seconds();
         if(FParse::Value(FCommandLine::Get(),TEXT("-DrivSelect="),OpenCourse)){}
         else if(FParse::Param(FCommandLine::Get(),TEXT("DrivFreeOslo")))OpenCourse=TEXT("tryvann");
@@ -452,11 +432,17 @@ public:
         }
     }
     virtual void Tick(const FGeometry&,const double,const float Dt)override{
-        if((Current==Page::Routes || Current==Page::Home) && !OnRoad)Gallery.Select(Current==Page::Routes?Route:HomeRoute());
+        if((Current==Page::Routes || Current==Page::Home) && !OnRoad){
+            const FString Id=Current==Page::Routes?Route:HomeRoute();
+            const Obj Choice=Find(Items(Data,TEXT("routes")),Id);
+            const FString FamilyKey=Choice?Family(Choice):RouteFamily(Id);
+            Gallery.Select(Choice && FrenchRoad(Choice)?Id:FamilyKey,FamilyKey);
+        }
         Camera(Dt);
     }
     virtual int32 OnPaint(const FPaintArgs&,const FGeometry& Geo,const FSlateRect&,FSlateWindowElementList& List,int32 L,const FWidgetStyle&,bool)const override{
         FInk D(Geo,List,L,Mouse,Zones);
+        if(Tempo.GetResourceObject()) D.Mark=&Tempo;
         if(UCOpen)PaintControls(D);else Paint(D);
         ControlFocus(D);
         ReportMenu();
@@ -509,6 +495,39 @@ public:
         if(FilmTime>=0. && (K==EKeys::Escape || K==EKeys::Enter || K==EKeys::SpaceBar)){
             Act(TEXT("skip"));return FReply::Handled();
         }
+        if(Current==Page::Routes && !PendingRide && !Watching){
+            if(K==EKeys::F && E.IsControlDown() && Modal.IsEmpty()){Act(TEXT("search"));return FReply::Handled();}
+            if(Field==TEXT("query") && Modal.IsEmpty()){
+                if(K==EKeys::Escape || K==EKeys::Enter){Field.Empty();return FReply::Handled();}
+                if(K==EKeys::A && E.IsControlDown()){ResetText=true;return FReply::Handled();}
+                if(K==EKeys::V && E.IsControlDown()){
+                    FString Text;FPlatformApplicationMisc::ClipboardPaste(Text);
+                    for(TCHAR Ch:Text.Left(64))if(Ch>=32)Input(Ch);
+                    return FReply::Handled();
+                }
+            }
+            if(K==EKeys::Tab){
+                const int NumZones=Zones.Num();
+                if(NumZones){
+                    const int32 Here=Zones.IndexOfByPredicate([this](const FZone& Z){return Z.Id==UCFocus;});
+                    const int32 NextIndex=(Here+NumZones+(E.IsShiftDown()?-1:1))%NumZones;
+                    UCFocus=Zones[NextIndex].Id;
+                    if(Field==TEXT("query"))Field.Empty();
+                }
+                return FReply::Handled();
+            }
+            if(K==EKeys::Enter && !UCFocus.IsEmpty() && !E.IsRepeat()){
+                if(Zones.ContainsByPredicate([this](const FZone& Z){return Z.Id==UCFocus;})){
+                    const FString Focused=UCFocus;UCFocus.Empty();Act(Focused);return FReply::Handled();
+                }
+                UCFocus.Empty();
+            }
+            if(Modal.IsEmpty() && (K==EKeys::Up || K==EKeys::Down || K==EKeys::PageUp || K==EKeys::PageDown || K==EKeys::Home || K==EKeys::End)){
+                UCFocus.Empty();Field.Empty();
+                StepRoute(K==EKeys::Up?-1:K==EKeys::Down?1:K==EKeys::PageUp?-RoutesPerPage():K==EKeys::PageDown?RoutesPerPage():K==EKeys::Home?-100000:100000);
+                return FReply::Handled();
+            }
+        }
         if(K==EKeys::Escape)Act(TEXT("back"));
         if(K==EKeys::BackSpace)Input(8);
         if(K==EKeys::Enter && !E.IsRepeat())Enter();
@@ -519,6 +538,7 @@ public:
     }
 };
 #include "U2Controls.inl"
+#include "HubSelection.inl"
 #include "HubInput.inl"
 #include "HubRoutePrefs.inl"
 #include "HubPlanner.inl"

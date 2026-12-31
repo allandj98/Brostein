@@ -22,7 +22,7 @@ partial class Driv {
         HelmetModel("KASK Bambino Pro Evo","#282B30","#99C6D5","Matt svart med visir"),
         HelmetModel("Specialized S-Works TT 5","#EFF5F8","#66C2D8","Hvit med visir")
     };
-    static readonly string[] HGroups={"DRIV","Landevei","Aero","Tempo"};
+    static readonly string[] HGroups={"Brostein","Landevei","Aero","Tempo"};
     int helmetGroup;
     bool helmetPhotos;
     string helmetKey="";

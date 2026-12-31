@@ -22,8 +22,8 @@
 #include "LiveDraft5A.h"
 #include "OsloJournal.h"
 #include "OsloGestures.h"
+#include "Network47.h"
 #include "DrivGameMode.generated.h"
-
 class UCameraComponent;
 class UProceduralMeshComponent;
 class FSocket;
@@ -87,6 +87,12 @@ public:
  void UpdateHamar();
  FDrivValley::Marker ScenicTarget() const;
  const double* SpainViews() const;
+ TSharedPtr<FNetwork47> Network;
+ bool InNetwork()const{return Network.IsValid();}
+ bool LoadNetwork();
+ void NetworkTile(int32 Tile,UProceduralMeshComponent* Dest);
+ void NetworkMotion();
+ bool NetworkContinue(const FString& Next);
  FString FlandersId;
  TSharedPtr<struct FFlandersCourse> Ronde;
  bool InFlanders() const {return !FlandersId.IsEmpty();}
@@ -116,8 +122,8 @@ public:
  FVector HamarTag=FVector::ZeroVector;
  bool bValley=false, bKopparen=false, bTrack=false, bLyse=false, bReverse=false, bLyseOpp=false;
  double LastLapTime=0., LapStartTime=0., BestLapTime=0., AltMin=0., AltMax=0.;
- bool IsTryvann() const { return !InFlanders() && !bHamar && !InSpain() && !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
- bool OnGravel() const { return bKopparen ? Kopparen::IsGravel(Metres) : Session.bGravel; }
+ bool IsTryvann() const { return !InNetwork() && !InFlanders() && !bHamar && !InSpain() && !bTrack && !bLyse && !bKopparen && !bValley && !IsOsloNorth(); }
+ bool OnGravel() const { return InNetwork()?Network->At(Metres).Gravel:bKopparen ? Kopparen::IsGravel(Metres) : Session.bGravel; }
  double RouteLength() const { return (Path.Num()-1)*2.; }
  double Metres = 0, Seconds = 0, Climbing = 0, Power = 300, Speed = 0, Grade = 0;
  double Rpm = 0, Bpm = 0, Work = 0, Mass = 90;

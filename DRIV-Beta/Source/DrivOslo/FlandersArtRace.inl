@@ -61,7 +61,7 @@ static constexpr Ad Signs[]={
     {TEXT("TUDOR"),0x17191d,0xffffff,0xb10c25},
     {TEXT("SHIMANO"),0x0478b8,0xffffff,0x163670}
 };
-static void Fence(Gfx& G,V A,V B,V N,int ID)
+static void Fence(Gfx& G,V A,V B,V N,int ID,bool Norsk47=false)
 {
     const V Along=(B-A)*.5;
     const V O=(A+B)*.5;
@@ -75,13 +75,23 @@ static void Fence(Gfx& G,V A,V B,V N,int ID)
         for(int K=-8;K<=8;++K)G.Box(O+H*(K/9.)+Up*.655,Right*.012,N*.016,Up*.454,Steel);
         return;
     }
-    const Ad& AdBoard=Signs[ID%UE_ARRAY_COUNT(Signs)];
+    static constexpr Ad Signs47[]={
+        {TEXT("BROSTEIN"),0x171717,0xf0efec,0xbcf577},
+        {TEXT("BROSTEIN"),0x171717,0xf0efec,0xbcf577},
+        {TEXT("NORGE"),0xbf263d,0xffffff,0x1b3457},
+        {TEXT("HEIA"),0xf2f6f5,0x183652,0xe32845},
+        {TEXT("BROSTEIN"),0xf0efec,0x171717,0x434343},
+        {TEXT("BROSTEIN"),0xf0efec,0x171717,0x434343},
+        {TEXT("NORGE"),0x1b3457,0xf8f8fa,0xe32845},
+        {TEXT("HEIA"),0xf2f6f5,0x183652,0xe32845}
+    };
+    const Ad& AdBoard=Norsk47?Signs47[ID%8]:Signs[ID%UE_ARRAY_COUNT(Signs)];
     const V Ctr=O+Up*.655+N*.046;
     const C Cloth=Tone(AdBoard.Cloth);
     G.Panel(Ctr,H*.993,Up*.434,N,Multiply(Cloth,.84),Cloth);
     Face(G,Ctr-N*.007,H*.993,Up*.434,-N,Cloth);
     Face(G,Ctr+N*.009-Up*.392,H*.993,Up*.041,N,Tone(AdBoard.Stripe));
-    Label(G,Ctr+Up*.033+N*.022,H.GetSafeNormal(),N,AdBoard.Name,3.45,.497,Tone(AdBoard.Print),.092);
+    Label(G,Ctr+Up*.033+N*.022,H.GetSafeNormal(),N,AdBoard.Name,Norsk47?1.64:3.45,Norsk47?.36:.497,Tone(AdBoard.Print),.092);
 }
 
 // Low-poly spectators in shared batches. Four poses including raised phones.

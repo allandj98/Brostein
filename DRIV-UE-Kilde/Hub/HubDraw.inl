@@ -78,17 +78,19 @@ struct FInk {
     }
     void RawButton(float X,float Y,float W,float H,const FString& Text,const FString& Cmd,int Style=0,float Font=18.f){
         bool Over=!Cmd.IsEmpty() && Hit(X,Y,W,H,Cmd);
-        Col Fill=Style==1?(Over?Paper:Blue):(Style==2?Op(Blue,.16f):(Over?Line:Panel));
+        Col Fill=Style==1?(Over?Mint:Paper):(Style==2?Op(Blue,.16f):(Over?Line:Panel));
         if(Cmd.IsEmpty())Fill=Op(Panel,.65f);
-        Box(X,Y,W,H,Fill,FMath::Min(14.f,H*.3f));
+        Box(X,Y,W,H,Fill,FMath::Min(W,H)*.5f);
         RawLabel(X+.5f*W,Y+.5f*H,Text,Font,Cmd.IsEmpty()?Muted:Style==1?Ink:Style==2?Blue:Paper,1,W-14,1);
     }
     void Block(float X,float Y,float W,float H,float A=.96f){
         Box(X,Y+6,W,H,Op(Ink,.19f),22);Box(X,Y,W,H,Op(Line,A*.65f),22);Box(X+1,Y+1,W-2,H-2,Op(Card,A),21);
     }
-    void Brand(float X,float Y){
-        for(int i=0;i<2;++i)Seg(X+5+i*14,Y+14,X+17+i*14,Y-14,Blue,9);
-        Label(X+40,Y,TEXT("DRIV"),37,Paper,2);
+    const FSlateBrush* Mark=nullptr;
+    void Brand(float X,float Y,float W=154.f){
+        const float H=W*178.f/840.f;
+        if(Mark)FSlateDrawElement::MakeBox(List,++Layer,Rect(X,Y-H*.5f,W,H),Mark,ESlateDrawEffect::None,Col::White);
+        else RawLabel(X,Y,TEXT("BROSTEIN"),28,Paper,2,W);
     }
     void Statistic(float X,float Y,const FString& Name,const FString& Value,float W,Col Tint=Paper,float Size=29){
         Label(X,Y,Name,14,Muted,1,W-5);

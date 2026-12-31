@@ -65,8 +65,8 @@ internal sealed class Download : IDisposable
         total = amount;
         timer.Start();
         if (silent || amount == 0) return;
-        window = new Form { Text="DRIV   /   Oppdaterer", ClientSize=new Size(490,158),
-            BackColor=Color.FromArgb(8,23,40), ForeColor=Color.White, Font=new Font("Segoe UI",10),
+        window = new Form { Text="Brostein   /   Oppdaterer", ClientSize=new Size(490,158),
+            BackColor=Color.FromArgb(23,23,23), ForeColor=Color.FromArgb(240,239,236), Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), Font=new Font("Segoe UI",10),
             ControlBox=false, FormBorderStyle=FormBorderStyle.FixedDialog, StartPosition=FormStartPosition.CenterScreen };
         message = new Label { Left=22, Top=16, Width=450, Height=50, Text="Kontrollerer filer …" };
         bar = new ProgressBar {Left=24, Top=72, Width=439, Height=12};

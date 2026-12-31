@@ -26,8 +26,19 @@ void SDrivLobby::ReadRoutePrefs(){
     const Arr& Courses=Items(Data,TEXT("routes"));
     for(const Val& V:Items(Saved,TEXT("favorites"))){
         FString Id;
-        if(V && V->TryGetString(Id) && Id!=TEXT("oslo-free") && Find(Courses,Id))Favorites.AddUnique(Id);
+        if(V && V->TryGetString(Id) && Id!=TEXT("oslo-free") && Find(Courses,Id))Favorites.AddUnique(Family(Find(Courses,Id)));
     }
+    const FString Order=Txt(Saved,TEXT("routeOrder"));
+    if(!Order.IsEmpty())RestoreOrder(Order);
+    for(const Val& V:Items(Saved,TEXT("variants"))){
+        FString Id;
+        if(V && V->TryGetString(Id)){
+            const Obj Item=Find(Courses,Id);
+            if(Item && Family(Item)!=Id)Variants.Add(Family(Item),Id);
+        }
+    }
+    const FString Selected=Txt(Saved,TEXT("selected"));
+    if(Selected!=TEXT("oslo-free") && Find(Courses,Selected))LastPick=Selected;
     Obj Setup=Child(Saved,TEXT("last"));
     const FString Key=Txt(Setup,TEXT("route"));
     if(Setup && Key!=TEXT("oslo-free") && Find(Courses,Key))LastSetup=Setup;
@@ -42,6 +53,11 @@ void SDrivLobby::WriteRoutePrefs(){
     for(const FString& Key:Favorites)Keys.Add(MakeShared<FJsonValueString>(Key));
     Saved->SetArrayField(TEXT("favorites"),Keys);
     Saved->SetNumberField(TEXT("version"),1);
+    Saved->SetStringField(TEXT("routeOrder"),OrderValue());
+    Saved->SetStringField(TEXT("selected"),Route);
+    Arr Chosen;
+    for(const auto& KV:Variants)Chosen.Add(MakeShared<FJsonValueString>(KV.Value));
+    Saved->SetArrayField(TEXT("variants"),Chosen);
     if(LastSetup)Saved->SetObjectField(TEXT("last"),LastSetup);
     FString Body;
     auto Writer=TJsonWriterFactory<>::Create(&Body);
@@ -52,14 +68,17 @@ void SDrivLobby::WriteRoutePrefs(){
 }
 
 void SDrivLobby::UpdateRecent(){
-    Recent.Reset();
+    Recent.Reset();RecentChoices.Reset();
     const Arr& Courses=Items(Data,TEXT("routes"));
     for(const Val& V:Items(Data,TEXT("diary"))){
         const Obj Row=V->AsObject();
         FString Id=Txt(Row,TEXT("route"));
         // Older tour IDs consist of the course ID, an underscore and a GUID.
         if(Id.IsEmpty()){FString Rest;Txt(Row,TEXT("id")).Split(TEXT("_"),&Id,&Rest);}
-        if(Id!=TEXT("oslo-free") && Find(Courses,Id))Recent.AddUnique(Id);
+        const Obj Course=Find(Courses,Id);
+        if(Id!=TEXT("oslo-free") && Course && !Recent.Contains(Family(Course))){
+            Recent.Add(Family(Course));RecentChoices.Add(Family(Course),Id);
+        }
         if(Recent.Num()>=10)break;
     }
 }
@@ -83,6 +102,13 @@ void SDrivLobby::RememberRide(){
     LastSetup->SetNumberField(TEXT("event"),Outing);
     LastSetup->SetNumberField(TEXT("origin"),Origin);
     LastSetup->SetBoolField(TEXT("drone"),Drone);
+    if(FrenchRoad(Find(Items(Data,TEXT("routes")),Id))){
+        LastSetup->SetBoolField(TEXT("frRace"),FrRace);
+        LastSetup->SetBoolField(TEXT("frNight"),FrNight);
+        LastSetup->SetBoolField(TEXT("frSteady"),FrSteady);
+        LastSetup->SetNumberField(TEXT("frWarmup"),CanWarmUpIndoors(Id)?FrWarmup:0);
+        LastSetup->SetNumberField(TEXT("frWarmupW"),FrWarmupW);
+    }
     WriteRoutePrefs();
 }
 
@@ -90,7 +116,11 @@ void SDrivLobby::SelectCourse(const FString& Id){
     const Obj Course=Find(Items(Data,TEXT("routes")),Id);
     if(!Course || Id==TEXT("oslo-free"))return;
     if(Route!=Id){Rival=-1;Outing=0;}
-    Route=Id;Region=Txt(Course,TEXT("region"),TEXT("Norge"));OsloOptions=false;
+    Route=Id;OsloOptions=false;
+    const FString Main=Family(Course);
+    if(Collection==TEXT("recent"))RecentChoices.Add(Main,Id);
+    if(Id==Main)Variants.Remove(Main);else Variants.Add(Main,Id);
+    if(LastPick!=Route){LastPick=Route;WriteRoutePrefs();}
 }
 
 // Restoring a trainer ride must never start a manual test or the other way round.
@@ -101,7 +131,7 @@ void SDrivLobby::Recall(bool Recover){
     if(!Course || !Yes(Course,TEXT("installed"))){
         Note(English()?TEXT("Route files are unavailable."):TEXT("Rutefilene er utilgjengelige."),true);return;
     }
-    Modal.Empty();Field.Empty();Collection.Empty();SelectCourse(Id);
+    Modal.Empty();Field.Empty();ClearFilters();Collection.Empty();Region=CountryOf(Course);SelectCourse(Id);RevealRoute(true);SavedOffset=Offset;
     const Obj Setup=Txt(LastSetup,TEXT("route"))==Route?LastSetup:Obj();
     auto Pick=[&](const TCHAR* Key,int Fallback,int Min,int Max){
         return int(FMath::Clamp(Num(Setup,Key,Fallback),double(Min),double(Max)));
@@ -115,6 +145,14 @@ void SDrivLobby::Recall(bool Recover){
     Sky=Pick(TEXT("sky"),0,0,3);Season=Pick(TEXT("season"),0,0,3);
     Origin=Pick(TEXT("origin"),0,0,5);
     Outing=Pick(TEXT("event"),0,0,4);Drone=!Setup || Yes(Setup,TEXT("drone"));
+    if(FrenchRoad(Course)){
+        FrRace=!Setup || !Setup->HasField(TEXT("frRace")) || Yes(Setup,TEXT("frRace"));
+        FrNight=Yes(Setup,TEXT("frNight"));FrSteady=Yes(Setup,TEXT("frSteady"));
+        FrWarmupW=Pick(TEXT("frWarmupW"),160,50,450);
+        const int Sec=Pick(TEXT("frWarmup"),0,0,1200);
+        FrWarmup=(Sec==900 || Sec==1200)?Sec:0;
+        TimeMemo.Reset();
+    }
     const int Bike=Pick(TEXT("bike"),BikeIndex(),0,2);
     const int LegacyGrade=Pick(TEXT("grade"),100,0,100);
     const int Grade=LegacyGrade==50?100:LegacyGrade;

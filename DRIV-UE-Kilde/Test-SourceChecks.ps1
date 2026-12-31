@@ -59,7 +59,7 @@ try {
         Test-Marker Hub "$world\Source\DrivOslo\DrivRide.cpp" 'FPlatformMisc::RequestExit(false);' $counts[$world]
     }
     Test-Marker Hub 'DRIV-Kongsveien\Source\DrivOslo\DrivGameMode.h' '#include "DrivGameMode.generated.h"' 1
-    Test-Marker Hub 'DRIV-Beta\Source\DrivOslo\DrivGameMode.cpp' 'FCommandLine::Get()' 17
+    Test-Marker Hub 'DRIV-Beta\Source\DrivOslo\DrivGameMode.cpp' 'FCommandLine::Get()' 18
     Test-Marker Hub 'DRIV-Beta\Source\DrivOslo\DrivRide.cpp' 'FCommandLine::Get()' 23
     Test-Marker Service 'DRIV-Start\Karriere.cs' '    internal bool Record(string session,' 2
     Test-Marker Service 'DRIV-Start\Turdata.cs' '    void RecoverRides()' 1

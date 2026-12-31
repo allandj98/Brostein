@@ -1,0 +1,219 @@
+ready
+click guest
+in
+click watts
+input 220
+click manual
+act edit:kg
+input 90
+click accept
+click region:
+route-index
+click region:Norge
+route-index
+click region:Belgia
+route-index
+click region:Spania
+route-index
+click region:Frankrike
+route-index
+shot France
+click areas
+shot Areas
+click area:paris
+route-index
+shot Area-paris
+click areas
+click area:roubaix
+route-index
+shot Area-roubaix
+click areas
+click area:azur
+route-index
+shot Area-azur
+click areas
+click area:ventoux
+route-index
+shot Area-ventoux
+click areas
+click area:oisans
+route-index
+shot Area-oisans
+click areas
+click area:galibier
+route-index
+shot Area-galibier
+click resetfilters
+click search
+input Alpe d Huez
+route-index
+click clearsearch
+click search
+input alpedhuez
+route-index
+click clearsearch
+click search
+input Alpe d’Huez
+route-index
+click clearsearch
+click search
+input Eze
+route-index
+click clearsearch
+click search
+input Galibier
+route-index
+click clearsearch
+click search
+input Bedoin
+route-index
+click clearsearch
+click search
+input Arenberg
+route-index
+click clearsearch
+click search
+input Madone
+route-index
+click clearsearch
+click search
+input Monaco
+route-index
+click clearsearch
+click search
+input Rue Lepic
+route-index
+click clearsearch
+click search
+input Champs Elysees
+route-index
+click clearsearch
+click search
+input Paris Roubaix
+route-index
+click clearsearch
+click search
+input Malaucene
+route-index
+click clearsearch
+click search
+input Éze
+route-index
+click clearsearch
+click sort:time
+route-index
+click sort:time
+route-index
+click route:fr-champs
+route-index
+click limit:60
+route-index
+shot ShortOption
+click limit:90
+route-index
+click limit:120
+route-index
+click limit:150
+route-index
+click limit:180
+route-index
+click limit:0
+click planwatts
+input 300
+click accept
+route-index
+click planwatts
+input 280
+click accept
+route-index
+click filters
+click kind:classic
+click back
+route-index
+click resetfilters
+click filters
+click flag:stone
+shot Filters
+click back
+route-index
+click resetfilters
+click filters
+click flag:completed
+click back
+route-index
+click filters
+click flag:unfinished
+click back
+route-index
+click resetfilters
+click route:fr-champs-4
+route-index
+shot Variant-champs-4
+click route:fr-grand-seine
+route-index
+shot Variant-grand-seine
+click route:fr-arenberg
+route-index
+shot Variant-arenberg
+click route:fr-riviera-retour
+route-index
+shot Variant-riviera-retour
+click route:fr-madone-monaco
+route-index
+shot Variant-madone-monaco
+click route:fr-bedoin-retour
+route-index
+shot Variant-bedoin-retour
+click route:fr-malaucene-retour
+route-index
+shot Variant-malaucene-retour
+click route:fr-sault-retour
+route-index
+shot Variant-sault-retour
+click route:fr-telegraphe-valloire
+route-index
+shot Variant-telegraphe-valloire
+click route:fr-telegraphe-galibier
+route-index
+shot Variant-telegraphe-galibier
+click route:fr-galibier-double
+route-index
+shot Variant-galibier-double
+click route:fr-galibier-valloire
+route-index
+shot Variant-galibier-valloire
+click oslo
+click fr:15
+click fr:higher
+click fr:training
+click fr:steady
+shot WarmUp
+click oslo
+route-index
+click favorite
+click filter:favorites
+route-index
+click region:Frankrike
+route-index
+act language
+click route:fr-galibier
+shot Descent
+click route:fr-champs
+shot ChampsEN
+route-index
+click oslo
+click fr:night
+shot Evening
+click oslo
+click start
+act skip
+road
+ride-plan
+shot Rider
+finish
+wait
+act routes
+route-plan
+click quit
+click exit
+hold

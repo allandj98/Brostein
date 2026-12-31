@@ -86,8 +86,8 @@ $class=@"
 using System.Reflection;
 [assembly: AssemblyVersion("$Version")]
 [assembly: AssemblyFileVersion("$Version")]
-[assembly: AssemblyProduct("DRIV")]
-[assembly: AssemblyTitle("DRIV Setup")]
+[assembly: AssemblyProduct("Brostein")]
+[assembly: AssemblyTitle("Brostein Setup")]
 internal static class Release { internal const string Anchor = "$anchor"; }
 internal static class Build {
     internal const string Hash = "$hash";
@@ -100,7 +100,7 @@ internal static class Build {
 "@
 [IO.File]::WriteAllText("$work\Build.cs",$class)
 $compiler="$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-$icon=Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'DRIV-Start\Modell\DRIV.ico'
+$icon=Join-Path $PSScriptRoot '..\Brand\Brostein.ico'
 $options=@('/target:winexe','/nologo','/platform:x64','/codepage:65001','/optimize+',
     '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
     '/r:Microsoft.CSharp.dll','/r:System.Web.Extensions.dll',"/win32icon:$icon","/win32manifest:$PSScriptRoot\Setup.manifest")
@@ -108,7 +108,7 @@ $sources=@("$PSScriptRoot\Setup.cs","$work\Build.cs","$PSScriptRoot\..\Update\Tr
 & $compiler @options '/define:REMOVE' "/out:$work\Avinstaller.exe" @sources
 if($LASTEXITCODE){throw 'Could not compile uninstaller.'}
 $options+=@("/resource:$zip,DRIV.zip","/resource:$work\Avinstaller.exe,Remove.exe")
-$qaExe="$work\DRIV-Setup-QA.exe"
+$qaExe="$work\Brostein-Setup-QA.exe"
 & $compiler @options '/define:QA' "/out:$qaExe" @sources
 if($LASTEXITCODE){throw 'Could not compile installer tests.'}
 $check=Start-Process -FilePath $qaExe -WindowStyle Hidden -PassThru
@@ -116,17 +116,17 @@ if(!$check.WaitForExit(480000)){$check.Kill();throw "QA timeout in $qa"}
 if(!(Test-Path -LiteralPath "$qa\result.txt")){throw "QA failed in $qa"}
 $result=[IO.File]::ReadAllText("$qa\result.txt")
 if($check.ExitCode -or !$result.StartsWith('PASS')){throw $result}
-$installed="$qa\Programs\DRIV Unreal\App"
+$installed="$qa\Programs\Brostein\App"
 foreach($file in $files){
     if((Get-FileHash -LiteralPath "$root\$file").Hash -ne (Get-FileHash -LiteralPath "$installed\$file").Hash){
         throw "Extracted file differs from source: $file"
     }
 }
-$binary="$work\DRIV-Setup.exe"
+$binary="$work\Brostein-Setup.exe"
 & $compiler @options "/out:$binary" @sources
 if($LASTEXITCODE){throw 'Could not compile installer.'}
 $null=New-Item -ItemType Directory -Path $dest
-$out=Join-Path $dest 'DRIV-Setup.exe'
+$out=Join-Path $dest 'Brostein-Setup.exe'
 [IO.File]::Copy($binary,$out,$false)
 [pscustomobject]@{
     File=$out; Version=$Version; Files=$files.Count; InstalledBytes=$bytes; Bytes=(Get-Item -LiteralPath $out).Length

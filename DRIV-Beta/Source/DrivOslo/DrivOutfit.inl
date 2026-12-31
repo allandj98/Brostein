@@ -86,9 +86,7 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
         if(V.Z>75.) C[I]=V.X<-16.?Frame.Dark:(V.X>24.?Frame.Trim:Frame.Main);
         if(L>19. && L<22.) C[I]=Frame.Trim;
     });
-    const int32 Lightness=Frame.Main.R*3+Frame.Main.G*6+Frame.Main.B;
-    const bool UseDark=Lightness>=1510;
-    Paint(50070,51798,UseDark?Frame.Dark:FColor(242,242,228));
+    Paint(50070,51798,FColor(240,239,236));
     Paint(46860,47028,Frame.Main); Paint(48144,48312,Frame.Trim);
     for(int32 Offset:{0,1296})
     {

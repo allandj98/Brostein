@@ -1,0 +1,37 @@
+name: Check Brostein downloads
+on:
+  push:
+    branches: [feature/brostein-049-frankrike]
+    paths:
+      - '.github/workflows/brostein-release-check.yml'
+      - 'settings/site.json'
+      - 'Downloads/verify_site.py'
+permissions:
+  contents: read
+jobs:
+  downloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Downloads
+            settings
+            scripts
+            DRIV-UE-Kilde/Hub
+            DRIV-UE-Kilde/Service
+            DRIV-UE-Kilde/Cloud
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - name: Check generated game links and stable profile scope
+        run: |
+          node scripts/site-urls.mjs
+          node --test scripts/site-urls.test.mjs
+      - name: Download both public release packages, verify the catalogs and compare checksums
+        working-directory: Downloads
+        run: python3 -c 'import verify_site as site; site.check_downloads()'
+      - name: Check production, both desktop buttons, route photos and controls
+        run: python3 Downloads/verify_site.py

@@ -4,39 +4,78 @@ int SDrivLobby::PlanningWatts()const{
     return 250;
 }
 
-// Estimate one pass at steady power. Each profile segment is solved with the
-// selected bike's resistance, rolling coefficients, weight and drivetrain loss.
-// Wind, traffic, drafting, turns and acceleration are intentionally excluded.
-FString SDrivLobby::Estimate(const Obj& O)const{
-    const auto& Profile=Items(O,TEXT("profile"));
-    const double Length=Num(O,TEXT("length"));
-    const int W=PlanningWatts();
-    if(Length<=0. || Profile.Num()<2 || W<=0 || Yes(O,TEXT("free")))return TEXT("—");
-    const auto Bike=FDrivBikePhysics::For(BikeIndex());
-    const double Mass=Bike.Kg+FMath::Clamp(FCString::Atod(*Txt(Data,TEXT("kg"))),35.,200.);
+// Previewing a different wattage must never modify the trainer's ERG target.
+// Older routes have time curves simulated at build time on the 2 m lane; the
+// network catalogue carries 2 m reference runs at 220/280/300 W for each ID.
+// Interpolate the braking correction on the sampled profile for other inputs.
+static double PlanProfile(const Obj& Course,double Rider,int Kit,int Watts,bool Dirt,double Until=0.){
+    const auto& Profile=Items(Course,TEXT("profile"));
+    const double Length=Num(Course,TEXT("length"));
+    if(Length<=0. || Profile.Num()<2 || Watts<=0)return 0.;
+    const auto Bike=FDrivBikePhysics::For(Kit);
+    const double Mass=Bike.Kg+Rider;
+    const FRouteSurface Road(Course,Dirt);
+    const double Rolling=(Road.Loose*(Bike.GravelCrr-Bike.PavedCrr)+Road.Stone*.00345)/Length;
     const double Dx=Length/(Profile.Num()-1);
     double Sec=0.;
     for(int32 j=1;j<Profile.Num();++j){
+        const double Step=Until>0.?FMath::Clamp(Until-(j-1)*Dx,0.,Dx):Dx;
+        if(Step<=0.)break;
         const double Grade=(Profile[j]->AsNumber()-Profile[j-1]->AsNumber())/Dx;
-        const bool Loose=Route==TEXT("kopparen")?Kopparen::IsGravel(Dx*(j-.5)):(Gravel && CanChooseSurface(Route));
+        const double Load=Mass*9.80665*(Grade+Bike.PavedCrr+Rolling)/FMath::Sqrt(1.+Grade*Grade);
+        const double Air=.605*.34*(1.-Bike.AeroPct*.01);
         double Low=0.,High=24.;
-        for(int32 n=0;n<18;++n){
+        for(int32 n=0;n<17;++n){
             const double V=.5*(Low+High);
-            if(Bike.Resistance(Mass,Grade,V,Loose)*V<.972*W)Low=V;else High=V;
+            if((Load+Air*V*V)*V<.972*Watts)Low=V;else High=V;
         }
-        Sec+=Dx/(.5*(Low+High));
+        Sec+=Step/(.5*(Low+High));
     }
-    // Calibrate the preview profile to a full 2 m pass at 220 W/90 kg,
-    // including curve braking and inertial losses. Preserve the selected power,
-    // mass and bicycle response above for all other planning inputs.
-    const FString PlanId=Txt(O,TEXT("id"));
-    if(PlanId==TEXT("calpecosta"))Sec*=63.8/59.572;
-    if(PlanId==TEXT("calpevall"))Sec*=119.0167/109.623;
-    if(PlanId==TEXT("calperates"))Sec*=182.9333/163.316;
-    if(Sec<60.)return I(FMath::RoundToInt32(Sec))+TEXT(" s");
-    const int Min=FMath::RoundToInt32(Sec/60.);
-    return (Min>=60?I(Min/60)+(English()?TEXT(" h "):TEXT(" t ")):FString())+I(Min%60)+TEXT(" min");
+    return Sec;
 }
+double SDrivLobby::SolvePlan(const Obj& Course,double Mass,int Bike,int W,bool Dirt)const{
+    if(W<=0 || !Course || Yes(Course,TEXT("free")))return 0.;
+    if(const auto* Sample=RouteSample(Course,Dirt)){
+        const double M=FMath::Clamp(Mass,50.,140.);
+        const int P=FMath::Clamp(W,80,700);
+        int32 i=1,j=1;
+        while(RiderSamples[i]<M)++i;
+        while(PowerSamples[j]<P)++j;
+        const double FM=(M-RiderSamples[i-1])/(RiderSamples[i]-RiderSamples[i-1]);
+        const double FP=double(P-PowerSamples[j-1])/(PowerSamples[j]-PowerSamples[j-1]);
+        const auto& Rows=Sample->Seconds[Bike];
+        auto AtMass=[&](int32 Index){
+            return Rows[Index][j-1]*(1.-FP)+Rows[Index][j]*FP;
+        };
+        const double Sec=AtMass(i-1)*(1.-FM)+AtMass(i)*FM;
+        if(M==Mass && P==W)return Sec;
+        const double Base=PlanProfile(Course,M,Bike,P,Dirt);
+        return Base>0.?Sec*PlanProfile(Course,Mass,Bike,W,Dirt)/Base:Sec;
+    }
+    const double A=Num(Course,TEXT("seconds220"));
+    const double B=Num(Course,TEXT("seconds280"));
+    const double C=Num(Course,TEXT("seconds300"));
+    if(Mass==90. && Bike==0){
+        if(W==220 && A>0.)return A;
+        if(W==280 && B>0.)return B;
+        if(W==300 && C>0.)return C;
+    }
+    const double EstimateSec=PlanProfile(Course,Mass,Bike,W,Dirt);
+    if(A<=0. || B<=0. || C<=0.)return EstimateSec;
+    const int Lo=W<280?220:280,Hi=W<280?280:300;
+    const double L=(Lo==220?A:B)/FMath::Max(1.,PlanProfile(Course,90.,0,Lo,false));
+    const double H=(Hi==300?C:B)/FMath::Max(1.,PlanProfile(Course,90.,0,Hi,false));
+    return EstimateSec*FMath::Lerp(L,H,FMath::Clamp(double(W-Lo)/(Hi-Lo),0.,1.));
+}
+double SDrivLobby::Warmup(const Obj& Course)const{
+    const double Until=Num(Course,TEXT("warmup"));
+    if(Until<=0.)return 0.;
+    return PlanProfile(Course,RiderMass(),BikeIndex(),PlanningWatts(),false,Until);
+}
+FString SDrivLobby::Estimate(const Obj& O)const{
+    return RouteDuration(TimeOf(O));
+}
+
 
 static void DrawFavorite(FInk& D,float X,float Y,float Radius,Col Tint,bool Filled){
     TArray<FVector2f> Shape;
@@ -112,6 +151,7 @@ void SDrivLobby::PaintMap(FInk& D,const Obj& O,float X,float Y,float W,float H,b
     };
     PinPoint(Points[0],Mint,Large?9.f:5.f);
     if((Points.Last()-Points[0]).Size()>12.f)PinPoint(Points.Last(),Gold,Large?9.f:5.f);
+    else PinPoint(Points[0],Gold,Large?5.f:2.2f);
     const float Left=X+13,Bottom=Y+H-12;
     D.Box(Left-6,Bottom-26,Cell+13,32,Op(Ink,.76f),5);
     D.Path({{Left,Bottom-4},{Left,Bottom},{Left+Cell,Bottom},{Left+Cell,Bottom-4}},Muted,1.4f);
@@ -129,7 +169,7 @@ FString SDrivLobby::RivalName(int Choice)const{
     return English()?En[FMath::Clamp(Choice,0,5)]:No[FMath::Clamp(Choice,0,5)];
 }
 void SDrivLobby::PaintRival(FInk& D)const{
-    const bool En=English(),Gasbu=Route==TEXT("hamar-gasbu");
+    const bool En=English(),Gasbu=Route==TEXT("hamar-gasbu"),Personal=PersonalTimesOnly();
     D.Block(304,116,832,586,1.f);
     D.RawLabel(343,169,TEXT("Ghost Rider"),38,Paper,2);
     D.Label(1096,167,Txt(Find(Items(Data,TEXT("routes")),Route),TEXT("title")),18,Blue,1,423,2);
@@ -137,7 +177,7 @@ void SDrivLobby::PaintRival(FInk& D)const{
         (En?TEXT("Timing starts at the start line and ends at the finish."):TEXT("Tidtakingen går fra startstreken til mål på ruta.")),17,Muted,0,755);
     const TCHAR* No[]={TEXT("Sykle uten motstander"),TEXT("Din raskeste gjennomføring"),TEXT("Sist du fullførte denne ruta"),TEXT("Sammenlign med draget før"),TEXT("Hold drag 1 fast som referanse"),TEXT("Fast effekt, bare tid og avstand")};
     const TCHAR* Eng[]={TEXT("Ride on your own"),TEXT("Your fastest completion"),TEXT("Your latest completion"),TEXT("Use the previous effort"),TEXT("Keep effort 1 as the reference"),TEXT("Target power, time and gap only")};
-    for(int n=0;n<6;++n){
+    for(int n=0;n<(Personal?5:6);++n){
         const float X=343+(n%2)*384,Y=252+(n/2)*91;
         const bool Selected=GhostMode()==n;
         const bool Over=D.Hit(X,Y,368,81,TEXT("rivalmode:")+I(n));
@@ -148,8 +188,12 @@ void SDrivLobby::PaintRival(FInk& D)const{
         D.RawLabel(X+47,Y+28,RivalName(n),20,Selected?Blue:Paper,1,302);
         D.RawLabel(X+47,Y+55,En?Eng[n]:No[n],16,Muted,0,302);
     }
-    D.RawLabel(345,561,En?TEXT("Pacer power"):TEXT("Effekt for fartsholder"),17,Paper,1);
-    D.RawButton(586,537,125,48,I(RivalW)+TEXT(" W"),TEXT("rivalwatts"),GhostMode()==5?1:0,20);
+    if(Personal){
+        D.RawLabel(345,561,En?TEXT("Compare with your own rides on this route."):TEXT("Sammenlign med dine egne turer på denne ruten."),17,Paper,1,738);
+    }else{
+        D.RawLabel(345,561,En?TEXT("Pacer power"):TEXT("Effekt for fartsholder"),17,Paper,1);
+        D.RawButton(586,537,125,48,I(RivalW)+TEXT(" W"),TEXT("rivalwatts"),GhostMode()==5?1:0,20);
+    }
     D.RawLabel(345,627,En?TEXT("Trainer and manual records are kept separate."):TEXT("Rulle og manuell test har egne rekorder."),16,Muted,0,472);
     D.RawLabel(345,654,En?TEXT("Complete one effort to record a ghost."):TEXT("Fullfør ett drag for å spille det av på neste."),16,Muted,0,472);
     D.RawButton(850,607,245,57,En?TEXT("Done"):TEXT("Ferdig"),TEXT("rivaldone"),1,21);

@@ -42,6 +42,7 @@ static void Lettering(Batch& G,V O,V X,V Y,const char* Text,double Height,Tint C
         case 'E': Strokes="69090060/0555";break;
         case 'I': Strokes="3039";break;
         case 'L': Strokes="090060";break;
+        case 'O': Strokes="09294969600009";break;
         case 'N': Strokes="00096069";break;
         case 'R': Strokes="00094968655404/3460";break;
         case 'S': Strokes="691908065463514000";break;
@@ -197,7 +198,7 @@ static void Gantry(Batch& G,const Course& Route,double S,const char* Label,bool 
     for(int Side:{-1,1}){
         const V Badge=Board+Y*(Side*(Reach-1.02));
         G.Panel(Badge,Z*.36,Y*.913,Print);
-        Lettering(G,Badge-X*.019,X,Y,"DRIV",.452,Fabric);
+        Lettering(G,Badge-X*.019,X,Y,"BROSTEIN",.245,Fabric);
         for(int J=0;J<3;++J)for(int K=0;K<2;++K)if((J+K)%2==0)
             G.Panel(Badge+Y*(Side*(1.016+K*.192))+Z*((J-1)*.195),Z*.098,Y*.097,Print);
     }
@@ -305,7 +306,7 @@ static void Railing(Batch& G,const Course& R,double S,int Side,int I)
     const V Bar=(A-B)*(.49*Side);
     G.Panel(O,Z*.376,Bar,Cover);
     G.Panel(O-Z*.329-X*.012,Z*.042,Bar,Print);
-    if(I%4!=3)Lettering(G,O+Z*.046-X*.023,X,Y,"DRIV",.372,Print);
+    if(I%4!=3)Lettering(G,O+Z*.046-X*.023,X,Y,"BROSTEIN",.192,Print);
     else for(int J=-2;J<=2;++J){
         const V Tip=O+Y*(.42*J-.116*Side)-X*.025;
         for(int K:{-1,1}){
@@ -350,7 +351,7 @@ static void Feed(Batch& G,const Frame& F,int Side)
             G.Tri(L,(L+D)*.5-Z*.112,D,K%2?Snow:Sun);
         }
     }
-    Lettering(G,O-X*1.782+Z*2.28,X,Y,"DRIV",.198,Snow);
+    Lettering(G,O-X*1.782+Z*2.28,X,Y,"BROSTEIN",.105,Snow);
     const V T=F.Edge(Side,2.38)+Z*.828;
     G.Box(T,X*1.46,Y*.402,Z*.045,Snow);
     for(int K:{-1,1})for(int J:{-1,1})
@@ -376,7 +377,7 @@ static void Marker(Batch& G,const Frame& F,int Side,const char* Label)
     G.Box(Mid,X*.068,Y*1.07,Z*.664,Ink);
     G.Panel(Mid-X*.078-Z*.119,Z*.493,Y*1.026,Sun);
     Lettering(G,Mid-X*.093-Z*.119,X,Y,Label,.52,Ink);
-    Lettering(G,Mid-X*.085+Z*.514,X,Y,"DRIV",.186,Snow);
+    Lettering(G,Mid-X*.085+Z*.514,X,Y,"BROSTEIN",.098,Snow);
     for(int J:{-1,1})G.Panel(Mid-X*.089+Z*.52+Y*(J*.67),Z*.026,Y*.239,Sun);
 }
 

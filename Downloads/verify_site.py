@@ -1,49 +1,50 @@
-"""Verify the two public download buttons, including bytes after redirects."""
+"""Check public Brostein downloads for Norwegian and English browser preferences."""
 import hashlib
+import io
 import json
-from pathlib import Path
-from html.parser import HTMLParser
+import plistlib
 import sys
 import urllib.parse
 import urllib.request
 import zipfile
-import io
+from html.parser import HTMLParser
+from pathlib import Path
 
 SETTINGS = json.loads((Path(__file__).resolve().parents[1] / "settings/site.json").read_text(encoding="utf-8"))
 ORIGIN = SETTINGS["website"]
 PATHS = SETTINGS["paths"]
 DOWNLOADS = SETTINGS["downloads"]
+RELEASES = "https://github.com/allandj98/Brostein/releases/download/"
+LAUNCHERS = {"mac": "DRIV-Launcher-Mac.zip", "windows": "DRIV-Launcher-Windows.exe"}
+XCODE = "DRIV-Xcode.zip"
+SUMS = "SHA256SUMS.txt"
 
 
 def asset(platform, name):
     release = DOWNLOADS[platform]
     file = release["files"][name]
-    url = f"https://github.com/allandj98/DRIV/releases/download/{release['tag']}/{name}"
-    return url, file["bytes"], file["sha256"]
+    return RELEASES + release["tag"] + "/" + name, file["bytes"], file["sha256"]
 
 
-PHOTOS = {
-    "tryvann-1": "35faa8a4a1e7d9cc62f54653e53b0a2758cfd807fe328cec78c9a0ce6877473d",
-    "kongsveien-1": "71c7603d5f0255cb8444e02f88cac2dd9c6267932f296d6b7f29126d459f9e8c",
-    "kopparen-1": "ba2992f4a0bf7b207bf2172459a1e78a8b48e3c328fe0f0021c4f99e92324e1f",
-    "hamar-gasbu-1": "fc1678a82d0aa335c16d869403c114caf3e8889b9b3dcefc37dc2f7997172d03",
-    "torrox-gran-vuelta-1": "f044a5ac8f605b1046f22bfb7936288666dbb6d15e19ecbe9f572fd49d55f692",
-    "torrox-frigiliana-2": "57b63ab5fdc49d6feeab41c1e7ecc1affea322f214e5078a705a1693325e0bd1",
-    "lysebotn-opp-1": "27214cadea49ccaf457fa878a55ef903f6b2e77fe51fdb6c226ce788309dd706",
-    "ghettodromen-1": "4e983b8b782f53719b1b306cfdda2a55ad3182fa9beaf494be98d4b86abbc747",
-}
-
-
-class Anchors(HTMLParser):
+class Page(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links = []
         self.open_link = None
+        self.lang = ""
+        self.rides = []
+        self.photos = []
 
     def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
         if tag == "a":
-            attrs = dict(attrs)
             self.open_link = [attrs.get("href") or "", attrs.get("aria-label") or ""]
+        elif tag == "html":
+            self.lang = attrs.get("lang", "")
+        elif tag == "li" and "data-ride" in attrs:
+            self.rides.append(attrs["data-ride"])
+        elif tag == "img" and (attrs.get("src") or "").startswith("/rides/"):
+            self.photos.append(attrs["src"])
 
     def handle_data(self, data):
         if self.open_link:
@@ -62,8 +63,11 @@ class Secure(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, url)
 
 
-def fetch(url, limit):
-    req = urllib.request.Request(url, headers={"User-Agent": "DRIV-Download-Check/1.0", "Cache-Control": "no-cache"})
+def fetch(url, limit, language=None):
+    headers = {"User-Agent": "Brostein-Download-Check/2.0", "Cache-Control": "no-cache"}
+    if language:
+        headers["Accept-Language"] = language
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.build_opener(Secure).open(req, timeout=30) as response:
         data = response.read(limit+1)
         if response.status != 200 or len(data) > limit:
@@ -71,75 +75,115 @@ def fetch(url, limit):
         return data
 
 
-def main():
-    page = fetch(ORIGIN + "/", 4_000_000).decode()
-    html = Anchors()
+def check_page(language):
+    page = fetch(ORIGIN + "/", 4_000_000, language).decode()
+    html = Page()
     html.feed(page)
-    print("Landing page", len(page), "characters and", len(html.links), "links")
-    for platform, name in (("mac", "DRIV-Launcher-Mac.zip"), ("windows", "DRIV-Launcher-Windows.exe")):
-        expected, size, digest = asset(platform, name)
-        hrefs = {href for href, label in html.links if platform in (label + " " + href).lower()
-                 and href and not href.startswith("#")}
-        valid = []
-        for href in hrefs:
-            url = urllib.parse.urljoin(ORIGIN + "/", href)
-            if url == expected:
-                valid.append(url)
-        if not valid:
-            raise ValueError("No working download link in HTML for " + platform)
-        for url in valid:
-            data = fetch(url, size)
-            if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError("Download does not match release: " + platform)
-            if platform == "mac":
-                with zipfile.ZipFile(io.BytesIO(data)) as package:
-                    if not {"DRIV.app/Contents/MacOS/DRIV", "DRIV.app/Contents/Resources/project.json"}.issubset(package.namelist()) or package.testzip():
-                        raise ValueError("Unexpected Mac archive")
-            elif not data.startswith(b"MZ"):
-                raise ValueError("Unexpected Windows executable")
-            print("PASS", platform, name, size, digest, flush=True)
-
-
-    links = set(href for href, _ in html.links)
-    for url, size, digest in (
-        asset("mac", "DRIV-Xcode.zip"),
-        asset("mac", "SHA256SUMS.txt"),
-        asset("windows", "SHA256SUMS.txt"),
-    ):
-        if url not in links:
-            raise ValueError("Missing Xcode project or checksum link")
-        data = fetch(url, size)
-        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError("Incorrect Xcode project or checksum file")
-        if url.endswith(".zip"):
-            with zipfile.ZipFile(io.BytesIO(data)) as package:
-                if package.testzip() or not any(p.endswith("DRIV.xcodeproj/project.pbxproj") for p in package.namelist()):
-                    raise ValueError("Invalid Xcode source package")
-    print("PASS Xcode source archive and both checksum files")
+    links = {href for href, _ in html.links}
+    expected = set()
+    for platform, name in LAUNCHERS.items():
+        url = asset(platform, name)[0]
+        if not any(href == url and platform in label.lower() for href, label in html.links):
+            raise ValueError("Missing or mislabeled launcher for " + platform)
+        expected.update((url, asset(platform, SUMS)[0]))
+    expected.add(asset("mac", XCODE)[0])
+    # Compare complete URLs, including the owner, repository, tag and filename.
+    actual = {url for url in links if urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]
+              in {*LAUNCHERS.values(), XCODE, SUMS}}
+    if actual != expected:
+        raise ValueError("Stale or missing launcher, Xcode or checksum URL")
     required = {
         "https://www.unrealengine.com/download",
         "https://developer.apple.com/xcode/resources/",
         "https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine",
         "https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components",
-        asset("mac", "SHA256SUMS.txt")[0],
-        asset("windows", "SHA256SUMS.txt")[0],
     }
     if not required.issubset(links) or "Unreal Engine 5.9" not in page or "Metal Toolchain" not in page:
-        raise ValueError("Missing Mac requirements or hashes")
+        raise ValueError("Missing Mac requirements")
     if PATHS["play"] in links or any("DRIV-Nett.html" in href for href in links):
         raise ValueError("Unexpected browser game link")
-    print("PASS Unreal, Xcode and Metal links, both checksums, no browser game link")
-    if page.count("data-ride=") != 19:
-        raise ValueError("Route count mismatch")
-    for name, digest in PHOTOS.items():
-        path = "/rides/" + name + ".jpg"
-        if path not in page or hashlib.sha256(fetch(ORIGIN + path, 600_000)).hexdigest() != digest:
-            raise ValueError("Image mismatch " + name)
-    print("PASS 19 routes and 8 screenshots")
-    if not any(href == PATHS["controls"] for href, _ in html.links):
+    if PATHS["controls"] not in links:
         raise ValueError("Controls tab missing")
+    # This is a curated list, distinct from the 35 Mac and 50 Windows game routes.
+    if (len(set(html.rides)) != len(html.rides) or len(html.rides) < 25
+            or not {"tryvann", "hamar-gasbu", "rvvblue", "calperates"}.issubset(html.rides)):
+        raise ValueError("Incomplete or duplicate route cards")
+    if len(set(html.photos)) < 12:
+        raise ValueError("Missing featured photos")
+    print("PASS", language, "served", html.lang, "all five release URLs,", len(html.rides), "route cards")
+    return set(html.photos)
+
+
+def check_mac(app_data, source_data):
+    root = "Brostein.app/Contents/"
+    with zipfile.ZipFile(io.BytesIO(app_data)) as app, zipfile.ZipFile(io.BytesIO(source_data)) as src:
+        if app.testzip() or src.testzip():
+            raise ValueError("Invalid Mac ZIP")
+        info = plistlib.loads(app.read(root + "Info.plist"))
+        if (info["CFBundleExecutable"] != "Brostein" or info["CFBundleIconFile"] != "Brostein.icns"
+                or app.getinfo(root + "MacOS/Brostein").file_size <= 0):
+            raise ValueError("Unexpected Mac application")
+        if not src.read("DRIV/DRIV.xcodeproj/project.pbxproj"):
+            raise ValueError("Missing Xcode project")
+        for name, magic in (("Tempo.png", b"\x89PNG\r\n\x1a\n"), ("Brostein.icns", b"icns"),
+                            ("project.json", b""), ("France.json", b"")):
+            data = app.read(root + "Resources/" + name)
+            if not data.startswith(magic) or data != src.read("DRIV/" + name):
+                raise ValueError("Unexpected Mac resource " + name)
+            if name == "project.json" and len(set(json.loads(data)["ids"])) != 19:
+                raise ValueError("Unexpected Mac route manifest")
+        base = set(json.loads(app.read(root + "Resources/project.json"))["ids"])
+        france = json.loads(app.read(root + "Resources/France.json"))
+        cards = france["cards"]
+        pkg = france["package"]
+        ids = [route["id"] for card in cards for route in card["routes"]]
+        if (len(cards) != 16 or any(not c["routes"] for c in cards) or
+                ids != pkg["ids"] or len(ids) != 28 or len(set(ids)) != 28 or base.intersection(ids) or
+                not all(i.startswith('fr-') for i in ids) or pkg["tag"] != "mac-ride-beta-5" or
+                pkg["sha256"] != "de1fbc4af885d2c6368050be9dc9f29ed22157d653152e1052aaf864bb6c8e17" or pkg["size"] != 177567570):
+            raise ValueError("Unexpected France catalog or project")
+    print("PASS Brostein.app, branding, Xcode, 35 routes and 12 France variants")
+
+
+def check_downloads():
+    content = {}
+    for platform, name in LAUNCHERS.items():
+        checksums = {}
+        for filename in ([name, XCODE, SUMS] if platform == "mac" else [name, SUMS]):
+            url, size, digest = asset(platform, filename)
+            data = fetch(url, size)
+            if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError("Download does not match release " + platform + "/" + filename)
+            if filename == SUMS:
+                lines = sorted(data.decode("ascii").splitlines())
+                if lines != sorted(h + "  " + f for f, h in checksums.items()):
+                    raise ValueError("Incorrect checksum entries for " + platform)
+            else:
+                content[filename] = data
+                checksums[filename] = digest
+            print("PASS", platform, filename, size, digest, flush=True)
+    exe = content[LAUNCHERS["windows"]]
+    offset = int.from_bytes(exe[60:64], "little")
+    if not exe.startswith(b"MZ") or exe[offset:offset+6] != b"PE\0\0\x64\x86":
+        raise ValueError("Unexpected Windows x64 executable")
+    check_mac(content[LAUNCHERS["mac"]], content[XCODE])
+
+
+def main():
+    # The website may choose the same default locale for both preferences.
+    # Verify its actual server-rendered links each time, then download each file once.
+    photos = set()
+    for language in ("nb-NO,nb;q=0.9", "en-US,en;q=0.9"):
+        photos.update(check_page(language))
+    check_downloads()
+    # Use URLs from the current deployment. Photo versions change independently of the launchers.
+    for path in sorted(photos):
+        data = fetch(ORIGIN + path, 2_000_000)
+        if not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
+            raise ValueError("Invalid route photo")
+    print("PASS", len(photos), "current route photos")
     controls = fetch(ORIGIN + PATHS["controls"], 4_000_000).decode()
-    if "Zwift Bike" not in controls or "Cycling Power" not in controls or "b32a200aa5f4725b0c8c5ce6d9375525b201a7f6/Downloads/Streaming.md" not in controls:
+    if "Zwift Bike" not in controls or "Cycling Power" not in controls or "Downloads/Streaming.md" not in controls:
         raise ValueError("Controls page missing")
     print("PASS Controls tab")
 
@@ -148,5 +192,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as err:
-        # Avoid exposing a temporary signed URL in CI logs.
+        # Avoid exposing temporary signed URLs in CI logs.
         sys.exit("Site verification failed: " + (str(err) if type(err) is ValueError else type(err).__name__))

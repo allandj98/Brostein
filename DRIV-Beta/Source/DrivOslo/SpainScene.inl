@@ -322,6 +322,7 @@ bool ADrivPawn::BuildSpainTile(int32 TileIndex,UProceduralMeshComponent* Destina
     using namespace DrivAxarquia;
     const int32 Begin=TileIndex*(TileLength/2);
     const int32 End=FMath::Min(Path.Num()-1,Begin+TileLength/2);
+    if(InNetwork()){NetworkTile(TileIndex,Destination);return true;}
     if(InFlanders()){BuildFlanders(TileIndex,Destination);return true;}
     Pave(Destination,Path,Begin,End,SpainBytes.GetData());
     RoadDetail(Destination,Path,Begin,End,SpainBytes.GetData(),AxarquiaId);
@@ -342,8 +343,9 @@ bool ADrivPawn::StreamSpain()
 {
     using namespace DrivAxarquia;
     const int32 Count=FMath::DivideAndRoundUp(Path.Num()-1,TileLength/2);
-    if(Count<Slots || !FMath::IsFinite(Metres)) return false;
-    double Station=FMath::Fmod(Metres,RouteLength());
+    if(Count<(InNetwork()?1:Slots) || !FMath::IsFinite(Metres)) return false;
+    const int32 Visible47=FMath::Min(Count,Slots);
+    double Station=InNetwork()?Metres:FMath::Fmod(Metres,RouteLength());
     if(Station<0.) Station+=RouteLength();
     const int32 Center=FMath::Min(Count-1,int32(FMath::FloorToInt(Station/TileLength)));
     if(SceneryStream)SceneryStream->Tick(*this,Center);
@@ -351,11 +353,11 @@ bool ADrivPawn::StreamSpain()
 
     // Adjacent windows share five meshes. Mark expired slots first, including
     // when travelling through the start point or jumping between viewpoints.
-    const int32 First=(Center+Count-2)%Count;
+    const int32 First=InNetwork()?FMath::Clamp(Center-(bReturning?5:2),0,Count-Visible47):(Center+Count-2)%Count;
     for(int32& Id: SpainLoaded)
         if(Id!=INDEX_NONE && (Id-First+Count)%Count>=Slots) Id=INDEX_NONE;
     bool Refreshed=false;
-    for(int32 J=0;J<Slots;++J)
+    for(int32 J=0;J<Visible47;++J)
     {
         const int32 Id=(First+J)%Count;
         const bool Detail=SceneryStream && SceneryStream->Get(Id);

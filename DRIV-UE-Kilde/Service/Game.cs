@@ -27,6 +27,7 @@ partial class Driv {
         if((c.Id=="tryvann"||c.Id=="sorkedalen") &&
             (c.Length!=(c.Id=="tryvann"?6012:28848) ||
              !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData\tryvann-tarn.csv"))))return false;
+        if(c.road!=null && !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData",c.Id+".bin")))return false;
         if(Course.IsFlanders(c.Id) &&
             !File.Exists(Path.Combine(root,@"Content\Rides\Norge\DrivData",c.Id+".be")))return false;
         if(Course.IsScenicRoad(c.Id)){
@@ -63,14 +64,18 @@ partial class Driv {
     }
     object RouteDto(Course c){
         var curve=c.Curve();
-        int count=Math.Min(Course.IsFlanders(c.Id)?480:96,curve.Length);
-        int mapCount=Math.Min(Course.IsFlanders(c.Id)?620:240,curve.Length);
+        int count=Math.Min(c.road!=null||Course.IsFlanders(c.Id)?480:96,curve.Length);
+        int mapCount=Math.Min(c.road!=null||Course.IsFlanders(c.Id)?620:240,curve.Length);
         var routeMap=Enumerable.Range(0,mapCount).Select(i=>{
             int j=(int)Math.Round(i*(curve.Length-1d)/Math.Max(1,mapCount-1));
             return new[]{(int)Math.Round(c.East[j]),(int)Math.Round(c.North[j])};
         }).ToArray();
         return new{
-            routeMap=routeMap,
+            routeMap=routeMap,country=c.Region,area=c.road==null?"":c.road.area,
+            parent=c.road==null?"":c.road.parent,aliases=c.road==null?"":c.road.aliases,
+            peaks=c.road==null?new double[0]:c.road.peaks,concrete=c.road==null?0:c.road.concrete,cobbles=c.road==null?0:c.road.cobbles,gravel=c.road==null?0:c.road.gravel,
+            warmup=c.road==null?0:c.road.warmup,longest=c.road==null?0:c.road.longest,
+            seconds220=c.road==null?0:c.road.seconds220,seconds280=c.road==null?0:c.road.seconds280,seconds300=c.road==null?0:c.road.seconds300,
             id=c.Id,title=c.Title,region=c.Region,type=c.Type,description=c.Description,km=c.Km,
             length=c.Length,ascent=c.Ascent,done=c.Done,free=c.IsFree,network=c.Id=="oslo-free"?c.Length:c.IsFree?c.Atlas.networkMetres:0,
             installed=InstalledInHub(c),comingSoon=c.Id=="oslo-free",
@@ -89,12 +94,12 @@ partial class Driv {
         if(route==null)throw new InvalidDataException("Ukjent rute.");
         if(route.Id=="oslo-free")throw new InvalidOperationException("Oslo Free Ride kommer snart.");
         // Keep each fixed or mixed surface independent of the previous gravel selection.
-        if(Course.IsFlanders(route.Id)||Course.IsScenicRoad(route.Id)||route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
+        if(route.road!=null||Course.IsFlanders(route.Id)||Course.IsScenicRoad(route.Id)||route.Id=="kopparen"||route.Id=="sorkedalen"||route.Id=="enebakk"||route.Id=="dawn-patrol"||route.Id=="oslo-free"||route.Id=="maridalen"||route.Id=="ring3"||route.Id=="oslo-3-kings"||route.Id=="oslo-spesial")gravel=false;
         if(gravel&&route.IsTrack)throw new InvalidDataException("Velodromen har fast dekke.");
         if(!tour)CheckMode();
         if(probe&&sensor)throw new InvalidOperationException("Testen krever manuell modus.");
         bool integrated=parent!=null&&!probe;
-        if(!integrated&&!testing)throw new InvalidOperationException("Start turen fra DRIV.");
+        if(!integrated&&!testing)throw new InvalidOperationException("Start turen fra Brostein.");
         if(!InstalledInHub(route))throw new InvalidDataException("Ruten mangler spillfiler.");
         selected=route;preview=tour;playing=false;probeRun=probe;
         try{
@@ -102,7 +107,7 @@ partial class Driv {
             Save();
             if(sensor&&!tour){
                 try{using(var check=new UdpClient(new IPEndPoint(IPAddress.Loopback,47639))){}}
-                catch(SocketException){throw new IOException("Rulla er opptatt. Lukk andre DRIV-turer før ny start.");}
+                catch(SocketException){throw new IOException("Rulla er opptatt. Lukk andre Brostein-turer før ny start.");}
             }
             session=resumeLaunch==null?selected.NewSession(dir):resumeLaunch.Base;lastRideGain="";
             var start=selected.Launch(rider,session,sensor,tour,manualWatts,HubFolder());

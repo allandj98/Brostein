@@ -145,6 +145,10 @@ void ADrivPawn::UpdateForest()
     C.Farm=bMaridalen?Around(12200.,114.):bValley?Around(5830.,125.):bDawn?Around(18750.,105.):0.;
     C.Cafe=InSpain()?C.City*.53:bMaridalen?Around(8416.,43.):IsTryvann()?Around(1950.,45.):
         bDawn?Around(18224.,40.):bValley?Around(553.,42.):bRing3?Around(3080.,42.):0.;
+    if(InNetwork()){
+        C.City=Network->City?.78:0.;C.Shore=1.-FMath::SmoothStep(4.,48.,Alt);
+        C.Stream=1.-FMath::SmoothStep(25.,440.,FMath::Abs(Network->Waterfall-Metres));
+    }
     C.Forest=(1.-.78*C.City)*(1.-.78*C.High);
     DrivForest::FSource Hearing{Cam->GetComponentLocation(),Cam->GetRightVector(),Cam->GetForwardVector(),{},{},{}};
     const FVector BikeDelta=(Rider->GetComponentLocation()+FVector(0.,0.,76.)-Hearing.Origin)*.01;
@@ -164,7 +168,28 @@ void ADrivPawn::UpdateForest()
     for(const auto& Fan:Region.Fans)Hearing.Cheer(Fan.Get());
     C.Pack=Hearing.Pack;
     C.Car=Hearing.Car;
-    C.Crowd=InFlanders()?FlandersCrowd():bTrack?.28:Hearing.Fans.Level;
+    C.Crowd=InNetwork()?(Network->City?.27+.71*(1.-FMath::SmoothStep(15.,420.,RouteLength()-Metres)):.57*(1.-FMath::SmoothStep(5.,94.,RouteLength()-Metres))):InFlanders()?FlandersCrowd():bTrack?.28:Hearing.Fans.Level;
+    if(InNetwork() && Network->French){
+        const auto& N=*Network;
+        const auto& Surface=N.At(S);
+        C.Pavement=Surface.Rock>0?.37+.135*Surface.Rock:0.;
+        C.City=N.Map==TEXT("paris48")?.92:Surface.Zone==TEXT("town")?.73:0.;
+        C.Shore=N.Map==TEXT("azur48")?C.Shore:0.;
+        C.Cafe=Surface.Zone==TEXT("medtown") || Surface.Zone==TEXT("city")?.72:0.;
+        C.Crowd=N.FrRace?FMath::Max(C.City*.42,C.Crowd):0.;
+        auto RingBell=[&](double Offset48){
+            if(Offset48>=0. && Offset48<14. && Speed>.1)
+                C.Chime=FMath::Max(C.Chime,FMath::Exp(-.33*Offset48));
+        };
+        for(const auto& Mark:N.Places){
+            if(Mark.Kind==TEXT("bell"))RingBell(S-Mark.S);
+            if(Mark.Kind==TEXT("hairpin") && Mark.Name==TEXT("Virage 7") && N.FrRace){
+                C.Crowd=FMath::Max(C.Crowd,1.-FMath::SmoothStep(8.,88.,FMath::Abs(Mark.S-S)));
+                if(FMath::Abs(S-Mark.S)<62.)C.Chime=.61*FMath::Exp(-5.*FMath::Fmod(Seconds,.49));
+            }
+        }
+        for(const auto& T:N.Times)if(T.Key.StartsWith(TEXT("lap-")) && T.B>=RouteLength()-.5)RingBell(S-T.A);
+    }
     C.CrowdPan=Hearing.Fans.Pan;
     const double Dt=Seconds-Mix.LastTime;
     const bool Joined=Mix.Started && Dt>0. && Dt<.34 && FMath::Abs(S-Mix.LastDistance)<16.;

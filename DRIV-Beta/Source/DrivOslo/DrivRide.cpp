@@ -26,6 +26,7 @@ void ADrivPawn::ResetRide(double Start)
     Traffic.Reset(*this);
     if(OnRates())Rates.Clock.Reset(Start!=0. || Distance>0.);
     Session.BeginLeg();
+    if(InNetwork())Network->Reset();
     if (!(Start >= 0. && Start <= RouteLength())) Start = 0.;
     // A jump is a discontinuity even if we are paused. Do not reproject
     // the last view from another part of the climb onto the new location.
@@ -121,10 +122,29 @@ void ADrivPawn::MoveRide(double Dt)
         }
     }
 
+    // A stationary warm-up records effort, not distance, ascent, ghost or segment time.
+    if(InNetwork() && Network->Warmup>0. && !bShowcase && !IsPhotoTour() && !bReturning && Metres==0.){
+        const double T48=FMath::Min(Dt,Network->Warmup);
+        const double NormalPower=Power;
+        if(!bSensorOnly && !bLive && !bDropped && !U2Trainer::Get().Erg)Power=Network->WarmW;
+        if(Power>0.){
+            if(!bLive)Rpm=83.;
+            Speed=0.;Seconds+=T48;Network->Warmup=FMath::Max(0.,Network->Warmup-T48);
+            RecordPower(T48);
+            if(Session.IsOpen() && Session.bReady && !Session.bCheck && !Session.bStreetDemo){
+                Session.MovingTime+=T48;Session.Kilocalories+=Power*T48/(4184.*.24);
+                Session.Stream.Observe(bLive,Rpm,Bpm,0.,At(0.).Z*.01,0.,Mass);
+                Session.Stream.Step(Session.File,Session.MovingTime,0.,0.,Session.Kilocalories,Power,0,false);
+            }
+            Phase=Drive.AdvanceBy(T48,Rpm,0.,Phase,0.);
+        }
+        if(Network->Warmup<.000001){Network->Warmup=0.; Power=NormalPower; U3TrainingCue(false);}
+        return;
+    }
     const double Slope = Grade*.01, M = Mass+Session.Bike.Kg;
     const double Air=Speed+((Power>0. || Speed>.1)?Atmos.Headwind:FMath::Max(0.,Atmos.Headwind));
     const double ExtraDrag=.605*.34*(1.-Session.Bike.AeroPct*.01)*(Air*FMath::Abs(Air)*(1.-(Air>0.?GroupRide.Draft:0.))-Speed*Speed);
-    const double Resistance = Session.Bike.Resistance(M,Slope,Speed,OnGravel())+ExtraDrag;
+    const double Resistance = Session.Bike.Resistance(M,Slope,Speed,OnGravel())+ExtraDrag+(InNetwork()?M*9.80665*.00115*Network->At(Metres).Rock/std::sqrt(1.+Slope*Slope):0.);
     // A fixed minimum speed in P/v can pin the bike on a steep slope.
     // At walking pace solve for the end speed implicitly instead:
     // vNext * (vNext - vFree) = dt * wheelPower / effectiveMass.
@@ -163,7 +183,7 @@ void ADrivPawn::MoveRide(double Dt)
     Speed = FMath::Clamp(Speed+Dt*FMath::Clamp(Acceleration,-5.2,3.5),0.,24.);
     const double End = (Path.Num()-1)*2.;
     const double Old = Metres;
-    const double Stop=bReturning && Tour.Active ? Tour.Stop() : bReturning && bValley ? Valley.Return : 0.;
+    const double Stop=bReturning && InNetwork()?Network->Foot:bReturning && Tour.Active ? Tour.Stop() : bReturning && bValley ? Valley.Return : 0.;
     Metres = FMath::Clamp(Metres + Dir*Speed*Dt/LaneScale, Stop, End);
     const bool Cross=(bTrack || IsOsloLoop()) && Metres>=End;
     const double Carry=Cross ? FMath::Max(0.,Speed*Dt-(End-Old)*LaneScale) : 0.;
@@ -189,8 +209,12 @@ void ADrivPawn::MoveRide(double Dt)
     }
     if(Journal.Enabled)Journal.Step(*this,Old,End,Dt,Cross);
     if(bFree) Session.Advance(PreviousDistance,Distance,1.e12,Dt,1.,HeightChange,Power,false,0.,false);
-    else Session.Advance(Old,Metres,End,Dt-Tail,LaneScale,HeightChange,
+    else Session.Advance(Old,Metres,InNetwork() && Network->Extra ? End+1. : End,Dt-Tail,LaneScale,HeightChange,
         Power,bReturning,!bValley && !bHamar && ClimbTimer.bFinished?ClimbTimer.Elapsed:0.,!IsTryvann());
+    if(InNetwork() && !bReturning && !bShowcase && !IsPhotoTour()){
+        Network->Clock(Old,Metres,Seconds,Dt,Session.File,bSensorOnly && bLive,
+            Session.Stream.bEnabled && Session.Progress.Last==Metres && (Session.Progress.bStarted || Session.bReturnValid) && !Session.Resumed && !Session.bCheck && !bDropped);
+    }
     if(OnRates() && !bShowcase && !bBatchPhotos && !IsPhotoTour()){
         const bool Measured=Rates.SignedSensor && bSensorOnly && bLive && !bDropped && !bSensorCheck &&
             Session.IsOpen() && Session.bReady && Session.bTrainer && Session.Stream.bEnabled &&
@@ -256,6 +280,23 @@ void ADrivPawn::MoveRide(double Dt)
     if (Active) Support+=Dt;
 
     if(bFree && Metres>=End)Roam.Continue(*this);
+    else if(InNetwork() && ((bReturning && Metres<=Stop) || (!bReturning && Metres>=End))){
+        Speed=0.;
+        if(bReturning){
+            bReturning=false;Network->Reset();Network->Extra=true;
+            Session.NextLap();Session.Progress.Last=Metres;
+            PackTravel.Reset();++Lap;
+        }else{
+            // Re-enable the summit choices after a complete extra interval.
+            // Retain the original receipt and never count a partial course as a finish.
+            if(Network->CanRepeat() && Network->Extra && Session.Finishes>0 &&
+               Session.Progress.bStarted && Session.Progress.Last==End){
+                Session.Progress.Reset();Session.bReturnValid=true;Network->Extra=false;
+            }
+            bPausedRide=true;
+            Session.SaveTotals();
+        }
+    }
     else if (((bValley || Tour.Active) && bReturning && Metres<=Stop) || ((bRing3 || bEnebakk || bHamar) && Metres>=End))
     {
         if(Training2 && Workout2.Active() && Session.bReturnValid){
@@ -304,7 +345,7 @@ void ADrivPawn::UpdatePhotos(float Delta, bool bToggle)
     const double RaceViews[]={0.,2100.,8330.,15400.,23800.,31600.,38100.,50200.,62050.,RouteLength()-10028.,RouteLength()-1030.,RouteLength()-44.};
     const double HFoot=bHamarLong?53371.:DrivGasbu::Foot;
     const double HViews[]={1.,52.,114.,386.,bHamarLong?10730.:925.,bHamarLong?23012.:3200.,HFoot-75.,HFoot+80.,HFoot+3420.,bHamarLong?61911.:DrivGasbu::Gate-33.,RouteLength()-403.,RouteLength()-65.};
-    const double* Marks=InFlanders()?RondeViews():InSpain()?SpainViews():bHamar?HViews:Tour.Active ? Tour.Views() : bEnebakk ? RaceViews : bDawn ? FDrivValley::DawnPhotos() : bMaridalen ? North : bRing3 ? Express : bValley ? ValleyMarks : bKopparen ? KopparenMarks : OsloMarks;
+    const double* Marks=InNetwork()?Network->Views:InFlanders()?RondeViews():InSpain()?SpainViews():bHamar?HViews:Tour.Active ? Tour.Views() : bEnebakk ? RaceViews : bDawn ? FDrivValley::DawnPhotos() : bMaridalen ? North : bRing3 ? Express : bValley ? ValleyMarks : bKopparen ? KopparenMarks : OsloMarks;
     constexpr int32 Count = UE_ARRAY_COUNT(OsloMarks);
     const int32 PreviousIndex=PhotoIndex;
     if (bLive || bDropped)
@@ -690,6 +731,21 @@ void ADrivPawn::Tick(float DeltaTime)
         if (Dock.bExiting) return;
         const bool Escape=Pressed(EKeys::Escape) || Back2;
         EDock Action=ConsumeKeys?EDock::None:DrivWindow::PollDock(PC,*this,Escape);
+        if(InNetwork() && !bShowcase && !IsPhotoTour() && !Dock.Asking()){
+            if(Pressed(EKeys::Y))Network->Surprise=!Network->Surprise;
+            if(!bReturning && bPausedRide && Metres>=RouteLength()-.1 && Session.bReturnValid){
+                if(Network->CanRepeat() && Pressed(EKeys::E)){
+                    bReturning=true;bPausedRide=false;Network->Repeat=true;Speed=0.;PackTravel.Reset();UpdateGrade();
+                }
+                if(Network->French && Pressed(EKeys::F) && !Network->Extension().IsEmpty())NetworkContinue(Network->Extension());
+                if(Network->Classic() && Pressed(EKeys::F))NetworkContinue(TEXT("troll-fjord"));
+                if(Network->Id==TEXT("troll-grand") && Pressed(EKeys::F)){Network->Ferry=true;Network->FerryTime=0.;}
+                if(Network->Ferry){
+                    Network->FerryTime+=DeltaTime;
+                    if(Network->FerryTime>=8. || Pressed(EKeys::Enter))NetworkContinue(TEXT("custom-eidsdal"));
+                }
+            }
+        }
         if(bHamar && !bHamarLong && !bPausedRide && !bShowcase && !IsPhotoTour() &&
            !Dock.Asking() && Action==EDock::None && !Escape && DrivGasbu::CanChoose(Metres)){
             bool Choose=Pressed(EKeys::E) || Repeat2;
@@ -790,7 +846,7 @@ void ADrivPawn::Tick(float DeltaTime)
                 GroupRide.bStarted=true;
                 UE_LOG(LogTemp,Display,TEXT("DRIV GROUP: Start at %.2f m with %d online."),Metres,GroupRide.Online);
             }
-            if ((Tour.Active && bReturning && Metres<=Tour.Stop()) || (bValley && bReturning && Metres<=Valley.Return) || ((bRing3 || bEnebakk || bHamar) && Metres>=RouteLength()))
+            if ((InNetwork() && !bReturning && Metres>=RouteLength()) || (Tour.Active && bReturning && Metres<=Tour.Stop()) || (bValley && bReturning && Metres<=Valley.Return) || ((bRing3 || bEnebakk || bHamar) && Metres>=RouteLength()))
             {
                 // The end of the cool-down is a stop, never an automatic second climb.
                 bPausedRide=true;
@@ -886,7 +942,7 @@ void ADrivPawn::Tick(float DeltaTime)
                 const double Oslo[]={740.,1310.,2150.,2890.,4670.,5006.};
                 const double Lyse[]={740.,1750.,4230.,7080.,RouteLength()*.60,RouteLength()*.85};
                 for (int32 K=0;K<6;++K)
-                    if (Pressed(Keys[K])) ResetRide(InFlanders()?RondeViews()[K*2+1]:InSpain()?SpainViews()[K*2+1]:bHamar?HStops[K]:Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
+                    if (Pressed(Keys[K])) ResetRide(InNetwork()?Network->Views[K*2+1]:InFlanders()?RondeViews()[K*2+1]:InSpain()?SpainViews()[K*2+1]:bHamar?HStops[K]:Tour.Active ? Tour.Views()[K*2+1] : bEnebakk ? FDrivValley::RaceStation(K,RouteLength()) : bDawn ? FDrivValley::DawnPhotos()[K*2+1] : bMaridalen ? North[K] : bRing3 ? Express[K] : bValley ? Dal[K] : bKopparen ? Fosen[K] : !bLyse ? Oslo[K] : bReverse ? RouteLength()-Lyse[K] : Lyse[K]);
             }
             Power=DemoWatts;
         }

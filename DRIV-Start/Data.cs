@@ -269,6 +269,7 @@ sealed partial class Course {
         AddNorway(list,oslo);
         AddScenicRoads(list,oslo);
         AddFlanders(list,oslo);
+        AddNetwork(list,oslo);
         foreach(var r in list)r.Check(dir);
         if(File.Exists(Path.Combine(root,"Online.txt"))){
             var catalog=Rutepakker.CachedCatalog();
@@ -328,15 +329,41 @@ sealed partial class Course {
             list.Add(ride);
         }
     }
+    internal sealed class RoadBook {
+        public string id,area,name,parent,aliases,description,kind,country,surface;
+        public double[] peaks;
+        public int rows,cobbles,concrete,gravel,warmup,longest,seconds220,seconds280,seconds300;
+    }
+    internal RoadBook road;
+    static void AddNetwork(List<Course> list,string project){
+        string folder=Path.Combine(project,"Content","DrivData");
+        string catalog=Path.Combine(folder,"network47.json");
+        if(!File.Exists(catalog))return;
+        var entries=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<RoadBook[]>(File.ReadAllText(catalog));
+        foreach(var item in entries){
+            if(!System.Text.RegularExpressions.Regex.IsMatch(item.id,@"^(city|troll|geir|custom|fr)-[a-z0-9-]+$")||item.rows<30||item.rows>150001)continue;
+            var csv=Path.Combine(folder,item.id+".csv");
+            var rows=ReadNorwayProfile(csv,item.rows,item.rows);
+            if(rows==null)continue;
+            var ride=NorwayRoad(new Course{Id=item.id,Title=item.name,Region=item.country=="FR"?"Frankrike":"Norge",Type=item.country=="FR"?item.kind:item.area=="oslo"?"Gateritt":"Klatring",
+                Project=project,Data=csv,Photo=String.IsNullOrEmpty(item.parent)?item.id:item.parent,Params=" -DrivNorge="+item.id,
+                Description=item.description,road=item},rows);
+            for(int i=0;i<ride.North.Length;i++)ride.North[i]=-ride.North[i];
+            list.Add(ride);
+        }
+    }
+    internal static bool IsNetwork(string id){
+        return id!=null && (id.StartsWith("fr-") || id.StartsWith("city-") || id.StartsWith("geir-") || id.StartsWith("troll-") || id.StartsWith("custom-"));
+    }
     internal static bool IsNorwayAddition(string id){
-        return IsFlanders(id) || IsScenicRoad(id) || id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
+        return IsNetwork(id) || IsFlanders(id) || IsScenicRoad(id) || id==TrackId || id=="sorkedalen" || id=="maridalen" || id=="enebakk" || id=="dawn-patrol" || id=="oslo-free" || id=="ring3" || id=="oslo-3-kings" || id=="oslo-spesial" || id=="kopparen" || id=="lysebotn-sirdal" || id=="sirdal-lysebotn" || id=="lysebotn-opp";
     }
     // Match the per-road station limits in the Unreal route loader.
     static double[][] ReadNorwayProfile(string path,int minRows=8000,int maxRows=35001){
         // A damaged optional profile should never block login or the other worlds.
         try{
             var rows=File.ReadLines(path).Take(maxRows+1).Select(row=>row.Split(',').Select(v=>double.Parse(v,CultureInfo.InvariantCulture)).ToArray()).ToArray();
-            if(rows.Length<minRows||rows.Length>maxRows||rows.Any(p=>p.Length!=3||p.Any(v=>double.IsNaN(v)||Math.Abs(v)>50000)||Math.Abs(p[2])>1200))return null;
+            if(rows.Length<minRows||rows.Length>maxRows||rows.Any(p=>p.Length!=3||p.Any(v=>double.IsNaN(v)||Math.Abs(v)>50000)||Math.Abs(p[2])>2900))return null;
             return rows;
         }catch(IOException){return null;}
          catch(FormatException){return null;}

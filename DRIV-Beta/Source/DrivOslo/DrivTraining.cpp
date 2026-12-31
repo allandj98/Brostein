@@ -164,6 +164,13 @@ bool ADrivPawn::WriteSnapshot()
         ClimbTimer.Elapsed,ClimbTimer.Joules,int32(ClimbTimer.bRunning),int32(ClimbTimer.bFinished),Repeat,LastLap,LapStart,BestLap,
         Mass,Distance,Seconds,Session.Finishes,Session.TrackLaps,Work,Climbing,HeartSeconds,HeartSum,PanelMode,Difficulty,NPower);
     Data+=Session.Ghost.Snapshot()+U2::Coach().Save();
+    // Keep DRIV1, DRIV2, ghost and PLAN2 field positions unchanged for existing clients.
+    if(InNetwork()){
+        Data.Appendf(TEXT("N47|%s|%d|%d|%d"),*Network->Id,int32(Network->Extra),int32(Network->Repeat),Network->Times.Num());
+        for(const auto& Split47:Network->Times)
+            Data.Appendf(TEXT("|%.9f|%.9f|%.9f"),Split47.Began,Split47.Result,Split47.PB);
+        Data+=TEXT("\n");
+    }
     const FString Dest=Session.File+TEXT(".resume"),Tmp=Dest+TEXT(".tmp");
     return FFileHelper::SaveStringToFile(Data,*Tmp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
         && IFileManager::Get().Move(*Dest,*Tmp,true);
@@ -180,9 +187,39 @@ bool ADrivPawn::ResumeRide()
     auto V=[&](int32 I){return FCString::Atod(*Totals[I]);};
     for(int I=1;I<H.Num();++I)if(!FMath::IsFinite(N(I)) || FMath::Abs(N(I))>1.e11)return false;
     for(int I=1;I<Totals.Num();++I)if(!FMath::IsFinite(V(I)) || V(I)<0. || V(I)>1.e9)return false;
-    if(N(5)!=(Path.Num()-1)*2. || N(3)<0. || N(3)>N(5) || V(7)!=int32(Session.bTrainer) ||
+    if(N(3)<0. || N(3)>N(5) || V(7)!=int32(Session.bTrainer) ||
         N(1)!=IFileManager::Get().FileSize(*(Session.File+TEXT(".stream"))) || N(21)<35. || N(21)>200. ||
         V(6)<=0. || V(6)>604800. || V(2)>V(6)*35.+1. || !Session.Ghost.Restore(Lines,2))return false;
+    if(InNetwork() && Lines.Num()>8){
+        TArray<FString> NetFields;
+        if(Lines[8].ParseIntoArray(NetFields,TEXT("|"),false)<5 || NetFields[0]!=TEXT("N47"))return false;
+        const bool Extra47=NetFields[2]==TEXT("1"),Repeat47=NetFields[3]==TEXT("1");
+        if((!Extra47 && NetFields[2]!=TEXT("0")) || (!Repeat47 && NetFields[3]!=TEXT("0")))return false;
+        if(Extra47 && (N(24)<1. || N(9)!=0. || N(7)!=0. || N(8)==0.))return false;
+        if(Repeat47 && (!Network->CanRepeat() || N(7)==0. || N(9)==0. || N(24)<1.))return false;
+        if(NetFields[1]!=Network->Id){
+            // Never treat the persisted string as a file path. Resolve only legitimate continuations.
+            const bool Ferry47=Network->Id==TEXT("troll-grand") && NetFields[1]==TEXT("custom-eidsdal");
+            const bool Fjord47=Network->Classic() && NetFields[1]==TEXT("troll-fjord");
+            const bool France48=Network->French && !Network->Extension().IsEmpty() && Network->Extension()==NetFields[1];
+            if(!Extra47 || (!Ferry47 && !Fjord47 && !France48))return false;
+            Network->Ferry=Ferry47;
+            Session.bReturnValid=true;bPausedRide=true;
+            if(!NetworkContinue(France48?Network->Extension():Ferry47?TEXT("custom-eidsdal"):TEXT("troll-fjord")))return false;
+        }
+        if(NetFields.Num()!=5+Network->Times.Num()*3 || FCString::Atoi(*NetFields[4])!=Network->Times.Num())return false;
+        Network->Extra=Extra47;Network->Repeat=Repeat47;
+        int32 Pos47=5;
+        for(auto& Split47:Network->Times){
+            Split47.Began=FCString::Atod(*NetFields[Pos47++]);
+            Split47.Result=FCString::Atod(*NetFields[Pos47++]);
+            Split47.PB=FCString::Atod(*NetFields[Pos47++]);
+            if(!(Split47.Began>=-1. && Split47.Began<=N(23)+.001 &&
+                 Split47.Result>=0. && Split47.Result<=N(23)+.001 &&
+                 Split47.PB>=0. && Split47.PB<=604801.))return false;
+        }
+    }
+    if(N(5)!=(Path.Num()-1)*2.)return false;
     Session.MetresEarned=V(2);Session.Ascent=V(3);Session.Kilocalories=V(4);Session.Best=V(5);Session.MovingTime=V(6);
     Session.NextSave=V(6)+60.;Session.NextSnapshot=V(6)+5.;
     Metres=N(3);Session.LegTime=N(6);bReturning=N(7)!=0.;
