@@ -92,7 +92,7 @@ Prosjektgeneratoren rapporterer 19 opprinnelige ruter. Build.sh erstatter ruteli
 
 ### Nye motorbygg
 
-For et nytt, kompatibelt spill fra 0.4.9-kildene kan byggemaskinen sette `BROSTEIN_FLANDERS=1` og/eller `BROSTEIN_FRANCE=1`. Byggeskriptet sjekker rutemarkører i spillfilen. Det gamle prosjektarkivet og den installerte 19-ruters piloten mangler disse. Et nytt Unreal-bygg og grafisk testing er nødvendig. Med begge valgene får man 38 hovedruter og 12 franske varianter. Oppdater også begge installasjonsbildene med riktig rutetall før distribusjon.
+For et nytt, kompatibelt spill fra 0.4.9-kildene kan byggemaskinen sette `BROSTEIN_FLANDERS=1` og/eller `BROSTEIN_FRANCE=1`. Byggeskriptet sjekker rutemarkører i spillfilen. Det gamle prosjektarkivet og den installerte 19-ruters piloten mangler disse. Et nytt Unreal-bygg og grafisk testing er nødvendig. Med begge valgene får man 38 hovedruter og 12 franske varianter. Begge installasjonsbildene viser maskinkravet uten fast rutetall.
 
 Katalogen kan oppdatere kompatible kart. Klienter bygget med Frankrike kan i tillegg lese nye `fr-`-ruter med støttet kartformat fra en verifisert katalog. Andre nye ruteformater og endringer i selve spillet krever en ny klient. Fletting til main publiserer ingen katalog.
 
