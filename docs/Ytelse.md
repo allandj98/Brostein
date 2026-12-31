@@ -51,6 +51,8 @@ Minne måles omtrent hvert femte sekund for Unreal-prosessen alene. Private byte
 
 Legg en gjennomgått rapport og en kort vurdering av spredning, lastetider og minneutvikling på #14. Oppgi avvik og faktiske innstillinger. Ikke lukk saken basert på syntetiske tester.
 
+Se også [målingene på Apple Silicon](Ytelse-Mac.md) for Beta 3 og pakket spill på Kongsveien.
+
 ## Del bare måltall
 
 Kjør `python scripts/ride_report.py "$($series.Output)" --share` i PowerShell for en tabell med faste rutenavn og beregnede tall. Kontrollen av konfigurasjonen er den samme. Dette valget utelater alle metadata, også nye felt, lokale stier, maskinnavn, prosess-ID, merknader og skjermkortbeskrivelser. Ved feil undersøker du originalen lokalt. Kjør uten flagget bare når du trenger den lokale konfigurasjonen.
