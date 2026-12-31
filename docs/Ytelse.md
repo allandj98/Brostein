@@ -50,3 +50,5 @@ Rapporten krever 13 prøver, samme konfigurasjon, én swap chain per opptak og t
 Minne måles omtrent hvert femte sekund for Unreal-prosessen alene. Private byte viser privat allokering, WS viser fysisk arbeidssett. Tjenesten og videominne er ikke med. Sammenlign de seks timinuttersmedianene med topp og slutt. Ved fortsatt vekst, gjenta langturen og undersøk om minnet flater ut eller frigjøres etter retur til menyen før du konkluderer om lekkasje.
 
 Legg en gjennomgått rapport og en kort vurdering av spredning, lastetider og minneutvikling på #14. Oppgi avvik og faktiske innstillinger. Ikke lukk saken basert på syntetiske tester.
+
+Se også [målingene på Apple Silicon](Ytelse-Mac.md) for Beta 3 og pakket spill på Kongsveien.
