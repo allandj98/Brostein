@@ -63,7 +63,7 @@ private enum RideIdentity {
         let profiles = try decoder.decode([Profile].self, from: rows)
         guard profiles.count <= 1 else { throw Failure.denied }
         let name = profiles.first?.nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return (id, name.isEmpty ? "DRIV-syklist" : String(name.prefix(20)))
+        return (id, name.isEmpty ? "Brostein-syklist" : String(name.prefix(20)))
     }
 }
 
@@ -139,10 +139,10 @@ final class RideAccount: ObservableObject {
             guard generation == attempt else { return }
             switch error {
             case RideIdentity.Failure.limited: problem = "For mange forsøk. Vent litt og prøv igjen."
-            case RideIdentity.Failure.denied: problem = "Kontoen har ikke tilgang til DRIV."
+            case RideIdentity.Failure.denied: problem = "Kontoen har ikke tilgang til Brostein."
             case RideIdentity.Failure.invalid:
                 problem = sending ? "Kunne ikke sende kode. Sjekk kontoen på nettsiden." : "Koden er feil eller utløpt. Be om en ny kode."
-            default: problem = "Fikk ikke kontakt med DRIV. Sjekk nettet og prøv igjen."
+            default: problem = "Fikk ikke kontakt med Brostein. Sjekk nettet og prøv igjen."
             }
         }
     }
@@ -163,7 +163,7 @@ struct LoginView: View {
                 Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
                     .foregroundColor(.cyan)
                 Text(sending ? "Logg inn" : "Sjekk e-posten din").font(.title.bold())
-                Text(sending ? "Bruk e-postadressen til DRIV-kontoen din. Vi sender deg en engangskode."
+                Text(sending ? "Bruk e-postadressen til Brostein-kontoen din. Vi sender deg en engangskode."
                              : "Skriv inn koden vi sendte til \(account.sentTo).")
                     .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 Group {
