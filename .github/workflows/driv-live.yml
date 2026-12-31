@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/driv-live' && !github.event.deleted
+    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/driv-live' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

@@ -52,14 +52,14 @@ jobs:
           retention-days: 3
   release:
     needs: [mac, windows]
-    if: github.repository == 'allandj98/DRIV' && github.ref == 'refs/heads/release/launcher-beta-1' && !github.event.deleted
+    if: github.repository == 'allandj98/Brostein' && github.ref == 'refs/heads/release/launcher-beta-1' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
       actions: read
       contents: write
     env:
-      GH_REPO: allandj98/DRIV
+      GH_REPO: ${{ github.repository }}
       TAG: launcher-beta-1
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
