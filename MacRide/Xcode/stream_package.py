@@ -1,5 +1,6 @@
 """Package the checked-out DRIV launcher for local development in Xcode."""
 from hashlib import sha256
+import base64
 from io import BytesIO
 import json
 from pathlib import Path
@@ -49,9 +50,14 @@ def sources():
     files = {"Sources/" + Path(path).name: plain(ROOT / path) for path in SOURCES}
     files["Info.plist"] = plain(ROOT / "MacRide/Info.plist")
     info = plistlib.loads(files["Info.plist"])
-    if (info["CFBundleShortVersionString"], info["CFBundleVersion"]) != ("0.5.1", "3"):
-        raise ValueError("Expected Mac beta 3")
-    files["LES-MEG.txt"] = plain(HERE / "LES-MEG-3.txt")
+    if (info["CFBundleShortVersionString"], info["CFBundleVersion"]) != ("0.5.2", "4"):
+        raise ValueError("Expected Mac beta 4")
+    files["LES-MEG.txt"] = plain(HERE / "LES-MEG-4.txt")
+    for name, signature in (("Brostein.icns", b"icns"), ("Tempo.png", b"\x89PNG\r\n\x1a\n")):
+        contents = base64.b64decode(b"".join(plain(HERE / (name + ".b64")).split()), validate=True)
+        if not contents.startswith(signature):
+            raise ValueError("Invalid branding resource " + name)
+        files[name] = contents
     files[PROJECT] = plain(HERE / PROJECT)
     project = files[PROJECT].decode("utf-8")
     if any(marker in project for marker in ("PBXShellScriptBuildPhase", "PBXBuildRule", "shellScript",
@@ -83,7 +89,10 @@ def package(launcher: Path, out: Path, resources: Path):
             z.writestr(item, data, compress_type=ZIP_DEFLATED)
     with dest.open("xb") as stream:
         stream.write(manifest)
-    print("PASS beta 3 Xcode sources only,", len(files), "non-executable files,", out.stat().st_size, "bytes")
+    for name in ("Brostein.icns", "Tempo.png"):
+        with (resources / name).open("xb") as stream:
+            stream.write(files[name])
+    print("PASS beta 4 Xcode sources and artwork,", len(files), "non-executable files,", out.stat().st_size, "bytes")
 
 
 if __name__ == "__main__":

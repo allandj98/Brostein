@@ -16,7 +16,7 @@ struct Package: Decodable {
 
     static func load() throws -> Self {
         guard let url = Bundle.main.url(forResource:"project",withExtension:"json") else {
-            throw InstallIssue("Prosjektlisten mangler. Last ned DRIV igjen.")
+            throw InstallIssue("Prosjektlisten mangler. Last ned Brostein igjen.")
         }
         let package = try JSONDecoder().decode(Self.self, from:Data(contentsOf:url))
         guard package.tag == "mac-ride-beta-2", package.sha256.count == 64,
@@ -87,7 +87,7 @@ struct Installation {
             if (try? pkg.validate(Data(contentsOf:archive,options:.mappedIfSafe))) == nil {
                 guard !offline else { throw InstallIssue("Prosjektet er ikke lastet ned.") }
                 status("Henter Unreal-prosjektet fra GitHub · \(max(1,pkg.size/1_000_000)) MB")
-                let url = URL(string:"https://github.com/allandj98/DRIV/releases/download/\(pkg.tag)/DRIV-Mac-Project.zip")!
+                let url = URL(string:"https://github.com/allandj98/Brostein/releases/download/\(pkg.tag)/DRIV-Mac-Project.zip")!
                 let data = try testArchive.map { try Data(contentsOf:$0) } ?? LiveHTTP.get(url,pkg.size)
                 try pkg.validate(data)
                 try data.write(to:archive,options:.atomic)

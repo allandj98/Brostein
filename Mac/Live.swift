@@ -266,7 +266,7 @@ struct LiveStore {
     }
 
     private func latest(_ old: Data?) throws -> Data {
-        let head = URL(string: "https://api.github.com/repos/allandj98/DRIV/commits/driv-feed?per_page=1")!
+        let head = URL(string: "https://api.github.com/repos/allandj98/Brostein/commits/driv-feed?per_page=1")!
         let commit = try JSONDecoder().decode(LiveCommit.self, from: fetch(head, 2_000_000))
         let (number, hash) = try commit.release()
         if let old = old {
@@ -277,7 +277,7 @@ struct LiveStore {
                 return old
             }
         }
-        let url = URL(string: "https://raw.githubusercontent.com/allandj98/DRIV/\(commit.sha)/live.json")!
+        let url = URL(string: "https://raw.githubusercontent.com/allandj98/Brostein/\(commit.sha)/live.json")!
         let bytes = try fetch(url, 2_000_000)
         try requireLive(liveDigest(bytes) == hash)
         try requireLive(try decode(bytes).sequence == number)
@@ -315,7 +315,7 @@ struct LiveStore {
             }
         }
         try requireLive(!offline, "Siste komplette ruteutgave er ikke lagret.")
-        let url = URL(string: "https://github.com/allandj98/DRIV/releases/download/driv-data-1/" + file.sha256)!
+        let url = URL(string: "https://github.com/allandj98/Brostein/releases/download/driv-data-1/" + file.sha256)!
         let bytes = try fetch(url, file.size)
         try file.verify(bytes)
         try bytes.write(to: target, options: .atomic)

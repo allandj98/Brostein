@@ -114,7 +114,7 @@ final class CourseTransfer: @unchecked Sendable {
             if let previous = valid(file,old) { data = previous }
             else {
                 guard !install.snapshot.offline else { throw InstallIssue("Denne ruten er ikke klar uten nett. Koble til og oppdater rutelisten.") }
-                let url = URL(string:"https://github.com/allandj98/DRIV/releases/download/driv-data-1/"+file.sha256)!
+                let url = URL(string:"https://github.com/allandj98/Brostein/releases/download/driv-data-1/"+file.sha256)!
                 data = try fetch(url,file.size)
                 try file.verify(data)
             }

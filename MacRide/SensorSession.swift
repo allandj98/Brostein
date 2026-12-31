@@ -78,7 +78,7 @@ final class SensorSession {
     }
     func begin(_ trainer:Trainer, warning:@escaping (String)->Void) throws {
         try sample(trainer.watts,trainer.cadence,trainer.heartRate,trainer.active)
-        activity = ProcessInfo.processInfo.beginActivity(options:[.userInitiated,.idleSystemSleepDisabled],reason:"DRIV Bluetooth")
+        activity = ProcessInfo.processInfo.beginActivity(options:[.userInitiated,.idleSystemSleepDisabled],reason:"Brostein Bluetooth")
         let next = Timer(timeInterval:0.25,repeats:true) { [weak self] _ in
             guard let self = self else {return}
             do { try self.sample(trainer.watts,trainer.cadence,trainer.heartRate,trainer.active) }

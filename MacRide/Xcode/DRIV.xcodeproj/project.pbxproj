@@ -106,11 +106,31 @@
 			path = project.json;
 			sourceTree = "<group>";
 		};
+		B0E4BA346DB0504FAC42EB89 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Tempo.png;
+			sourceTree = "<group>";
+		};
+		14F3B72B4FD4AE488FD9FEA5 = {
+			isa = PBXBuildFile;
+			fileRef = B0E4BA346DB0504FAC42EB89;
+		};
+		0AB5DC767C3D2112BC685983 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = Brostein.icns;
+			sourceTree = "<group>";
+		};
+		922D42237DF954AAFEA12EE8 = {
+			isa = PBXBuildFile;
+			fileRef = 0AB5DC767C3D2112BC685983;
+		};
 		59CDB36C2D76F5592BE6F862 = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
-			path = DRIV.app;
+			path = Brostein.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		6BBCC287AF963E4E4A6A80F8 = {
@@ -142,6 +162,8 @@
 			children = (
 				6BBCC287AF963E4E4A6A80F8,
 				68BE4ACA9F421723C635E584,
+				B0E4BA346DB0504FAC42EB89,
+				0AB5DC767C3D2112BC685983,
 				3789D240F4557A55114927A6,
 				3994439A15A7683D00386500,
 			);
@@ -177,6 +199,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				14F3B72B4FD4AE488FD9FEA5,
+				922D42237DF954AAFEA12EE8,
 				43B83B966203E09A1EDFC41C,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -224,7 +248,7 @@
 		0D6514F48A3A8D0984E65182 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_NAME = DRIV;
+				PRODUCT_NAME = Brostein;
 				PRODUCT_BUNDLE_IDENTIFIER = no.driv.mac.ride;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -241,7 +265,7 @@
 		91DFE9E78B2DC3018556E7A2 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_NAME = DRIV;
+				PRODUCT_NAME = Brostein;
 				PRODUCT_BUNDLE_IDENTIFIER = no.driv.mac.ride;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -275,7 +299,7 @@
 			buildRules = ();
 			dependencies = ();
 			name = DRIV;
-			productName = DRIV;
+			productName = Brostein;
 			productReference = 59CDB36C2D76F5592BE6F862;
 			productType = "com.apple.product-type.application";
 		};

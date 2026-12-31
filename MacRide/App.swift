@@ -1,8 +1,31 @@
 import SwiftUI
 import AppKit
 
-private let mint = Color(red:0.53,green:0.94,blue:0.79)
-private let night = Color(red:0.038,green:0.082,blue:0.132)
+enum BrosteinTheme {
+    static let ink = Color(red: 23.0/255, green: 23.0/255, blue: 23.0/255)
+    static let card = Color(red: 32.0/255, green: 32.0/255, blue: 32.0/255)
+    static let surface = Color(red: 44.0/255, green: 44.0/255, blue: 44.0/255)
+    static let line = Color(red: 67.0/255, green: 67.0/255, blue: 67.0/255)
+    static let paper = Color(red: 240.0/255, green: 239.0/255, blue: 236.0/255)
+    static let ready = Color(red: 188.0/255, green: 245.0/255, blue: 119.0/255)
+}
+
+struct BrosteinMark: View {
+    let width: CGFloat
+    var body: some View {
+        Group {
+            if let url = Bundle.main.url(forResource: "Tempo", withExtension: "png"),
+               let image = NSImage(contentsOf: url) {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                Text("BROSTEIN").font(.system(size: width / 7, weight: .black).italic())
+            }
+        }
+        .frame(width: width, height: width * 178 / 840, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Brostein")
+    }
+}
 
 private struct SetupView: View {
     @ObservedObject var account: RideAccount
@@ -98,7 +121,7 @@ private struct SetupView: View {
     private var list: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Text("DRIV").font(.system(size:34,weight:.black,design:.rounded).italic()).tracking(1)
+                BrosteinMark(width: 175)
                 Spacer()
                 Button(action:prepare) { Image(systemName:"arrow.clockwise") }
                     .help("Se etter nye ruter").disabled(loading || busy)
@@ -113,8 +136,8 @@ private struct SetupView: View {
                                 Text(r.region+"   ·   "+distance(r)+"   ·   "+String(r.ascent_m)+" hm")
                                     .font(.caption).opacity(0.8)
                             }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
-                                .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
-                                .foregroundStyle(r.id == selected ? mint : Color.white)
+                                .background(r.id == selected ? BrosteinTheme.paper : Color.clear,in:RoundedRectangle(cornerRadius:10))
+                                .foregroundStyle(r.id == selected ? BrosteinTheme.ink : BrosteinTheme.paper)
                         }.buttonStyle(.plain).disabled(busy)
                     }
                 }
@@ -132,7 +155,7 @@ private struct SetupView: View {
                 }
                 Button("Logg ut") { trainer.disconnect(); account.signOut() }.disabled(busy || loading)
             }
-        }.padding(18).frame(width:288).background(.white.opacity(0.035))
+        }.padding(18).frame(width:288).background(BrosteinTheme.card)
     }
     private func distance(_ route:Route) -> String {
         if route.distance_m < 1000 { return "\(route.distance_m) m" }
@@ -150,7 +173,7 @@ private struct SetupView: View {
             LinearGradient(colors:[.clear,.black.opacity(0.87)],startPoint:.top,endPoint:.bottom)
             VStack(alignment:.leading,spacing:5) {
                 Text(route.region.uppercased()+"   /   "+distance(route)+"   /   \(route.ascent_m) hm")
-                    .font(.caption.bold()).tracking(1.2).foregroundStyle(mint)
+                    .font(.caption.bold()).tracking(1.2).foregroundStyle(BrosteinTheme.paper)
                 Text(route.title).font(.system(size:30,weight:.bold))
             }.padding(20)
         }.frame(height:188).clipShape(RoundedRectangle(cornerRadius:16))
@@ -192,15 +215,15 @@ private struct SetupView: View {
                 }
                 if trainer.connected {
                     HStack(spacing:26) {
-                        Text("\(trainer.watts) W").foregroundStyle(mint)
+                        Text("\(trainer.watts) W").foregroundStyle(BrosteinTheme.ready)
                         if trainer.cadence > 0 { Text("\(trainer.cadence) o/min") }
                         if trainer.heartRate > 0 { Text("\(trainer.heartRate) bpm") }
                     }.font(.title2.bold().monospacedDigit())
                 }
-                Text("FTMS og Cycling Power · DRIV leser watt. Juster motstanden separat.")
+                Text("FTMS og Cycling Power · Brostein leser watt. Juster motstanden separat.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }.padding(16).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
+        }.padding(16).background(BrosteinTheme.card,in:RoundedRectangle(cornerRadius:14))
     }
     private var activity: some View {
         VStack(alignment:.leading,spacing:12) {
@@ -221,8 +244,8 @@ private struct SetupView: View {
                 Spacer()
                 Button(action:launch) {
                     Label(busy ? "Tur aktiv" : "Start tur",systemImage:"play.fill").font(.headline)
-                        .padding(.vertical,12).padding(.horizontal,28).foregroundStyle(night)
-                        .background(mint,in:Capsule())
+                        .padding(.vertical,12).padding(.horizontal,28).foregroundStyle(BrosteinTheme.ink)
+                        .background(BrosteinTheme.paper,in:Capsule())
                 }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.45).keyboardShortcut(.defaultAction)
             }
         }
@@ -237,20 +260,20 @@ private struct SetupView: View {
                         if let plan = installation?.plans[route.id] {
                             let mb = String(format:"%.1f",Double(plan.startBytes)/1_000_000).replacingOccurrences(of:".",with:",")
                             Text((plan.groups.isEmpty ? "Kart ved start" : "Strømmer detaljer underveis") + "   ·   Opptil \(mb) MB før start")
-                                .font(.callout.bold()).foregroundStyle(mint)
+                                .font(.callout.bold()).foregroundStyle(BrosteinTheme.paper)
                             Text("De to siste rutene beholdes på Mac-en. Felles kart brukes om igjen.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Text(route.description).font(.body).foregroundStyle(.secondary)
                     } else {
-                        Text("Gjør klar DRIV").font(.largeTitle.bold())
+                        Text("Gjør klar Brostein").font(.largeTitle.bold())
                         Text("Henter spillprosjekt og ruteliste. Kartet lastes først når du starter en tur.")
                     }
                     devices
                     activity
                 }.padding(26).frame(maxWidth:.infinity,alignment:.leading)
             }
-        }.background(night).onAppear(perform:prepare)
+        }.background(BrosteinTheme.ink).onAppear(perform:prepare)
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             try? session?.end(normal:false)
             trainer.disconnect()
@@ -277,11 +300,13 @@ private struct SetupView: View {
 private struct DrivMacApp: App {
     @StateObject private var account = RideAccount()
     var body: some Scene {
-        Window("DRIV",id:"ride") {
+        Window("Brostein",id:"ride") {
             Group {
                 if account.isLoggedIn { SetupView(account:account) }
                 else { LoginView(account:account) }
             }.frame(minWidth:910,idealWidth:1000,minHeight:700,idealHeight:760)
+            .foregroundStyle(BrosteinTheme.paper)
+            .tint(BrosteinTheme.paper)
             .preferredColorScheme(.dark)
         }.windowResizability(.contentMinSize)
     }

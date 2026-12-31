@@ -175,7 +175,7 @@ struct RideRuntime {
             args += ["-DrivSensorOnly", "-DrivMacBridge=" + bridge.path]
             status("Tråkk for å starte. Mellomrom setter turen på pause.")
         } else {
-            status("Starter DRIV på \(watts) W. Trykk mellomrom når du ser rytteren.")
+            status("Starter Brostein på \(watts) W. Trykk mellomrom når du ser rytteren.")
         }
         try run(engine.appendingPathComponent(Self.editor), args, in: project, signal:signal,
                 failure: "Spillet stoppet. Se Saved/Logs/DrivOslo.log i prosjektmappen.")

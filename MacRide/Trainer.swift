@@ -133,7 +133,7 @@ final class Trainer: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
             let message: String
             switch central.state {
             case .poweredOff: message = "Slå på Bluetooth på Mac-en og søk igjen."
-            case .unauthorized: message = "Tillat Bluetooth for DRIV i Systeminnstillinger → Personvern og sikkerhet → Bluetooth."
+            case .unauthorized: message = "Tillat Bluetooth for Brostein i Systeminnstillinger → Personvern og sikkerhet → Bluetooth."
             case .unsupported: message = "Bluetooth LE støttes ikke på denne maskinen."
             default: message = "Bluetooth starter på nytt. Søk igjen."
             }

@@ -63,7 +63,7 @@ private enum RideIdentity {
         let profiles = try decoder.decode([Profile].self, from: rows)
         guard profiles.count <= 1 else { throw Failure.denied }
         let name = profiles.first?.nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return (id, name.isEmpty ? "DRIV-syklist" : String(name.prefix(20)))
+        return (id, name.isEmpty ? "Brostein-syklist" : String(name.prefix(20)))
     }
 }
 
@@ -139,10 +139,10 @@ final class RideAccount: ObservableObject {
             guard generation == attempt else { return }
             switch error {
             case RideIdentity.Failure.limited: problem = "For mange forsøk. Vent litt og prøv igjen."
-            case RideIdentity.Failure.denied: problem = "Kontoen har ikke tilgang til DRIV."
+            case RideIdentity.Failure.denied: problem = "Kontoen har ikke tilgang til Brostein."
             case RideIdentity.Failure.invalid:
                 problem = sending ? "Kunne ikke sende kode. Sjekk kontoen på nettsiden." : "Koden er feil eller utløpt. Be om en ny kode."
-            default: problem = "Fikk ikke kontakt med DRIV. Sjekk nettet og prøv igjen."
+            default: problem = "Fikk ikke kontakt med Brostein. Sjekk nettet og prøv igjen."
             }
         }
     }
@@ -156,14 +156,11 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.03, green: 0.08, blue: 0.13),
-                                    Color(red: 0.05, green: 0.16, blue: 0.21)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+            BrosteinTheme.ink.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 17) {
-                Text("DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
-                    .foregroundColor(.cyan)
+                BrosteinMark(width: 225).padding(.bottom, 6)
                 Text(sending ? "Logg inn" : "Sjekk e-posten din").font(.title.bold())
-                Text(sending ? "Bruk e-postadressen til DRIV-kontoen din. Vi sender deg en engangskode."
+                Text(sending ? "Bruk e-postadressen til Brostein-kontoen din. Vi sender deg en engangskode."
                              : "Skriv inn koden vi sendte til \(account.sentTo).")
                     .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 Group {
@@ -184,7 +181,9 @@ struct LoginView: View {
                 } label: {
                     Text(account.busy ? "Venter …" : sending ? "Send engangskode" : "Logg inn")
                         .fontWeight(.semibold).frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).tint(.cyan).controlSize(.large)
+                        .padding(.vertical, 12).foregroundStyle(BrosteinTheme.ink)
+                        .background(BrosteinTheme.paper, in: Capsule())
+                }.buttonStyle(.plain)
                     .keyboardShortcut(.defaultAction).disabled(account.busy || (sending ? email.isEmpty : code.isEmpty))
                 if !sending {
                     Button("Endre e-post eller be om ny kode") {
@@ -199,6 +198,8 @@ struct LoginView: View {
                 Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer lagres ikke. Du trenger nett første gang.")
                     .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(32).frame(maxWidth: 460)
+                .background(BrosteinTheme.card, in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(BrosteinTheme.line))
         }.environment(\.colorScheme, .dark)
     }
 }

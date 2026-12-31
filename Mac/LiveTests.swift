@@ -44,7 +44,7 @@ enum LiveTests {
                     precondition(url.path.hasSuffix("/" + sha + "/live.json"))
                     return payload
                 }
-                precondition(url.absoluteString.hasPrefix("https://github.com/allandj98/DRIV/releases/download/driv-data-1/"))
+                precondition(url.absoluteString.hasPrefix("https://github.com/allandj98/Brostein/releases/download/driv-data-1/"))
                 guard let body = inputs.values.first(where: { liveDigest($0) == url.lastPathComponent }) else {
                     throw URLError(.badURL)
                 }
