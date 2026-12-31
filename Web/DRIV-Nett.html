@@ -243,8 +243,7 @@ function diaryTitle(record){
 }
 const defaults=()=>({bikeType:0,gravel:false,kg:75,watts:200,history:[],completed:[]});
 const key=()=>'driv.web.v1.'+owner;
-function readProfile(){
- const raw=localStorage.getItem(key());
+function readProfile(raw=localStorage.getItem(key())){
  if(raw===null)return defaults();
  const p=JSON.parse(raw);
  if(!p||!Number.isInteger(p.kg)||p.kg<35||p.kg>200||!Number.isInteger(p.watts)||p.watts<0||p.watts>1800||!Array.isArray(p.history))throw Error();
@@ -555,6 +554,100 @@ function downloadFit(strava=false){
   link.click()
  }catch{toast(t('Kunne ikke lage FIT-filen.','Could not create FIT file.'))}
 }
+// Transfer diary data only. Never replay a ride message or copy login/settings.
+const diaryLimit=10*1024*1024;
+async function diaryTag(id){
+ const bytes=new TextEncoder().encode('driv.web.v1.'+id);
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+}
+function diaryCopy(data){
+ const check=ok=>{if(!ok)throw Error('Invalid diary')};
+ const number=x=>Number.isFinite(x)&&x>=0;
+ function copy(r,leg=false){
+  check(r&&[r.m,r.h,r.sec].every(number));
+  check(typeof r.routeId==='string'||Number.isSafeInteger(r.i));
+  const row={m:r.m,h:r.h,sec:r.sec};
+  if(r.i!==undefined){check(Number.isSafeInteger(r.i)&&r.i>=0);row.i=r.i}
+  for(const k of ['routeId','climb'])if(r[k]!=null){
+   check(typeof r[k]==='string'&&r[k].length<=128);row[k]=r[k]
+  }
+  for(const k of ['completed','gravel'])if(r[k]!==undefined){
+   check(typeof r[k]==='boolean');row[k]=r[k]
+  }
+  for(const k of ['lapSec','courseSec','climbSec','bikeType'])if(r[k]!==undefined){
+   check(number(r[k]));row[k]=r[k]
+  }
+  if(r.trace!==undefined){
+   check(Array.isArray(r.trace)&&r.trace.length<=14401&&r.trace.every(number));row.trace=r.trace
+  }
+  if(!leg){
+   check(number(r.w)&&number(r.date)&&r.date<=8640000000000000);
+   row.w=r.w;row.date=r.date;
+   if(r.legs!==undefined){check(Array.isArray(r.legs));row.legs=r.legs.map(l=>copy(l,true))}
+  }
+  return row
+ }
+ check(Array.isArray(data.history)&&data.history.length<=50);
+ check(Array.isArray(data.completed)&&data.completed.every(i=>routes.some(r=>r.key===i)));
+ return {history:data.history.map(r=>copy(r)),completed:data.completed}
+}
+function diarySnapshot(){
+ const raw=localStorage.getItem(key()),profile=readProfile(raw);
+ const original=raw===null?profile:JSON.parse(raw);
+ // Do not silently trim old entries, or write normalized settings back on import.
+ if(original.history.length!==profile.history.length)throw Error();
+ return {original,local:diaryCopy(profile)}
+}
+async function transferDiary(active,file){
+ const current=()=>owner&&player===active&&state==='menu'&&tab==='log';
+ if(!current())return;
+ try{
+  const tag=await diaryTag(owner);
+  if(!current())return;
+  if(!file){
+   const blob=new Blob([JSON.stringify({format:'brostein-diary-1',tag,...diarySnapshot().local})],{type:'application/json'});
+   if(blob.size>diaryLimit)throw Error();
+   const link=document.createElement('a'),url=URL.createObjectURL(blob);
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+   link.href=url;link.download='Brostein-'+new Date().toISOString().slice(0,10)+'.json';link.click();
+   return
+  }
+  if(file.size>diaryLimit)throw Error();
+  const data=JSON.parse(await file.text());
+  if(!current())return;
+  if(data.format!=='brostein-diary-1'||data.tag!==tag)throw Error();
+  const incoming=diaryCopy(data);
+  function merge(){
+   if(!current())return;
+   const {original:latest,local}=diarySnapshot();
+   // Match one copy at a time, retaining any identical rides in the original.
+   const existing=local.history.map(r=>JSON.stringify(r));
+   const extra=incoming.history.filter(r=>{
+    const i=existing.indexOf(JSON.stringify(r));
+    if(i<0)return true;
+    existing.splice(i,1);return false
+   });
+   const completed=[...new Set([...local.completed,...incoming.completed])];
+   if(extra.length+latest.history.length>50)return toast(t('Over 50 turer til sammen. Ingenting ble endret.','More than 50 rides in total. Nothing changed.'));
+   if(!extra.length&&completed.length===local.completed.length)return toast(t('Dagboken er allerede oppdatert.','Your diary is up to date.'));
+   if(!confirm(t('Legg til nye turer og fullførte ruter? Antall nye turer ','Add new rides and completed routes? New rides ')+extra.length))return;
+   latest.history=latest.history.concat(extra).sort((a,b)=>b.date-a.date);
+   latest.completed=completed;
+   localStorage.setItem(key(),JSON.stringify(latest));
+   active.history=latest.history;active.completed=completed;
+   render();toast(t('Dagboken er hentet inn.','Diary imported.'))
+  }
+  if(navigator.locks)await navigator.locks.request(key(),merge);else merge()
+ }catch{
+  if(current())toast(t('Sjekk filen, profilen og ledig plass.','Check the file, profile and storage space.'))
+ }
+}
+function diaryTools(){
+ if(!owner)return '';
+ return '<div class="fitExport">'+button('backup',t('Last ned dagbok','Download diary'),'sub')+
+  button('restore',t('Hent fra fil','Import diary'),'sub')+
+  '<p class="fine">'+t('Privat fil med turer og fullførte ruter. Bruk samme konto på ny adresse.','Private file with rides and completed routes. Use the same account at the new address.')+'</p></div>'
+}
 function historyView(){
  const available=fitEntry();
  const entries=player.history.map(r=>{
@@ -568,7 +661,7 @@ function historyView(){
    new Date(r.date).toLocaleDateString(t('nb-NO','en-GB'))+' · '+time(r.sec)+' · '+fmt(r.w)+' W'+(Number.isFinite(r.courseSec)?'<br>'+t('Rutetid','Course time')+' '+time(r.courseSec):'')+(Number.isFinite(r.climbSec)?'<br>'+t('Klatretid','Climb time')+' '+time(r.climbSec):'')+'</span>'+fit+'</div><strong>'+km(r.m)+'</strong></div>';
  });
  return '<h1>'+t('Dagbok','Ride log')+'</h1><p>'+t('De siste 50 turene i denne nettleseren.','Your last 50 rides in this browser.')+
-  '</p><div class="history">'+(entries.length?entries.join(''):'<p>'+t('Du har ingen lagrede turer ennå.','No saved rides yet.')+'</p>')+'</div>'
+  '</p>'+diaryTools()+'<div class="history">'+(entries.length?entries.join(''):'<p>'+t('Du har ingen lagrede turer ennå.','No saved rides yet.')+'</p>')+'</div>'
 }
 function routePhoto(r,i){
  const alt=(r.alpine?(i?t('Høydeprofil','Elevation profile'):t('Rutekart','Route map')):r.race?t('Spillbilde fra nettutgaven','Web gameplay'):t('Spillbilde fra Windows','Windows gameplay'))+' · '+titles(r)+' · '+(i+1);
@@ -933,6 +1026,15 @@ async function closeRide(save){
  render()
 }
 function handle(a){
+ if(owner&&state==='menu'&&tab==='log'){
+  if(a==='backup')return transferDiary(player);
+  if(a==='restore'){
+   const input=document.createElement('input'),active=player;
+   input.type='file';input.accept='.json,application/json';
+   input.onchange=()=>{if(input.files[0])transferDiary(active,input.files[0])};
+   input.click();return
+  }
+ }
  if(trip?.saving&&a!=='lang')return;
  if(!online)return;
  if(routes[idx]?.comingSoon){resetUnavailable();return}

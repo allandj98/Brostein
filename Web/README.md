@@ -91,3 +91,13 @@ Når du vil oppdatere de to menybildene for Enebakk Rundt, kjør `node Web/build
 Lydfilen Web/Oslo.wav bygges inn som en lokal data-URL. Bygget stopper hvis lydfilen mangler. Kartet bruker punkter hver tiende meter og veienes endepunkter. Stigninger og fysikk bruker alle tometerspunktene fra Windows-versjonen.
 
 Butikker, skoler, bensinstasjoner og andre navngitte bygg hentes fra `DRIV-Beta/Content/DrivData/oslo-places.csv`. Plasseringen følger kartgrunnlaget og vises på riktig side i begge kjøreretninger. Hus, låver, garasjer og blokker får ulike fasader. Bredde og dybde følger bygningenes plassering og vinkel mot veien. Fargene, vinduene og inngangene er illustrative. Stasjonsområder er uten parkerte biler i nettutgaven.
+
+## Flytte dagboken til en ny adresse
+
+1. Åpne **Dagbok → Last ned dagbok** på den gamle adressen i nettleseren og på enheten der du syklet. Gjør det etter siste tur og før du sykler på den nye adressen. Behold originalen.
+2. Logg inn på samme konto på den nye adressen. Velg **Dagbok → Hent fra fil**, velg JSON-filen og bekreft. Kontroller turene også etter at du har åpnet spillet på nytt.
+3. Gjenta for hver profil og nettleser med egne turer. Lag en ny kopi før neste adressebytte. Behold tilgang til begge adressene til kontrollene er ferdige.
+
+Filen er ukryptert og inneholder treningsdata, en kontrollverdi for profilen, inntil 50 turer og fullførte ruter. Oppbevar den privat. Den blir på enheten etter utlogging og kontosletting. Gjester kan ikke bruke filene. Lagre eventuelle FIT-filer separat før du forlater spillet.
+
+Importen beholder innstillingene på den nye adressen, hopper over identiske turer og sender ingen nye turer til statistikken. Hvis dagbøkene til sammen overstiger 50 turer etter sammenligning, avbrytes importen uten endring. Behold begge filer i så fall. Ikke slett nettleserdata.
