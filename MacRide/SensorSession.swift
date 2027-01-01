@@ -11,6 +11,8 @@ struct ResultLog: Codable, Identifiable {
     var saved = false
     var assisted:Bool?
     var syncWebsite:Bool?
+    var stravaBinding:UUID?
+    var stravaVisibility:String?
     var average: Int { seconds > 0 ? Int((work/seconds).rounded()) : 0 }
     var summary: String {
         String(format:"%02d:%02d:%02d  ·  %.2f km  ·  %d W",Int(seconds)/3600,Int(seconds/60)%60,Int(seconds)%60,metres/1000,average)
@@ -282,10 +284,11 @@ final class SensorSession {
     private var ended = false
     var onEngine:((EngineState?,Bool) -> Void)?
     var onComplete:((URL,ResultLog) -> Void)?
-    init(name:String, diary:RideDiary?, syncWebsite:Bool = false) throws {
+    init(name:String, diary:RideDiary?, syncWebsite:Bool = false, stravaBinding:UUID? = nil, stravaVisibility:String? = nil) throws {
         let key = UUID()
         result = ResultLog(id:key,started:Date(),route:name)
         if syncWebsite && diary != nil { result.syncWebsite = true }
+        if diary != nil, let stravaBinding { result.stravaBinding = stravaBinding; result.stravaVisibility = stravaVisibility }
         self.diary = diary
 #if BROSTEIN_PACKAGED
         let parent = Installation.cache

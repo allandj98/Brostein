@@ -11,6 +11,7 @@ import CoreBluetooth
         powerAndClick()
         try recovery(directory)
         try website(directory)
+        try strava(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
     }
@@ -227,6 +228,48 @@ import CoreBluetooth
         }
         precondition(first.read().first?.id != second.read().first?.id)
         print("PASS synthetic journal, truncated tail, two accounts, repeat recovery and one FIT per rider")
+    }
+
+    static func strava(_ directory:URL) throws {
+        let binding = UUID()
+        var log = ResultLog(id:UUID(),started:Date(),route:"Tryvann")
+        log.seconds = 15
+        log.metres = 81
+        log.saved = true
+        precondition(!StravaWire.eligible(log,binding:binding))
+        log.stravaBinding = binding
+        log.stravaVisibility = "only_me"
+        precondition(!StravaWire.eligible(log,binding:UUID()))
+        log.saved = false
+        precondition(!StravaWire.eligible(log,binding:binding))
+        log.saved = true
+        let stored = try JSONDecoder().decode(ResultLog.self,from:JSONEncoder().encode(log))
+        precondition(StravaWire.eligible(stored,binding:binding))
+        let fit = Data("01234567.FIT1234".utf8)
+        let upload = try StravaWire.upload(log,fit:fit,visibility:"only_me")
+        precondition(upload.url?.absoluteString == "https://www.strava.com/api/v3/uploads" && upload.httpMethod == "POST")
+        let body = String(decoding:upload.httpBody!,as:UTF8.self)
+        precondition(body.contains("only_me") && body.contains("Brostein – Tryvann") &&
+                     body.contains(log.id.uuidString.lowercased()) && !body.contains("jpeg"))
+        precondition(upload.httpBody!.range(of:fit) != nil)
+        let query = "GET /strava?state=good&code=demo&scope=read,activity%3Awrite HTTP/1.1\r\nHost: 127.0.0.1:4321\r\n\r\n"
+        precondition(StravaWire.code(query,state:"good",port:4321) == "demo")
+        precondition(StravaWire.code(query,state:"bad",port:4321) == nil)
+        precondition(StravaWire.code(query,state:"good",port:4322) == nil)
+        precondition(StravaWire.code(query.replacingOccurrences(of:"write",with:"read"),state:"good",port:4321) == "")
+        let file = directory.appendingPathComponent("upload-receipt")
+        try StravaReceipt(state:.sending).save(file)
+        do {try StravaReceipt(state:.sending).save(file);preconditionFailure()} catch {}
+        let pending = try StravaReceipt.parse(Data(#"{"id":123,"activity_id":null,"error":null}"#.utf8))
+        try pending.save(file)
+        precondition(StravaReceipt.load(file) == StravaReceipt(state:.processing,number:123))
+        let reply = Data(#"{"id":123,"activity_id":999,"error":null}"#.utf8)
+        do {_ = try StravaReceipt.parse(reply,expected:124);preconditionFailure()} catch {}
+        try StravaReceipt.parse(reply,expected:123).save(file)
+        precondition(StravaReceipt.load(file) == StravaReceipt(state:.complete,number:999))
+        let duplicate = try StravaReceipt.parse(Data(#"{"id":123,"error":"duplicate"}"#.utf8))
+        precondition(duplicate.state == .rejected)
+        print("PASS offline Strava callback, scope, FIT body, owner binding, interrupted POST and poll receipts")
     }
 
     static func website(_ directory:URL) throws {

@@ -14,6 +14,11 @@ private struct SetupView: View {
     @State private var session: SensorSession?
     @State private var syncRides = false
 #if BROSTEIN_PACKAGED
+    private var personalStrava:Bool {
+        account.siteEnabled && Bundle.main.object(forInfoDictionaryKey:"BrosteinPersonalStrava") as? Bool == true
+    }
+    @StateObject private var strava = StravaLink()
+    @State private var showStrava = false
     @State private var photos:RidePhotos?
     @State private var autoPhotos = true
     @AppStorage("macLightHUD") private var lightHUD = true
@@ -334,8 +339,9 @@ private struct SetupView: View {
         let ride: SensorSession?
         let power = manual ? watts : 0
         do {
-            ride = manual ? nil : try SensorSession(name:title,diary:diary,syncWebsite:syncRides)
 #if BROSTEIN_PACKAGED
+            ride = manual ? nil : try SensorSession(name:title,diary:diary,syncWebsite:syncRides,
+                stravaBinding:strava.enabled ? strava.binding : nil,stravaVisibility:strava.visibility)
             controls.stopScan()
             controls.resetPower()
             let camera = autoPhotos ? ride.flatMap { session in
@@ -359,6 +365,8 @@ private struct SetupView: View {
                     }
                 }
             }
+#else
+            ride = manual ? nil : try SensorSession(name:title,diary:diary)
 #endif
             try ride?.begin(trainer) { message = $0 }
             session = ride
@@ -432,6 +440,7 @@ private struct SetupView: View {
             if failed > 0 { result += " · Noen bilder kunne ikke lagres." }
         }
         photos = nil
+        if ride?.result.saved == true && ride?.result.stravaBinding != nil { strava.resume() }
         if ride?.result.saved == true && ride?.result.syncWebsite == true {
             Task { await account.syncWebsite() }
         }
@@ -451,6 +460,7 @@ private struct SetupView: View {
 
     private func logOut() {
 #if BROSTEIN_PACKAGED
+        strava.stop()
         community.stop()
         room.leave(close:room.host)
         controls.disconnect()
@@ -615,6 +625,13 @@ private struct SetupView: View {
     private var activity: some View {
         VStack(alignment:.leading,spacing:12) {
 #if BROSTEIN_PACKAGED
+            if personalStrava {
+                HStack {
+                    Button("Strava …") { showStrava = true }.disabled(busy)
+                    Text(strava.status.isEmpty ? (strava.enabled ? "Automatisk opplasting på" : "Automatisk opplasting av") : strava.status)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if !account.syncStatus.isEmpty { Text(account.syncStatus).font(.callout).foregroundStyle(mint) }
 #endif
             HStack {
@@ -696,7 +713,9 @@ private struct SetupView: View {
             }
         }.background(night)
 #if BROSTEIN_PACKAGED
+            .sheet(isPresented:$showStrava) { StravaSettings(link:strava) }
             .task(id:account.profileID) {
+                strava.activate(personalStrava ? account.profileID : "")
                 guard account.siteEnabled else { syncRides = false; return }
                 syncRides = UserDefaults.standard.object(forKey:"syncRides."+account.profileID) as? Bool ?? true
                 if syncRides { await account.syncWebsite() }
@@ -1184,6 +1203,18 @@ private struct TrainingDiary: View {
                         }
                     }
                     Text(log.summary).monospacedDigit()
+                    if log.stravaBinding != nil, log.saved {
+                        let receipt = StravaReceipt.load(diary.url(log.id,"strava"))
+                        if receipt?.state == .complete, let id = receipt?.number {
+                            Link("Vis tur på Strava ↗",destination:URL(string:"https://www.strava.com/activities/\(id)")!)
+                        } else if receipt?.state == .rejected {
+                            Text("Strava avviste filen. Sjekk om turen allerede finnes.")
+                        } else if receipt?.state == .sending || receipt?.state == .check {
+                            Text("Uavklart opplasting. Sjekk Strava før du laster opp manuelt.")
+                        } else {
+                            Text(receipt == nil ? "Strava · Ikke sendt" : "Strava behandler turen …")
+                        }
+                    }
                     HStack {
                         if !files.isEmpty {
                             Button { selected = log } label: { Label("Bilder (\(files.count))",systemImage:"photo.on.rectangle") }

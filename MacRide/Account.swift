@@ -3,7 +3,7 @@ import Foundation
 
 // Same public browser client and permission check as driv-allan/src/lib/driv-account.ts.
 // Never follow a redirect while carrying a login code or a bearer token.
-private final class RideNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class RideNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {

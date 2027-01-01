@@ -16,7 +16,7 @@ xcrun clang++ -std=c++20 -Wall -Wextra -Werror MacRide/Bridge/check.cpp -o "$wor
 "$work/bridge"
 xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
     Mac/Live.swift MacRide/{Account,Trainer,SensorSession,Streaming}.swift \
-    MacRide/Standalone/{Library,Together,Controls,Tests/TestTogether}.swift -o "$work/check"
+    MacRide/Standalone/{Library,Together,Controls,Strava,Tests/TestTogether}.swift -o "$work/check"
 node --input-type=module - "$work/check" "$work" <<'NODE'
 import {spawn} from 'node:child_process';
 import {openTogether} from './Online/rooms5a/together.mjs';

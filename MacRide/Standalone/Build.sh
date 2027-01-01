@@ -47,6 +47,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
 mkdir -p "$app/Contents/Resources"
 python3 ../Branding/icons.py --mac "$app/Contents/Resources/Brostein.icns"
 cp Info.plist "$plist"
+if [[ "${BROSTEIN_PERSONAL_STRAVA:-}" == 1 ]]; then
+    plutil -insert BrosteinPersonalStrava -bool YES "$plist"
+fi
 plutil -insert CFBundleIconFile -string Brostein.icns "$plist"
 for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$key" -string Brostein "$plist"
@@ -60,7 +63,7 @@ plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, 
 plutil -replace NSBluetoothPeripheralUsageDescription -string "Brostein bruker valgte sensorer, girknapper og eventuell rullestyring." "$plist"
 plutil -replace LSMinimumSystemVersion -string 14.0 "$plist"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx14.0 \
-    -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift Standalone/Together.swift Standalone/Controls.swift \
+    -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift Standalone/Together.swift Standalone/Controls.swift Standalone/Strava.swift \
     -o "$app/Contents/MacOS/Brostein"
 if [[ "${BROSTEIN_FRANCE:-}" == 1 ]]; then
     python3 ../Ruter/pakk.py "$out/feed" --sequence 8 --network49
