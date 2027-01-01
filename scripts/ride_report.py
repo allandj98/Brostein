@@ -1,4 +1,4 @@
-"""Summarize a single Windows benchmark series without mixing configurations."""
+"""Summarize or compare Windows benchmark series without mixing configurations."""
 import argparse
 import csv
 import json
@@ -54,10 +54,9 @@ def read_run(folder, scenario, run):
     return meta, result + [load], memory
 
 
-def report(root, *, share=False):
+def read_series(root):
     config = None
-    lines = ['| Scenario | Run | FPS | p50 ms | p95 ms | p99 ms | Private MiB start | Peak | End | Delta | Peak WS MiB | Load s |',
-             '|' + '---|' * 12]
+    rows = {}
     for scenario in (*ROUTES, 'long'):
         runs = []
         for run in range(1, 2 if scenario == 'long' else 4):
@@ -69,6 +68,38 @@ def report(root, *, share=False):
             runs.append(row)
         if len(runs) == 3:
             runs.append([statistics.median(col) if col[0] is not None else None for col in zip(*runs)])
+        rows[scenario] = runs
+    return config, rows, memory
+
+
+def compare(before, after):
+    # Build identifiers may differ. Drivers, graphics and all other
+    # measurements of the test environment must still match.
+    old, baseline, _ = read_series(before)
+    new, candidate, _ = read_series(after)
+    for meta in (old, new):
+        for key in ('build', 'executableSha256'):
+            meta.pop(key)
+        if not all(meta.get(k) for k in ('graphics', 'cpu', 'gpu', 'ramGiB', 'windows', 'presentMon', 'manualWatts')):
+            raise ValueError('Missing benchmark configuration')
+    if old != new:
+        raise ValueError('Configuration changed between series')
+    lines = ['Difference (after minus before). Three-run medians except long (one run).', '',
+             '| Scenario | FPS | p50 ms | p95 ms | p99 ms | Peak private MiB | Peak WS MiB | Load s |',
+             '|' + '---|' * 8]
+    for scenario in baseline:
+        first, last = baseline[scenario][-1], candidate[scenario][-1]
+        values = [f'{last[i] - first[i]:+.2f}' for i in (0, 1, 2, 3, 5, 8)]
+        values.append('-' if scenario == 'menu' else f'{last[9] - first[9]:+.2f}')
+        lines.append('| ' + ' | '.join([scenario, *values]) + ' |')
+    return '\n'.join(lines)
+
+
+def report(root, *, share=False):
+    config, rows, memory = read_series(root)
+    lines = ['| Scenario | Run | FPS | p50 ms | p95 ms | p99 ms | Private MiB start | Peak | End | Delta | Peak WS MiB | Load s |',
+             '|' + '---|' * 12]
+    for scenario, runs in rows.items():
         for label, row in zip(('1', '2', '3', 'median'), runs):
             data = ['-' if x is None else f'{x:.2f}' for x in row]
             lines.append('| ' + ' | '.join([scenario, label, *data]) + ' |')
@@ -87,10 +118,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('--share', action='store_true', help='Only fixed labels and numeric results')
+    parser.add_argument('--baseline', type=Path, help='Compare against this earlier series, numeric results only')
     args = parser.parse_args()
     try:
-        print(report(args.folder, share=args.share))
+        print(compare(args.baseline, args.folder) if args.baseline else report(args.folder, share=args.share))
     except (OSError, ValueError, KeyError, TypeError, csv.Error, OverflowError):
-        if not args.share:
+        if not args.share and not args.baseline:
             raise
         sys.exit('Invalid measurement series. Review the original locally.')
