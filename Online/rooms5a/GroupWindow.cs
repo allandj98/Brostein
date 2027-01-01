@@ -11,10 +11,10 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("Brostein")]
-[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyVersion("0.5.1.1")]
 [assembly: AssemblyTitle("Brostein Group Ride")]
 
-sealed class GroupWindow : Form {
+sealed partial class GroupWindow : Form {
     readonly string output;
     // Never send an invitation to a console or redirected log file. Both
     // standard handles must be private pipes created by the opted-in launcher.
@@ -88,13 +88,16 @@ sealed class GroupWindow : Form {
         Font=new Font("Segoe UI",11);
         Text=Tr("Brostein · Fellestur","Brostein · Group ride");
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        ClientSize=new Size(626,617);StartPosition=FormStartPosition.CenterScreen;
+        ClientSize=new Size(626,617+ServerSpace);StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;
         BackColor=Color.FromArgb(23,23,23);ForeColor=Color.FromArgb(241,240,236);
 
-        Caption("BROSTEIN    /    0.5.1",26,21,300,25,11,lime);
-        Caption(Tr("Privat fellestur","Private group ride"),24,45,378,48,22,ForeColor);
-        legacy=ActionButton("",414,29,183);
+        Caption("BROSTEIN    /    0.5.1.1",26,9,300,25,11,lime);
+        Caption(Tr("Privat fellestur","Private group ride"),24,31,378,44,22,ForeColor);
+        legacy=ActionButton("",414,552,183);
+        findRides=ActionButton(Tr("Ryttere på nett","Online riders"),404,18,193);
+        findRides.ForeColor=lime;
+        findRides.Click+=(s,e)=>BrowseRides();
         Caption(Tr("Visningsnavn · selvvalgt","Display name · unverified"),27,102,288,23,10,fog);
         Caption(Tr("Land (NO)","Country (NO)"),332,102,125,23,10,fog);
         Caption(Tr("Vekt (kg)","Weight (kg)"),469,102,127,23,10,fog);
@@ -107,7 +110,7 @@ sealed class GroupWindow : Form {
                    "The room sees your name, status, route, speed, position, power and cadence. Leave country and weight empty to hide country and W/kg."),
                 27,231,570,48,10,fog);
 
-        routeLabel=Caption("",27,285,565,22,10,fog);
+        routeLabel=Caption("",27,285,322,22,10,fog);
         route.DropDownStyle=ComboBoxStyle.DropDownList;route.BackColor=field;route.ForeColor=ForeColor;
         route.Bounds=new Rectangle(29,310,322,34);route.MaxDropDownItems=12;route.IntegralHeight=false;route.DropDownHeight=300;
         var all=GroupWire.Courses();
@@ -120,10 +123,14 @@ sealed class GroupWindow : Form {
         caption=Caption("",27,352,325,22,10,fog);
         code=Input(29,377,322,32);code.CharacterCasing=CharacterCasing.Upper;
         join=ActionButton("",365,369,232,true);
-        hold.Text=Tr("Hold sammen når begge tråkker · assistert tur uten rekorder",
+        hold.Text=Tr("Hold sammen mens vi tråkker · assistert tur uten rekorder",
                      "Keep together while pedalling · assisted ride without records");
         hold.Bounds=new Rectangle(29,421,567,39);hold.CheckedChanged+=(s,e)=>{if(bridge!=null)bridge.Hold=hold.Checked;};
         Controls.Add(hold);
+        visibleRider.Text=Tr("Vis meg på nett · alle på serveren kan bli med når jeg er vert",
+                             "Show me online · anyone on this server can join rides I host");
+        visibleRider.Bounds=new Rectangle(29,458,568,37);
+        Controls.Add(visibleRider);
         status=Caption("",27,473,570,79,11,ForeColor);
 
         key=Caption("",26,280,323,46,22,lime);
@@ -134,6 +141,10 @@ sealed class GroupWindow : Form {
         roster=Input(29,353,568,4096);roster.ReadOnly=true;
         roster.Multiline=true;roster.Height=59;roster.ScrollBars=ScrollBars.Vertical;
         roster.BorderStyle=BorderStyle.None;roster.Font=new Font("Segoe UI",10);
+        AddHostPanel();
+        if(Screen.FromControl(this).WorkingArea.Height<Height){
+            AutoScroll=true;AutoScrollMinSize=ClientSize;Height=Screen.FromControl(this).WorkingArea.Height-8;
+        }
         SetMode(false);
         Shown+=(s,e)=>{if(Environment.GetEnvironmentVariable("BROSTEIN_GROUP_ACTION")=="join")code.Focus();ReadLauncher();};
         legacy.Click+=(s,e)=>SetMode(!old);
@@ -169,21 +180,25 @@ sealed class GroupWindow : Form {
         code.Clear();code.MaxLength=old?32:16;code.UseSystemPasswordChar=old;
         create.Visible=hold.Visible=!old;
         caption.Text=old?Tr("Romkode","Room code"):Tr("Har du en kode? Vi finner riktig rute.","Have a code? We’ll find the route.");
-        caption.Top=old?420:352;
-        code.Top=old?445:377;join.Top=old?437:369;
+        caption.Top=ServerSpace+(old?420:352);
+        code.Top=ServerSpace+(old?445:377);join.Top=ServerSpace+(old?437:369);
         join.Text=old?Tr("Bli med på turen","Join ride"):Tr("Bli med med kode","Join with code");
         key.Visible=expiry.Visible=copy.Visible=close.Visible=launch.Visible=roster.Visible=false;
-        status.Top=old?493:473;
+        status.Top=ServerSpace+(old?493:502);
+        status.Height=50;
+        visibleRider.Visible=findRides.Visible=!old;
+        if(old)visibleRider.Checked=false;
         if(old){
             create.Visible=true;
             create.Text=Tr("Lim inn invitasjon","Paste invitation");
             status.Text=Tr("Bruk bare en kjent vert. Dette er eldre rom med adresse og port.","Only use a trusted server. Legacy rooms use a host and port.");
         }else{
             create.Text=Tr("Opprett fellestur","Create group ride");
-            status.Text=Tr("Koden er gyldig i 30 minutter. Nedtellingen starter når alle har valgt utstyr og er klare i spillet.",
-                 "A private code lasts 30 minutes. The countdown starts once everyone has selected equipment and is ready in game.");
+            status.Text=Tr("Du kan bli med uten å vise navnet ditt i listen. Som vert kan du invitere med kode i 30 minutter.",
+                 "You can join without listing your name. Hosts can invite riders by code for 30 minutes.");
         }
         AcceptButton=old?join:create;
+        DrawHost();
     }
     void PasteLegacy(){
         try{
@@ -194,15 +209,18 @@ sealed class GroupWindow : Form {
             status.Text=Tr("Kontroller verten før du kobler til.","Check the server before connecting.");rider.Focus();
         }catch{status.Text=Tr("Ugyldig invitasjon.","Invalid invitation.");}
     }
-    async Task EnterRoom(bool make){
+    async Task EnterRoom(bool make,GroupWire.Listing picked=null){
+        if(entering || switching || active)return;
         if(old && make){PasteLegacy();return;}
         var invite=make?"":code.Text.Trim().Replace(" ","").Replace("-","").ToUpperInvariant();
-        if(!make && !Regex.IsMatch(invite,old?@"\A[A-Z0-9]{8,32}\z":@"\A[A-HJ-NP-Z2-9]{8}\z")){
+        if(picked!=null)invite="";
+        if(!make && picked==null && !Regex.IsMatch(invite,old?@"\A[A-Z0-9]{8,32}\z":@"\A[A-HJ-NP-Z2-9]{8}\z")){
             status.Text=Tr("Kontroller romkoden.","Check your room code.");code.Focus();return;
         }
         if(!GroupWire.ValidName(rider.Text.Trim())){
             status.Text=Tr("Bruk et navn på 1–18 bokstaver eller tall.","Use a name with 1–18 letters or digits.");rider.Focus();return;
         }
+        entering=true;
         foreach(Control c in Controls)if(!(c is Label))c.Enabled=false;
         status.Text=Tr("Kontrollerer rom og kartversjon …","Checking room and map version …");
         try{
@@ -214,14 +232,16 @@ sealed class GroupWindow : Form {
                 rider.Text.Trim(),Selected,cc==""?"-":cc,mass==""?0:double.Parse(mass,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture),
                 pins.Text.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()),Report,!old);
             var current=bridge;
+            current.VisibleRider=!old && visibleRider.Checked;
             if(old)await Task.Run(()=>current.Probe());
-            else await Task.Run(()=>current.Prepare());
+            else await Task.Run(()=>current.Prepare(picked));
             if(IsDisposed)return;
-            active=true;owner=make;
+            entering=false;active=true;owner=make;
             route.SelectedItem=route.Items.Cast<GroupWire.Course>().Single(x=>x.id==bridge.Route.id);
+            visibleRider.Visible=findRides.Visible=false;
             legacy.Visible=routeLabel.Visible=route.Visible=caption.Visible=hostLabel.Visible=portLabel.Visible=false;
             host.Visible=port.Visible=code.Visible=join.Visible=create.Visible=false;
-            status.Top=470;
+            status.Top=ServerSpace+470;
             rider.Enabled=country.Enabled=kg.Enabled=pins.Enabled=true;
             rider.ReadOnly=country.ReadOnly=kg.ReadOnly=pins.ReadOnly=true;
             launch.Visible=launch.Enabled=copy.Visible=copy.Enabled=roster.Visible=roster.Enabled=true;
@@ -238,17 +258,24 @@ sealed class GroupWindow : Form {
             bridge.Hold=!old && hold.Checked;
             bridge.Roster=Roster;
             bridge.Start();
-            if(make)SendInvitation(false);
-            else Play();
+            DrawHost();
+            if(make){
+                if(ownedHost==null)SendInvitation(false);
+                else close.Text=Tr("Lukk og stopp","Close and stop");
+            }else Play();
         }catch(Exception ex){
             if(bridge!=null)bridge.Dispose();bridge=null;
             if(IsDisposed)return;
+            entering=false;active=false;
             foreach(Control c in Controls)c.Enabled=true;
+            DrawHost();
             if(ex.Message=="limited")status.Text=Tr("For mange forsøk. Vent et minutt.","Too many attempts. Wait a minute.");
             else if(ex.Message=="expired")status.Text=Tr("Koden har utløpt. Be verten om en ny tur.","Code expired. Ask the host for a new ride.");
             else if(ex.Message=="version")status.Text=Tr("Kartversjonen passer ikke. Oppdater Brostein.","Map version mismatch. Update Brostein.");
+            else if(ex.Message=="invalid" && picked!=null)status.Text=Tr("Turen er ikke lenger tilgjengelig. Oppdater listen over ryttere.","This ride is no longer available. Refresh the rider list.");
             else if(ex.Message=="invalid")status.Text=Tr("Kontroller koden. Rommet kan ha blitt lukket.","Check the code. The room may have closed.");
             else if(ex is FormatException || ex is InvalidDataException)status.Text=Tr("Kontroller navn, land, vekt og kode.","Check name, country, weight and code.");
+            else if(!old && DefaultAddress && ownedHost==null)status.Text=Tr("Velg «Start server» hvis du er vert. Skal du bli med, sjekk at du bruker riktig server.","Choose Start server to host. If joining, check that you are using the right server.");
             else status.Text=Tr("Romtjenesten er utilgjengelig. Prøv igjen eller gå tilbake og sykle alene.",
                                 "Room service unavailable. Retry or go back and ride solo.");
         }

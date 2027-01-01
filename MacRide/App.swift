@@ -141,12 +141,60 @@ private struct SetupView: View {
         (!room.attached || room.route == selected) && !controls.shuttingDown
     }
 
-    private func enterRoom(_ host:String?) {
+    private func enterRoom(_ host:String?, pick:OnlineRide? = nil) {
         guard !busy, !loading, let app = installation else { return }
-        room.open(host,installation:app) { id in
+        room.open(host,installation:app,pick:pick) { id in
             country = ""
             search = ""
             selected = id
+        }
+    }
+    private func listedRide(_ ride:OnlineRide, app:Installation) -> some View {
+        let compatible = room.compatible(ride,installation:app)
+        let title = routes.first(where:{ $0.id == ride.route })?.title ?? ride.route
+        let names = ride.names.joined(separator:", ")
+        return HStack(spacing:12) {
+            VStack(alignment:.leading,spacing:4) {
+                Text(verbatim:title).font(.headline).lineLimit(1).help(title)
+                Text(verbatim:names).lineLimit(2).help(names)
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment:.trailing,spacing:4) {
+                Text("\(ride.online) på nett").monospacedDigit()
+                if let started = ride.started {
+                    Text(started ? "På tur" : "Venter").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if compatible {
+                Button("Bli med") { enterRoom(nil,pick:ride) }
+                    .accessibilityLabel("Bli med på \(title) med \(names)")
+            } else {
+                Text("Oppdater kartet").font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(10).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
+    }
+    @ViewBuilder private var rideDirectory:some View {
+        HStack {
+            Toggle("Vis meg på nett",isOn:$room.visible).toggleStyle(.checkbox)
+            Spacer()
+            if room.rides != nil {
+                Button("Skjul liste") { room.hideRides() }
+                Button("Oppdater") { room.browse() }
+            } else {
+                Button { room.browse() } label: { Label("Finn turer",systemImage:"person.3") }
+            }
+        }
+        Text("Med «Vis meg på nett» vises navnet ditt i listen. Som vert lar du da alle med tilgang til den private serveren bli med uten kode.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        if let rides = room.rides, !rides.isEmpty, let app = installation {
+            Text("På nett").font(.headline).foregroundStyle(mint)
+            ScrollView {
+                LazyVStack(spacing:6) {
+                    ForEach(rides) { ride in listedRide(ride,app:app) }
+                }
+            }.frame(height:CGFloat(min(3,rides.count))*80)
+            Text("Antallet inkluderer ryttere som har skjult navnet sitt.").font(.caption).foregroundStyle(.secondary)
         }
     }
     private var together:some View {
@@ -166,6 +214,7 @@ private struct SetupView: View {
             }
             if !room.attached {
                 TextField("Visningsnavn i rommet",text:$room.nickname).frame(maxWidth:230)
+                rideDirectory
                 HStack {
                     Button("Opprett fellestur") { enterRoom(selected) }
                     TextField("Bli med med kode",text:$room.invitation)
@@ -241,7 +290,9 @@ private struct SetupView: View {
     }
     private func launch() {
         guard ready, let install = installation, let chosen = route else { return }
-#if !BROSTEIN_PACKAGED
+#if BROSTEIN_PACKAGED
+        room.hideRides()
+#else
         let runner = RideRuntime(project:install.project,engine:URL(fileURLWithPath:engine))
 #endif
         let title = chosen.title

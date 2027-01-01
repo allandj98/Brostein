@@ -1,7 +1,7 @@
 // Private, volatile 0.5.1 rooms. No service account, public registration or persistent data.
 import net from 'node:net';
 import tls from 'node:tls';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -13,6 +13,7 @@ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const invitation=()=>Array.from({length:8},()=>alphabet[randomInt(alphabet.length)]).join('');
 const validToken=t=>typeof t==='string' && /^[a-f0-9]{48}$/.test(t);
 const validCode=c=>typeof c==='string' && /^[A-HJ-NP-Z2-9]{8}$/.test(c);
+const validHandle=h=>typeof h==='string' && /^[a-f0-9]{24}$/.test(h);
 const compatible=r=>validRoute(r.route) && r.version===courses[r.route].version;
 const minute=60_000;
 
@@ -21,10 +22,34 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCred
   if(!validHost(host) || !Number.isInteger(port) || port<0 || port>65535 ||
      !Number.isInteger(countdown) || countdown<0 || countdown>60 ||
      !Number.isSafeInteger(inviteMs) || inviteMs<=0)throw Error('Invalid room configuration.');
-  const rooms=new Map(),roads=new Map(),limits=new Map(),sockets=new Set();
+  const rooms=new Map(),listed=new Map(),roads=new Map(),limits=new Map(),sockets=new Set();
+  // A room and each displayed rider opt in separately. A handle is server-local
+  // and can only be picked while the current host is connected and visible.
+  function discoverable(entry,time){
+    const owner=entry?.owner;
+    return owner?.visible && owner.connected && entry.room.current(owner) && time<entry.info.expires;
+  }
+  function browse(time){
+    const rides=[];
+    for(const [handle,entry] of listed){
+      if(!discoverable(entry,time))continue;
+      const {route,version}=entry.info;
+      const names=[entry.owner.name];
+      let online=0;
+      for(const member of entry.sockets.values()){
+        // An old socket can linger during a reconnect or after an explicit leave.
+        if(!member.connected || !entry.room.current(member))continue;
+        online++;
+        if(member!==entry.owner && member.visible && names.length<10)names.push(member.name);
+      }
+      rides.push({route,version,handle,online,names,started:entry.room.started});
+    }
+    return {rides:rides.reverse()}; // Insertion order, newest room first even within one tick.
+  }
   function closeRoom(entry) {
     rooms.delete(entry.info.code);
-    for(const socket of entry.sockets)socket.destroy();
+    if(entry.handle)listed.delete(entry.handle);
+    for(const socket of entry.sockets.keys())socket.destroy();
   }
   function expire(time) {
     for(const entry of rooms.values()){
@@ -59,7 +84,7 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCred
         const reject=(error='invalid')=>{bucket.fail++;end({error});};
         if(r.op==='create'){
           if(bucket.fail>=8 || ++bucket.create>6 || rooms.size>=64)return end({error:'limited'});
-          if(!validToken(r.token))return reject();
+          if(!validToken(r.token) || (r.listed!==undefined && typeof r.listed!=='boolean'))return reject();
           if(!compatible(r))return reject('version');
           const {route,version}=r;
           let code;
@@ -69,24 +94,38 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCred
           if(!roads.has(area))roads.set(area,new Roads(route,data));
           const info={route,version,code,expires:time+inviteMs};
           const room=new Room(route,code,{wait:2,countdown,roads:roads.get(area),hostKey:r.token,rejoinMs:10*minute});
-          rooms.set(code,{info,room,created:time,activity:time,sockets:new Set()});
+          const item={info,room,created:time,activity:time,sockets:new Map()};
+          if(r.listed===true){
+            do{item.handle=randomBytes(12).toString('hex');}while(listed.has(item.handle));
+            listed.set(item.handle,item);
+          }
+          rooms.set(code,item);
           return end(info);
         }
-        entry=validCode(r.code)?rooms.get(r.code):undefined;
+        const discovery=r.op==='browse' || r.op==='pick';
+        entry=!discovery && validCode(r.code)?rooms.get(r.code):undefined;
         const known=!!entry && validToken(r.token) && (entry.room.hostKey===r.token || entry.room.known(r.token));
         // A burst of bad guesses must not evict an existing ride behind the same NAT.
         if(!known && (bucket.fail>=8 || ++bucket.lookups>240))return end({error:'limited'});
+        if(r.op==='browse')return end(browse(time));
+        if(r.op==='pick'){
+          const selected=validHandle(r.handle)?listed.get(r.handle):undefined;
+          return discoverable(selected,time)?end(selected.info):reject();
+        }
         if(!entry)return reject();
         if(r.op==='close' && entry.room.hostKey===r.token){
           closeRoom(entry);return end({closed:true});
         }
         if(time>=entry.info.expires && !(known && r.op==='join'))return reject('expired');
         if(r.op==='resolve')return end(entry.info);
-        if(r.op!=='join' || !validToken(r.token))return reject();
+        if(r.op!=='join' || !validToken(r.token) ||
+           (r.visible!==undefined && typeof r.visible!=='boolean'))return reject();
         if(!compatible(r) || (r.route!==entry.info.route && r.shared!==true))return reject('version');
         rider=entry.room.join({...r,extended:true},time);
         if(!rider)return reject();
-        entry.sockets.add(socket);
+        rider.visible=r.visible===true;
+        if(rider.key===entry.room.hostKey)entry.owner=rider;
+        entry.sockets.set(socket,rider);
         entry.activity=time;
         return send(socket,{joined:rider.id});
       }
