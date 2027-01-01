@@ -2,9 +2,9 @@
 
 ## Mac
 
-**Apple Silicon og macOS 14 eller nyere.** Testversjonen er lokalt signert og ikke notarisert av Apple. Gatekeeper avviste appen i vår kontroll og kan blokkere den på din Mac. Behold sikkerhetsinnstillingene.
+**Apple Silicon og macOS 14 eller nyere.** Testversjonen er signert med Developer ID og notarisert av Apple.
 
-1. Last ned [Brostein-Mac-f4ab80b.dmg](https://github.com/allandj98/Brostein/releases/download/mac-pilot-f4ab80b/Brostein-Mac-f4ab80b.dmg) (811 MB).
+1. Last ned [Brostein-Mac-f4ab80b-notarized.dmg](https://github.com/allandj98/Brostein/releases/download/mac-pilot-f4ab80b-notarized/Brostein-Mac-f4ab80b-notarized.dmg) (811 MB).
 2. Dra Brostein til Programmer og åpne appen derfra. Spillmotoren følger med.
 3. Logg inn med e-postkode eller fortsett som gjest. Velg en av 50 hovedruter eller 17 varianter i Norge, Belgia, Spania og Frankrike.
 
@@ -22,4 +22,4 @@ På 0.4.0 til 0.4.2 henter den portable launcheren valgt rute og strømmer detal
 
 Launcherne ser etter publiserte rutedata ved oppstart. En kodeendring på GitHub kan kreve en ny spillpakke eller launcher. Mac og Windows deler data for de 19 opprinnelige rutene. Private vegetasjonsmodeller fra utviklingsmaskinen følger ikke med Mac-prosjektet. Omgivelsene kan derfor se annerledes ut.
 
-[Kontrollsummer for Mac](https://github.com/allandj98/Brostein/releases/download/mac-pilot-f4ab80b/Brostein-Mac-f4ab80b.sha256) · [Kontrollsummer for Windows](https://github.com/allandj98/Brostein/releases/download/windows-stream-beta-4/SHA256SUMS.txt)
+[Kontrollsummer for Mac](https://github.com/allandj98/Brostein/releases/download/mac-pilot-f4ab80b-notarized/Brostein-Mac-f4ab80b-notarized.sha256) · [Kontrollsummer for Windows](https://github.com/allandj98/Brostein/releases/download/windows-stream-beta-4/SHA256SUMS.txt)
