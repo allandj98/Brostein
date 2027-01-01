@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
 [assembly: AssemblyProduct("Brostein")]
 [assembly: AssemblyTitle("Brostein")]
 static class Program {
@@ -31,6 +31,8 @@ static class Program {
     internal static bool Preview {get{return qa && Arg("-RenderOffscreen")!="" && Arg("--gate-test")!="";}}
     internal static int Play(Store s,string id,bool stream,bool pin,bool quick,Action<int> started,string ticket=null,string mode=null,bool fromList=false,int groupPort=0,string groupCourse=null){
         var cat=s.Prepare(id,stream,pin);
+        if(groupPort!=0 && !Window.SameStations(s.bundled,cat,id,groupCourse))
+            throw new InvalidDataException(s.prefs.english?"Map changed. Update Brostein before joining this ride.":"Kartet er endret. Oppdater Brostein før du blir med.");
         string exe=Path.Combine(s.slot,@"Worlds\DRIV-Beta\DrivOslo\Binaries\Win64\DrivOslo-Win64-Shipping.exe");
         string flags="/Engine/Maps/Entry -DrivHub -SaveToUserDir -d3d11 -preferAMD -gpupreference=1 -windowed -NoScreenMessages -NoSplash -NoAnalytics -NoP4 -NoAssetRegistryCacheRead";
         bool test=Arg("-RenderOffscreen")!="";

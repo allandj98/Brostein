@@ -8,7 +8,7 @@ using System.Windows.Forms;
 sealed partial class Window {
     bool hasIdentity;
     string L(string no,string en){return s.prefs.english?en:no;}
-    string ReleaseVersion { get {return Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.0.0";} }
+    string ReleaseVersion { get {return Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.0";} }
     void ChangeLanguage(){
         s.prefs.english=!s.prefs.english;
         try{s.Save();}catch(Exception){msg=L("Kunne ikke lagre språk.","Could not save language.");}
@@ -36,7 +36,7 @@ sealed partial class Window {
         var start=new Rectangle(72,329,306,66);
         if(!busy)actions.Add(Tuple.Create(start,(Action)(()=>Play(s.DefaultStream(id)))));
         Pill(start,busy?line:start.Contains(cursor)?Color.White:positive,start.Height);
-        TextAt(busy?L("Gjør klar …","Preparing …"):"Start Brostein",95,328,217,66,24,busy?fog:ink,true);
+        TextAt(busy?L("Gjør klar …","Preparing …"):L("Sykle alene","Ride solo"),95,328,217,66,24,busy?fog:ink,true);
         if(!busy)using(var pen=new Pen(ink,2.6f)){
             pen.LineJoin=LineJoin.Round;pen.StartCap=pen.EndCap=LineCap.Round;
             g.DrawLine(pen,321,362,349,362);
@@ -50,7 +50,12 @@ sealed partial class Window {
         TextAt(selected?L("Velg gjest","Use guest"):hasIdentity?L("Velg ","Use ")+profile:L("Logg inn / opprett profil","Log in / create profile"),72,405,306,46,17,
             login.Contains(cursor)?paper:fog,true,1);
         Button(L("Ruter","Routes"),72,465,144,46,()=>Page(1),2,16);
-        if(File.Exists(GroupHelper))Button(L("Fellestur","Group ride"),225,465,153,46,GroupRide,2,16);
+        if(File.Exists(GroupHelper)){
+            Button(L("Fellestur","Group ride"),225,465,153,46,GroupRide,2,16);
+            Button(L("Bli med med kode","Join with code"),393,465,209,46,()=>GroupRide(true,null),2,16);
+        }
+        Button(L("Venner","Friends"),516,27,111,42,Friends51,0);
+        Button(L("Rapporter feil","Report issue"),342,27,164,42,Issue51,0);
         Button(L("Nytt","News"),637,27,98,42,()=>Page(2),0);
         Button(L("Konto og synk","Account & sync"),744,27,175,42,Account,0);
         Button(L("EN","NO"),928,27,89,42,ChangeLanguage,0);

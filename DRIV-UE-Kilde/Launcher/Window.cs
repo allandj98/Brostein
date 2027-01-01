@@ -116,7 +116,7 @@ sealed partial class Window:Form {
             loading=false;
     }
     void Play(bool stream){
-        if(busy || (page==1 && !VisibleRoutes().Any(r=>r.id==id)))return;
+        if(busy || (groupPort==0 && page==1 && !VisibleRoutes().Any(r=>r.id==id)))return;
         string mode=guestOnce||!DrivCloud.HasProfile?"guest":"profile";
         bool fromList=page==1;
         StartMovie();
@@ -223,7 +223,7 @@ sealed partial class Window:Form {
         TextAt(L("Nytt i Brostein","What’s new")+"   /   "+ReleaseVersion,32,90,900,58,32,paper,true);
         string[] rows={
             L("Siste oppdatering","Latest update"), Environment.GetEnvironmentVariable("BROSTEIN_RELEASE_NOTES")??L("Velg Ruter for å lagre et område eller reparere en rute.","Choose Routes to save an area or repair a route."),
-            L("Fellestur","Group rides"),L("Åpne Fellestur fra startsiden for å sykle i et privat rom.","Choose Group ride on the home screen to ride in a private room."),
+            L("Fellestur","Group rides"),L("Velg Ruter og Opprett fellestur. Del koden med en venn. Krever en aktiv romtjeneste.","Open Routes, create a group ride and share the code. Requires an active room service."),
             L("Kart og lys","Map and lights"),L("Tab viser kartet. Shift + Tab endrer målestokk. L slår lykten av og på.","Tab shows the map. Shift + Tab changes scale. L toggles the headlight."),
             L("Ruter","Routes"),L("Lagre favorittrutene lokalt. Du kan styre lagringsplassen i Innstillinger.","Save routes for offline use. Manage storage in Settings."),
             L("Trening","Training"),L("Velg ERG eller naturlig motstand og juster bakkefølelsen før du starter.","Choose ERG or natural resistance and adjust climbing feel before the ride.")};
@@ -246,7 +246,8 @@ sealed partial class Window:Form {
         Button(L("Ruter","Routes"),299,15,95,45,()=>Page(1),page==1?2:3);
         Button(L("Nytt","News"),398,15,87,45,()=>Page(2),page==2?2:3);
         Button(L("Innstillinger","Settings"),497,15,136,45,Settings,3);
-        TextAt(sync,647,19,255,39,13,positive,false,2);
+        if(page==1 && File.Exists(GroupHelper))Button(L("Opprett fellestur","Create group ride"),656,15,242,45,GroupRide,2,16);
+        else TextAt(sync,647,19,255,39,13,positive,false,2);
         Button((profile==""?L("Konto","Account"):(profile=="Gjest"?L("Gjest","Guest"):profile)+L("  /  Konto","  /  Account"))+"  ›",918,15,170,45,()=>{DrivCloud.Open(this);Run(DrivCloud.Sync,"");},0);
         Rect(32,73,1056,1,line);
         if(page==1)Library();else News();
