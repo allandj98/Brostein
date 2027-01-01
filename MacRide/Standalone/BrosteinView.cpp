@@ -45,13 +45,13 @@ namespace BrosteinView
     // A slot is consumed once, and stale data cannot open the start gate.
     void SendRide(const FString& Sample)
     {
-        const FTCHARToUTF8 Bytes(*Sample);
-        if(Bytes.Length()<1 || Bytes.Length()>256) return;
+        const FTCHARToUTF8 SampleBytes(*Sample);
+        if(SampleBytes.Length()<1 || SampleBytes.Length()>256) return;
         Access Guard;
         if(!Guard.Held) return;
-        Memory[16]=uint32(Bytes.Length());
+        Memory[16]=uint32(SampleBytes.Length());
         Memory[18]=Stamp();
-        FMemory::Memcpy(Memory+32,Bytes.Get(),Bytes.Length());
+        FMemory::Memcpy(Memory+32,SampleBytes.Get(),SampleBytes.Length());
     }
 
     bool ReadRide(FString& Snapshot)
