@@ -11,7 +11,7 @@ using System.Collections.Generic;
 sealed class FakeClaimHandler : HttpMessageHandler {
     static readonly HashSet<string> seen=new HashSet<string>();
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancel){
-        if(request.Method!=HttpMethod.Post || request.RequestUri.AbsoluteUri!="https://driv-allan.lovable.app/api/driv/claim" ||
+        if(request.Method!=HttpMethod.Post || request.RequestUri.AbsoluteUri!="https://brostein.lovable.app/api/driv/claim" ||
            request.Headers.Authorization!=null || request.Content.Headers.ContentType.MediaType!="application/json")
             throw new InvalidOperationException();
         var json=new JavaScriptSerializer();

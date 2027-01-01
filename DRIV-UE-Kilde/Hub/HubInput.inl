@@ -146,7 +146,7 @@ void SDrivLobby::Act(FString Id){
     }
     if(K==TEXT("quit")){Modal=TEXT("exit");return;}
     if(K==TEXT("website")){
-        FPlatformProcess::LaunchURL(TEXT("https://driv-allan.lovable.app/konto"),nullptr,nullptr);return;
+        FPlatformProcess::LaunchURL(TEXT("https://brostein.lovable.app/konto"),nullptr,nullptr);return;
     }
     if(HasLocal() && !Authorizing && Modal.IsEmpty()){
         if(K==TEXT("switchLogin")){

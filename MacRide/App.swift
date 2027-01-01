@@ -435,9 +435,10 @@ private struct SetupView: View {
         VStack(alignment:.leading,spacing:14) {
 #if BROSTEIN_PACKAGED
             HStack {
-                Text("BROSTEIN").font(.largeTitle.bold().italic())
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:44,height:44).accessibilityHidden(true)
+                Text("Brostein").font(.largeTitle.bold())
                 Spacer()
-                Text("0.5.1").font(.caption.monospaced()).foregroundStyle(mint)
+                Text(BrosteinAbout.version).font(.caption.monospaced()).foregroundStyle(mint)
             }
             Picker("Land", selection:$country) {
                 Text("Alle land").tag("")
@@ -997,9 +998,37 @@ private struct RideDisplay: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {}
 }
 
+private struct BrosteinAbout: View {
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.5.1"
+    }
+    private var release: String {
+        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String
+        return "Versjon " + Self.version + (build.map { " (" + $0 + ")" } ?? "")
+    }
+    var body: some View {
+        VStack(spacing:0) {
+            Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:116,height:116)
+                .accessibilityHidden(true)
+            Text("Brostein").font(.system(size:34,weight:.heavy))
+            Text(release).font(.callout.monospacedDigit()).opacity(0.72).padding(.top,4)
+            Text("Et sykkelspill fra Oslo. Utforsk ekte ruter hjemmefra, alene eller sammen med andre.")
+                .font(.system(size:15)).lineSpacing(3).frame(width:300).fixedSize(horizontal:false,vertical:true).padding(.vertical,24)
+            Text("Allan DJ  ·  Oslo  ·  2027").font(.callout.weight(.medium)).opacity(0.8)
+        }
+        .multilineTextAlignment(.center).padding(.top,24).padding(.bottom,36).frame(width:400)
+        .foregroundStyle(Color(red:238/255,green:237/255,blue:231/255))
+        .background(Color(red:41/255,green:42/255,blue:41/255).ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
 private struct CreditCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     var body: some Commands {
+        CommandGroup(replacing:.appInfo) {
+            Button("Om Brostein") { openWindow(id:"about") }
+        }
         CommandGroup(after:.help) {
             Button("Kartkilder og kreditering") { openWindow(id:"credits") }
         }
@@ -1030,6 +1059,9 @@ private struct DrivMacApp: App {
         .commands { CreditCommands() }
 #endif
 #if BROSTEIN_PACKAGED
+        Window("Om Brostein",id:"about") {
+            BrosteinAbout()
+        }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize).defaultPosition(.center)
         Window("Kartkilder og kreditering",id:"credits") {
             ScrollView {
                 if let url = Bundle.main.url(forResource:"Kartkilder",withExtension:"txt"),

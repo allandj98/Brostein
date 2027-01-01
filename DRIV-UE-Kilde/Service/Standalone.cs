@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 // grants access to the website, and no journal data is sent.
 partial class Driv {
     // Endpoint generated from settings/site.json by scripts/site-urls.mjs.
-    const string ClaimUrl="https://driv-allan.lovable.app/api/driv/claim";
+    const string ClaimUrl="https://brostein.lovable.app/api/driv/claim";
     // Fixed storage identifier shared with DrivCloud.cs, independent of DNS.
     const string ProfileScope="DRIV/Windows/v1/https://driv-allan.lovable.app/api/driv/claim";
     static readonly byte[] Purpose=Encoding.UTF8.GetBytes(ProfileScope);
