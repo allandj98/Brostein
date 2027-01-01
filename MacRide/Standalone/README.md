@@ -12,6 +12,8 @@ N styrer dronebilder på støttede Oslo-ruter. F4 viser rullehjelp der den finne
 
 M slår all spilllyd av eller på. F8 eller ⌥M styrer bare musikken.
 Bruk fn sammen med funksjonstasten hvis macOS tar den til mediekontroll.
+Mens musikken spiller, dempes blant annet dekk, vind og omgivelseslyd.
+Treningssignalene beholder lydnivået. Slå av musikken for å få tilbake vanlig spilllyd.
 Musikken følger med i appen og trenger ingen nettforbindelse.
 
 ## Historisk pilot med 19 ruter

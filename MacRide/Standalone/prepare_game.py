@@ -50,7 +50,11 @@ source = hub.read_text()
 audio = '#include "HubAudio.inl"'
 if source.count(audio) != 1:
     raise ValueError("Missing shared audio implementation")
+source = source.replace('#include "DrivHub.h"', '#include "DrivHub.h"\n#include "RideAudio.h"', 1)
 source = source.replace(audio, audio + """
+bool MacTrackPlaying(){
+    return MusicOn && !MasterOff && IsValid(TrackVoice.Get()) && TrackVoice->IsPlaying();
+}
 void MacRideAudio(){
     static bool Started=false;
     if(!Started){
@@ -99,6 +103,14 @@ for prefix in ("", "Kong"):
             Session.File=FString(UTF8_TO_TCHAR(Root)) / TEXT("ride");
     }""")
     mode.write_text(code)
+    sound = folder / (prefix + "DrivSound.cpp")
+    mixer = sound.read_text()
+    volumes = "for(int32 J=0;J<9;++J)C.Bus[J]=FU3Mix::Unit(Settings.Volume[J]);"
+    if mixer.count(volumes) != 1:
+        raise ValueError(f"Review Mac ride audio levels in {sound.name}")
+    mixer = mixer.replace(volumes, volumes + "\n    RideAudio::Balance(C.Bus,DrivHub::MacTrackPlaying());")
+    sound.write_text(mixer.replace('#include "U3Mix.h"', '#include "U3Mix.h"\n#include "RideAudio.h"', 1))
+
     ride = folder / (prefix + "DrivRide.cpp")
     original = ride.read_text()
     gate = "Escape && Action!=EDock::Cancel && Session.IsOpen()"
@@ -108,7 +120,7 @@ for prefix in ("", "Kong"):
 
 # Render to the existing Swift window. Ordinary test launches without the
 # private surface continue to use native Unreal input and rendering.
-for name in ("BrosteinView.cpp", "BrosteinView.h"):
+for name in ("BrosteinView.cpp", "BrosteinView.h", "RideAudio.h"):
     shutil.copyfile(here / name, bridge.parent / name)
 rules = bridge.parent / "DrivOslo.Build.cs"
 rules.write_text(rules.read_text().replace('"ApplicationCore"', '"ApplicationCore","RHI","RenderCore"'))
