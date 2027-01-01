@@ -267,6 +267,7 @@ final class RideSurface: NSView {
                                           y:(p.y-r.minY)*CGFloat(Self.height)/r.height) : CGPoint(x:-1,y:-1)
     }
     override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
         mouseMoved(with:event)
         if pointer.x >= 0 { queued.append(("LeftMouseButton",pointer)) }
     }
@@ -274,7 +275,7 @@ final class RideSurface: NSView {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
         if let shift, event.keyCode == 125 || event.keyCode == 126 {
-            shift(event.keyCode == 126 ? 1 : -1)
+            if !event.isARepeat { shift(event.keyCode == 126 ? 1 : -1) }
             return
         }
         let keys: [UInt16:String] = [48:"Tab",49:"SpaceBar",53:"Escape",123:"Left",124:"Right",125:"Down",126:"Up",

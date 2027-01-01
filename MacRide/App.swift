@@ -241,6 +241,15 @@ private struct SetupView: View {
         .sheet(isPresented:$roomSettings) { RoomSettings(room:room) }
     }
 
+    private func powerField(_ label:String, _ value:Int?, _ color:Color) -> some View {
+        VStack(alignment:.leading,spacing:1) {
+            Text(label).font(.caption2.bold()).foregroundStyle(.secondary)
+            Text(value.map(String.init) ?? "–")
+                .font(.system(size:25,weight:.bold,design:.rounded).monospacedDigit())
+                .foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.75)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+
     private var inRideTools:some View {
         VStack(alignment:.leading,spacing:6) {
             if room.attached {
@@ -248,7 +257,19 @@ private struct SetupView: View {
                 Toggle("Hold sammen",isOn:$room.hold)
                 if room.assisted { Text("Assistert distanse").foregroundStyle(mint) }
             }
-            if !manual { ResistanceControls(controller:controls,ride:true) }
+            if !manual {
+                HStack(spacing:12) {
+                    powerField("WATT",trainer.active ? trainer.watts : nil,mint)
+                    powerField("NP · W",controls.normalized,.yellow)
+                    switch controls.mode {
+                    case .road: powerField("GIR",controls.gear,.white)
+                    case .erg: powerField("ERG · MÅL W",controls.target,.white)
+                    case .read: powerField("SNITT · W",controls.average,.white)
+                    }
+                }
+                Divider()
+                ResistanceControls(controller:controls,ride:true)
+            }
         }.font(.caption).padding(9)
             .background(.black.opacity(0.58),in:RoundedRectangle(cornerRadius:12))
     }
@@ -310,6 +331,7 @@ private struct SetupView: View {
             ride = manual ? nil : try SensorSession(name:title,diary:diary)
 #if BROSTEIN_PACKAGED
             controls.stopScan()
+            controls.resetPower()
             ride?.onEngine = controls.update
             game.backup = false
             if backup, account.sandboxEnabled, let ride, let diary = ride.diary {

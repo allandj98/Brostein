@@ -7,9 +7,50 @@ import Foundation
         endpoints()
         try Trainer.check()
         force()
+        powerAndClick()
         try recovery(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
+    }
+    static func powerAndClick() {
+        let controls = RideControls()
+        var click = RidePaddles()
+        let plus = Data([0x37,8,0,16,1]), minus = Data([0x37,8,1,16,0])
+        let idle = Data([0x37,8,1,16,1])
+        controls.shift(click.shift(plus))
+        precondition(controls.gear == 12 && controls.target == 180)
+        controls.mode = .road
+        precondition(click.shift(idle) == 0)
+        controls.shift(click.shift(plus))
+        controls.shift(click.shift(plus))
+        precondition(controls.gear == 13)
+        for invalid in [[0x37,8,0],[0x37,8,1,16,2],[0x37,8,0,8,1,16,1],[0x37,8,0,16,0]] {
+            precondition(click.shift(Data(invalid.map(UInt8.init))) == 0)
+        }
+        precondition(click.shift(idle) == 0)
+        controls.shift(click.shift(minus))
+        precondition(controls.gear == 12)
+        controls.mode = .erg
+        controls.shift(click.shift(plus))
+        precondition(controls.target == 185 && controls.gear == 12)
+
+        func send(_ quarter:Int, _ joules:Int) {
+            let row = "\(Double(quarter)/4),0,200,80,0,0,0,0,5000,1800000000000,1,0,85000,\(joules*1000)"
+            controls.update(EngineState(row)!,active:true)
+        }
+        for i in 0..<120 { send(i,i*50) }
+        precondition(controls.normalized == nil && controls.average == 200)
+        send(120,6000)
+        send(120,6000)
+        precondition(controls.normalized == 200)
+        controls.update(nil,active:false)
+        for i in 0..<120 { send(i+120,6000+i*100) }
+        precondition(controls.normalized == 200)
+        send(240,18000)
+        precondition(controls.normalized == 341 && controls.average == 300)
+        controls.resetPower()
+        precondition(controls.normalized == nil && controls.average == nil)
+        print("PASS Click v1, read-only, gear, ERG, active windows, interrupted NP and new ride")
     }
     static func endpoints() {
         let suite = "BrosteinTest." + UUID().uuidString
