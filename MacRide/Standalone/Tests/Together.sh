@@ -10,6 +10,7 @@ python3 -m unittest discover -s MacRide/Standalone/Tests
 mkdir "$work/tmp"
 export TMPDIR="$work/tmp"
 bash -n MacRide/Standalone/CheckMac.command
+bash MacRide/Standalone/Tests/AccountPreview.sh
 xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library -typecheck \
     Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Game,Library,Smoke}.swift
 xcrun clang++ -std=c++20 -Wall -Wextra -Werror MacRide/Bridge/check.cpp -o "$work/bridge"

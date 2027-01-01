@@ -9,6 +9,14 @@ bash Standalone/DMG/package.sh --check-tools
 if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
     export BROSTEIN_FLANDERS=1 BROSTEIN_FRANCE=1
 fi
+accountFlags=(-D BROSTEIN_PACKAGED)
+if [[ "${BROSTEIN_ACCOUNT_PREVIEW:-}" == 1 ]]; then
+    if [[ -z "${BROSTEIN_TEST_ACCOUNT:-}" || -n "${BROSTEIN_WEBSITE_CLIENT:-}" || "${BROSTEIN_PERSONAL_STRAVA:-}" == 1 ]]; then
+        echo "Account preview requires an isolated test backend without website or Strava configuration." >&2
+        exit 2
+    fi
+    accountFlags+=(-D BROSTEIN_ACCOUNT_PREVIEW Standalone/RememberedLogin.swift)
+fi
 game=$1
 out=$2
 content="$game/Contents/UE/DrivOslo/Content"
@@ -63,7 +71,7 @@ plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, 
 plutil -replace NSBluetoothPeripheralUsageDescription -string "Brostein bruker valgte sensorer, girknapper og eventuell rullestyring." "$plist"
 plutil -replace LSMinimumSystemVersion -string 14.0 "$plist"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx14.0 \
-    -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift Standalone/Together.swift Standalone/Controls.swift Standalone/Strava.swift \
+    "${accountFlags[@]}" App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift Standalone/Together.swift Standalone/Controls.swift Standalone/Strava.swift \
     -o "$app/Contents/MacOS/Brostein"
 if [[ "${BROSTEIN_FRANCE:-}" == 1 ]]; then
     python3 ../Ruter/pakk.py "$out/feed" --sequence 8 --network49
