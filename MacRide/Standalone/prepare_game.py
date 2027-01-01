@@ -121,6 +121,12 @@ for prefix in ("", "Kong"):
             source = source.replace('#pragma once', '#pragma once\n#include "BrosteinView.h"')
             source = source.replace("if (Button==EButton::Display)", "if (Button==EButton::Display && !BrosteinView::Fullscreen())")
         if part == "Ride.cpp":
+            # Swift sends the chord in a single frame. The offscreen helper
+            # never receives the physical Shift key through its controller.
+            zoom = 'TestKey==TEXT("Shift+Tab")'
+            if source.count(zoom) != 1:
+                raise ValueError("Review overview map shortcut")
+            source = source.replace(zoom, '(' + zoom + ' || BrosteinView::Pressed(PC,FKey(FName(TEXT("Shift+Tab")))))')
             source = source.replace("Super::Tick(DeltaTime);", "Super::Tick(DeltaTime);\n    BrosteinView::Tick();")
         if part == "PausePanel.inl":
             source = source.replace("Bike->Session.bAssisted ? Bike->Distance : Bike->Session.MetresEarned", "Bike->Distance")

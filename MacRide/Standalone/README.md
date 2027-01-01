@@ -6,7 +6,8 @@ Den eldre piloten og prosjektarkivet nedenfor kan ikke brukes til å bygge den n
 ## Tastatur under turen
 
 Åpne **Tur** i menylinjen for å se handlingene. Bruk mellomrom for start og pause,
-Esc for pausemenyen, Tab for kart, C for kamera og H for å skjule eller vise HUD.
+Esc for pausemenyen, Tab for å vise eller skjule kartet og ⇧Tab for å veksle
+mellom oversiktskart og minikart. C bytter kamera, L styrer sykkellykta og H viser eller skjuler HUD.
 N styrer dronebilder på støttede Oslo-ruter. F4 viser rullehjelp der den finnes.
 
 M slår all spilllyd av eller på. F8 eller ⌥M styrer bare musikken.
