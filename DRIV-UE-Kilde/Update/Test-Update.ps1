@@ -90,8 +90,14 @@ foreach($channel in 'development','beta'){
     & "$PSScriptRoot\New-Release.ps1" -Source $assets -Output $feed -PrivateKey $key -Version 0.5.0.0 -Channel $channel -Notes 'Verified base'
     & "$PSScriptRoot\Build.ps1" -Output $root -PublicKey "$work\qa.pub" -Version 0.5.0.0 -Channel $channel -BaseManifest "$feed\$channel.json"
     function Assert-BrosteinBase([int]$Expected) {
-        $p=Start-Process -FilePath "$root\DRIV-Unreal.exe" -ArgumentList '--check' -WindowStyle Hidden -PassThru
-        if(!$p.WaitForExit(30000) -or $p.ExitCode -ne $Expected){throw "Unexpected base check for $channel, expected $Expected"}
+        foreach($entry in 'DRIV-Unreal.exe','Brostein.exe','Start-DRIV.cmd','Start-Brostein.cmd'){
+            if($entry.EndsWith('.cmd')){
+                $p=Start-Process -FilePath $env:ComSpec -WorkingDirectory $root -ArgumentList "/d /c $entry --check" -WindowStyle Hidden -PassThru
+            }else{
+                $p=Start-Process -FilePath "$root\$entry" -ArgumentList '--check' -WindowStyle Hidden -PassThru
+            }
+            if(!$p.WaitForExit(30000) -or $p.ExitCode -ne $Expected){throw "Unexpected $entry check for $channel, expected $Expected"}
+        }
     }
     Assert-BrosteinBase 0
     $good=[IO.File]::ReadAllBytes("$assets\message.txt")

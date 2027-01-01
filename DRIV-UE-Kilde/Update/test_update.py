@@ -14,6 +14,8 @@ assert root.name.startswith("test-") and (root / "qa.pub").is_file()
 install = root / "Empty folder"
 app = install / "App"
 exe = app / "DRIV-Unreal.exe"
+branded = app / "Brostein.exe"
+wrapper = app / "Start-Brostein.cmd"
 setup = root / "Setup/Brostein-Setup.exe"
 store = app / "DRIV-Spill"
 slot = store / "U4"
@@ -79,6 +81,7 @@ def boot(version, contains, *args):
 
 install.mkdir()
 run(setup, "--silent", "--dir", str(install))
+assert branded.read_bytes() == exe.read_bytes() and wrapper.is_file()
 run(exe, "--check")
 assert boot("0.4.0.0", "Lokal") == slot
 server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -106,6 +109,7 @@ new = boot("0.4.1.0", "reparert", "--repair")
 print("PASS recovery after interrupted launcher switch", flush=True)
 (new / "message.txt").write_bytes(b"broken")
 run(exe, "--check", code=3)
+run(branded, "--check", code=3)
 new = boot("0.4.1.0", "reparert", "--repair")
 assert hashlib.sha256((new / "message.txt").read_bytes()).hexdigest() == message["sha256"]
 run(exe, "--check")
@@ -125,6 +129,7 @@ assert boot("0.4.1.0", "Gjenopprettet") == new
 assert boot("0.4.1.0", "avvist") == new
 mode = "crash"
 assert boot("0.4.1.0", "Gjenopprettet") == new
+run(branded, "--check")
 print("PASS failed game health check restores the last working game", flush=True)
 server.shutdown()
 server.server_close()
@@ -139,4 +144,5 @@ for _ in range(100):
         break
     time.sleep(0.1)
 assert not exe.exists() and not (new / "Launcher.exe").exists() and extra.read_text() == "keep"
+assert not branded.exists() and not wrapper.exists()
 print("PASS uninstall leaves unrelated content")

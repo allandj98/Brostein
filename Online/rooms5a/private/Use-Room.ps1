@@ -30,7 +30,7 @@ try {
         $dir=(Get-Item -LiteralPath $WindowsFolder).FullName
         $exe=Join-Path $dir 'DRIV-Unreal.exe'
         if(!(Test-Path -LiteralPath $exe -PathType Leaf)){throw 'Cannot find DRIV-Unreal.exe.'}
-        if(Get-Process -Name 'DrivOslo*','Brostein-Group','DRIV-Unreal' -ErrorAction SilentlyContinue){
+        if(Get-Process -Name 'DrivOslo*','Brostein-Group','DRIV-Unreal','Brostein' -ErrorAction SilentlyContinue){
             throw 'Finish the current ride and close Brostein first.'
         }
         Start-Process -FilePath $exe -WorkingDirectory $dir
