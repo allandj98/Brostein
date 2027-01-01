@@ -43,13 +43,16 @@ function material(t) {
   return {file,dir};
 }
 
-test('only explicit private server and two distinct clients, Windows/Mac ports',()=>{
+test('private server, 2-20 individually listed clients, Windows/Mac ports',()=>{
+  const addresses = Array.from({length:21},(_,i)=>'10.46.0.'+(i+1));
   for (const patch of [{bind:'0.0.0.0'},{bind:'127.0.0.1'},{bind:'192.0.2.1'},
       {host:'rooms.example.invalid'},{host:'127.0.0.1'},{host:'https://a.b'},
-      {port:80},{port:65536},{allow:[]},{allow:[cfg.bind,cfg.bind]},
+      {port:80},{port:65536},{allow:[]},{allow:addresses.slice(0,1)},{allow:addresses},{allow:[cfg.bind,cfg.bind]},
+      {allow:[...cfg.allow,cfg.bind]},{allow:[...cfg.allow, cfg.allow[0]]},
       {allow:['10.0.0.17','10.0.0.17']},{allow:['10.0.0.6','192.0.2.1']},{extra:'typo'}])
     assert.throws(()=>validate({...cfg,...patch}));
   validate({...cfg,port:443,bind:'100.100.10.6'});
+  validate({...cfg,allow:addresses.slice(0,20)});
   validate(cfg);
 });
 
@@ -71,7 +74,7 @@ test('offline preflight, no key in client export, no overwrite, mismatched DNS r
   assert.equal(run('check',file).status,1);
 });
 
-test('local TLS pair, deny unlisted address, verify name and trust, ride and close', {timeout:30000},async t=>{
+test('local TLS, deny unlisted address, verify name and trust, ride with five clients', {timeout:30000},async t=>{
   const {file}=material(t);
   const {options}=loadConfig(file);
   const local={...options,host:'127.0.0.1',port:0,countdown:0};
@@ -117,6 +120,25 @@ test('local TLS pair, deny unlisted address, verify name and trust, ride and clo
     assert.equal(riding.delay,0);
     assert.equal(riding.buddy,2);
     assert.equal(riding.peers[0][6],180);
+    // Three more individual connections join the pair in progress.
+    const group=[win,mac];
+    for(const name of ['C','D','E']){
+      const other=await hello();
+      group.push(other);
+      assert.equal((await other({...join,name,token:secret()})).joined,group.length);
+      await win(a);
+      assert.deepEqual((await other({...b,hold:false})).spawn,[297,1]);
+    }
+    const round=()=>Promise.all(group.map((ask,i)=>ask(i?{...b,p:[300-i,6,1,80,170+10*i]}:a)));
+    await round();
+    for(const [i,frame] of (await round()).entries()){
+      assert.equal(frame.online,5);
+      assert.equal(frame.delay,0);
+      assert.ok(!frame.spawn);
+      assert.deepEqual(frame.peers.map(row=>row[0]).sort(),[1,2,3,4,5].filter(n=>n!==i+1));
+    }
+    assert.equal((await group[4]({leave:true})).left,true);
+    assert.equal((await win(a)).online,4);
     assert.equal((await (await hello())({op:'close',code,token:host})).closed,true);
   } finally {await service.close();}
 });

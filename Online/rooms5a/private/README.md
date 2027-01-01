@@ -1,4 +1,4 @@
-# Brostein 0.5.1 for to hjem
+# Brostein 0.5.1 for private fellesturer
 
 Pakken er frakoblet ved levering. Ingen rom åpnes når du sjekker filene.
 En faktisk fellestur trenger en egen server på et privat nett som begge
@@ -20,12 +20,12 @@ node --test together.test.mjs private/service.test.mjs
 ## Når en privat server er valgt
 
 1. Bruk en egen maskin i et adgangsstyrt privat nett med faste adresser for
-   begge ryttere. De skal ha ulike kildeadresser sett fra serveren. Tjenesten
+   rytterne. Oppgi 2–20 ulike kildeadresser sett fra serveren. Tjenesten
    støtter private IPv4-adresser og 100.64.0.0/10. Begrens også nettets tilgang
-   til de to enhetene. Romkoden er en invitasjon og bekrefter ikke identiteten.
+   til de valgte enhetene. Romkoden er en invitasjon og bekrefter ikke identiteten.
 2. Legg en kopi av `private/server.example.json` utenfor Git som `server.json`.
    Bytt alle eksempelverdiene. `bind` er serverens private adresse, `allow` er
-   de to enhetsadressene, `host` er DNS-navnet som peker på serveren i det private
+   listen over enhetsadressene, `host` er DNS-navnet som peker på serveren i det private
    nettet. Standardporten er 45670. Klientene støtter også 443 for rå TLS.
 3. Legg inn filstiene til full sertifikatkjede og samsvarende privat nøkkel i
    PEM-format. Relative stier regnes fra innstillingsfilen. Begrens lesetilgangen.
@@ -39,6 +39,11 @@ node --test together.test.mjs private/service.test.mjs
 node private/service.mjs check /privat/server.json /privat/endpoint.json
 ```
 
+De to eksempeladressene passer til en prøve med to enheter. For flere ryttere
+legger du til én privat adresse per ny enhet i `allow` før oppstart. Bare de
+oppførte adressene får koble til. Alle gjestene bruker den samme romkoden.
+Spillet viser de åtte nærmeste medrytterne og antallet på nett.
+
 Del bare `endpoint.json` privat med klientene. Hold tjenestefiler, nøkler,
 kontoer og koder utenfor Git. Ikke kjør neste kommando før det er avtalt å
 aktivere serveren. Kjør som en bruker uten administratorrettigheter.
@@ -49,7 +54,7 @@ node private/service.mjs start /privat/server.json
 
 Kjør én prosess. Ctrl+C stenger rommene. Omstart fjerner alle koder og
 deltakere. Serverpakken dekker alle 67 rutevalg på samme trasé. Den trenger
-ingen kartfiler for to ryttere som velger samme rute.
+ingen kartfiler for ryttere som velger samme rute.
 
 ## Samme innstillinger på Windows og Mac
 

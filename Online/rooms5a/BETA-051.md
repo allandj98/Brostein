@@ -36,7 +36,7 @@ Windows-testen bygger to egne broer og bruker simulerte målinger. Nettbruddet g
 ## Drift i et godkjent, lukket testmiljø
 
 Denne versjonen oppretter ingen ekstern tjeneste. For to hjem, bruk
-[serveroppsettet for to private enheter](private/README.md). Det kontrollerer
+[serveroppsettet for 2–20 private enheter](private/README.md). Det kontrollerer
 TLS, avgrenser tilgangen og lager én felles innstillingsfil. Oppskriften
 nedenfor er for manuell drift på et separat tilgangsbegrenset testnett.
 

@@ -24,8 +24,8 @@ export function validate(cfg) {
         'Expected allow, bind, cert, host, key and port');
   const {bind, allow, host, port, cert, key} = cfg;
   check(privateAddress(bind), 'Use a private IPv4 address for this server');
-  check(Array.isArray(allow) && allow.length === 2 && allow.every(privateAddress) &&
-        new Set([bind,...allow]).size === 3, 'Specify two distinct private client addresses');
+  check(Array.isArray(allow) && allow.length >= 2 && allow.length <= 20 && allow.every(privateAddress) &&
+        new Set([bind,...allow]).size === allow.length+1, 'Specify 2-20 distinct private client addresses');
   check(typeof host === 'string' && validHost(host) && !isIPv4(host) && !host.endsWith('.localhost') &&
         !host.endsWith('.invalid') && host !== 'localhost', 'Use the private DNS name on the certificate');
   check(Number.isInteger(port) && (port === 443 || (port >= 1024 && port <= 65535)),
