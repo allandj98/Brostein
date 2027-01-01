@@ -172,7 +172,7 @@ private struct SetupView: View {
             if !room.attached {
                 HStack {
                     TextField("Visningsnavn i rommet",text:$room.nickname).frame(maxWidth:190)
-                    Text(room.endpoint.map { "\($0.host):\($0.port)" } ?? "Ingen server valgt")
+                    Text(verbatim:room.endpoint.map { $0.host + ":" + String($0.port) } ?? "Ingen server valgt")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 HStack {
