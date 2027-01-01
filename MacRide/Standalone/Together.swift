@@ -278,8 +278,9 @@ final class PrivateRide: ObservableObject {
         } else {
             preferences.removeObject(forKey:RoomEndpoint.key)
         }
+        // Never carry an invitation or room-specific state to another server.
+        leave()
         endpoint = value ?? bundled.flatMap { RoomEndpoint($0.host,String($0.port)) }
-        invitation = ""
         status = endpoint == nil ? "Velg en server for fellestur." : "Serverinnstillingene er lagret."
         return true
     }

@@ -157,6 +157,8 @@ private struct SetupView: View {
                 Label("Fellestur",systemImage:"person.2").font(.headline)
                 Spacer()
                 if !room.attached {
+                    Text(verbatim:room.endpoint.map { $0.host + ":" + String($0.port) } ?? "Ingen server valgt")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Button("Serverinnstillinger") { roomSettings = true }
                 }
                 if room.loading { ProgressView().controlSize(.small) }
@@ -170,11 +172,7 @@ private struct SetupView: View {
                 }
             }
             if !room.attached {
-                HStack {
-                    TextField("Visningsnavn i rommet",text:$room.nickname).frame(maxWidth:190)
-                    Text(verbatim:room.endpoint.map { $0.host + ":" + String($0.port) } ?? "Ingen server valgt")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
+                TextField("Visningsnavn i rommet",text:$room.nickname).frame(maxWidth:230)
                 HStack {
                     Button("Opprett fellestur") { enterRoom(selected) }
                     TextField("Bli med med kode",text:$room.invitation)

@@ -37,7 +37,10 @@ import Foundation
         let reopened = PrivateRide(catalog:bundled,preferences:defaults)
         precondition(reopened.endpoint == first)
         let next = RoomEndpoint("ride.example.org","45670")!
+        reopened.invitation = "ABCDEFGH"
+        reopened.hold = true
         precondition(reopened.configure(next) && reopened.endpoint == next)
+        precondition(reopened.invitation.isEmpty && !reopened.hold)
         precondition(reopened.configure(nil) && reopened.endpoint == nil)
         precondition(defaults.data(forKey:RoomEndpoint.key) == nil)
         print("PASS manual and imported TLS endpoints, persistence, switch and reset")
