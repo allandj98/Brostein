@@ -16,8 +16,7 @@ private struct SetupView: View {
 #if BROSTEIN_PACKAGED
     @State private var photos:RidePhotos?
     @State private var autoPhotos = true
-#endif
-#if BROSTEIN_PACKAGED
+    @AppStorage("macLightHUD") private var lightHUD = true
     private var diary:RideDiary? { account.privateDiary }
     @StateObject private var community = Community()
     @State private var backup = false
@@ -274,9 +273,11 @@ private struct SetupView: View {
                 }
                 Divider()
                 ResistanceControls(controller:controls,ride:true)
+                Toggle("Lysere HUD",isOn:$lightHUD).toggleStyle(.switch).controlSize(.mini)
             }
         }.font(.caption).padding(9)
-            .background(.black.opacity(0.58),in:RoundedRectangle(cornerRadius:12))
+            .shadow(color:.black.opacity(lightHUD ? 0.85 : 0),radius:2,y:1)
+            .background(.black.opacity(lightHUD ? 0.34 : 0.58),in:RoundedRectangle(cornerRadius:12))
     }
     private var launchLabel:String { busy ? "Tur aktiv" : room.attached ? "Klar" : "Sykle alene" }
 #else

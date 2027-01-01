@@ -243,7 +243,7 @@ struct RideMotor {
                     let goal = grid.limit(relief ? min(45,d.target) : d.target)
                     var next = grid.limit(min(goal,70))
                     if current == .erg {
-                        guard applied != goal, relief || now-last >= 0.2 else { return nil }
+                        guard applied != goal, goal < applied || now-last >= 0.2 else { return nil }
                         next = relief ? goal : grid.limit(min(goal,applied+max(20,grid.increment)))
                     }
                     cmd = Self.command(.erg,next)
@@ -284,6 +284,7 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     @Published private(set) var erg = false
     @Published private(set) var hasRoller = false
     @Published private(set) var hasBars = false
+    @Published private(set) var clickBattery:Int?
     @Published private(set) var shuttingDown = false
     private var manager:CBCentralManager?
     private var resultRole:Role?
@@ -296,6 +297,10 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private var wake:CBCharacteristic?
     private var reply:CBCharacteristic?
     private var sentWake = false
+    private var wakeAttempts = 0
+    private var retryWake = Double.infinity
+    private var receivedButton = false
+    private var warned = false
     private var features:[UInt8] = []
     private var range:WattsRange?
     private var pads = RidePaddles()
@@ -317,6 +322,8 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private var shutdown:(() -> Void)?
     private var now:Double { ProcessInfo.processInfo.systemUptime }
     private let ftms = CBUUID(string:"1826")
+    private let batteryService = CBUUID(string:"180F")
+    private let batteryLevel = CBUUID(string:"2A19")
     private let sf = CBUUID(string:"FC82")
     private static func pad(_ n:Int) -> CBUUID { CBUUID(string:"0000000\(n)-19CA-4651-86E5-FA29DCDD09D1") }
 
@@ -421,7 +428,7 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     }
     func centralManager(_ central:CBCentralManager,didConnect p:CBPeripheral) {
         if p === roller { p.discoverServices([ftms]) }
-        else if p === bars { p.discoverServices([sf,Self.pad(1)]) }
+        else if p === bars { p.discoverServices([sf,Self.pad(1),batteryService]) }
     }
     func centralManager(_ central:CBCentralManager,didFailToConnect p:CBPeripheral,error:Error?) { lost(p) }
     func centralManager(_ central:CBCentralManager,didDisconnectPeripheral p:CBPeripheral,error:Error?) { lost(p) }
@@ -432,11 +439,16 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     func detachBars() {
         let old = bars
         bars = nil
+        clickBattery = nil
         old?.delegate = nil
         input = nil
         wake = nil
         reply = nil
         sentWake = false
+        wakeAttempts = 0
+        retryWake = .infinity
+        receivedButton = false
+        warned = false
         barEnd = .infinity
         pads = RidePaddles()
         hasBars = false
@@ -482,9 +494,18 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
         } else if p === bars {
             guard let s = services.first(where:{ $0.uuid == sf || $0.uuid == Self.pad(1) }) else { detachBars(); return }
             p.discoverCharacteristics([Self.pad(2),Self.pad(3),Self.pad(4)],for:s)
+            if let battery = services.first(where:{ $0.uuid == batteryService }) {
+                p.discoverCharacteristics([batteryLevel],for:battery)
+            }
         }
     }
     func peripheral(_ p:CBPeripheral,didDiscoverCharacteristicsFor s:CBService,error:Error?) {
+        if p === bars && s.uuid == batteryService {
+            if let level = s.characteristics?.first(where:{ $0.uuid == batteryLevel && $0.properties.contains(.read) }) {
+                p.readValue(for:level)
+            }
+            return
+        }
         guard error == nil, let items = s.characteristics else { lost(p); return }
         if p === roller {
             func item(_ uuid:String) -> CBCharacteristic? { items.first { $0.uuid == CBUUID(string:uuid) } }
@@ -505,7 +526,6 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
             input = keys
             wake = hello
             reply = items.first { $0.uuid == Self.pad(4) && ($0.properties.contains(.notify) || $0.properties.contains(.indicate)) }
-            if let reply { p.setNotifyValue(true,for:reply) }
             p.setNotifyValue(true,for:keys)
         }
     }
@@ -521,12 +541,35 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     func peripheral(_ p:CBPeripheral,didUpdateNotificationStateFor c:CBCharacteristic,error:Error?) {
         guard error == nil, c.isNotifying else { lost(p); return }
         if p === roller { capabilities() }
-        if p === bars, let wake, input?.isNotifying == true, reply?.isNotifying != false, !sentWake {
-            sentWake = true
-            p.writeValue(Data("RideOn".utf8),for:wake,type:wake.properties.contains(.write) ? .withResponse : .withoutResponse)
-            barEnd = .infinity
-            buttons = "Test begge girknappene"
+        guard p === bars, !sentWake else { return }
+        if c === input, let reply {
+            p.setNotifyValue(true,for:reply)
+            return
         }
+        guard input?.isNotifying == true, reply?.isNotifying != false else { return }
+        retryWake = now + 0.35
+    }
+    private func wakeButtons() {
+        guard let bars, let wake, wakeAttempts < 3 else { retryWake = .infinity; return }
+        let noResponse = wake.properties.contains(.writeWithoutResponse) &&
+            (wakeAttempts != 1 || !wake.properties.contains(.write))
+        if noResponse && !bars.canSendWriteWithoutResponse { return }
+        bars.writeValue(Data("RideOn".utf8),for:wake,type:noResponse ? .withoutResponse : .withResponse)
+        sentWake = true
+        wakeAttempts += 1
+        retryWake = now + 3
+        buttons = "Venter på svar fra giret …"
+    }
+    func receiveButton(_ data:Data) {
+        let direction = pads.shift(data)
+        guard direction != 0 else { return }
+        receivedButton = true
+        retryWake = .infinity
+        barEnd = .infinity
+        shift(direction)
+        if mode == .erg {
+            buttons = direction < 0 ? "− registrert · lavere mål" : "+ registrert · høyere mål"
+        } else { buttons = direction > 0 ? "+ registrert" : "− registrert" }
     }
     func peripheral(_ p:CBPeripheral,didWriteValueFor c:CBCharacteristic,error:Error?) {
         if p === roller && c === control { motor.acknowledged(error == nil) }
@@ -537,12 +580,16 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
             if c === control || c === status { lost(p) }
             return
         }
-        if p === bars, c === input, sentWake {
-            let direction = pads.shift(data)
-            if direction != 0 {
-                buttons = direction > 0 ? "Tyngre +" : "Lettere −"
-                shift(direction)
+        if p === bars, c.uuid == batteryLevel, data.count == 1, data[0] <= 100 {
+            clickBattery = Int(data[0])
+            return
+        }
+        if p === bars, sentWake {
+            if c === input || (c === reply && data.starts(with:Data("RideOn".utf8))) {
+                retryWake = .infinity
+                if !receivedButton && !warned { buttons = "Giret svarer · trykk + eller −" }
             }
+            if c === input { receiveButton(data) }
         } else if p === roller {
             if c === control { motor.reply(data) }
             else if c === status, let op = data.first {
@@ -550,6 +597,10 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
             } else if c.uuid == CBUUID(string:"2ACC") { features = Array(data); capabilities() }
             else if c.uuid == CBUUID(string:"2AD8") { range = WattsRange(data); capabilities() }
         }
+    }
+    func easy() {
+        guard mode == .erg else { return }
+        target = min(target,70)
     }
     func shift(_ direction:Int) {
         guard direction == 1 || direction == -1 else { return }
@@ -572,7 +623,18 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     }
     private func pump() {
         if now >= scanEnd && scanning != nil { finishSearch() }
-        if now >= barEnd { detachBars() }
+        if now >= retryWake { wakeButtons() }
+        if now >= barEnd {
+            if sentWake {
+                warned = true
+                retryWake = .infinity
+                barEnd = .infinity
+                buttons = "Ingen knappetrykk mottatt · bruk ↑ ↓"
+            } else {
+                detachBars()
+                buttons = "Tilkobling mislyktes · prøv igjen"
+            }
+        }
         if now >= deadline { detachRoller("Kun måling · ingen bekreftet FTMS-styring."); return }
         guard let p = roller, let point = control, sim || erg else { finishShutdown(); return }
         if let bytes = motor.step(now:now,demand:demand(),sim:sim,grid:erg ? range : nil) {
@@ -613,6 +675,9 @@ struct ResistanceControls: View {
                 }
                 HStack {
                     Text("Zwift Click / Ride")
+                    if let percent = controller.clickBattery {
+                        Text("\(percent) %").foregroundStyle(percent <= 20 ? Color.orange : Color.secondary)
+                    }
                     Text(controller.buttons).foregroundStyle(.secondary)
                     Spacer()
                     if controller.hasBars {
@@ -640,12 +705,12 @@ struct ResistanceControls: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if controller.sim || controller.erg {
-                HStack {
+                HStack(spacing:5) {
                     Picker("Styring",selection:$controller.mode) {
                         Text("Kun måling").tag(RideMode.read)
                         if controller.sim { Text("Naturlig").tag(RideMode.road) }
                         if controller.erg { Text("ERG").tag(RideMode.erg) }
-                    }.labelsHidden().frame(width:125)
+                    }.labelsHidden().frame(width:ride ? 105 : 125)
                     if controller.mode != .read {
                         Button("−") { controller.shift(-1) }
                         if !ride {
@@ -653,7 +718,15 @@ struct ResistanceControls: View {
                                 .font(.headline.monospacedDigit())
                         }
                         Button("+") { controller.shift(1) }
+                        if controller.mode == .erg {
+                            Button("Lett") { controller.easy() }
+                                .disabled(controller.target <= 70)
+                                .help("Senk ERG-målet til 70 W")
+                        }
                     }
+                }
+                if ride && controller.hasBars {
+                    Text(controller.buttons).font(.caption)
                 }
                 if ride && controller.mode != .read, let average = controller.average {
                     Text("Snitt \(average) W").monospacedDigit()

@@ -124,6 +124,38 @@ import CoreBluetooth
         precondition(keys.shift(left) == -1 && keys.shift(left) == 0)
         precondition(keys.shift(right) == 1 && keys.shift(right) == 0)
         precondition(keys.shift(Data([0x23,8,0xff])) == 0)
+        let erg = RideControls()
+        erg.mode = .erg
+        let plus = Data([0x37,8,0,16,1]), minus = Data([0x37,8,1,16,0]), up = Data([0x37,8,1,16,1])
+        var machine = RideMotor()
+        var clock = 0.0
+        func apply(_ dt:Double = 0.3) -> [UInt8]? {
+            clock += dt
+            let d = RideDemand(mode:.erg,gear:12,target:erg.target,grade:1200,difficulty:100,
+                               speed:7,cadence:90,watts:180,mass:85)
+            let command = machine.step(now:clock,demand:d,sim:true,grid:grid)
+            if let op = command?.first {
+                machine.acknowledged(true)
+                machine.reply(Data([128,op,1]))
+            }
+            return command
+        }
+        precondition(apply() == [0] && apply() == [7] && apply() == [5,70,0])
+        for w in [90,110,130,150,170,180] {
+            precondition(apply() == nil && apply() == RideMotor.command(.erg,w))
+        }
+        erg.receiveButton(minus)
+        erg.receiveButton(minus)
+        precondition(apply(0.01) == [5,175,0])
+        erg.receiveButton(up)
+        erg.receiveButton(plus)
+        precondition(apply() == nil && apply() == [5,180,0])
+        erg.easy()
+        precondition(apply(0.01) == [5,70,0])
+        erg.shift(-1)
+        erg.easy()
+        precondition(erg.target == 65 && apply(0.01) == [5,65,0])
+        print("PASS simulated Click to ERG commands, single press, immediate easing and no increase below 70 W")
         var motor = RideMotor()
         var time = 0.0
         func step(_ d:RideDemand?) -> [UInt8]? {
