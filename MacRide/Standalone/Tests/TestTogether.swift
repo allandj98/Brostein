@@ -1,4 +1,5 @@
 import Foundation
+import CoreBluetooth
 
 @main enum TogetherTest {
     static func main() throws {
@@ -14,6 +15,12 @@ import Foundation
     }
     static func powerAndClick() {
         let controls = RideControls()
+        let service = CBUUID(string:"FC82")
+        precondition(RideControls.buttonLabel("KICKR CORE",[service],[]) == nil)
+        precondition(RideControls.buttonLabel("",[service,CBUUID(string:"1826")],[]) == nil)
+        precondition(RideControls.buttonLabel("",[],[0x4a,9,9]) == "Zwift Click")
+        precondition(RideControls.buttonLabel("ZWIFT CLICK",[],[]) == "Zwift Click")
+        precondition(RideControls.buttonLabel("Zwift Ride",[],[0x4a,9,8]) == "Zwift Ride · Venstre")
         var click = RidePaddles()
         let plus = Data([0x37,8,0,16,1]), minus = Data([0x37,8,1,16,0])
         let idle = Data([0x37,8,1,16,1])

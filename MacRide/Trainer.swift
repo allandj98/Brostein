@@ -190,7 +190,7 @@ private final class AuxiliaryReader: NSObject, ObservableObject, CBCentralManage
     @Published private(set) var status = "Valgfri"
     @Published private var choice = SensorChoice()
     var remembered: Bool { choice.preferred != nil }
-    var title: String { pulse ? "Pulsbelte" : "Kadenssensor" }
+    var title: String { pulse ? "Pulsklokke eller pulsbelte" : "Kadenssensor" }
     private var manager: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var found = [UUID: CBPeripheral]()
@@ -781,6 +781,8 @@ struct TrainerSensorPanel: View {
                         Button("Glem wattkilde") { trainer.forgetPower() }.disabled(trainer.active)
                     }
                 }
+                Text("Bruker du pulsklokke? Slå på sending av puls over Bluetooth på klokken før du søker.")
+                    .font(.caption).foregroundStyle(.secondary)
                 AuxiliaryRow(reader: trainer.belt)
                 AuxiliaryRow(reader: trainer.crank)
                 Text(trainer.hasProfile
@@ -788,6 +790,6 @@ struct TrainerSensorPanel: View {
                      : "Gjestens valg glemmes ved utlogging.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(.top, 8)
-        } label: { Text("Pulsbelte og kadenssensor").font(.callout.bold()) }
+        } label: { Text("Pulsklokke, pulsbelte og kadenssensor").font(.callout.bold()) }
     }
 }

@@ -286,6 +286,7 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
     @Published private(set) var hasBars = false
     @Published private(set) var shuttingDown = false
     private var manager:CBCentralManager?
+    private var resultRole:Role?
     private var found = [UUID:CBPeripheral]()
     private var roller:CBPeripheral?
     private var bars:CBPeripheral?
@@ -331,8 +332,10 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
         guard scanning == nil else { return }
         found.removeAll()
         devices.removeAll()
+        resultRole = role
         scanning = role
-        scanEnd = now + 14
+        if role == .buttons { buttons = "Trykk på + så Click blinker blått" }
+        scanEnd = now + (role == .buttons ? 45 : 14)
         if timer == nil {
             let clock = Timer(timeInterval:0.10,repeats:true) { [weak self] _ in self?.pump() }
             RunLoop.main.add(clock,forMode:.common)
@@ -341,7 +344,17 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
         if let manager { centralManagerDidUpdateState(manager) }
         else { manager = CBCentralManager(delegate:self,queue:.main) }
     }
+    private func finishSearch() {
+        guard let role = scanning else { return }
+        manager?.stopScan()
+        scanning = nil
+        if role == .buttons {
+            buttons = devices.isEmpty ? "Fant ingen gir. Vekk Click og søk igjen." : "Velg gir i listen"
+        }
+    }
     func stopScan() {
+        if resultRole == .buttons && !hasBars { buttons = "↑ / ↓ eller − / +" }
+        resultRole = nil
         if manager?.isScanning == true { manager?.stopScan() }
         scanning = nil
         devices.removeAll()
@@ -356,11 +369,23 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
         }
         guard let role = scanning else { return }
         let ids = role == .resistance ? [ftms] : [sf,Self.pad(1)]
-        for item in central.retrieveConnectedPeripherals(withServices:ids) { add(item,name:nil) }
-        central.scanForPeripherals(withServices:nil,options:nil)
+        for item in central.retrieveConnectedPeripherals(withServices:ids) {
+            if role == .resistance { add(item,name:nil) }
+            else if let label = Self.buttonLabel(item.name ?? "",[],[]) { add(item,name:label) }
+        }
+        central.scanForPeripherals(withServices:nil,options:[CBCentralManagerScanOptionAllowDuplicatesKey:role == .buttons])
+    }
+    static func buttonLabel(_ name:String,_ ids:[CBUUID],_ manufacturer:[UInt8]) -> String? {
+        let type = manufacturer.count >= 3 && manufacturer[0] == 0x4a && manufacturer[1] == 9 ? manufacturer[2] : 0
+        let lower = name.lowercased()
+        guard !lower.contains("kickr"), !ids.contains(CBUUID(string:"1826")) else { return nil }
+        if type == 9 || lower.hasPrefix("zwift click") { return "Zwift Click" }
+        guard [7,8].contains(type) || lower.hasPrefix("zwift ride") || lower.hasPrefix("zwift sf2")
+            || ids.contains(Self.pad(1)) || (lower.hasPrefix("zwift") && ids.contains(CBUUID(string:"FC82"))) else { return nil }
+        return (name.isEmpty ? "Zwift" : name) + (type == 8 ? " · Venstre" : type == 7 ? " · Høyre" : "")
     }
     private func add(_ p:CBPeripheral,name:String?) {
-        guard scanning != nil, found[p.identifier] == nil, found.count < 32 else { return }
+        guard scanning != nil, !(scanning == .buttons && p === roller), found[p.identifier] == nil, found.count < 32 else { return }
         found[p.identifier] = p
         devices.append(TrainerDevice(id:p.identifier,name:name ?? p.name ?? "Bluetooth"))
     }
@@ -371,16 +396,12 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
         let manufacturer = Array(ad[CBAdvertisementDataManufacturerDataKey] as? Data ?? Data())
         if scanning == .resistance && (ids.contains(ftms) || name.uppercased().contains("KICKR")) {
             add(p,name:name.isEmpty ? "FTMS" : name)
-        } else if scanning == .buttons {
-            let side = manufacturer.count >= 3 && manufacturer[0] == 0x4a && manufacturer[1] == 9 ? manufacturer[2] : 0
-            guard ids.contains(sf) || ids.contains(Self.pad(1)) || [7,8,9].contains(side) || name.hasPrefix("Zwift Click") ||
-                    name.hasPrefix("Zwift Ride") || name.hasPrefix("Zwift SF2") else { return }
-            let label = side == 9 ? "Zwift Click" : (name.isEmpty ? "Zwift" : name)
-            add(p,name:label + (side == 8 ? " · Venstre" : side == 7 ? " · Høyre" : ""))
+        } else if scanning == .buttons, let label = Self.buttonLabel(name,ids,manufacturer) {
+            add(p,name:label)
         }
     }
     func connect(_ item:TrainerDevice) {
-        guard let role = scanning, let p = found[item.id], let manager, manager.state == .poweredOn else { return }
+        guard let role = resultRole, let p = found[item.id], let manager, manager.state == .poweredOn else { return }
         stopScan()
         if role == .resistance {
             guard !hasRoller, p !== bars else { return }
@@ -550,7 +571,7 @@ final class RideControls: NSObject, ObservableObject, CBCentralManagerDelegate, 
                           speed:speed,cadence:p.rpm,watts:p.watts,mass:p.mass)
     }
     private func pump() {
-        if now >= scanEnd && scanning != nil { stopScan() }
+        if now >= scanEnd && scanning != nil { finishSearch() }
         if now >= barEnd { detachBars() }
         if now >= deadline { detachRoller("Kun måling · ingen bekreftet FTMS-styring."); return }
         guard let p = roller, let point = control, sim || erg else { finishShutdown(); return }
@@ -600,9 +621,9 @@ struct ResistanceControls: View {
                         Button("Velg gir") { controller.scan(.buttons) }.disabled(controller.scanning != nil)
                     }
                 }
-                if controller.scanning != nil {
+                if controller.scanning != nil || !controller.devices.isEmpty {
                     HStack {
-                        Text("Søker …").foregroundStyle(.secondary)
+                        Text(controller.scanning == nil ? "Søket er ferdig" : "Søker …").foregroundStyle(.secondary)
                         Spacer()
                         Button("Avbryt") { controller.stopScan() }
                     }
