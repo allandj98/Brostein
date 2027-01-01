@@ -185,6 +185,14 @@ final class RideAccount: ObservableObject {
     }
 }
 
+// Atelier du Brostein / ADB Colors. Keep these roles local to login.
+private enum LoginPalette {
+    static let surface = Color(.sRGB, white: 16 / 255, opacity: 1) // #101010
+    static let primary = Color(.sRGB, red: 238 / 255, green: 237 / 255, blue: 231 / 255)
+    static let secondary = Color(.sRGB, red: 179 / 255, green: 178 / 255, blue: 170 / 255)
+    static let border = Color(.sRGB, red: 69 / 255, green: 69 / 255, blue: 63 / 255)
+}
+
 struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
@@ -193,9 +201,7 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.03, green: 0.08, blue: 0.13),
-                                    Color(red: 0.05, green: 0.16, blue: 0.21)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+            LoginPalette.surface.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 17) {
 #if BROSTEIN_PACKAGED
                 HStack(spacing:8) {
@@ -204,7 +210,7 @@ struct LoginView: View {
                 }
 #else
                 Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
-                    .foregroundColor(.cyan)
+                    .foregroundColor(LoginPalette.primary)
 #endif
 #if BROSTEIN_PACKAGED
                 if RideIdentity.beta != nil { Text("Privat testkonto").font(.caption).foregroundStyle(.orange) }
@@ -215,7 +221,7 @@ struct LoginView: View {
                 Text(sending ? "Logg inn" : "Sjekk e-posten din").font(.title.bold())
                 Text(sending ? "Bruk e-postadressen til Brostein-kontoen din. Vi sender deg en engangskode."
                              : "Skriv inn koden vi sendte til \(account.sentTo).")
-                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .foregroundColor(LoginPalette.secondary).fixedSize(horizontal: false, vertical: true)
                 Group {
                     if sending {
                         TextField("E-postadresse", text: $email)
@@ -234,7 +240,7 @@ struct LoginView: View {
                 } label: {
                     Text(account.busy ? "Venter …" : sending ? "Send engangskode" : "Logg inn")
                         .fontWeight(.semibold).frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).tint(.cyan).controlSize(.large)
+                }.foregroundStyle(LoginPalette.surface).buttonStyle(.borderedProminent).tint(LoginPalette.primary).controlSize(.large)
                     .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || (sending ? email.isEmpty : code.isEmpty))
                 if !sending {
                     Button("Endre e-post eller be om ny kode") {
@@ -243,12 +249,15 @@ struct LoginView: View {
                         account.problem = ""
                     }.buttonStyle(.link).disabled(account.busy)
                 }
-                Divider()
+                Rectangle().fill(LoginPalette.border).frame(height: 1)
                 Button("Fortsett som gjest") { account.startGuest() }
                     .buttonStyle(.bordered).controlSize(.large).disabled(account.busy)
                 Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer lagres ikke. Innlogging krever nett.")
-                    .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.padding(32).frame(maxWidth: 460)
+                    .font(.callout).foregroundColor(LoginPalette.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(LoginPalette.primary)
+            .tint(LoginPalette.primary)
+            .padding(32).frame(maxWidth: 460)
         }.environment(\.colorScheme, .dark)
     }
 }
