@@ -131,7 +131,8 @@ static void DrawMoon(UProceduralMeshComponent& Part,const U3Moon::Sky& Phase,
         const FVector Middle=Axis*Range+Across*(Range*Phase.Radius*FMath::Sin(Angle));
         const int32 K=V.Num();
         V.Add(Middle+Limb*(1.-2.*Phase.Fraction));V.Add(Middle+Limb);
-        N.Add(-Axis);N.Add(-Axis);
+        // Face the night key so the lit world material reads as a bright disc.
+        N.Add(Axis);N.Add(Axis);
         Colours.Add(FColor(220,226,239));Colours.Add(FColor(250,247,232));
         if(J)I.Append({K-2,K-1,K+1,K-2,K+1,K});
     }
@@ -239,7 +240,9 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     const double Turn=LiveSky?FMath::UnwindDegrees(Lunar.Bearing+180.-Azimuth):180.;
     Azimuth+=Turn*FMath::SmoothStep(.23,.96,Moon);
     const bool Venue=Ride && Ride->bTrack && S.TimeMode!=2;
-    const double LunarRise=LiveSky?FMath::Max(.65,Lunar.Altitude):13.+10.*FMath::SmoothStep(9.,45.,-Height);
+    // The key also lights the road and atmosphere. Grazing light makes
+    // both disappear in city streets. Only the mesh follows true altitude.
+    const double LunarRise=LiveSky?FMath::Max(18.,Lunar.Altitude):13.+10.*FMath::SmoothStep(9.,45.,-Height);
     const double SolarAngle=Venue?69.:FMath::Lerp(FMath::Max(.65,Height),LunarRise,Moon);
     const bool SnowOK=!Spain || Ride->ElevationAt(Ride->Metres)>950.;
     const auto SkyState=U3Sky::Forecast(S.Weather==7 && !SnowOK?3:S.Weather);
@@ -276,7 +279,7 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     }
     if(RefreshMoon)LunarSecond=Stamp;
     const double DayPower=FMath::Lerp(57000.,31100.,Golden)*MovingShade*(1.-.858*Cloudiness);
-    const double SunPower=FMath::Lerp(DayPower,(1150.+2450.*Moonlight)*(1.-.45*Cloudiness),Dark);
+    const double SunPower=FMath::Lerp(DayPower,(2300.+1300.*Moonlight)*(1.-.45*Cloudiness),Dark);
     for(const auto& R:PortraitLights)if(auto* L=R.Light.Get())
         L->SetIntensity(R.DayLux*float((1.-.96*Dark)*(1.-.43*Cloudiness)));
     const FLinearColor Clear=FMath::Lerp(FLinearColor(1.f,.953f,.875f),FLinearColor(1.f,.657f,.352f),float(Golden));
