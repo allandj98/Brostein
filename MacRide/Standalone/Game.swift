@@ -128,6 +128,7 @@ final class RideSurface: NSView {
     var roomSend: ((String) -> Void)?
     var roomReceive: (() -> String?)?
     var shift: ((Int) -> Void)?
+    private(set) var currentFrame:CGImage?
     private var frameID: UInt32 = 0
     private var timer: Timer?
     private var queued = [(String, CGPoint)]()
@@ -252,6 +253,7 @@ final class RideSurface: NSView {
                 bytesPerRow:Self.width*4,space:CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo:[.byteOrder32Little,CGBitmapInfo(rawValue:CGImageAlphaInfo.noneSkipFirst.rawValue)],
                 provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent) else { return }
+        currentFrame = frame
         frameID = number
         loading.isHidden = true
         CATransaction.begin()

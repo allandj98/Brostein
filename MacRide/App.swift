@@ -12,6 +12,11 @@ private struct SetupView: View {
     @State private var message = ""
     @State private var showDiary = false
     @State private var session: SensorSession?
+    @State private var syncRides = false
+#if BROSTEIN_PACKAGED
+    @State private var photos:RidePhotos?
+    @State private var autoPhotos = true
+#endif
 #if BROSTEIN_PACKAGED
     private var diary:RideDiary? { account.privateDiary }
     @StateObject private var community = Community()
@@ -328,11 +333,18 @@ private struct SetupView: View {
         let ride: SensorSession?
         let power = manual ? watts : 0
         do {
-            ride = manual ? nil : try SensorSession(name:title,diary:diary)
+            ride = manual ? nil : try SensorSession(name:title,diary:diary,syncWebsite:syncRides)
 #if BROSTEIN_PACKAGED
             controls.stopScan()
             controls.resetPower()
-            ride?.onEngine = controls.update
+            let camera = autoPhotos ? ride.flatMap { session in
+                session.diary.map { RidePhotos(diary:$0,id:session.result.id) }
+            } : nil
+            photos = camera
+            ride?.onEngine = { [weak game = game, controls = controls] point,active in
+                controls.update(point,active:active)
+                camera?.sample(point,active:active,frame:(game?.display as? RideSurface)?.currentFrame)
+            }
             game.backup = false
             if backup, account.sandboxEnabled, let ride, let diary = ride.diary {
                 game.backup = true
@@ -412,6 +424,16 @@ private struct SetupView: View {
             }
         } catch { result = "Kunne ikke lagre turen på Mac-en." }
 #if BROSTEIN_PACKAGED
+        if let camera = photos, let ride, let diary = ride.diary {
+            let failed = camera.finish()
+            let count = diary.photos(ride.result.id).count
+            if count > 0 { result += " · Bilder: \(count)" }
+            if failed > 0 { result += " · Noen bilder kunne ikke lagres." }
+        }
+        photos = nil
+        if ride?.result.saved == true && ride?.result.syncWebsite == true {
+            Task { await account.syncWebsite() }
+        }
         game.backup = false
         backup = false
         game.roomSend = nil
@@ -574,11 +596,26 @@ private struct SetupView: View {
                     .font(.caption).foregroundStyle(.secondary)
 #endif
                 TrainerSensorPanel(trainer:trainer).disabled(busy || loading)
+#if BROSTEIN_PACKAGED
+                if diary != nil {
+                    Toggle("Lagre turbilder på Mac-en",isOn:$autoPhotos).disabled(busy)
+                    if account.siteEnabled {
+                        Toggle("Synkroniser nye turer med Brostein",isOn:$syncRides).disabled(busy)
+                            .onChange(of:syncRides) { _, enabled in
+                                if account.siteEnabled { UserDefaults.standard.set(enabled,forKey:"syncRides."+account.profileID) }
+                            }
+                        Text("Bare tur-ID, distanse og varighet sendes til profilen.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+#endif
             }
         }.padding(16).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
     }
     private var activity: some View {
         VStack(alignment:.leading,spacing:12) {
+#if BROSTEIN_PACKAGED
+            if !account.syncStatus.isEmpty { Text(account.syncStatus).font(.callout).foregroundStyle(mint) }
+#endif
             HStack {
                 if busy || loading { ProgressView().controlSize(.small) }
                 Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
@@ -658,6 +695,11 @@ private struct SetupView: View {
             }
         }.background(night)
 #if BROSTEIN_PACKAGED
+            .task(id:account.profileID) {
+                guard account.siteEnabled else { syncRides = false; return }
+                syncRides = UserDefaults.standard.object(forKey:"syncRides."+account.profileID) as? Bool ?? true
+                if syncRides { await account.syncWebsite() }
+            }
             .onChange(of:room.joined) { _ in community.refreshPresence() }
             .opacity(game.display == nil ? 1 : 0)
             .allowsHitTesting(game.display == nil)
@@ -693,6 +735,9 @@ private struct SetupView: View {
             trainer.disconnect()
         }
         .sheet(isPresented:$showDiary) {
+#if BROSTEIN_PACKAGED
+            if let diary { TrainingDiary(account:account,diary:diary) }
+#else
             VStack(alignment:.leading,spacing:18) {
                 HStack {
                     Text("Treningsdagbok").font(.title.bold())
@@ -713,6 +758,7 @@ private struct SetupView: View {
                     }.padding(.vertical,6)
                 }
             }.padding(24).frame(width:590,height:400)
+#endif
         }
     }
 }
@@ -1081,3 +1127,129 @@ enum DRIV {
 #endif
     }
 }
+
+#if BROSTEIN_PACKAGED
+private struct TrainingDiary: View {
+    @ObservedObject var account:RideAccount
+    let diary:RideDiary
+    @Environment(\.dismiss) private var dismiss
+    @State private var logs = [ResultLog]()
+    @State private var selected:ResultLog?
+    @State private var confirmSync = false
+    @State private var error = false
+
+    private func export(_ log:ResultLog) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Eksporter hit"
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        do {
+            let folder = try diary.export(log,to:parent)
+            NSWorkspace.shared.open(folder)
+        } catch { self.error = true }
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                Text("Treningsdagbok").font(.title.bold())
+                Spacer()
+                if account.siteEnabled {
+                    Button("Synkroniser turer") { confirmSync = true }.disabled(account.syncing)
+                }
+                Button("Lukk") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if account.siteEnabled {
+                Text("Profilen viser distanse, tid og datoen for synkronisering. FIT og bilder blir på Mac-en.")
+                    .foregroundStyle(.secondary)
+                if !account.syncStatus.isEmpty { Text(account.syncStatus).foregroundStyle(mint) }
+            }
+            if logs.isEmpty { Text("Ingen lagrede turer ennå.").foregroundStyle(.secondary) }
+            List(logs) { log in
+                let files = diary.photos(log.id)
+                let fit = diary.url(log.id,"fit")
+                let hasFit = FileManager.default.fileExists(atPath:fit.path)
+                VStack(alignment:.leading,spacing:8) {
+                    HStack {
+                        Text(log.route).font(.headline)
+                        Text(log.started.formatted(date:.abbreviated,time:.shortened)).foregroundStyle(.secondary)
+                        Spacer()
+                        if !log.saved { Text("Deløkt") }
+                        else if account.siteEnabled, let ride = WebsiteRide(log) {
+                            if ride.acknowledged(in:diary) {
+                                Label("Synkronisert",systemImage:"checkmark.icloud").foregroundStyle(mint)
+                            } else { Text("Kun på Mac").foregroundStyle(.secondary) }
+                        }
+                    }
+                    Text(log.summary).monospacedDigit()
+                    HStack {
+                        if !files.isEmpty {
+                            Button { selected = log } label: { Label("Bilder (\(files.count))",systemImage:"photo.on.rectangle") }
+                        }
+                        if hasFit { Button("Vis FIT") { NSWorkspace.shared.activateFileViewerSelecting([fit]) } }
+                        if hasFit || !files.isEmpty {
+                            Button("Eksporter …") { export(log) }.help("Kopier FIT og turbilder til en ny mappe")
+                        }
+                        Spacer()
+                        if hasFit {
+                            Link("Åpne Strava ↗",destination:URL(string:"https://www.strava.com/upload/select")!)
+                                .help("Last opp FIT-filen manuelt og legg til bilder når du redigerer aktiviteten.")
+                        }
+                    }.buttonStyle(.bordered)
+                }.padding(.vertical,8)
+            }
+        }.padding(22).frame(width:720,height:510)
+        .onAppear { logs = diary.read() }
+        .sheet(item:$selected) { log in RideGallery(log:log,files:diary.photos(log.id)) }
+        .alert("Synkronisere fullførte turer?",isPresented:$confirmSync) {
+            Button("Avbryt",role:.cancel) {}
+            Button("Synkroniser") { Task { await account.syncWebsite(includeEarlier:true) } }
+        } message: {
+            Text("Sender tur-ID, distanse og varighet til din Brostein-konto, også for tidligere turer. Nettsiden setter datoen til nå. Hver tur telles én gang.")
+        }
+        .alert("Kunne ikke eksportere. Velg en skrivbar mappe med ledig plass.",isPresented:$error) { Button("OK") {} }
+    }
+}
+
+private struct RideGallery: View {
+    let log:ResultLog
+    let files:[URL]
+    @Environment(\.dismiss) private var dismiss
+    @State private var index = 0
+    @State private var error = false
+    var body:some View {
+        VStack(spacing:14) {
+            HStack {
+                Text(log.route).font(.title2.bold())
+                Spacer()
+                Text("\(index+1) av \(files.count)").monospacedDigit()
+                Button("Lukk") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if files.indices.contains(index) {
+                let url = files[index]
+                let seconds = Int(url.deletingPathExtension().lastPathComponent) ?? 0
+                if let image = NSImage(contentsOf:url) {
+                    Image(nsImage:image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:8))
+                } else { Text("Bildet kan ikke åpnes.") }
+                HStack {
+                    Button("Forrige") { index -= 1 }.disabled(index == 0).keyboardShortcut(.leftArrow,modifiers:[])
+                    Button("Neste") { index += 1 }.disabled(index+1 == files.count).keyboardShortcut(.rightArrow,modifiers:[])
+                    Text(String(format:"%02d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)).monospacedDigit()
+                    Spacer()
+                    Button("Lagre bilde …") {
+                        let panel = NSSavePanel()
+                        panel.allowedContentTypes = [.jpeg]
+                        panel.nameFieldStringValue = "Brostein-" + url.lastPathComponent
+                        if panel.runModal() == .OK, let target = panel.url, target != url {
+                            do { try Data(contentsOf:url).write(to:target,options:.atomic) }
+                            catch { self.error = true }
+                        }
+                    }.buttonStyle(.borderedProminent)
+                }
+            }
+        }.padding(20).frame(width:760)
+        .alert("Kunne ikke lagre bildet.",isPresented:$error) { Button("OK") {} }
+    }
+}
+#endif

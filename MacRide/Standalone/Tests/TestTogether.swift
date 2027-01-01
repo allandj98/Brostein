@@ -10,6 +10,7 @@ import CoreBluetooth
         force()
         powerAndClick()
         try recovery(directory)
+        try website(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
     }
@@ -194,6 +195,30 @@ import CoreBluetooth
         }
         precondition(first.read().first?.id != second.read().first?.id)
         print("PASS synthetic journal, truncated tail, two accounts, repeat recovery and one FIT per rider")
+    }
+
+    static func website(_ directory:URL) throws {
+        let a = RideDiary(UUID().uuidString,storage:directory)!
+        let b = RideDiary(UUID().uuidString,storage:directory)!
+        var log = ResultLog(id:UUID(),started:Date(),route:"Private")
+        log.seconds = 52.4
+        log.metres = 392.9
+        log.syncWebsite = true
+        precondition(WebsiteRide(log) == nil)
+        log.saved = true
+        try a.save(log)
+        let ride = WebsiteRide(a.read()[0])!
+        precondition(a.read()[0].syncWebsite == true && ride.seconds == 52 && ride.metres == 393)
+        precondition(Set(ride.fields.keys) == ["ride_id","duration_s","distance_m"])
+        precondition(ride.fields["ride_id"] as? String == log.id.uuidString.lowercased())
+        do { try ride.confirm(Data("null".utf8),in:a); preconditionFailure() } catch {}
+        precondition(!ride.acknowledged(in:a))
+        try ride.confirm(Data("false".utf8),in:a)
+        try ride.confirm(Data("true".utf8),in:a)
+        precondition(ride.acknowledged(in:a) && !ride.acknowledged(in:b))
+        log.metres = 0
+        precondition(WebsiteRide(log) == nil)
+        print("PASS account summary, rejected partial ride, idempotent retry and isolated receipts")
     }
 
     static func privacy(_ directory:URL) throws {

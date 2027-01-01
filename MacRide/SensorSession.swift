@@ -10,6 +10,7 @@ struct ResultLog: Codable, Identifiable {
     var work = 0.0
     var saved = false
     var assisted:Bool?
+    var syncWebsite:Bool?
     var average: Int { seconds > 0 ? Int((work/seconds).rounded()) : 0 }
     var summary: String {
         String(format:"%02d:%02d:%02d  ·  %.2f km  ·  %d W",Int(seconds)/3600,Int(seconds/60)%60,Int(seconds)%60,metres/1000,average)
@@ -281,9 +282,10 @@ final class SensorSession {
     private var ended = false
     var onEngine:((EngineState?,Bool) -> Void)?
     var onComplete:((URL,ResultLog) -> Void)?
-    init(name:String, diary:RideDiary?) throws {
+    init(name:String, diary:RideDiary?, syncWebsite:Bool = false) throws {
         let key = UUID()
         result = ResultLog(id:key,started:Date(),route:name)
+        if syncWebsite && diary != nil { result.syncWebsite = true }
         self.diary = diary
 #if BROSTEIN_PACKAGED
         let parent = Installation.cache
@@ -490,6 +492,72 @@ struct RideOutbox {
         guard key.range(of:#"\A[a-z0-9-]{1,64}_[a-f0-9]{32}\z"#,options:.regularExpression) != nil else { throw bad }
         try FileManager.default.moveItem(at:folder.appendingPathComponent(key + ".ready"),
                                          to:folder.appendingPathComponent(key + ".sent"))
+    }
+}
+#endif
+#if BROSTEIN_PACKAGED
+import CoreGraphics
+import ImageIO
+
+// Only the game's rendered frame can enter this queue. Never capture a window or display.
+final class RidePhotos {
+    static let times = [15,90,300,600,900,1200,1500,1800,2700,3600,4500,5400,6300,7200,9000,10800,14400,18000,21600]
+    private let writer = DispatchQueue(label:"no.driv.mac.ride.photos",qos:.utility)
+    private let directory:URL
+    private var next = 0
+    private var failures = 0
+    init(diary:RideDiary,id:UUID) { directory = diary.url(id,"photos") }
+
+    func sample(_ point:EngineState?,active:Bool,frame: @autoclosure () -> CGImage?) {
+        guard active, let p = point, p.live, !p.paused, p.metres > 0,
+              next < Self.times.count, p.seconds >= Double(Self.times[next]),
+              let age = p.age, (0..<1.25).contains(age), let image = frame() else { return }
+        while next < Self.times.count && p.seconds >= Double(Self.times[next]) { next += 1 }
+        let name = String(format:"%06d.jpg",Int(p.seconds))
+        writer.async {
+            do {
+                try FileManager.default.createDirectory(at:self.directory,withIntermediateDirectories:true,
+                                                        attributes:[.posixPermissions:0o700])
+                let data = NSMutableData()
+                guard let destination = CGImageDestinationCreateWithData(data,"public.jpeg" as CFString,1,nil)
+                    else { throw CocoaError(.fileWriteUnknown) }
+                CGImageDestinationAddImage(destination,image,[kCGImageDestinationLossyCompressionQuality:0.9] as CFDictionary)
+                guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+                try (data as Data).write(to:self.directory.appendingPathComponent(name),options:.withoutOverwriting)
+            } catch { self.failures += 1 }
+        }
+    }
+    func finish() -> Int { writer.sync { failures } }
+}
+
+extension RideDiary {
+    func photos(_ id:UUID) -> [URL] {
+        let dir = url(id,"photos")
+        guard (try? dir.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) == false else { return [] }
+        let list = (try? FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey])) ?? []
+        return list.filter {
+            guard $0.lastPathComponent.range(of:"^[0-9]{6}\\.jpg$",options:.regularExpression) != nil,
+                  let values = try? $0.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]) else { return false }
+            return values.isRegularFile == true && values.isSymbolicLink == false
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    func export(_ log:ResultLog,to parent:URL) throws -> URL {
+        let fm = FileManager.default
+        let fit = url(log.id,"fit")
+        var files = photos(log.id)
+        if let values = try? fit.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]),
+           values.isRegularFile == true && values.isSymbolicLink == false { files.insert(fit,at:0) }
+        guard !files.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let out = parent.appendingPathComponent("Brostein " + stamp.string(from:log.started) + " " + UUID().uuidString.prefix(6))
+        try fm.createDirectory(at:out,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        for file in files {
+            let name = file == fit ? "Brostein.fit" : "Brostein-" + file.lastPathComponent
+            try fm.copyItem(at:file,to:out.appendingPathComponent(name))
+        }
+        return out
     }
 }
 #endif

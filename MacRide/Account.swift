@@ -33,7 +33,7 @@ private enum RideIdentity {
 #if BROSTEIN_PACKAGED
     static var beta:Client? { client?.url != origin ? client : nil }
 #endif
-    struct Session: Decodable { let access_token: String }
+    struct Session: Decodable { let access_token:String; let refresh_token:String?; let expires_in:Double? }
     struct User: Decodable { let id: UUID; let email: String }
     struct Profile: Decodable { let nickname: String? }
     enum Failure: Error { case denied, invalid, limited, unavailable }
@@ -98,6 +98,10 @@ final class RideAccount: ObservableObject {
     private var token: String?
     private var generation = UUID()
 #if BROSTEIN_PACKAGED
+    @Published private(set) var syncing = false
+    @Published private(set) var syncStatus = ""
+    private var refreshToken:String?
+    private var refreshAt = Date.distantPast
     private var sharingPresence = false
 #endif
 
@@ -112,6 +116,9 @@ final class RideAccount: ObservableObject {
         problem = ""
         busy = false
 #if BROSTEIN_PACKAGED
+        refreshToken = nil
+        syncStatus = ""
+        syncing = false
         let clear = sharingPresence && RideIdentity.beta != nil
         sharingPresence = false
 #endif
@@ -164,6 +171,9 @@ final class RideAccount: ObservableObject {
                 let identity = try await RideIdentity.identity(email: address, token: access)
                 guard generation == attempt else { await RideIdentity.revoke(access); return }
                 token = access
+#if BROSTEIN_PACKAGED
+                remember(session)
+#endif
                 sentTo = ""
                 profileID = identity.0
                 displayName = identity.1
@@ -328,6 +338,83 @@ struct RideFriends:Decodable {
         let visible = routeVisible ? route : ""
         let allowed = !visible.isEmpty && allowJoin && RoomCourse.validCode(invitation)
         return visible + "|" + (allowed ? invitation : "")
+    }
+}
+#endif
+
+#if BROSTEIN_PACKAGED
+// This endpoint keys each receipt by (authenticated user, ride UUID).
+// Both true (new row) and false (already registered) acknowledge that UUID.
+struct WebsiteRide {
+    let id:UUID
+    let metres:Int
+    let seconds:Int
+    init?(_ log:ResultLog) {
+        guard log.saved, (1...172800).contains(log.seconds), (0.5...1000000).contains(log.metres) else { return nil }
+        id = log.id
+        metres = Int(log.metres.rounded())
+        seconds = Int(log.seconds.rounded())
+    }
+    var fields:[String:Any] { ["ride_id":id.uuidString.lowercased(),"distance_m":metres,"duration_s":seconds] }
+    func acknowledged(in diary:RideDiary) -> Bool {
+        FileManager.default.fileExists(atPath:diary.url(id,"website").path)
+    }
+    func confirm(_ reply:Data,in diary:RideDiary) throws {
+        _ = try JSONDecoder().decode(Bool.self,from:reply)
+        try Data("1".utf8).write(to:diary.url(id,"website"),options:.atomic)
+    }
+}
+
+extension RideAccount {
+    var siteEnabled:Bool {
+        RideIdentity.client?.url == RideIdentity.origin && token != nil && isLoggedIn && UUID(uuidString:profileID) != nil
+    }
+    @MainActor func syncWebsite(includeEarlier:Bool = false) async {
+        guard siteEnabled, !syncing, let diary = privateDiary, let access = token else { return }
+        let attempt = generation
+        let pending = diary.read().filter { includeEarlier || $0.syncWebsite == true }
+            .compactMap(WebsiteRide.init).filter { !$0.acknowledged(in:diary) }.reversed()
+        guard !pending.isEmpty else {
+            if includeEarlier { syncStatus = "Ingen nye fullførte turer å synkronisere." }
+            return
+        }
+        syncing = true
+        syncStatus = "Synkroniserer med Brostein …"
+        defer { if generation == attempt { syncing = false } }
+        var bearer = access
+        var count = 0
+        do {
+            // The login can expire during a long ride. Keep refresh credentials in memory only.
+            if Date() >= refreshAt, let refreshToken {
+                let bytes = try await RideIdentity.request("/auth/v1/token?grant_type=refresh_token",
+                                                          body:["refresh_token":refreshToken])
+                let fresh = try JSONDecoder().decode(RideIdentity.Session.self,from:bytes)
+                guard generation == attempt, !fresh.access_token.isEmpty else { return }
+                let identity = try await RideIdentity.request("/auth/v1/user",bearer:fresh.access_token)
+                let user = try JSONDecoder().decode(RideIdentity.User.self,from:identity)
+                guard generation == attempt, user.id.uuidString.lowercased() == profileID else { throw RideIdentity.Failure.denied }
+                bearer = fresh.access_token
+                token = bearer
+                remember(fresh)
+            }
+            for ride in pending {
+                guard generation == attempt, !Task.isCancelled else { return }
+                let reply = try await RideIdentity.request("/rest/v1/rpc/driv_record_browser_ride",
+                                                           body:ride.fields,bearer:bearer)
+                guard generation == attempt else { return }
+                try ride.confirm(reply,in:diary)
+                count += 1
+            }
+            syncStatus = count == 1 ? "Én tur synkronisert med Brostein." : "\(count) turer synkronisert med Brostein."
+        } catch {
+            guard generation == attempt else { return }
+            syncStatus = "Synk stoppet etter \(count) av \(pending.count). Turene er på Mac-en. Prøv igjen i dagboken eller logg inn på nytt."
+        }
+    }
+
+    private func remember(_ session:RideIdentity.Session) {
+        refreshToken = session.refresh_token
+        refreshAt = Date().addingTimeInterval(max(0,(session.expires_in ?? 3600) - 90))
     }
 }
 #endif
