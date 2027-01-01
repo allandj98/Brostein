@@ -5,6 +5,26 @@ import UniformTypeIdentifiers
 private let mint = Color(red:0.78,green:0.99,blue:0.20)
 private let night = Color(red:0.038,green:0.082,blue:0.132)
 
+#if BROSTEIN_PACKAGED
+private struct KitSwatch: View {
+    let kit: RideKit
+    private func colour(_ rgb: Int) -> Color {
+        Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+              blue: Double(rgb & 255) / 255)
+    }
+    var body: some View {
+        VStack(spacing: 1) {
+            colour(kit.appearance.shirt).frame(height: 17)
+            colour(kit.appearance.bibs).frame(height: 9)
+        }
+        .frame(width: 30)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary, lineWidth: 0.5))
+        .accessibilityHidden(true)
+    }
+}
+#endif
+
 private struct SetupView: View {
     @ObservedObject var account: RideAccount
     @StateObject private var trainer = Trainer()
@@ -19,6 +39,8 @@ private struct SetupView: View {
     @EnvironmentObject var game: PackagedGame
     @StateObject private var room = PrivateRide()
     @State private var roomSettings = false
+    @State private var kit = RideKit.original
+    @State private var showKit = false
     @StateObject private var controls = RideControls()
     @State private var manual = true
     @State private var watts = 180
@@ -350,7 +372,7 @@ private struct SetupView: View {
                         game.roomReceive = room.attached ? room.nextFrame : nil
                         game.shift = manual ? nil : controls.shift
                         game.stopResistance = controls.stop
-                        try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil) { issue in
+                        try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil, kit:kit) { issue in
                             content.finish()
                             finish(ride,issue)
                         }
@@ -468,6 +490,49 @@ private struct SetupView: View {
                 }
             }
             Divider()
+#if BROSTEIN_PACKAGED
+            Button { showKit = true } label: {
+                HStack {
+                    KitSwatch(kit: kit)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sykkeltøy").fontWeight(.semibold)
+                        Text(kit.appearance.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }.padding(.vertical, 4).contentShape(Rectangle())
+            }
+            .disabled(busy || loading)
+            .popover(isPresented: $showKit) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sykkeltøy").font(.title2.bold())
+                    Text(account.isGuest ? "Kun for denne gjesteøkten." : "Huskes for profilen din på denne Mac-en.")
+                        .foregroundStyle(.secondary).padding(.bottom, 6)
+                    ForEach(RideKit.allCases, id: \.self) { choice in
+                        Button {
+                            kit = choice
+                            choice.save(account.profileID)
+                            showKit = false
+                        } label: {
+                            HStack(spacing: 12) {
+                                KitSwatch(kit: choice)
+                                Text(choice.appearance.name)
+                                Spacer()
+                                if kit == choice { Image(systemName: "checkmark") }
+                            }.padding(7).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .background(kit == choice ? Color.primary.opacity(0.10) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 5))
+                        .accessibilityAddTraits(kit == choice ? .isSelected : [])
+                    }
+                }.padding(18).frame(width: 350)
+            }
+            .onChange(of: account.profileID, initial: true) { _, id in
+                showKit = false
+                kit = RideKit.load(id)
+            }
+#endif
             if let app = installation {
                 Text("Ruter  ·  \(String(app.snapshot.manifest.source.prefix(7)))")
                     .font(.caption.monospaced()).foregroundStyle(.secondary)

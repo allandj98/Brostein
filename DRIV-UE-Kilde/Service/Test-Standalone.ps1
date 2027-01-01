@@ -136,6 +136,8 @@ function Test-DrivLocalProfile {
     Assert-DrivQA ($state.login -and !$state.guest -and $state.remember -and $state.name -eq 'TestRider' -and $state.kg -eq '90.0' -and !$state.diary.Count) 'Incorrect initial local profile.'
     Complete-DrivRide
     $ride=$state.statsId
+    Send-DrivAction equip 'set:1'
+    Send-DrivAction equip 'set:0'
     Stop-DrivTest
     foreach($file in Get-ChildItem -LiteralPath $ipc -File -Recurse -Force){
         $bytes=[IO.File]::ReadAllBytes($file.FullName)
@@ -157,6 +159,9 @@ function Test-DrivLocalProfile {
     Send-DrivAction logout
     Assert-LoggedOut
     Send-DrivLocalLogin $password 0
+    Assert-DrivQA ($state.appearance -match ' -KitJersey=1 -KitBibs=1\b' -and
+        ($state.equipment | Where-Object id -eq 'set:0').active -and
+        !($state.equipment | Where-Object id -eq 'set:1').active) 'Outfit lost after local re-login.'
     Assert-DrivQA ($state.login -and !$state.remember -and $state.diary.Count -eq 1) 'Local re-login failed.'
     Send-DrivAction stats $ride
     Assert-DrivQA ($state.note -eq 'Isolated test note') 'Local ride detail missing.'
@@ -352,7 +357,10 @@ try{
     Assert-DrivQA ($secondFit -ne $firstFit -and (Split-Path -Parent $secondFit) -eq $ipc) 'Repeated export reused the original path.'
     $secondFitHash=(Get-FileHash -LiteralPath $secondFit -Algorithm SHA256).Hash
     Assert-DrivQA (!(Get-ChildItem -LiteralPath $ipc -Filter '.driv-*.tmp' -File -Force)) 'Guest export left a temporary FIT file.'
+    Send-DrivAction equip 'set:0'
+    Assert-DrivQA ($state.appearance -match ' -KitJersey=1 -KitBibs=1\b') 'Brostein pair missing.'
     Send-DrivAction equip 'set:3'
+    Assert-DrivQA ($state.appearance -match ' -KitJersey=-103 -KitBibs=-103\b') 'Collection pair missing.'
     Send-DrivAction equip '1:11'
     Assert-DrivBaseBike 2
     $firstGuest=[IO.File]::ReadAllText("$ipc\last-session.txt",$utf)

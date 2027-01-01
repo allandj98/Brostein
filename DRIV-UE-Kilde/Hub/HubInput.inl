@@ -226,6 +226,18 @@ void SDrivLobby::Act(FString Id){
     if(K==TEXT("surface") && Current==Page::Routes && CanChooseSurface(Route)){
         Gravel=V==TEXT("gravel");RevealRoute();return;
     }
+    if(K==TEXT("outfit")){
+        TArray<FString> Categories;
+        for(const auto& Value:Items(Data,TEXT("equipment"))){
+            const Obj Item=Value->AsObject();
+            if(!Wearable(Item))continue;
+            const int32 Index=Categories.AddUnique(Txt(Item,TEXT("category")));
+            if(Txt(Item,TEXT("id")).StartsWith(TEXT("set:"))){
+                Go(Page::Garage);Category=Index;GearOffset=0;Lens=1;return;
+            }
+        }
+        Go(Page::Garage);Category=GearOffset=0;return;
+    }
     if(K==TEXT("bikes")){
         Go(Page::Garage);Category=1;GearOffset=0;return;
     }

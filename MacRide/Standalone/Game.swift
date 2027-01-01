@@ -1,5 +1,42 @@
 import AppKit
 
+// Rendering IDs match DRIV-Start/Plagg.cs and DrivOutfit.h. Store stable
+// names, never raw command-line values supplied by a preferences file.
+enum RideKit: String, CaseIterable {
+    case original, brostein, primapelle, aeroRace, evade, training, mechanism
+
+    var appearance: (name: String, shirt: Int, bibs: Int, renderID: Int) {
+        switch self {
+        case .original: return ("Oslo · Pro", 0xFA531C, 0x161B2A, 0)
+        case .brostein: return ("Brostein", 0xF3F1E9, 0x15171C, 1)
+        case .primapelle: return ("Pissei Primapelle Ultra", 0xF5F3EB, 0x17191F, -101)
+        case .aeroRace: return ("Castelli Aero Race 7.0", 0xCD2135, 0x20171E, -103)
+        case .evade: return ("MAAP Evade Pro Base", 0x375996, 0x14253D, -104)
+        case .training: return ("MAAP Training", 0xB9A7DA, 0x302336, -107)
+        case .mechanism: return ("Pas Normal Studios Mechanism Pro", 0x12625E, 0x29342A, -108)
+        }
+    }
+
+    var arguments: [String] {
+        guard self != .original else { return [] }
+        return ["-KitJersey=\(appearance.renderID)", "-KitBibs=\(appearance.renderID)"]
+    }
+
+    private static func key(_ profile: String) -> String? {
+        UUID(uuidString: profile).map { "rideKit.v1." + $0.uuidString }
+    }
+
+    static func load(_ profile: String, from defaults: UserDefaults = .standard) -> RideKit {
+        guard let key = key(profile), let value = defaults.string(forKey: key) else { return .original }
+        return RideKit(rawValue: value) ?? .original
+    }
+
+    func save(_ profile: String, to defaults: UserDefaults = .standard) {
+        guard let key = Self.key(profile) else { return }
+        defaults.set(rawValue, forKey: key)
+    }
+}
+
 @MainActor
 final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var display: NSView?
@@ -13,9 +50,10 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     var roomReceive: (() -> String?)?
     var backup = false
     var shift: ((Int) -> Void)?
-    func start(content: CourseTransfer, watts: Int, bridge: URL?, savesRide: Bool, finished: @escaping (String?) -> Void) throws {
+    func start(content: CourseTransfer, watts: Int, bridge: URL?, savesRide: Bool, kit: RideKit = .original, finished: @escaping (String?) -> Void) throws {
         guard child == nil, !stopping else { throw CocoaError(.executableLoad) }
         let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge)
+        task.arguments?.append(contentsOf:kit.arguments)
         if bridge != nil && savesRide {
             task.arguments?.append("-BrosteinDiary")
             if backup { task.arguments?.append("-BrosteinSync") }
