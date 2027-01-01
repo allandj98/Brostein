@@ -244,9 +244,11 @@ struct LoginView: View {
                     Group {
                         if sending {
                             TextField("E-postadresse", text: $email, prompt: Text(""))
+                                .accessibilityLabel("E-postadresse")
                                 .focused($focused, equals: .email)
                         } else {
                             SecureField("Engangskode", text: $code, prompt: Text(""))
+                                .accessibilityLabel("Engangskode")
                                 .focused($focused, equals: .code)
                         }
                     }
