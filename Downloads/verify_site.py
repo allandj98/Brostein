@@ -12,8 +12,8 @@ ORIGIN = SETTINGS["website"]
 PATHS = SETTINGS["paths"]
 DOWNLOADS = SETTINGS["downloads"]
 RELEASES = "https://github.com/allandj98/Brostein/releases/download/"
-LAUNCHERS = {"mac": "Brostein-Mac-f4ab80b.dmg", "windows": "DRIV-Launcher-Windows.exe"}
-MAC_SUM = "Brostein-Mac-f4ab80b.sha256"
+LAUNCHERS = {"mac": "Brostein-Mac-f4ab80b-notarized.dmg", "windows": "DRIV-Launcher-Windows.exe"}
+MAC_SUM = "Brostein-Mac-f4ab80b-notarized.sha256"
 SUMS = "SHA256SUMS.txt"
 
 
@@ -88,8 +88,8 @@ def check_page(language):
               in {*LAUNCHERS.values(), MAC_SUM, SUMS, "DRIV-Xcode.zip", "DRIV-Launcher-Mac.zip"}}
     if actual != expected:
         raise ValueError("Stale or missing launcher, Xcode or checksum URL")
-    if "Gatekeeper" not in page or "Apple Silicon" not in page or any("developer.apple.com/xcode" in url for url in links):
-        raise ValueError("Check Mac requirements and Gatekeeper warning")
+    if "Gatekeeper" in page or "Developer ID" not in page or "Apple Silicon" not in page or any("developer.apple.com/xcode" in url for url in links):
+        raise ValueError("Check Mac requirements and notarization notice")
     if PATHS["play"] in links or any("DRIV-Nett.html" in href for href in links):
         raise ValueError("Unexpected browser game link")
     if PATHS["controls"] not in links:

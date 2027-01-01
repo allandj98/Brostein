@@ -8,15 +8,15 @@
   },
   "downloads": {
     "mac": {
-      "tag": "mac-pilot-f4ab80b",
+      "tag": "mac-pilot-f4ab80b-notarized",
       "files": {
-        "Brostein-Mac-f4ab80b.dmg": {
-          "bytes": 810786816,
-          "sha256": "0d94813c2bd14d8a188a1c7d6e3b972647e05fdfa207603c133fdacbdf1aeda0"
+        "Brostein-Mac-f4ab80b-notarized.dmg": {
+          "bytes": 810677258,
+          "sha256": "846ae0bd70e57ce4db962742482543f84cf143af1b98fd6e66d3a6b8a4ed116a"
         },
-        "Brostein-Mac-f4ab80b.sha256": {
-          "bytes": 91,
-          "sha256": "4488a4fc4f1b445d215b726551bcf5de28ae8ec339096dcab1c7757c1712ab44"
+        "Brostein-Mac-f4ab80b-notarized.sha256": {
+          "bytes": 101,
+          "sha256": "7a4806da87cd8025d7fc7141aeeb41f1827d343e467ca4abcc03adba5a698b25"
         }
       }
     },

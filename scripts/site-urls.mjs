@@ -33,7 +33,7 @@ export function plan(dir, settings) {
   const claim = origin(settings.claimOrigin === undefined ? site : settings.claimOrigin) + paths.claim;
   const downloads = settings.downloads;
   const files = {
-    mac: ['Brostein-Mac-f4ab80b.dmg', 'Brostein-Mac-f4ab80b.sha256'],
+    mac: ['Brostein-Mac-f4ab80b-notarized.dmg', 'Brostein-Mac-f4ab80b-notarized.sha256'],
     windows: ['DRIV-Launcher-Windows.exe', 'SHA256SUMS.txt'],
   };
   for (const [platform, names] of Object.entries(files)) {
@@ -65,7 +65,7 @@ export function plan(dir, settings) {
     [/(\[Mac-pilot\]\(https:\/\/github\.com\/allandj98\/Brostein\/releases\/tag\/)[^)]+/gu, downloads.mac.tag],
   ]);
   render('Downloads/Streaming.md', [
-    [/(\[Brostein-Mac-[a-f0-9]+\.dmg\]\()[^)]+/g, download('mac', files.mac[0])],
+    [/(\[Brostein-Mac-[a-f0-9]+-notarized\.dmg\]\()[^)]+/g, download('mac', files.mac[0])],
     [/(\[DRIV-Launcher-Windows\.exe\]\()[^)]+/g, download('windows', 'DRIV-Launcher-Windows.exe')],
     [/(\[Kontrollsummer for Mac\]\()[^)]+/g, download('mac', files.mac[1])],
     [/(\[Kontrollsummer for Windows\]\()[^)]+/g, download('windows', 'SHA256SUMS.txt')],
