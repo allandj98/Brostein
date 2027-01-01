@@ -42,7 +42,7 @@ partial class Driv {
         }
     }
     static string TourCaption(Tour t){
-        return t.Day.ToString("dd.MM.yyyy · HH:mm",nb)+" · "+(t.Sensor?"Rulle":"Manuell test");
+        return t.Day.ToString("dd.MM.yyyy · HH:mm",nb)+" · "+(t.Sensor?"Rulle":"Manuell test")+(t.Together?" · Assistert distanse":"");
     }
     void SelectStats(string id){
         RefreshDiary(true);
@@ -166,8 +166,8 @@ partial class Driv {
         // Source and profile are strict boundaries. An old full course
         // record must never stand in for a measured Gåsbu climb.
         foreach(var old in tours){
-            if(!t.Sensor)break;
-            if(old.Id==t.Id||!old.Sensor)continue;
+            if(!t.Sensor || t.Together)break;
+            if(old.Id==t.Id||!old.Sensor||old.Together)continue;
             var data=TourPeaks(old,null);
             for(int i=0;i<count;i++)best[i]=Math.Max(best[i],data[i]);
             if(t.Route.IsFree || old.Route.Id!=t.Route.Id || old.Day>=t.Day)continue;
@@ -177,9 +177,9 @@ partial class Driv {
             if(record<=0||result<record){record=result;recordDate=old.Day.ToString("dd.MM.yy",nb);}
         }
         powerCurve=RideStats.Durations.Select((sec,i)=>new {
-            name=DurationName(sec),seconds=sec,watts=current[i],best=t.Sensor?best[i]:-1,
-            value=current[i]<0?"–":Jval(current[i]),record=!t.Sensor||best[i]<0?"–":Jval(best[i]),
-            pb=t.Sensor&&current[i]>=0&&current[i]>=best[i]-.0001
+            name=DurationName(sec),seconds=sec,watts=current[i],best=t.Sensor&&!t.Together?best[i]:-1,
+            value=current[i]<0?"–":Jval(current[i]),record=!t.Sensor||t.Together||best[i]<0?"–":Jval(best[i]),
+            pb=t.Sensor&&!t.Together&&current[i]>=0&&current[i]>=best[i]-.0001
         }).ToArray();
         var rows=new List<object>();
         rows.Add(new{name=timed?"Beste drag i økta":"Denne turen",time=now>0?ClockText(now):"–",delta=""});
@@ -190,7 +190,7 @@ partial class Driv {
     static object[] DiaryRows(IEnumerable<Tour> entries){
         return entries.Select(tour=>new{id=tour.Id,route=tour.Route.Id,name=tour.Route.Title,
             detail=TourCaption(tour),meta=Jval(tour.Meters/1000,"km",2)+"  ·  "+Jtime(tour.Seconds)+"  ·  "+Jval(tour.Climb,"hm"),
-            trainer=tour.Sensor}).ToArray();
+            trainer=tour.Sensor,assisted=tour.Together}).ToArray();
     }
     static string DiaryTotal(IEnumerable<Tour> entries){
         return Jval(entries.Sum(t=>t.Meters)/1000,"km",1)+"  ·  "+Jtime(entries.Sum(t=>t.Seconds));
@@ -254,7 +254,7 @@ partial class Driv {
         }).ToArray();
         state["stats"]=new[]{
             PairValue("Aktiv tid",Jtime(t.Seconds)),
-            PairValue("Distanse",Jval(t.Meters/1000,"km",2)),
+            PairValue(t.Together?"Assistert distanse":"Distanse",Jval(t.Meters/1000,"km",2)),
             PairValue("Høydemeter",Jval(t.Climb,"m")),
             PairValue("Snitteffekt",Jval(a.AvgWatts,"W")),
             PairValue("Snittpuls",Jval(a.AvgHR,"bpm")),
@@ -353,7 +353,7 @@ partial class Driv {
         if(activeTour==null)throw new InvalidOperationException("Velg en tur først.");
         string folder=DownloadDirectory();
         string name="Brostein-"+activeTour.Day.ToString("yyyyMMdd-HHmmss",dinv)+"-"+activeTour.Route.Id+
-            (activeTour.Sensor?"-rulle":"-manuell-test");
+            (activeTour.Sensor?"-rulle":"-manuell-test")+(activeTour.Together?"-assistert":"");
         string temp=Path.Combine(folder,".driv-"+Guid.NewGuid().ToString("N")+".tmp");
         try{
             SaveFit(temp,activeTour,activeStats);

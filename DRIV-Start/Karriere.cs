@@ -329,8 +329,19 @@ sealed partial class Karriere {
                 new XAttribute("sensor",t.Sensor),new XAttribute("utc",t.Utc),new XAttribute("seconds",t.Seconds))));
         string temp=path+".new";
         using(var f=File.Create(temp)){doc.Save(f);f.Flush(true);}
-        if(File.Exists(path))File.Replace(temp,path,path+".bak");
-        else File.Move(temp,path);
+        // Keep the profile lock. Retry only a transient sharing violation
+        // during atomic rename; never run the receipt mutation a second time.
+        for(int attempt=0;;attempt++){
+            try{
+                if(File.Exists(path))File.Replace(temp,path,path+".bak");
+                else File.Move(temp,path);
+                return;
+            }catch(IOException e){
+                int code=e.HResult&65535;
+                if((code!=32 && code!=33) || attempt>=8 || !File.Exists(temp))throw;
+                Thread.Sleep(15*(attempt+1));
+            }
+        }
     }
     State Read(){
         var s=new State();

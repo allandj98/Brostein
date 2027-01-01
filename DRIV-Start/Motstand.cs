@@ -92,7 +92,15 @@ partial class DrivSensor {
             Key=key;prefix="DRIV,"+key+",";scale=percent;kg=riderKg+bike.Kg;
             rolling=baseCrr=bike.Rolling(gravel);gravelCrr=bike.Rolling(true);drag=bike.TrainerDrag;
         }
-        internal void Power(long when,double velocity=8.5,int cadence=-1,int actual=0){lock(this){wattsAt=when;speed=velocity;rpm=cadence;measured=actual;}}
+        internal void Power(long when,double velocity=8.5,int cadence=-1,int actual=0){
+            lock(this){
+                // After a radio gap only a NEW game heartbeat can re-arm
+                // resistance. A late sample must never restore the old ERG load.
+                if(when<wattsAt || when-wattsAt>=3000)stopped=true;
+                wattsAt=when;speed=velocity;rpm=cadence;measured=actual;
+            }
+        }
+        internal void Inhibit(){lock(this){stopped=true;}}
         // Resolve the change in wheel force of a virtual transmission into
         // an equivalent FTMS grade. At cog 12 the original grade is untouched.
         // Gravity scales with ratio, aerodynamic power with ratio cubed.
@@ -119,8 +127,11 @@ partial class DrivSensor {
             string v=text.Substring(prefix.Length);
             lock(this){
                 if(v=="STOP"){stopped=true;gradeAt=when;return true;}
+                if(Disabled || when<wattsAt || when-wattsAt>=3000){
+                    stopped=true;
+                    return false;
+                }
                 if(v=="UP" || v=="DN"){
-                    if(Disabled || when-wattsAt>=3000)return false;
                     RideBars.Shift(v=="UP"?1:-1);
                     return true; // never count a keyboard event as an active grade
                 }
@@ -204,6 +215,9 @@ partial class DrivSensor {
                 byte[] packet=udp.Receive(ref from);
                 ride.Input(packet,from,now);
             }
+#if BROSTEIN_SERVICE
+            if(ExternalPower && CyclingSensor.Power.Watts<0)ride.Inhibit();
+#endif
             ride.Report(udp,game,now);
             ride.Buttons(udp,game,now);
         } catch(SocketException ex){
@@ -248,7 +262,7 @@ partial class DrivSensor {
         GradeDemand? Desired(){
             if(End || !Running || !Forward || bound==null || gradeRide!=bound)return null;
 #if BROSTEIN_SERVICE
-            if(ExternalPower && CyclingSensor.Power.Watts<0)return null;
+            if(ExternalPower && CyclingSensor.Power.Watts<0){bound.Inhibit();return null;}
 #endif
             return bound.Demand(Clock.ElapsedMilliseconds);
         }

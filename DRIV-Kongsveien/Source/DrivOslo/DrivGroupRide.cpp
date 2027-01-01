@@ -47,6 +47,8 @@ void FDrivGroupRide::Clear()
 {
     for (FPeer& P:Peers) P=FPeer{};
     Draft=0.;
+    bHold=bAdjusting=false;
+    Buddy.Empty(); Spawn=-1.;
     SecondsLeft=-1;
     Online=0;
     Gate=-1.;
@@ -78,9 +80,15 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
 {
     using namespace DrivGroupWire;
     TArray<FString> Lines,Fields;
-    if (Text.ParseIntoArrayLines(Lines,true)<1 || Lines.Num()>MaxPeers+1 ||
-        Lines[0].ParseIntoArray(Fields,TEXT("|"),false)!=3 || Fields[0]!=TEXT("G1") ||
-        !Digits(Fields[2],6)) return;
+    if (Text.ParseIntoArrayLines(Lines,true)<1 || Lines.Num()>MaxPeers+1) return;
+    const int32 Width=Lines[0].ParseIntoArray(Fields,TEXT("|"),false);
+    const bool Together=bPrivate5A && Width==7 && Fields[0]==TEXT("G2");
+    if ((!Together && (Width!=3 || Fields[0]!=TEXT("G1"))) || !Digits(Fields[2],6)) return;
+    double Placement=-1.;
+    if(Together && (!Digits(Fields[3],20) ||
+        (Fields[4]!=TEXT("-1") && Fields[4]!=TEXT("-1.000") && !Number(Fields[4],End,Placement)) ||
+        (Fields[5]!=TEXT("1") && (bLoop || Fields[5]!=TEXT("-1"))) ||
+        (Fields[6]!=TEXT("1") && Fields[6]!=TEXT("0")))) return;
     if (Fields[1]==TEXT("-1")) { Clear(); return; }
     if (!Digits(Fields[1],12)) return;
     const int32 Total=FCString::Atoi(*Fields[2]);
@@ -88,6 +96,10 @@ void FDrivGroupRide::Receive(const FString& Text,double Now,double End)
     const double Delay=FCString::Atod(*Fields[1])*.001;
     // Never release the gate from elapsed local time, only from a fresh
     // explicit zero. Once underway, losing the network never pauses the ride.
+    bHold=Together && Fields[6]==TEXT("1");
+    Buddy=bHold && Fields[3]!=TEXT("0") ? Fields[3] : FString();
+    Spawn=bStarted ? -1. : Placement;
+    SpawnSign=Together && Fields[5]==TEXT("-1") ? -1 : 1;
     Gate=Now+Delay;
     Online=FCString::Atoi(*Fields[2]);
     LastRx=Now;
@@ -152,6 +164,9 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
             FString Out=FString::Printf(TEXT("D1|%.3f|%.3f|%d|%.1f|%.1f"),P.Metres,
                 Moving?P.Speed:0.,P.bReturning?-1:1,Moving?P.Rpm:0.,Moving?P.Power:0.);
             if(bPrivate5A)Out=TEXT("D2|kongsveien|")+Out.Mid(3);
+            const bool Ready=(!P.Session.IsOpen() || P.Session.bReady) && !P.bDropped &&
+                (!P.bSensorOnly || P.bLive) && !P.Dock.Asking() && !P.Dock.bFailed;
+            if(bPrivate5A) Out+=Ready?TEXT("|1"):TEXT("|0");
             Out.ReplaceCharInline(TEXT(','),TEXT('.'));
             FTCHARToUTF8 Bytes(*Out);
             TSharedRef<FInternetAddr> To=Net->CreateInternetAddr();
@@ -174,6 +189,21 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
         }
     }
     if (Now-LastRx>(bPrivate5A?1.3:2.) && Gate>=0.) Clear();
+    bAdjusting=false;
+    if (!P.bSensorOnly && Now>=NextTrace){
+        NextTrace=Now+.5;
+        const FString Root51=FPlatformMisc::GetEnvironmentVariable(TEXT("DRIV_QA_HOME"));
+        if(!Root51.IsEmpty() && FPaths::FileExists(*(Root51/TEXT("ride-audit.qa")))){
+            int32 Count51=0;double Gap51=0.;
+            for(const FPeer& Rider:Peers)if(Rider.Present()){++Count51;Gap51=Rider.Gap;}
+            const FString Row51=FString::Printf(TEXT("%.3f|%.3f|%.3f|%.3f|%.2f|%.2f|%d|%d|%d|%d|%d|%.5f|%.2f|%d|%d|%d|%d\n"),
+                Now,P.Session.MovingTime,P.Session.MetresEarned,P.Metres,P.Speed,P.Power,
+                int32(bStarted),int32(P.bPausedRide),Online,Count51,int32(bHold),Draft,Gap51,
+                int32(P.Session.bTogether),int32(!Buddy.IsEmpty()),SecondsLeft,int32(P.bReturning));
+            FFileHelper::SaveStringToFile(Row51,*(Root51/TEXT("motion.psv")),
+                FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append);
+        }
+    }
     if (!Connected() && Gate<0.) return;
     SecondsLeft=Gate==LastRx ? 0 : FMath::Max(1,FMath::CeilToInt32(Gate-Now));
     const double Step=FMath::Clamp(Dt,0.,.10);
@@ -189,6 +219,13 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
         Other.Display+=Gap(Target-Other.Display,End)*(1.-std::exp(-Step/.13));
         Other.Display=bLoop ? std::fmod(Other.Display+End,End) : FMath::Clamp(Other.Display,0.,End);
         Other.Gap=Gap(Other.Display-P.Metres,End)*(P.bReturning?-1.:1.);
+        if(bStarted && bHold && Other.Id==Buddy && Age<.65 &&
+            Other.Sign==(P.bReturning?-1:1) && Other.Watts>0. && Other.Speed>.1 &&
+            P.Power>0. && !P.bPausedRide && !P.bDropped && !P.Traffic.Stopped()){
+            bAdjusting=true;
+            PaceSpeed=Other.Speed;
+            PaceGap=Other.Gap;
+        }
         Other.Travel+=FMath::Abs(Gap(Other.Display-Old,End));
         Other.Phase=Other.Crank.AdvanceBy(Step,Age<.65?Other.Rpm:0.,Other.Speed,Other.Phase);
     }
@@ -202,6 +239,31 @@ void FDrivGroupRide::Update(ADrivPawn& P,double Dt,double End)
     Draft=LiveDraft5A::Step(Draft,Step,P.Speed,
         bCanDraft && bStarted && Connected() && !P.bPausedRide && !P.bDropped && !P.Traffic.Stopped(),
         Now-LastRx,Nearby,N);
+}
+
+// A late arrival may choose an initial station exactly once. The odometer
+// and FIT clock start at zero. A reconnect can never use this path.
+bool FDrivGroupRide::Place(ADrivPawn& P,double End)
+{
+    if(bStarted || Spawn<0. || Spawn>End || P.Distance!=0. || P.Session.MovingTime!=0. ||
+       P.Session.Resumed || P.Metres!=0.) return true;
+    if(!P.Session.MarkTogether()) return false;
+    P.Metres=Spawn; P.bReturning=SpawnSign<0;
+    P.Session.Progress.Last=Spawn;
+    P.Session.Progress.bStarted=!P.bReturning;
+    P.Session.bReturnValid=P.bReturning;
+    return true;
+}
+
+// Couple the two velocities with a damped, bounded acceleration. Never
+// modify a sensor reading, ERG prescription, trainer grade or odometer.
+void FDrivGroupRide::Pace(ADrivPawn& P,double Dt)
+{
+    if(!bAdjusting || P.bPausedRide || P.Power<=0. || P.bDropped || Dt<=0.) return;
+    const double Aim=FMath::Clamp(PaceSpeed+.23*PaceGap,0.,24.);
+    const double Delta=FMath::Clamp((Aim-P.Speed)*(1.-std::exp(-Dt*1.8)),-1.5*Dt,1.5*Dt);
+    if(FMath::Abs(Delta)>.000001 && P.Session.MarkTogether())
+        P.Speed=FMath::Clamp(P.Speed+Delta,0.,24.);
 }
 
 void ADrivPawn::PoseGroup()

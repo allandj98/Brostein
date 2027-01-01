@@ -120,6 +120,7 @@ static FString LocalisePart(const FString& Source){
     { TEXT("~NORGE    /    TRYVANN"), TEXT("NORWAY    /    TRYVANN") },
     { TEXT("Sykle"), TEXT("Ride") },
     { TEXT("Ruter"), TEXT("Routes") },
+    { TEXT("Assistert distanse"), TEXT("Assisted distance") },
     { TEXT("Fellesturer"), TEXT("Group rides") },
     { TEXT("Garasje"), TEXT("Garage") },
     { TEXT("Dagbok"), TEXT("Ride log") },

@@ -182,6 +182,7 @@ void ADrivPawn::MoveRide(double Dt)
         Acceleration=FMath::Min(Acceleration,3.*(Limit-Speed));
     }
     Speed = FMath::Clamp(Speed+Dt*FMath::Clamp(Acceleration,-5.2,3.5),0.,24.);
+    GroupRide.Pace(*this,Dt);
     const double End = (Path.Num()-1)*2.;
     const double Old = Metres;
     const double Stop=bReturning && InNetwork()?Network->Foot:bReturning && Tour.Active ? Tour.Stop() : bReturning && bValley ? Valley.Return : 0.;
@@ -208,16 +209,35 @@ void ADrivPawn::MoveRide(double Dt)
             Power,Session.Stream.Bpm,Session.Stream.Rpm);
         Workout2.Stamp(Session.Stream);
     }
+    if(Session.bTogether)Journal.Eligible=false;
     if(Journal.Enabled)Journal.Step(*this,Old,End,Dt,Cross);
     if(bFree) Session.Advance(PreviousDistance,Distance,1.e12,Dt,1.,HeightChange,Power,false,0.,false);
     else Session.Advance(Old,Metres,InNetwork() && Network->Extra ? End+1. : End,Dt-Tail,LaneScale,HeightChange,
         Power,bReturning,!bValley && !bHamar && ClimbTimer.bFinished?ClimbTimer.Elapsed:0.,!IsTryvann());
-    if(InNetwork() && !bReturning && !bShowcase && !IsPhotoTour()){
+    if(IsTryvann() && !bReturning && Session.TryLive && !Session.bTogether){
+        if(Old<=FDrivSegment::StartGate && Metres>FDrivSegment::StartGate)
+            Session.TryValid=Session.Progress.bStarted && !Session.Resumed;
+        if(!bLive || bDropped || bSensorCheck || !Session.Stream.bEnabled ||
+           Session.Progress.Last!=Metres || Metres<Old || Metres-Old>35.*Dt+.00001)
+            Session.TryValid=false;
+        if(Old<FDrivSegment::FinishGate && Metres>=FDrivSegment::FinishGate && Session.TryValid &&
+           ClimbTimer.bFinished && FMath::Abs(ClimbTimer.Elapsed-Session.Ghost.ResultTime)<.002){
+            const double EndTime=Session.MovingTime-Dt*(Metres-FDrivSegment::FinishGate)/(Metres-Old);
+            const int32 Ms=FMath::RoundToInt32(1000.*ClimbTimer.Elapsed);
+            if(Ms>0 && (Session.TryBestMs==0 || Ms<Session.TryBestMs)){
+                Session.TryBestMs=Ms; Session.TryEnd=EndTime;
+                Session.TryStart=EndTime-ClimbTimer.Elapsed;
+                Session.TryRoad=Session.Ghost.ResultMetres;
+            }
+            Session.TryValid=false;
+        }
+    }
+    if(InNetwork() && !Session.bTogether && !bReturning && !bShowcase && !IsPhotoTour()){
         Network->Clock(Old,Metres,Seconds,Dt,Session.File,bSensorOnly && bLive,
             Session.Stream.bEnabled && Session.Progress.Last==Metres && (Session.Progress.bStarted || Session.bReturnValid) && !Session.Resumed && !Session.bCheck && !bDropped);
     }
     if(OnRates() && !bShowcase && !bBatchPhotos && !IsPhotoTour()){
-        const bool Measured=Rates.SignedSensor && bSensorOnly && bLive && !bDropped && !bSensorCheck &&
+        const bool Measured=!Session.bTogether && Rates.SignedSensor && bSensorOnly && bLive && !bDropped && !bSensorCheck &&
             Session.IsOpen() && Session.bReady && Session.bTrainer && Session.Stream.bEnabled &&
             !Session.bCheck && !Session.bStreetDemo && !Session.Resumed && !bReturning &&
             Session.Progress.bStarted && Session.Progress.Last==Metres;
@@ -813,7 +833,12 @@ void ADrivPawn::Tick(float DeltaTime)
                 UE_LOG(LogTemp,Warning,TEXT("DRIV: Could not finish session, keeping ride paused."));
                 return;
             }
-            if(OnRates() && Rates.SignedSensor && Rates.Clock.BestMs>0 && Session.bTrainer && !Session.Resumed){
+            if(IsTryvann() && Session.TryBestMs>0 && Session.bTrainer && !Session.Resumed && !Session.bTogether){
+                const FString Receipt=FString::Printf(TEXT("tryvann-1|%s|18|5558|%.6f|%d|%.6f|%.6f"),
+                    *FPaths::GetCleanFilename(Session.File),Session.TryStart,Session.TryBestMs,Session.TryEnd,Session.TryRoad).Replace(TEXT(","),TEXT("."));
+                Session.Write(TEXT(".tryvann"),*Receipt);
+            }
+            if(OnRates() && !Session.bTogether && Rates.SignedSensor && Rates.Clock.BestMs>0 && Session.bTrainer && !Session.Resumed){
                 const FString NoteRates=FString::Printf(TEXT("calperates-1|%s|%d|%d|%.6f|%d|%.6f|%.6f"),
                     *FPaths::GetCleanFilename(Session.File),FCalpeRates::Start,FCalpeRates::Finish,
                     Rates.Clock.BestStart,Rates.Clock.BestMs,Rates.Clock.BestEnd,Rates.Clock.BestRoad).Replace(TEXT(","),TEXT("."));
@@ -844,6 +869,10 @@ void ADrivPawn::Tick(float DeltaTime)
             Dock.bFailed=false;
             if (AutoStart)
             {
+                if(!GroupRide.Place(*this,(Path.Num()-1)*2.)){
+                    Dock.bFailed=Dock.bShown=true; return;
+                }
+                UpdateGrade();
                 GroupRide.bStarted=true;
                 UE_LOG(LogTemp,Display,TEXT("DRIV GROUP: Start at %.2f m with %d online."),Metres,GroupRide.Online);
             }
@@ -960,6 +989,7 @@ void ADrivPawn::Tick(float DeltaTime)
     }
     UpdateForest();
     if (IsTryvann() && !CityEvent) Traffic.Tick(*this,DeltaTime);
+    if(bPausedRide || bDropped || !bLive || Traffic.Stopped()) Session.TryValid=false;
     if(OnRates() && (bPausedRide || bDropped || !bLive || Traffic.Stopped()))Rates.Clock.Stop();
     TrainingFrame();
     if (!bPausedRide && !Traffic.Stopped())

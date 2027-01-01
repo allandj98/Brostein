@@ -375,6 +375,18 @@ void SDrivLobby::PaintRoutes(FInk& D)const{
         if(Main==TEXT("troll-fjord") && TimeOf(O)>10800.)B+=En?TEXT("   ·   Shorter ride on Trollstigen Classic"):TEXT("   ·   Kortere tur med Trollstigen Classic");
         if(Main==TEXT("geir-double") && TimeOf(O)>10800.)B+=En?TEXT("   ·   Shorter ride on Ørnesvingen"):TEXT("   ·   Kortere tur med Ørnesvingen");
         if(Main==TEXT("troll-grand") && TimeOf(O)>10800.)B+=En?TEXT("   ·   Shorter option: Fjord to Fjord"):TEXT("   ·   Kortere tur med Fjord to Fjord");
+        for(const Val& Ref:Items(Data,TEXT("segmentBests"))){
+            const Obj Rec=Ref->AsObject();
+            if(Txt(Rec,TEXT("route"))!=Route || Num(Rec,TEXT("allMs"))<=0.)continue;
+            const auto Show=[&](const TCHAR* Field)->FString{
+                const int32 Ms=int32(Num(Rec,Field));
+                if(Ms<=0)return TEXT("–");
+                return FString::Printf(TEXT("%d:%02d.%d"),Ms/60000,Ms/1000%60,Ms/100%10);
+            };
+            B=FString(En?TEXT("Personal bests    Today   "):TEXT("Egne tider    I dag   "))+Show(TEXT("dayMs"))+
+                (En?TEXT("    Week   "):TEXT("    Uke   "))+Show(TEXT("weekMs"))+
+                (En?TEXT("    All time   "):TEXT("    Totalt   "))+Show(TEXT("allMs"));
+        }
         D.RawLabel(680,490,B,16,Blue,0,680);
     }
 

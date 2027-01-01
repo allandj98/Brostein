@@ -170,7 +170,13 @@ partial class Driv {
     }
     void TickRide(){
         if(InProcess||!game.HasExited){
-            if(!preview&&!probeRun){PumpMeter();RetryTrainer();Veistemme.Tick(session); }
+            if(!preview&&!probeRun){
+                PumpMeter();RetryTrainer();
+#if STANDALONE
+                if(playing && ratesAuthorized && (!sensor || !PowerReady))ratesAuthorized=false;
+#endif
+                if(!testing)Veistemme.Tick(session);
+            }
             if(!InProcess&&!playing&&(preview||Course.ReadText(session+".ready")=="ready")){
                 playing=true;
                 Publish(false);
@@ -207,7 +213,7 @@ partial class Driv {
                     finished=lastRideGain="";
                     ResetExtras();
                     try{
-                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".resume",".reconnect",".manual",".assisted"})
+                        foreach(string suffix in new[]{".ready",".done",".ride",".checkpoint",".stream",".gravel",".resume",".reconnect",".manual",".rates",".tryvann",".together",".assisted"})
                             File.Delete(session+suffix);
                     }catch(IOException){}catch(UnauthorizedAccessException){}
                     if(complete)Notify("Hurtigspoling brukt. Turen gir ingen XP eller rekorder og lagres ikke.");
@@ -215,6 +221,7 @@ partial class Driv {
                 }
 #if STANDALONE
                 bool submitted=complete && !probeRun && File.Exists(session+".ride");
+                segmentMs=CheckSegment(submitted);
 #endif
                 if(!File.Exists(session+".ride")&&File.Exists(session+".checkpoint"))
                     File.Move(session+".checkpoint",session+".ride");

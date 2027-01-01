@@ -43,7 +43,8 @@ partial class Driv {
             end=(uint)finish;start=end-(uint)Math.Ceiling(t.Seconds+a.Paused);
             serial=uint.Parse(t.Id.Substring(t.Id.Length-8),NumberStyles.HexNumber,CultureInfo.InvariantCulture);
             if(serial==0)serial=1;
-            label=t.Sensor?"Brostein":"Brostein Manuell test";
+            label=t.Together?(t.Sensor?"Brostein Hold sammen":"Brostein Test Assisted"):
+                t.Sensor?"Brostein":"Brostein Manuell test";
         }
         uint At(double seconds){return seconds<=0?start:Math.Min(end,start+(uint)Math.Ceiling(seconds));}
         static uint Value(double n,uint invalid){

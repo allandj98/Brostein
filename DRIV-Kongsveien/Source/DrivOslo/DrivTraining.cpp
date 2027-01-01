@@ -24,6 +24,8 @@ void ADrivPawn::SetupTraining()
     if(bFree)return;
 #endif
     Session.Ghost.Init(Session.File,FCommandLine::Get(),bSensorOnly,Session.bGravel,Foot,Gate);
+    if(Session.Resumed && IFileManager::Get().FileExists(*(Session.File+TEXT(".together"))))
+        Session.MarkTogether();
     if(Session.Resumed){
         if(!ResumeRide()){
             bDataReady=false;

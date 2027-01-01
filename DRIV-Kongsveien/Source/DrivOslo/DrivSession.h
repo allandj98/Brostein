@@ -58,6 +58,18 @@ struct FDrivSession
     FDrivRouteProgress Progress;
     FDrivRideStream Stream;
     FDrivGhost Ghost;
+    bool bTogether=false;
+    bool MarkTogether()
+    {
+        if(bTogether) return true;
+        if(IsOpen() && !Write(TEXT(".together"),TEXT("unranked-v1\n")) &&
+           !IFileManager::Get().FileExists(*(File+TEXT(".together")))) return false;
+        bTogether=true;
+        Best=0.;
+        Ghost.Ranked=false;
+        Ghost.Base.Empty();
+        return true;
+    }
     bool Resumed=false, WasMoving=false, RecoveryFailed=false;
     double PausedAt=-1., NextSnapshot=5., ReconnectAt=-100.;
     FString ReconnectText;
@@ -209,7 +221,7 @@ struct FDrivSession
         Kilocalories+=Watts*Dt/(4184.*.24);
         Ghost.Step(Stream,File,From,To,Dt,Watts,bTrack?TrackLaps:Finishes,bBack,bFinish,MovingTime,MetresEarned,Ascent,Kilocalories);
         if (bFinish && bWholeCourse) Segment=LegTime;
-        bool bNewTime=!bBack && Segment>0. && (Best<=0. || Segment<Best);
+        bool bNewTime=!bTogether && !bBack && Segment>0. && (Best<=0. || Segment<Best);
         if (bNewTime) Best=Segment;
         if (bFinish)
         {

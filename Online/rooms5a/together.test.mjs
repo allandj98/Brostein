@@ -1,0 +1,168 @@
+// Disposable loopback-only room tests. Use ephemeral credentials; never log them.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+import {createConnection} from 'node:net';
+import {setTimeout as pause} from 'node:timers/promises';
+import {courses,receive,send} from './protocol.mjs';
+import {openTogether} from './together.mjs';
+
+const token=()=>randomBytes(24).toString('hex');
+const route='tryvann';
+const version=courses[route].version;
+const sample=(m=200,sign=1,power=300,hold=true)=>({p:[m,power?7:0,sign,power?80:0,power],hold,ms:-1});
+const ride=(code,name,key=token())=>({op:'join',route,version,code,name,token:key});
+
+async function harness(t){
+  let time=Date.now();
+  const server=await openTogether({port:0,countdown:3,now:()=>time});
+  t.after(()=>server.close());
+  async function client(){
+    const socket=createConnection(server.port,'127.0.0.1');
+    await once(socket,'connect');
+    let response;
+    receive(socket,8192,x=>response?.(x));
+    socket.on('error',()=>socket.destroy());
+    socket.on('close',()=>response?.(null));
+    function ask(message){
+      return new Promise((resolve,reject)=>{
+        if(socket.destroyed){resolve(null);return;}
+        const expiry=setTimeout(()=>reject(Error('No reply')),3000);
+        response=x=>{clearTimeout(expiry);response=null;resolve(x);};
+        send(socket,message);
+      });
+    }
+    return {ask,socket};
+  }
+  const command=async msg=>(await client()).ask(msg);
+  const create=async (key=token())=>command({op:'create',route,version,token:key});
+  const hostKey=token();
+  const {code}=await create(hostKey);
+  const join=async request=>{
+    const c=await client();
+    const result=await c.ask(request);
+    assert.ok(result.joined);
+    return {...c,id:result.joined};
+  };
+  return {advance:ms=>time+=ms,command,create,hostKey,code,join};
+}
+
+test('private lookup, map revision, creator-only close, rate limit, isolation',async t=>{
+  const {command,create,hostKey,code,advance}=await harness(t);
+  const details=await command({op:'resolve',code});
+  assert.ok(details.code===code && details.version===version && details.route===route);
+  assert.ok(details.expires>0 && !details.token);
+  assert.equal((await command({...ride(code,'R'),version:'unknown'})).error,'version');
+  assert.equal((await command({...ride(code,'R'),route:'sorkedalen',version:courses.sorkedalen.version})).error,'version');
+  assert.equal((await command({op:'close',code,token:token()})).error,'invalid');
+  const second=await create();
+  assert.ok(code!==second.code);
+  for(let i=0;i<5;i++)assert.equal((await command({op:'resolve',code:'BAD'})).error,'invalid');
+  assert.equal((await command({op:'resolve',code})).error,'limited');
+  const closed=await command({op:'close',code,token:hostKey});
+  assert.ok(closed.closed);
+  advance(61_000);
+  assert.equal((await command({op:'resolve',code})).error,'invalid');
+  assert.ok((await command({op:'resolve',code:second.code})).route===route);
+});
+
+test('invitation expires after 30 min, fresh rides resume beyond invitation lifetime',async t=>{
+  const {command,code,advance,join}=await harness(t);
+  const hello=ride(code,'Guest');
+  advance(30*60_000-300);
+  const guest=await join(hello);
+  await guest.ask(sample());
+  advance(500);
+  assert.equal((await command({op:'resolve',code})).error,'expired');
+  assert.equal((await command(ride(code,'Other'))).error,'expired');
+  const fresh=await join(hello);
+  assert.equal(fresh.id,guest.id);
+  const ok=await fresh.ask(sample());
+  assert.equal(ok.online,1);
+  assert.equal(await guest.ask(sample()),null);
+});
+
+test('all ready, host required, synchronized start, stale, pause, reverse, opt-in and assisted opt-out',async t=>{
+  const {hostKey,code,advance,join}=await harness(t);
+  const guest=await join(ride(code,'Guest'));
+  const guest2=await join(ride(code,'Other'));
+  assert.deepEqual((await guest.ask({waiting:true})).waiting,['Guest','Other']);
+  assert.equal((await guest.ask(sample())).delay,999000);
+  assert.equal((await guest2.ask(sample())).delay,999000);
+  await guest2.ask({leave:true});
+  const host=await join(ride(code,'Host',hostKey));
+  assert.equal((await host.ask({...sample(),ready:false})).delay,999000);
+  assert.equal((await host.ask(sample())).delay,3000);
+  advance(500);
+  assert.equal((await guest.ask(sample())).delay,2500);
+  assert.equal((await guest.ask({...sample(),ready:false})).delay,999000);
+  for(let i=0;i<=6;i++){
+    advance(500);
+    const b=await guest.ask(sample(198,1,180));
+    const a=await host.ask(sample());
+    assert.equal(a.delay,3000-500*i);
+    assert.equal(b.delay,a.delay);
+  }
+  const result=await host.ask(sample());
+  assert.equal(result.buddy,guest.id);
+  assert.equal(result.online,2);
+  assert.equal(result.peers[0][6],180);
+  assert.equal((await guest.ask(sample(198,1,0))).buddy,0);
+  assert.equal((await host.ask(sample())).buddy,0);
+  assert.equal((await guest.ask(sample(198,-1,180))).buddy,0);
+  assert.equal((await host.ask(sample())).buddy,0);
+  assert.equal((await guest.ask(sample(198,1,180,false))).buddy,0);
+  assert.equal((await host.ask(sample())).buddy,0);
+  advance(100);
+  assert.equal((await guest.ask(sample(198,1,180))).buddy,host.id);
+  advance(601);
+  const stale=await host.ask(sample());
+  assert.equal(stale.buddy,0);assert.equal(stale.peers.length,0);
+  advance(1000);
+  assert.equal((await host.ask(sample())).online,1);
+});
+
+test('late rider behind host, no placement on reconnect after 31 seconds, room closes for everyone',async t=>{
+  const {hostKey,code,advance,join,command}=await harness(t);
+  const host=await join(ride(code,'Host',hostKey));
+  const b=await join(ride(code,'Guest'));
+  for(let i=0;i<=6;i++){
+    advance(500);await host.ask(sample(1500,-1));await b.ask(sample(1510,-1));
+  }
+  const hello=ride(code,'Late');
+  const late=await join(hello);
+  const blocked=await late.ask({...sample(),ready:false});
+  assert.equal(blocked.delay,999000);
+  assert.ok(!blocked.spawn);
+  const release=await late.ask(sample());
+  assert.deepEqual(release.spawn,[1503,-1]);
+  assert.ok(!(await late.ask(sample())).spawn);
+  late.socket.destroy();
+  advance(31_000);
+  await host.ask(sample(1400,-1));
+  const returned=await join(hello);
+  assert.equal(returned.id,late.id);
+  const again=await returned.ask(sample(1405,-1));
+  assert.equal(again.online,2);
+  assert.ok(!again.spawn);
+  const h=await host.ask(sample(1400,-1));
+  assert.equal(h.peers.length,1);
+  assert.equal(h.peers[0][2],1405);
+  assert.ok((await command({op:'close',code,token:hostKey})).closed);
+  await pause(50);
+  assert.ok(host.socket.destroyed && returned.socket.destroyed);
+});
+
+test('all 67 routes support creation and control with the matching station revision',async t=>{
+  const {command,advance}=await harness(t);
+  const rows=Object.values(courses);
+  assert.equal(rows.length,67);
+  for(const c of rows){
+    advance(61_000);
+    const key=token();
+    const info=await command({op:'create',route:c.id,version:c.version,token:key});
+    assert.ok(info.route===c.id && info.version===c.version,c.id);
+    assert.ok((await command({op:'close',code:info.code,token:key})).closed);
+  }
+});

@@ -106,6 +106,15 @@ void SDrivLobby::Act(FString Id){
     if((K==TEXT("quickstart") || K==TEXT("start") || K==TEXT("preview")) && !Txt(Data,TEXT("resumeRoute")).IsEmpty()){
         Modal=TEXT("interrupted");return;
     }
+    const FString GroupCourse51=FPlatformMisc::GetEnvironmentVariable(TEXT("DRIV_5A_ROUTE"));
+    if(!GroupCourse51.IsEmpty() && (K==TEXT("quickstart") || (K==TEXT("start") && Route!=GroupCourse51))){
+        if(Find(Items(Data,TEXT("routes")),GroupCourse51).IsValid()){
+            SelectCourse(GroupCourse51);Region=CountryOf(Find(Items(Data,TEXT("routes")),Route));
+            ClearFilters();Collection.Empty();Go(Page::Routes);RevealRoute(true);
+        }
+        Note(English()?TEXT("Group ride selected. Start the shared route."):TEXT("Fellestur valgt. Start den felles ruten."),false);
+        return;
+    }
     if(K==TEXT("quickstart")){Recall(false);return;}
     if(K==TEXT("map")){Modal=K;return;}
     if(K==TEXT("rival")){Modal=K;Field.Empty();return;}

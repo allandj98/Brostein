@@ -12,8 +12,12 @@ partial class Driv {
         public DateTime Day;
         public int Laps;
         public double Meters,Climb,Kcal,Best,Seconds,Kg;
-        public bool Sensor;
+        public bool Sensor,Together;
     }
+    // The existing cloud contract carries the 11-field receipt and stream.
+    // Keep the source flag and encode assistance in human-readable equipment
+    // text as well, so a second PC needs neither a schema change nor a sidecar.
+    const string TogetherTag=" · Assistert distanse";
     string DiaryHome { get { return Path.Combine(dir,"Treningsdagbok"); } }
     static readonly CultureInfo dinv=CultureInfo.InvariantCulture;
     static readonly Encoding dutf=new UTF8Encoding(false);
@@ -35,8 +39,9 @@ partial class Driv {
         if(File.Exists(id+".stream")&&!File.Exists(dst+".stream"))
             File.Move(id+".stream",dst+".stream");
         if(File.Exists(dst+".tour"))return;
+        bool together=File.Exists(id+".together");
         var date=File.GetLastWriteTimeUtc(id+".ride");
-        string bike=rider.Bike.Name+(File.Exists(id+".gravel")?" · Grus":"");
+        string bike=rider.Bike.Name+(File.Exists(id+".gravel")?" · Grus":"")+(together?TogetherTag:"");
         var meta=string.Join("|",fields)+"|"+date.Ticks.ToString(dinv)+"|"+rider.Kg.ToString("R",dinv)+"|"+bike.Replace('|',' ');
         WriteDiaryFile(dst+".tour",meta);
     }
@@ -64,9 +69,9 @@ partial class Driv {
                 ||double.IsNaN(n[i])||double.IsInfinity(n[i])||n[i]<0)return null;
         if(n[4]<=0||n[4]>604800||n[0]<=0||n[0]>n[4]*35+1||n[1]>n[0]||n[2]>4*n[4]+.01||
            n[3]>n[4]+.01||n[5]<35||n[5]>200)return null;
-        return new Tour{Id=key,Location=Path.Combine(DiaryHome,key),Route=route,Sensor=f[7]=="1",
+        return new Tour{Id=key,Location=Path.Combine(DiaryHome,key),Route=route,Sensor=f[7]=="1",Together=f[10].EndsWith(TogetherTag,StringComparison.Ordinal),
             Day=new DateTime(stamp,DateTimeKind.Utc).ToLocalTime(),Laps=laps,Meters=n[0],Climb=n[1],
-            Kcal=n[2],Best=n[3],Seconds=n[4],Kg=n[5],Bike=f[10]};
+            Kcal=n[2],Best=n[3],Seconds=n[4],Kg=n[5],Bike=f[10].EndsWith(TogetherTag,StringComparison.Ordinal)?f[10].Substring(0,f[10].Length-TogetherTag.Length):f[10]};
     }
     List<Tour> DiaryIndex(out int skipped) {
         var list=new List<Tour>();skipped=0;

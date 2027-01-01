@@ -247,7 +247,7 @@ sealed partial class Course {
     internal string Km {get{return (Length/1000d).ToString(IsTrack?"0.00":"0.0",CultureInfo.GetCultureInfo("nb-NO"));}}
     internal string NewSession(string dir){return Path.Combine(dir,Id+"_"+Guid.NewGuid().ToString("N"));}
     static bool EarnedFinish(string dir,string path){
-        if(File.Exists(Path.ChangeExtension(path,".manual")))return false;
+        if(File.Exists(Path.ChangeExtension(path,".manual")) || File.Exists(Path.ChangeExtension(path,".together")))return false;
         // Keep legacy badges with no diary. If the source was recorded, respect it.
         var archive=Path.Combine(dir,"Treningsdagbok",Path.GetFileNameWithoutExtension(path)+".tour");
         var file=File.Exists(archive)?archive:Path.ChangeExtension(path,".ride");
@@ -255,7 +255,7 @@ sealed partial class Course {
         try{
             if(new FileInfo(file).Length>2048)return false;
             var f=ReadText(file).Split('|');
-            return f.Length>=8 && f[0]=="DRIV1" && f[7]=="1";
+            return f.Length>=8 && f[0]=="DRIV1" && f[7]=="1" && !(f.Length==11 && f[10].EndsWith(" · Assistert distanse",StringComparison.Ordinal));
         }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
     }
     internal void Check(string dir){

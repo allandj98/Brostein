@@ -244,6 +244,7 @@ partial class Driv {
         dir=session=rideArgs=null;
         lastSwitch=preview=playing=probeRun=false;
         kit=null;career=null;rider=null;routes=null;selected=null;cache=null;
+        ratesAuthorized=false;segmentMs=0;
         manualWatts=250;DrivSensor.GradePercent=100;DrivSensor.GradeStatus=DrivSensor.Problem="";
         RideBars.ResetGear();
         ResetExtras();

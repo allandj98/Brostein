@@ -37,6 +37,8 @@ partial class Driv {
     bool SensorAction(string action,string value){
         switch(action){
         case "bluetooth":
+            if(testing && File.Exists(Path.Combine(ipc,"keep-evidence.qa")))
+                throw new InvalidOperationException("Bluetooth er slått av i simuleringen.");
             sensor=chosen=true;ScanDevices("",false);return true;
         case "manual":
             int watts;

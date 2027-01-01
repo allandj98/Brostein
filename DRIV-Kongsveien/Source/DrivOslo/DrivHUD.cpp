@@ -213,11 +213,11 @@ void ADrivHUD::DrawHUD()
         const FLinearColor Lime=DrivMarine::Accent;
         int32 Rows=0;
         for (const auto& Peer:Group.Peers) if (Peer.Present()) ++Rows;
-        Box(28,260,334,43+29*Rows+(Group.Draft>.005?24:0),Ink);
+        Box(28,260,334,43+29*Rows+(Group.Draft>.005?24:0)+((Group.bHold || Bike->Session.bTogether)?24:0),Ink);
         Box(36,271,3,21+29*Rows,Group.Connected()?Lime:Rose,1.5f);
-        Label(48,273,TEXT("FELLESTUR"),Ice,15.f);
-        Label(165,274,Group.Connected()? FString::Printf(TEXT("%d PÅ NETT"),Group.Online):
-            (Group.bStarted?TEXT("FRAKOBLET"):TEXT("KOBLER TIL")),Group.Connected()?Lime:Rose,13.f);
+        Label(48,273,English?TEXT("GROUP RIDE"):TEXT("FELLESTUR"),Ice,15.f);
+        Label(165,274,Group.Connected()? (English?FString::Printf(TEXT("%d ONLINE"),Group.Online):FString::Printf(TEXT("%d PÅ NETT"),Group.Online)):
+            (Group.bStarted?(English?TEXT("OFFLINE"):TEXT("FRAKOBLET")):(English?TEXT("CONNECTING"):TEXT("KOBLER TIL"))),Group.Connected()?Lime:Rose,13.f);
         float Y=301;
         for (const auto& Peer:Group.Peers)
         {
@@ -231,13 +231,20 @@ void ADrivHUD::DrawHUD()
                 FString::Printf(TEXT("%.2f W/kg"),Peer.WattsPerKg),Ash,14.f,89.f);
             Y+=29;
         }
-        if(Group.Draft>.005) Label(48,Y,FString::Printf(TEXT("Dragsug   −%.0f %% luftmotstand"),Group.Draft*100.),Lime,14.f,258.f);
+        if(Group.bHold || Bike->Session.bTogether){
+            const FString State=Group.bAdjusting ?
+                (English?TEXT("Together · Assisted distance"):TEXT("Hold sammen · Assistert distanse")) :
+                Bike->Session.bTogether ? (English?TEXT("Assisted distance · Unranked"):TEXT("Assistert distanse · Uten rangering")) :
+                (English?TEXT("Together · Waiting for partner"):TEXT("Hold sammen · Venter på partner"));
+            Label(48,Y,State,Group.bAdjusting?Lime:Ash,14.f,302.f);Y+=24;
+        }
+        if(Group.Draft>.005) Label(48,Y,(English?FString::Printf(TEXT("Draft   −%.0f %% air drag"),Group.Draft*100.):FString::Printf(TEXT("Dragsug   −%.0f %% luftmotstand"),Group.Draft*100.)),Lime,14.f,258.f);
         if (Group.Waiting() && Group.SecondsLeft>0)
         {
             const int32 N=Group.SecondsLeft;
             Box(W*.5f-141,79,282,90,Ink);
-            Label(W*.5f-104,90,N>=86395?(English?TEXT("GROUP START"):TEXT("FELLES START")):TEXT("FELLES START OM"),Lime,15.f);
-            if(N>=86395)Label(W*.5f-122,120,English?TEXT("Waiting for riders"):TEXT("Venter på ryttere"),Ice,23.f,244.f,true,true);
+            Label(W*.5f-104,90,N>=990?(English?TEXT("GROUP START"):TEXT("FELLES START")):(English?TEXT("STARTING IN"):TEXT("FELLES START OM")),Lime,15.f);
+            if(N>=990)Label(W*.5f-122,120,English?TEXT("Waiting for riders"):TEXT("Venter på ryttere"),Ice,23.f,244.f,true,true);
             else Digits(W*.5f-105,111,FString::Printf(TEXT("%02d:%02d:%02d"),N/3600,N/60%60,N%60),Ice,42);
         }
     }
