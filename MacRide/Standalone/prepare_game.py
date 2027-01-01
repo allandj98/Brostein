@@ -55,6 +55,10 @@ void MacRideAudio(){
     static bool Started=false;
     if(!Started){
         Started=true;
+        // Swift owns the foreground window. The offscreen UE process would
+        // otherwise mute its mixer when AppKit activates the ride window.
+        FApp::SetUnfocusedVolumeMultiplier(1.f);
+        FApp::SetVolumeMultiplier(1.f);
         AudioInit();
         FCoreDelegates::OnEnginePreExit.AddStatic(&AudioEnd);
     }
