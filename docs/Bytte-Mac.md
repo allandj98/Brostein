@@ -1,19 +1,26 @@
 # Fortsett Brostein på en annen Mac
 
-Status 31. desember 2026 etter [#133](https://github.com/allandj98/Brostein/pull/133). Hent fersk status før du bygger. Velg først om maskinen skal brukes til ren installasjonstest.
+## Kontroller den publiserte Mac-piloten
 
-## Før du installerer utviklerverktøy
+Bruk [den notariserte f4ab80b-utgaven](https://github.com/allandj98/Brostein/releases/tag/mac-pilot-f4ab80b-notarized) for [#94](https://github.com/allandj98/Brostein/issues/94). Den har 50 hovedruter og 17 varianter. En intern ZIP for signering er ikke en installasjonspakke.
 
-1. For [#94](https://github.com/allandj98/Brostein/issues/94), bruk en Apple Silicon-Mac med macOS 14 eller nyere uten Xcode, Unreal eller Metal-verktøy. Test før Git-oppsett. Noter chip, macOS, filnavn og eventuelle varsler. Stopp ved sikkerhetsblokkering og ta skjermbilde.
-2. Last ned den private DMG-en og kontrollsummen lokalt. I mappen kan du kjøre `shasum -a 256 -c Brostein-Mac-a6ff7a2.sha256`. Åpne i Finder, sjekk B-ikonet og installasjonsvinduet, kopier appen uten å overskrive en tidligere kopi og løs ut disken.
-3. Prøv uten nett. Velg **Fortsett som gjest**, Kongsveien, **Manuell test**, 180 W og **Start tur**. Trykk mellomrom. Bekreft bevegelse, vis kontrollene med musen eller Esc, velg **Avslutt tur** og start en ny tur i samme vindu. Avslutt appen med ⌘Q.
-4. Gjesteøkter og manuelle tester gir ingen dagbokføring. Test fysisk rulle, Bluetooth, frakobling og lokal lagring med en egen testkonto separat i [#91](https://github.com/allandj98/Brostein/issues/91). Regn ikke med at historikken flytter med appen.
+1. Bruk en separat Apple Silicon-Mac med macOS 14 eller nyere uten Xcode, kommandolinjeverktøy, Epic, Unreal eller Metal-verktøy. Noter chip, macOS, versjon og om dette er en ny macOS-bruker. Ikke installer utviklerverktøy for å gjennomføre testen.
+2. Hent DMG-en og [kontrollskriptet](../MacRide/Signing/verify-dmg.sh) som vanlige filer. Sammenlign kontrollsummen med den på utgivelsessiden. Kjør i mappen med filene.
 
-## Hvilken versjon?
+   ```sh
+   bash verify-dmg.sh Brostein-Mac-f4ab80b-notarized.dmg 846ae0bd70e57ce4db962742482543f84cf143af1b98fd6e66d3a6b8a4ed116a
+   ```
+
+   Skriptet bruker systemverktøy, monterer skrivebeskyttet og løser ut etter kontrollen. Det starter ikke spillet. Stopp ved feil eller sikkerhetsvarsel. Ikke fjern karantene eller slå av Gatekeeper.
+3. Åpne DMG-en i Finder. Sjekk ikon, bakgrunn og Programmer-snarvei. Kopier appen til en ny mappe med mellomrom i navnet og løs ut diskbildet. Start den lokale kopien. Ingen motorvelger eller lokal kompilering skal være nødvendig.
+4. Velg **Fortsett som gjest**, Tryvann og **Manuell test** med 180 W. Trykk mellomrom, kontroller bevegelse og watt. Prøv pause, Esc, avbryt og **Avslutt tur**. Start en ny tur i samme vindu. Avslutt med ⌘Q og start på nytt. Prøv deretter et kart som må hentes med nett, og åpne det på nytt uten nett.
+5. Test oppdatering separat med en tidligere godkjent kopi og en isolert testprofil. Noter både gammel og ny versjon. Avslutt før bytte, behold gammel kopi og kontroller at eksisterende testhistorikk er uendret og at gjesteøkter ikke er lagret. Hvis du mangler en eldre utgave, merk oppdatering som uprøvd.
+6. Før resultat for oppstart, ny tur, oppdatering og eventuelle varsler hver for seg i #94 uten personopplysninger. Fysisk rulle, Bluetooth og dagbok med testkonto hører til [#91](https://github.com/allandj98/Brostein/issues/91).
+
+## Eldre pakker
 
 - Den private DMG-en fra `a6ff7a2` etter #128, #130, #131 og #132 har 19 ruter. På utviklermaskinen ble 19 starter kontrollert uten grafikk. Kongsveien ved Bjørvika ble prøvd grafisk i 1440 × 810 med 180 W, avslutning og ny start. Tryvann ble testet med simulerte sensorer. Den tidligere grafiske testen av alle 19 gjaldt en eldre ZIP.
 - [Mac Beta 5](../Downloads/Streaming.md#mac) har 35 hovedruter og 12 franske varianter. [Frankrike](../MacRide/France/README.md) hentes separat. #133 utvider ikke automatisk den selvstendige piloten. Kontroller rutekatalog og begge installasjonsbildene før en eventuell utvidelse.
-- Behold offentlige systemkrav under privat testing. Pilotens lokale signatur er utilstrekkelig for offentlig distribusjon. Følg [#93](https://github.com/allandj98/Brostein/issues/93) for Developer ID og notarisering og prøv deretter den faktiske distribusjonsfilen på ren Mac.
 
 ## Når du skal utvikle
 
