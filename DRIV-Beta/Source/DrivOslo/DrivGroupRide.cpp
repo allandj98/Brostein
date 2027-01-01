@@ -335,9 +335,12 @@ void ADrivPawn::PoseGroup()
         const double Bank=FMath::RadiansToDegrees(FMath::Atan(Peer.Speed*Peer.Speed*Bend/9.80665));
         Turn.Roll=DrivBalance::RollDegrees(FMath::Clamp(Bank,-30.,30.),Peer.Phase,0.,FMath::Min(1.,Peer.Watts/250.));
         Mesh->SetWorldLocationAndRotation(Base,Turn);
+        // A rider can return to a different rendering slot after a brief
+        // disconnect. Tie the jersey palette to the opaque room identity.
+        const int32 Kit51=1+int32(GetTypeHash(Peer.Id)%FDrivGroupRide::MaxPeers);
         PackBuffers.Sample(Peer.Phase,Peer.Travel,0.f,float(FMath::Clamp(Bend*1.028,-.14,.14)));
         for (int32 J=0;J<2;++J)
             Mesh->UpdateMeshSection(J,PackBuffers.Positions[J],PackBuffers.Normals[J],
-                PackBuffers.UVs[J],PackBuffers.Kit[I+1][J],Tangents);
+                PackBuffers.UVs[J],PackBuffers.Kit[Kit51][J],Tangents);
     }
 }
