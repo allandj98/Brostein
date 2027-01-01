@@ -270,8 +270,14 @@ final class RideSurface: NSView {
         mouseMoved(with:event)
         if pointer.x >= 0 { queued.append(("LeftMouseButton",pointer)) }
     }
+    func sendRideKey(_ key:String) {
+        guard !key.isEmpty, queued.count < 12 else { return }
+        queued.append((key,pointer))
+    }
+
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
+        if event.isARepeat && ![123,124,125,126].contains(event.keyCode) { return }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
         if let shift, event.keyCode == 125 || event.keyCode == 126 {
             shift(event.keyCode == 126 ? 1 : -1)
@@ -283,6 +289,6 @@ final class RideSurface: NSView {
         let digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"]
         let key = keys[event.keyCode] ?? (Int(raw).flatMap { digits.indices.contains($0) ? digits[$0] : nil } ?? raw)
         guard keys[event.keyCode] != nil || (raw.utf8.count == 1 && raw.allSatisfy({ $0.isLetter || $0.isNumber })) else { return }
-        if !key.isEmpty && queued.count < 12 { queued.append((key,pointer)) }
+        sendRideKey(key)
     }
 }

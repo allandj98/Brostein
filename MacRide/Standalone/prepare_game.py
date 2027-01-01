@@ -24,7 +24,8 @@ if "GlobalDefaultGameMode=/Script/DrivOslo.DrivGameMode" not in (dest/"Config/De
 for path in (dest / "Source/DrivOslo").rglob("*"):
     if path.suffix in {".cpp", ".h", ".inl"}:
         text = path.read_text()
-        if "FPaths::ProjectContentDir()" in text:
+        # The music belongs to the signed helper, not the mutable route cache.
+        if path.name != "HubAudio.inl" and "FPaths::ProjectContentDir()" in text:
             path.write_text(text.replace("FPaths::ProjectContentDir()",
                 'FPlatformMisc::GetEnvironmentVariable(TEXT("BROSTEIN_CONTENT"))'))
 
@@ -45,6 +46,22 @@ bridge.write_text(text.replace(old_root, 'const char* Root = std::getenv("BROSTE
 # so its PumpShutdown cannot process an exit queued by either world.
 hub = bridge.parent / "DrivHub.cpp"
 source = hub.read_text()
+# Swift replaces the Windows lobby, including its process-wide audio ticker.
+audio = '#include "HubAudio.inl"'
+if source.count(audio) != 1:
+    raise ValueError("Missing shared audio implementation")
+source = source.replace(audio, audio + """
+void MacRideAudio(){
+    static bool Started=false;
+    if(!Started){
+        Started=true;
+        AudioInit();
+        FCoreDelegates::OnEnginePreExit.AddStatic(&AudioEnd);
+    }
+    AudioPump();
+}
+""")
+hub.write_text(source)
 if "PumpShutdown" in source:
     queued = "if(PendingShutdown==0)PendingShutdown=1;"
     if source.count(queued) != 1:

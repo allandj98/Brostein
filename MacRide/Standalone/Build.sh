@@ -78,6 +78,10 @@ python3 Standalone/rooms_catalog.py "$routes/manifest.json" "$app/Contents/Resou
 python3 Standalone/identity.py "$app/Contents/Resources"
 python3 Standalone/credits.py "$game" "$app/Contents/Resources/Kartkilder.txt"
 ditto "$game" "$app/Contents/Helpers/DrivOslo.app"
+# Same local track and relative path as the Windows lobby. Sign after copying.
+music="$app/Contents/Helpers/DrivOslo.app/Contents/UE/DrivOslo/Content/Rides/Norge/DrivData"
+mkdir -p "$music"
+cp ../Web/Oslo.wav "$music/Oslo.wav"
 python3 Standalone/bundle_paths.py "$app/Contents/Helpers/DrivOslo.app/Contents/MacOS/DrivOslo"
 codesign --force --sign - --entitlements Standalone/Game.entitlements "$app/Contents/Helpers/DrivOslo.app"
 codesign --force --sign - "$app"
