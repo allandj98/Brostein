@@ -11,12 +11,17 @@ private struct SetupView: View {
     @State private var message = ""
     @State private var showDiary = false
     @State private var session: SensorSession?
-    private var diary: RideDiary? { RideDiary(account.profileID) }
 #if BROSTEIN_PACKAGED
+    private var diary:RideDiary? { account.privateDiary }
+    @StateObject private var community = Community()
+    @State private var backup = false
     @EnvironmentObject var game: PackagedGame
+    @StateObject private var room = PrivateRide()
+    @StateObject private var controls = RideControls()
     @State private var manual = true
     @State private var watts = 180
 #else
+    private var diary:RideDiary? { RideDiary(account.profileID) }
     @State private var manual = false
     @State private var watts = 200
     @AppStorage("unreal59") private var engine = ""
@@ -131,9 +136,69 @@ private struct SetupView: View {
 #endif
     }
 #if BROSTEIN_PACKAGED
-    private var ready: Bool { !busy && !loading && route != nil && (trainer.active || manual) }
+    private var ready: Bool {
+        !busy && !loading && route != nil && (trainer.active || manual) && room.allowed &&
+        (!room.attached || room.route == selected) && !controls.shuttingDown
+    }
+
+    private func enterRoom(_ host:String?) {
+        guard !busy, !loading, let app = installation else { return }
+        room.open(host,installation:app) { id in
+            country = ""
+            search = ""
+            selected = id
+        }
+    }
+    private var together:some View {
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Label("Fellestur",systemImage:"person.2").font(.headline)
+                Spacer()
+                if room.loading { ProgressView().controlSize(.small) }
+                if room.attached {
+                    if room.host {
+                        Text(room.code).font(.headline.monospaced()).textSelection(.enabled)
+                        Button("Lukk rom") { room.leave(close:true) }
+                    } else {
+                        Button("Sykle alene") { room.leave() }
+                    }
+                }
+            }
+            if !room.attached {
+                TextField("Visningsnavn i rommet",text:$room.nickname).frame(maxWidth:230)
+                HStack {
+                    Button("Opprett fellestur") { enterRoom(selected) }
+                    TextField("Bli med med kode",text:$room.invitation)
+                        .textFieldStyle(.roundedBorder).frame(maxWidth:154)
+                    Button("Bli med") { enterRoom(nil) }
+                }
+                Text("I rommet deler du visningsnavn, rute, posisjon, fart, kadens og watt. Navnene er selvvalgte.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Toggle("Hold sammen · assistert distanse, uten segmentrekorder",isOn:$room.hold)
+                Text("Velg wattkilde og trykk Klar for å laste ruten. Nedtellingen starter når alle er klare.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !room.status.isEmpty { Text(room.status).font(.callout).foregroundStyle(mint) }
+        }.padding(14).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
+        .disabled(busy || loading || room.loading || installation == nil)
+    }
+
+    private var inRideTools:some View {
+        VStack(alignment:.leading,spacing:6) {
+            if room.attached {
+                Text(room.status).lineLimit(2)
+                Toggle("Hold sammen",isOn:$room.hold)
+                if room.assisted { Text("Assistert distanse").foregroundStyle(mint) }
+            }
+            if !manual { ResistanceControls(controller:controls,ride:true) }
+        }.font(.caption).padding(9)
+            .background(.black.opacity(0.58),in:RoundedRectangle(cornerRadius:12))
+    }
+    private var launchLabel:String { busy ? "Tur aktiv" : room.attached ? "Klar" : "Sykle alene" }
 #else
     private var ready: Bool { !busy && !loading && route != nil && (trainer.active || manual) && !engine.isEmpty }
+    private var launchLabel:String { busy ? "Tur aktiv" : "Start Brostein" }
     private func chooseEngine() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -184,6 +249,23 @@ private struct SetupView: View {
         let power = manual ? watts : 0
         do {
             ride = manual ? nil : try SensorSession(name:title,diary:diary)
+#if BROSTEIN_PACKAGED
+            controls.stopScan()
+            ride?.onEngine = controls.update
+            game.backup = false
+            if backup, account.sandboxEnabled, let ride, let diary = ride.diary {
+                game.backup = true
+                community.notice = ""
+                ride.onComplete = { directory,log in
+                    do {
+                        try RideOutbox(diary:diary).stage(directory,chosen.id,log)
+                        community.notice = "Turen ligger i kø på Mac-en. Velg Synkroniser kø for å sende."
+                    } catch {
+                        community.notice = "Fullstendige turdata mangler. Bare den lokale økten er lagret."
+                    }
+                }
+            }
+#endif
             try ride?.begin(trainer) { message = $0 }
             session = ride
         } catch {
@@ -201,7 +283,14 @@ private struct SetupView: View {
                 } catch { content.finish(); throw error }
                 DispatchQueue.main.async {
                     do {
+                        guard room.allowed, !room.attached || room.route == chosen.id else {
+                            throw InstallIssue("Mistet kontakt med rommet. Prøv igjen.")
+                        }
                         content.monitor()
+                        game.roomSend = room.attached ? room.engine : nil
+                        game.roomReceive = room.attached ? room.nextFrame : nil
+                        game.shift = manual ? nil : controls.shift
+                        game.stopResistance = controls.stop
                         try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil) { issue in
                             content.finish()
                             finish(ride,issue)
@@ -242,11 +331,28 @@ private struct SetupView: View {
             }
         } catch { result = "Kunne ikke lagre turen på Mac-en." }
 #if BROSTEIN_PACKAGED
+        game.backup = false
+        backup = false
+        game.roomSend = nil
+        game.roomReceive = nil
+        game.shift = nil
+        game.stopResistance = nil
+        if room.attached { room.leave(close:room.host) }
         if let app = installation { measureStorage(app) }
 #endif
         message = issue ?? result
         busy = false
         session = nil
+    }
+
+    private func logOut() {
+#if BROSTEIN_PACKAGED
+        community.stop()
+        room.leave(close:room.host)
+        controls.disconnect()
+#endif
+        trainer.disconnect()
+        account.signOut()
     }
 
     private func routeButton(_ r:Route) -> some View {
@@ -272,12 +378,13 @@ private struct SetupView: View {
             HStack {
                 Text("BROSTEIN").font(.largeTitle.bold().italic())
                 Spacer()
-                Text("0.5.0").font(.caption.monospaced()).foregroundStyle(mint)
+                Text("0.5.1").font(.caption.monospaced()).foregroundStyle(mint)
             }
             Picker("Land", selection:$country) {
                 Text("Alle land").tag("")
                 ForEach(countries,id:\.self) { name in Text(name).tag(name) }
-            }.disabled(busy || loading).onChange(of:country) { _ in
+            }.disabled(busy || loading || room.attached || room.loading).onChange(of:country) { _ in
+                guard !room.attached else { return }
                 search = ""
                 if let first = filtered.first { selected = first.id }
             }
@@ -294,6 +401,9 @@ private struct SetupView: View {
                 LazyVStack(spacing:4) {
                     ForEach(filtered) { r in
                         routeButton(r)
+#if BROSTEIN_PACKAGED
+                            .disabled(room.loading || room.attached)
+#endif
                     }
                 }
             }
@@ -308,7 +418,7 @@ private struct SetupView: View {
                 if !account.isGuest {
                     Button { showDiary = true } label: { Image(systemName:"book") }.help("Treningsdagbok")
                 }
-                Button("Logg ut") { trainer.disconnect(); account.signOut() }.disabled(busy || loading)
+                Button("Logg ut",action:logOut).disabled(busy || loading)
             }
         }.padding(18).frame(width:288).background(.white.opacity(0.035))
     }
@@ -375,8 +485,13 @@ private struct SetupView: View {
                         if trainer.heartRate > 0 { Text("\(trainer.heartRate) bpm") }
                     }.font(.title2.bold().monospacedDigit())
                 }
+#if BROSTEIN_PACKAGED
+                Text("Wattkilde · FTMS eller Cycling Power. Velg motstand separat.").font(.caption).foregroundStyle(.secondary)
+                ResistanceControls(controller:controls).disabled(busy || loading)
+#else
                 Text("FTMS og Cycling Power · Brostein leser watt. Juster motstanden separat.")
                     .font(.caption).foregroundStyle(.secondary)
+#endif
                 TrainerSensorPanel(trainer:trainer).disabled(busy || loading)
             }
         }.padding(16).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
@@ -413,7 +528,7 @@ private struct SetupView: View {
                 }
 #endif
                 Button(action:launch) {
-                    Label(busy ? "Tur aktiv" : "Start Brostein",systemImage:"play.fill").font(.headline)
+                    Label(launchLabel,systemImage:"play.fill").font(.headline)
                         .padding(.vertical,12).padding(.horizontal,28).foregroundStyle(night)
                         .background(mint,in:Capsule())
                 }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.45).keyboardShortcut(.defaultAction)
@@ -447,26 +562,53 @@ private struct SetupView: View {
                         Text("Klargjør ruter").font(.largeTitle.bold())
                         Text(message)
                     }
+#if BROSTEIN_PACKAGED
+                    together
+                    CommunityPanel(account:account,community:community,room:room,backup:$backup,
+                                   manual:manual,route:selected,model:controls.reportModel) { code in
+                        guard !busy, !loading, !room.attached, !room.loading else { return }
+                        room.invitation = code
+                        enterRoom(nil)
+                    }.disabled(busy || loading || room.loading)
+#endif
                     devices
                     activity
                 }.padding(26).frame(maxWidth:.infinity,alignment:.leading)
             }
         }.background(night)
 #if BROSTEIN_PACKAGED
+            .onChange(of:room.joined) { _ in community.refreshPresence() }
             .opacity(game.display == nil ? 1 : 0)
             .allowsHitTesting(game.display == nil)
             .accessibilityHidden(game.display != nil)
             .overlay {
                 if let surface = game.display {
                     RideDisplay(surface:surface).frame(maxWidth:.infinity,maxHeight:.infinity)
+                        .overlay(alignment:.bottomTrailing) {
+                            if room.attached || !manual {
+                                inRideTools.frame(maxWidth:280,alignment:.trailing).padding(.trailing,16).padding(.bottom,72)
+                            }
+                        }
                 }
             }
 #endif
         .onAppear { trainer.setProfile(account.profileID); prepare() }
         .onChange(of:account.profileID) { id in trainer.setProfile(id) }
-        .onChange(of:manual) { value in if value && !busy { trainer.disconnect() } }
+        .onChange(of:manual) { value in
+            if value && !busy {
+#if BROSTEIN_PACKAGED
+                controls.disconnect()
+#endif
+                trainer.disconnect()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)) { _ in
             try? session?.end(normal:false)
+#if BROSTEIN_PACKAGED
+            community.stop()
+            room.leave(close:room.host)
+            controls.disconnect()
+#endif
             trainer.disconnect()
         }
         .sheet(isPresented:$showDiary) {
@@ -480,7 +622,13 @@ private struct SetupView: View {
                 List(diary?.read() ?? []) { log in
                     VStack(alignment:.leading,spacing:5) {
                         Text(log.route+"  ·  "+log.started.formatted(date:.abbreviated,time:.shortened)).bold()
-                        Text(log.summary + (log.saved ? "" : "  ·  deløkt")).monospacedDigit()
+                        HStack {
+                            Text(log.summary + (log.saved ? "" : "  ·  deløkt")).monospacedDigit()
+                            Spacer()
+                            if let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
+                                Button("Vis FIT") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                            }
+                        }
                     }.padding(.vertical,6)
                 }
             }.padding(24).frame(width:590,height:400)
@@ -489,6 +637,220 @@ private struct SetupView: View {
 }
 
 #if BROSTEIN_PACKAGED
+// No background presence until a verified rider explicitly opens Friends.
+// Only a host can share an invitation. A closed or expired room can never
+// become an invitation for a new connection.
+private final class Community:ObservableObject {
+    @Published var data:RideFriends?
+    @Published var active = false
+    @Published var notice = ""
+    private var timer:Timer?
+    private var task:Task<Void,Never>?
+    private weak var account:RideAccount?
+    private weak var room:PrivateRide?
+    private var owner = ""
+    deinit { timer?.invalidate(); task?.cancel() }
+
+    @MainActor func track(_ rider:RideAccount,_ lobby:PrivateRide) {
+        stop()
+        guard data?.status == true else { return }
+        account = rider
+        room = lobby
+        owner = rider.profileID
+        refreshPresence()
+        let clock = Timer(timeInterval:35,repeats:true) { [weak self] _ in
+            Task { @MainActor in self?.refreshPresence() }
+        }
+        RunLoop.main.add(clock,forMode:.common)
+        timer = clock
+    }
+    @MainActor func refreshPresence() {
+        guard let account, let room, let data, data.status, account.profileID == owner else { return }
+        let value = data.presence(route:room.joined ? room.route : "",invitation:room.shareable)
+        task?.cancel()
+        let id = owner
+        task = Task { @MainActor in
+            do { _ = try await account.friends("presence",value,owner:id) }
+            catch { if !Task.isCancelled { notice = "Kunne ikke oppdatere nettstatus." } }
+        }
+    }
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        task?.cancel()
+        task = nil
+        account = nil
+        room = nil
+        owner = ""
+    }
+}
+
+private struct CommunityPanel:View {
+    @ObservedObject var account:RideAccount
+    @ObservedObject var community:Community
+    @ObservedObject var room:PrivateRide
+    @Binding var backup:Bool
+    let manual:Bool, route:String, model:String
+    let join:(String)->Void
+    @State private var tag = ""
+    @State private var status = false
+    @State private var visible = false
+    @State private var training = false
+    @State private var invite = false
+    @State private var showIssue = false
+    @State private var preview:IssuePreview?
+    @State private var period = "day"
+    @State private var segment = "tryvann"
+
+    @MainActor private func run(_ action:@escaping (String) async throws -> String) {
+        guard account.sandboxEnabled, !community.active else { return }
+        let owner = account.profileID
+        community.active = true
+        community.notice = ""
+        Task { @MainActor in
+            defer { community.active = false }
+            do {
+                let result = try await action(owner)
+                if owner == account.profileID { community.notice = result }
+            } catch {
+                if owner == account.profileID { community.notice = "Handlingen ble ikke bekreftet. Sjekk nettet eller logg inn igjen. Lokale turer beholdes." }
+            }
+        }
+    }
+    @MainActor private func social(_ operation:String,_ argument:String = "") {
+        run { owner in
+            var data = try await account.friends(operation,argument,owner:owner)
+            let code = data.code
+            data.code = nil
+            community.data = data
+            status = data.status
+            visible = data.routeVisible
+            training = data.training
+            invite = data.allowJoin
+            community.track(account,room)
+            if operation == "join", let code, RoomCourse.validCode(code) { join(code) }
+            if operation == "request" { tag = ""; return "Hvis koden er gyldig, er forespørselen registrert." }
+            if operation == "settings" { return "Personvern er lagret." }
+            return ""
+        }
+    }
+    @ViewBuilder private func contacts(_ data:RideFriends) -> some View {
+        Text("Din vennekode · " + data.tag).font(.headline.monospaced()).textSelection(.enabled)
+        HStack {
+            TextField("Vennekode",text:$tag).frame(width:148)
+            Button("Send forespørsel") { social("request",tag.uppercased()) }
+                .disabled(tag.uppercased().range(of:#"\A[A-F0-9]{10}\z"#,options:.regularExpression) == nil)
+        }
+        ForEach(data.incoming) { person in
+            HStack {
+                Text(person.name + " · " + person.tag)
+                Spacer()
+                Button("Godta") { social("accept",person.tag) }
+                Button("Avslå") { social("remove",person.tag) }
+            }
+        }
+        ForEach(data.friends) { person in
+            HStack {
+                Text(person.name + " · " + person.tag)
+                if person.online == true { Text("Pålogget " + (person.route ?? "")).foregroundStyle(mint) }
+                Spacer()
+                if person.join == true {
+                    Button("Bli med på turen") { social("join",person.tag) }.disabled(room.attached)
+                }
+                Button("Fjern") { social("remove",person.tag) }
+            }
+        }
+    }
+    private var privacy:some View {
+        VStack(alignment:.leading,spacing:6) {
+            Toggle("Vis nettstatus til bekreftede venner",isOn:$status)
+            Toggle("Vis ruten i fellesturen",isOn:$visible).disabled(!status)
+            Toggle("La venner bli med i rom jeg oppretter",isOn:$invite).disabled(!status || !visible)
+            Toggle("Del segmenttider med venner som også deler",isOn:$training)
+            Button("Lagre personvern") {
+                let bits = [status,status && visible,training,status && visible && invite]
+                social("settings",bits.map { $0 ? "1" : "0" }.joined())
+            }
+        }
+    }
+    private func boards(_ data:RideFriends) -> some View {
+        let results = data.boards.filter { !$0.official && $0.period == period && $0.route == segment && $0.ms > 0 }
+        return VStack(alignment:.leading,spacing:7) {
+            Text("Vennetider · uoffisielle resultater").bold()
+            Picker("Segment",selection:$segment) {
+                Text("Gressbanen–Tryvann").tag("tryvann")
+                Text("Coll de Rates").tag("calperates")
+            }
+            Picker("Periode",selection:$period) {
+                Text("I dag").tag("day")
+                Text("Denne uken").tag("week")
+                Text("Totalt").tag("all")
+            }.pickerStyle(.segmented)
+            if results.isEmpty { Text("Ingen delte tider ennå.").foregroundStyle(.secondary) }
+            ForEach(results) { entry in
+                HStack {
+                    if entry.ms == results.first?.ms { Image(systemName:"tshirt.fill").foregroundStyle(.yellow) }
+                    Text(entry.name)
+                    Spacer()
+                    Text(String(format:"%d:%02d,%03d",entry.ms/60000,entry.ms/1000%60,entry.ms%1000)).monospacedDigit()
+                }
+            }
+        }
+    }
+    @ViewBuilder private var options:some View {
+        if account.sandboxEnabled {
+            HStack {
+                Button(community.data == nil ? "Vis venner" : "Oppdater venner") { social("list") }
+                Button("Synkroniser kø") {
+                    run { owner in
+                        let amount = try await account.upload(owner:owner)
+                        return amount == 0 ? "Køen er tom." : "Sikkerhetskopiert · \(amount) økter."
+                    }
+                }
+            }
+            if !manual {
+                Toggle("Legg neste rulleøkt i min private synkroniseringskø",isOn:$backup)
+                Text("Ved synkronisering deles rute, tidspunkt, vekt og målinger fra turen med testkontoen din. FIT-filen blir på Mac-en.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let data = community.data {
+                contacts(data)
+                privacy
+                if data.training { boards(data) }
+            } else {
+                Text("Vis venner henter bekreftede kontoer og aktiverer lagrede valg for nettstatus. Navn i rom er selvvalgte.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:8) {
+            options
+            Button(showIssue ? "Avbryt rapport" : "Rapporter feil") {
+                showIssue.toggle()
+                preview = showIssue ? IssuePreview(route:route,trainer:manual ? "manual" : model,catalog:RoomCatalog.load()) : nil
+            }
+            if showIssue, let preview {
+                Text("0.5.1.0 · macos · " + preview.route + " · " + preview.trainer).monospaced()
+                if account.sandboxEnabled {
+                    Text("Disse fire feltene sendes via testkontoen. Ingen fritekst eller romkode.").font(.caption)
+                    Button("Send rapport") {
+                        run { owner in
+                            try await account.report(preview,owner:owner)
+                            showIssue = false
+                            return "Rapport mottatt."
+                        }
+                    }
+                } else {
+                    Text("Bare forhåndsvisning. Innsending krever en tilkoblet privat testkonto.").font(.caption)
+                }
+            }
+            if !community.notice.isEmpty { Text(community.notice).font(.callout).foregroundStyle(mint) }
+            if community.active { ProgressView().controlSize(.small) }
+        }.disabled(community.active)
+    }
+}
+
 private struct RideDisplay: NSViewRepresentable {
     let surface: NSView
     func makeNSView(context: Context) -> NSView { surface }

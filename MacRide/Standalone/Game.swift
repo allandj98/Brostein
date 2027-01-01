@@ -6,12 +6,30 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     private var child: Process?
     private var quitting = false
     private let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers")
+    // Closures keep room credentials, sensors and controls in the launcher.
+    var stopResistance: ((@escaping () -> Void) -> Void)?
+    private var stopping = false
+    var roomSend: ((String) -> Void)?
+    var roomReceive: (() -> String?)?
+    var backup = false
+    var shift: ((Int) -> Void)?
     func start(content: CourseTransfer, watts: Int, bridge: URL?, savesRide: Bool, finished: @escaping (String?) -> Void) throws {
-        guard child == nil else { throw CocoaError(.executableLoad) }
+        guard child == nil, !stopping else { throw CocoaError(.executableLoad) }
         let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge)
-        if bridge != nil && savesRide { task.arguments?.append("-BrosteinDiary") }
+        if bridge != nil && savesRide {
+            task.arguments?.append("-BrosteinDiary")
+            if backup { task.arguments?.append("-BrosteinSync") }
+        }
         let surface = try RideSurface(.zero)
         task.environment?["BROSTEIN_VIEW"] = surface.file.path
+        surface.shift = shift
+        if let send = roomSend, let receive = roomReceive {
+            surface.roomSend = send
+            surface.roomReceive = receive
+            // DrivGroupPort is the activation flag in the common game code.
+            // The packaged helper uses only its per-ride mapping, never UDP.
+            task.arguments?.append(contentsOf:["-DrivGroupPort=45671", "-DrivPrivate5A", "-DrivRoute=" + content.files.id])
+        }
         task.arguments?.append(contentsOf:["-RenderOffscreen", "-ForceRes", "-unattended"])
         task.terminationHandler = { process in
             DispatchQueue.main.async {
@@ -19,11 +37,15 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
                 surface.finish()
                 self.child = nil
                 let ok = process.terminationReason == .exit && process.terminationStatus == 0
-                finished(ok ? nil : "Spillet stoppet (kode \(process.terminationStatus)).")
-                if self.quitting { NSApp.reply(toApplicationShouldTerminate:true) }
-                else {
-                    NSApp.activate(ignoringOtherApps:true)
+                self.stopping = true
+                let complete = {
+                    self.stopping = false
+                    finished(ok ? nil : "Spillet stoppet (kode \(process.terminationStatus)).")
+                    if self.quitting { NSApp.reply(toApplicationShouldTerminate:true) }
+                    else { NSApp.activate(ignoringOtherApps:true) }
                 }
+                if let stop = self.stopResistance { stop(complete) }
+                else { complete() }
             }
         }
         do { try task.run() }
@@ -81,6 +103,7 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if stopping { quitting = true; return .terminateLater }
         guard let child else { return .terminateNow }
         quitting = true
         if child.isRunning { child.terminate() }
@@ -97,6 +120,9 @@ private final class RideSurface: NSView {
     let file = Installation.cache.appendingPathComponent("View-" + UUID().uuidString)
     private let fd: Int32
     private let map: UnsafeMutableRawPointer
+    var roomSend: ((String) -> Void)?
+    var roomReceive: (() -> String?)?
+    var shift: ((Int) -> Void)?
     private var frameID: UInt32 = 0
     private var timer: Timer?
     private var queued = [(String, CGPoint)]()
@@ -177,6 +203,24 @@ private final class RideSurface: NSView {
     private func refresh() {
         guard flock(fd,LOCK_EX|LOCK_NB)==0 else { return }
         let words = map.assumingMemoryBound(to:UInt32.self)
+        let now = UInt32(truncatingIfNeeded:Int64(Date().timeIntervalSince1970 * 1000))
+        var sample:String?
+        if words[16] > 0 {
+            if words[16] <= 256 && (now &- words[18]) < 800 {
+                sample = String(data:Data(bytes:map.advanced(by:128),count:Int(words[16])),encoding:.utf8)
+            }
+            words[16] = 0
+        }
+        if let frame = roomReceive?() {
+            let bytes = Array(frame.utf8)
+            if !bytes.isEmpty && bytes.count < 2048 {
+                bytes.withUnsafeBytes { buffer in
+                    map.advanced(by:512).copyMemory(from:buffer.baseAddress!,byteCount:buffer.count)
+                }
+                words[19] = now
+                words[17] = UInt32(bytes.count)
+            }
+        }
         var point = pointer
         let available = words[3] == 0
         if available, !queued.isEmpty {
@@ -194,6 +238,7 @@ private final class RideSurface: NSView {
         let number = words[0]
         let pixels = number == frameID ? nil : Data(bytes:map.advanced(by:Self.header),count:Self.bytes-Self.header)
         flock(fd,LOCK_UN)
+        if let sample { roomSend?(sample) }
         if toggle { window?.toggleFullScreen(nil) }
         guard let pixels, let provider = CGDataProvider(data:pixels as CFData),
               let frame = CGImage(width:Self.width,height:Self.height,bitsPerComponent:8,bitsPerPixel:32,
@@ -221,7 +266,11 @@ private final class RideSurface: NSView {
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
-        let keys: [UInt16:String] = [49:"SpaceBar",53:"Escape",123:"Left",124:"Right",125:"Down",126:"Up",
+        if let shift, event.keyCode == 125 || event.keyCode == 126 {
+            shift(event.keyCode == 126 ? 1 : -1)
+            return
+        }
+        let keys: [UInt16:String] = [48:"Tab",49:"SpaceBar",53:"Escape",123:"Left",124:"Right",125:"Down",126:"Up",
             36:"Enter",122:"F1",120:"F2",99:"F3",118:"F4",96:"F5",97:"F6",98:"F7",100:"F8",101:"F9",109:"F10",111:"F12"]
         let raw = event.charactersIgnoringModifiers?.uppercased() ?? ""
         let digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"]

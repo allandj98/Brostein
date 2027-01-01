@@ -22,7 +22,8 @@ enum Smoke {
             if CommandLine.arguments.contains("--launch") {
                 let task = PackagedGame.process(helpers:bundle.appendingPathComponent("Helpers"),content:transfer,watts:180,bridge:nil)
                 let log = root.appendingPathComponent(route.id + ".log")
-                task.arguments! += ["-nullrhi","-nosound","-unattended","-NoCrashDialog","-FORCELOGFLUSH","-stdout","-FullStdOutLogOutput"]
+                task.arguments = task.arguments!.filter { !$0.hasPrefix("-saveddirsuffix=") }
+                task.arguments! += ["-saveddirsuffix=BrosteinSmoke" + UUID().uuidString,"-nullrhi","-nosound","-unattended","-NoCrashDialog","-FORCELOGFLUSH","-stdout","-FullStdOutLogOutput"]
                 fm.createFile(atPath:log.path,contents:nil)
                 let output = try FileHandle(forWritingTo:log)
                 defer { try? output.close() }

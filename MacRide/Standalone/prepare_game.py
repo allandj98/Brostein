@@ -62,6 +62,22 @@ for prefix in ("", "Kong"):
         if not output.is_file():
             raise ValueError(f"Missing player controls: {filename}")
         output.write_text(re.sub(r"([AF]?)Driv(Dock|Pawn|Marine)", rf"\g<1>{prefix}Driv\2", source))
+    mode = folder / (prefix + "DrivGameMode.cpp")
+    code = mode.read_text()
+    if code.count("Session.Init(Mass);") != 1:
+        raise ValueError("Review native training receipt setup")
+    # Only generate a Windows-compatible receipt when the signed-in rider
+    # explicitly requests a private backup before launching a sensor ride.
+    code = code.replace("Session.Init(Mass);", """Session.Init(Mass);
+    if (FParse::Param(DrivHub::Args(),TEXT("BrosteinSync")) &&
+        FParse::Param(DrivHub::Args(),TEXT("BrosteinDiary")) && Session.bTrainer)
+    {
+        const char* Root = std::getenv("DRIV_MAC_BRIDGE");
+        auto* Input = DrivMacInput::Current();
+        if (Input && Input->Valid() && Root && *Root)
+            Session.File=FString(UTF8_TO_TCHAR(Root)) / TEXT("ride");
+    }""")
+    mode.write_text(code)
     ride = folder / (prefix + "DrivRide.cpp")
     original = ride.read_text()
     gate = "Escape && Action!=EDock::Cancel && Session.IsOpen()"
@@ -91,3 +107,42 @@ for prefix in ("", "Kong"):
         source = source.replace("PC->GetMousePosition(", "BrosteinView::Mouse(PC,")
         source = source.replace("PC->WasInputKeyJustPressed(", "BrosteinView::Pressed(PC,")
         target.write_text(source)
+
+
+# Keep the common game logic for readiness, countdown, position, assistance,
+# peer expiry and drafting. Only adapt its last metre of transport. The app
+# owns authenticated connections, the UE process has no network entitlement.
+def splice(text, begin, after, body):
+    if text.count(begin) != 1 or text.count(after) != 1:
+        raise ValueError(f"Review private group adapter near {begin}")
+    start = text.index(begin)
+    return text[:start] + body + text[text.index(after, start):]
+
+
+for prefix in ("", "Kong"):
+    group = bridge.parent / prefix / (prefix + "DrivGroupRide")
+    header = group.with_suffix(".h")
+    source = group.with_suffix(".cpp")
+    api = header.read_text()
+    impl = source.read_text()
+    if "Bridge!=nullptr" not in api or "FSocket* Bridge=nullptr;" not in api:
+        raise ValueError("Unexpected Unreal group class")
+    api = api.replace("Bridge!=nullptr", "bMapped").replace("FSocket* Bridge=nullptr;", "bool bMapped=false;")
+    impl = impl.replace('#include "Common/UdpSocketBuilder.h"', '#include "BrosteinView.h"\n#include <cstdlib>')
+    impl = splice(impl, "    Bridge=FUdpSocketBuilder(", "    return Active();",
+                  '    bMapped=std::getenv("BROSTEIN_VIEW")!=nullptr;\n')
+    impl = splice(impl, "    if (!Bridge) return;\n    Bridge->Close();",
+                  "\n}\n\nvoid F" + prefix + "DrivGroupRide::Clear()", "    bMapped=false;")
+    impl = impl.replace("if (!Bridge) return;", "if (!bMapped) return;")
+    impl = impl.replace("    if (ISocketSubsystem* Net=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))\n", "")
+    impl = splice(impl, "            FTCHARToUTF8 Bytes(*Out);", "    if (Now-LastRx>",
+                  """            BrosteinView::SendRide(Out);
+        }
+        FString FrameText;
+        if(BrosteinView::ReadRide(FrameText)) Receive(FrameText,Now,End);
+    }
+""")
+    if any(word in impl for word in ["Bridge->", "Net->", "if (!Bridge)", "if(!Bridge)"]):
+        raise ValueError("Unexpected loopback transport in Mac game")
+    header.write_text(api)
+    source.write_text(impl)

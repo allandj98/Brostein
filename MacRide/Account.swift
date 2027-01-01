@@ -13,7 +13,26 @@ private final class RideNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked
 
 private enum RideIdentity {
     static let origin = "https://c--5d40c6e8-b9ff-41b7-95a2-09486a0908f9-prod.lovable.cloud"
-    static let publicClient = "sb_publishable_edEquebGogBVrfQQwxVn4A_oS-mmg69"
+    struct Client:Decodable {
+        let url:String, publishable:String
+    }
+    // The release engineer provides one public client identifier at signing.
+    // Never fall back from an invalid test build to the live login endpoint.
+    static let client:Client? = {
+        let test = Bundle.main.url(forResource:"TestBackend",withExtension:"json")
+        let site = Bundle.main.url(forResource:"WebsiteClient",withExtension:"json")
+        guard (test == nil) != (site == nil), let url = test ?? site,
+              let bytes = try? Data(contentsOf:url), bytes.count <= 4096,
+              let config = try? JSONDecoder().decode(Client.self,from:bytes),
+              config.url.range(of:#"\Ahttps://[a-z0-9.-]+\z"#,options:.regularExpression) != nil,
+              (test == nil ? config.url == origin : config.url != origin && !config.url.contains("-prod.")),
+              config.publishable.range(of:#"\Asb_publishable_[A-Za-z0-9_-]{12,256}\z"#,options:.regularExpression) != nil
+        else { return nil }
+        return config
+    }()
+#if BROSTEIN_PACKAGED
+    static var beta:Client? { client?.url != origin ? client : nil }
+#endif
     struct Session: Decodable { let access_token: String }
     struct User: Decodable { let id: UUID; let email: String }
     struct Profile: Decodable { let nickname: String? }
@@ -26,8 +45,9 @@ private enum RideIdentity {
         config.timeoutIntervalForResource = 25
         let client = URLSession(configuration: config, delegate: RideNoRedirect(), delegateQueue: nil)
         defer { client.invalidateAndCancel() }
-        var req = URLRequest(url: URL(string: origin + path)!)
-        req.setValue(publicClient, forHTTPHeaderField: "apikey")
+        guard let identity = Self.client, let url = URL(string:identity.url + path) else { throw Failure.unavailable }
+        var req = URLRequest(url:url)
+        req.setValue(identity.publishable,forHTTPHeaderField:"apikey")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token = bearer {
             req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
@@ -77,6 +97,9 @@ final class RideAccount: ObservableObject {
     var isGuest: Bool { profileID == "guest" }
     private var token: String?
     private var generation = UUID()
+#if BROSTEIN_PACKAGED
+    private var sharingPresence = false
+#endif
 
     func signOut() {
         let previous = token
@@ -88,7 +111,21 @@ final class RideAccount: ObservableObject {
         sentTo = ""
         problem = ""
         busy = false
-        if let previous = previous { Task { await RideIdentity.revoke(previous) } }
+#if BROSTEIN_PACKAGED
+        let clear = sharingPresence && RideIdentity.beta != nil
+        sharingPresence = false
+#endif
+        if let previous {
+            Task {
+#if BROSTEIN_PACKAGED
+                if clear {
+                    _ = try? await RideIdentity.request("/rest/v1/rpc/driv4_social",
+                                                        body:["p_action":"presence","p_value":""],bearer:previous)
+                }
+#endif
+                await RideIdentity.revoke(previous)
+            }
+        }
     }
 
     func startGuest() {
@@ -162,6 +199,12 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 17) {
                 Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
                     .foregroundColor(.cyan)
+#if BROSTEIN_PACKAGED
+                if RideIdentity.beta != nil { Text("Privat testkonto").font(.caption).foregroundStyle(.orange) }
+#endif
+                if RideIdentity.client == nil {
+                    Text("Denne utgaven er klargjort for gjesteturer. Innlogging er ikke konfigurert.").foregroundStyle(.orange)
+                }
                 Text(sending ? "Logg inn" : "Sjekk e-posten din").font(.title.bold())
                 Text(sending ? "Bruk e-postadressen til Brostein-kontoen din. Vi sender deg en engangskode."
                              : "Skriv inn koden vi sendte til \(account.sentTo).")
@@ -185,7 +228,7 @@ struct LoginView: View {
                     Text(account.busy ? "Venter …" : sending ? "Send engangskode" : "Logg inn")
                         .fontWeight(.semibold).frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).tint(.cyan).controlSize(.large)
-                    .keyboardShortcut(.defaultAction).disabled(account.busy || (sending ? email.isEmpty : code.isEmpty))
+                    .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || (sending ? email.isEmpty : code.isEmpty))
                 if !sending {
                     Button("Endre e-post eller be om ny kode") {
                         code = ""
@@ -202,3 +245,89 @@ struct LoginView: View {
         }.environment(\.colorScheme, .dark)
     }
 }
+
+#if BROSTEIN_PACKAGED
+extension RideAccount {
+    var sandboxEnabled:Bool {
+        RideIdentity.beta != nil && token != nil && isLoggedIn && UUID(uuidString:profileID) != nil
+    }
+    var privateDiary:RideDiary? {
+        guard let beta = RideIdentity.beta else { return RideDiary(profileID) }
+        let root = Installation.home.appendingPathComponent("Test-" + liveDigest(Data(beta.url.utf8)),isDirectory:true)
+        return RideDiary(profileID,storage:root)
+    }
+    @MainActor private func call(_ operation:String, _ fields:[String:Any], owner:String) async throws -> Data {
+        guard ["put","social","issue"].contains(operation), sandboxEnabled, let token, profileID == owner
+            else { throw RideIdentity.Failure.denied }
+        let before = generation
+        let result = try await RideIdentity.request("/rest/v1/rpc/driv4_" + operation,body:fields,bearer:token)
+        guard generation == before, profileID == owner else { throw RideIdentity.Failure.denied }
+        return result
+    }
+
+    @MainActor func report(_ preview:IssuePreview, owner:String) async throws {
+        let result = try await call("issue",preview.request,owner:owner)
+        guard try JSONDecoder().decode(Bool.self,from:result) else { throw RideIdentity.Failure.invalid }
+    }
+    @MainActor func friends(_ action:String, _ value:String, owner:String) async throws -> RideFriends {
+        if action == "presence", sandboxEnabled, profileID == owner { sharingPresence = !value.isEmpty }
+        let result = try await call("social",["p_action":action,"p_value":value],owner:owner)
+        var social = try JSONDecoder().decode(RideFriends.self,from:result)
+        if action != "join" { social.code = nil }
+        return social
+    }
+    @MainActor func upload(owner:String) async throws -> Int {
+        guard sandboxEnabled, profileID == owner, let diary = privateDiary else { throw RideIdentity.Failure.denied }
+        let queue = RideOutbox(diary:diary)
+        let keys = try queue.pending()
+        for key in keys {
+            // Only send completed pairs, in commit order. A lost reply can be
+            // retried under the same UUID. No overwrite of a different digest.
+            let items = try queue.load(key)
+            for item in items {
+                try Task.checkCancellation()
+                let fields = await Task.detached(priority:.utility) { item.request }.value
+                let result = try await call("put",fields,owner:owner)
+                guard try JSONDecoder().decode(Bool.self,from:result) else { throw RideIdentity.Failure.invalid }
+            }
+            try queue.acknowledge(key)
+        }
+        return keys.count
+    }
+}
+
+struct IssuePreview {
+    let route:String
+    let trainer:String
+    init(route:String, trainer:String, catalog:RoomCatalog?) {
+        self.route = catalog?.courses[route] != nil ? route : "unknown"
+        self.trainer = ["kickr","core","core2","ftms","read","manual"].contains(trainer) ? trainer : "unknown"
+    }
+    var request:[String:String] {
+        ["p_version":"0.5.1.0","p_platform":"macos","p_route":route,"p_trainer":trainer]
+    }
+}
+
+struct RideFriends:Decodable {
+    struct Friend:Decodable,Identifiable {
+        let tag:String, name:String
+        let online:Bool?, route:String?, join:Bool?, training:Bool?
+        var id:String { tag }
+    }
+    struct Best:Decodable,Identifiable {
+        let tag:String, name:String, route:String, period:String, ms:Int, official:Bool
+        var id:String { tag + "-" + route + "-" + period }
+    }
+    let tag:String
+    let friends:[Friend], incoming:[Friend], boards:[Best]
+    let status:Bool, routeVisible:Bool, training:Bool, allowJoin:Bool
+    var code:String?
+    var settings:String { [status,routeVisible,training,allowJoin].map { $0 ? "1" : "0" }.joined() }
+    func presence(route:String, invitation:String) -> String {
+        guard status else { return "" }
+        let visible = routeVisible ? route : ""
+        let allowed = !visible.isEmpty && allowJoin && RoomCourse.validCode(invitation)
+        return visible + "|" + (allowed ? invitation : "")
+    }
+}
+#endif

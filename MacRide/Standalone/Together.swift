@@ -1,0 +1,368 @@
+import Foundation
+import Combine
+import Network
+
+// The catalog, endpoint and supported revisions are bundled before signing.
+// Connecting never requires an address from the rider.
+struct RoomCatalog: Decodable {
+    let host: String
+    let port: UInt16
+    let courses: [String:RoomCourse]
+
+    static func load() -> Self? {
+        guard let url = Bundle.main.url(forResource:"Rooms",withExtension:"json"),
+              let bytes = try? Data(contentsOf:url) else { return nil }
+        return try? JSONDecoder().decode(Self.self,from:bytes)
+    }
+}
+
+struct RoomCourse: Decodable {
+    let version: String
+    let end: Double
+    let loop: Bool
+    let lines: [String:String]
+
+    func matches(_ snapshot:LiveSnapshot) -> Bool {
+        !lines.isEmpty && lines.allSatisfy { snapshot.assets[$0.key]?.sha256 == $0.value }
+    }
+    static func validName(_ name:String) -> Bool {
+        name.utf16.count <= 18 && name.last != " " &&
+        name.range(of:#"\A[\p{L}\p{N}][\p{L}\p{N} ._-]*\z"#,options:.regularExpression) != nil
+    }
+    static func validCode(_ code:String) -> Bool {
+        code.range(of:#"\A[A-HJ-NP-Z2-9]{8}\z"#,options:.regularExpression) != nil
+    }
+    func valid(_ point:[Double]) -> Bool {
+        point.count == 5 && (0...end).contains(point[0]) && (0...40).contains(point[1]) &&
+        (point[2] == 1 || (!loop && point[2] == -1)) &&
+        (0...260).contains(point[3]) && (0...3500).contains(point[4])
+    }
+
+    func measurement(_ text:String, id:String, hold:Bool) -> [String:Any]? {
+        let fields = text.components(separatedBy:"|")
+        let rates = id == "calperates"
+        guard fields.count == (rates ? 9 : 8), fields[0] == (rates ? "D3" : "D2"), fields[1] == id,
+              fields.last == "1" || fields.last == "0" else { return nil }
+        var p = fields[2...6].compactMap { Double($0) }
+        guard p.count == 5 else { return nil }
+        if p[3] == -1 { p[3] = 0 }
+        guard valid(p) else { return nil }
+        // A local display name is not evidence for a competitive split.
+        return ["p":p, "ms":-1, "ratio":"-", "ready":fields.last == "1", "hold":hold]
+    }
+
+    func gameFrame(_ reply:[String:Any], hold:Bool, allowSpawn:Bool) -> String? {
+        guard let delay = reply["delay"] as? Int, (0...999_000).contains(delay),
+              let online = reply["online"] as? Int, (1...100).contains(online),
+              let peers = reply["peers"] as? [[Any]], peers.count <= min(8,online-1),
+              let buddy = reply["buddy"] as? Int, (0...Int(Int32.max)).contains(buddy) else { return nil }
+        var rows = [String](), ids = Set<Int>()
+        let locale = Locale(identifier:"en_US_POSIX")
+        for row in peers {
+            guard row.count == 9 || row.count == 7, let id = row[0] as? Int, id > 0,
+                  ids.insert(id).inserted, let name = row[1] as? String, Self.validName(name) else { return nil }
+            let p = row[2...6].compactMap { $0 as? Double }
+            guard valid(p) else { return nil }
+            let data = String(format:"%.3f|%.3f|%.0f|%.0f|%.0f",locale:locale,p[0],p[1],p[2],p[3],p[4])
+            rows.append("\(id)|\(name)|\(data)")
+        }
+        guard buddy == 0 || ids.contains(buddy) else { return nil }
+        var station = "-1", direction = 1
+        if allowSpawn, reply["spawn"] != nil {
+            guard let s = reply["spawn"] as? [Double], s.count == 2,
+                  valid([s[0],0,s[1],0,0]) else { return nil }
+            station = String(format:"%.3f",locale:locale,s[0])
+            direction = Int(s[1])
+        }
+        let header = "G2|\(delay)|\(online)|\(hold ? buddy : 0)|\(station)|\(direction)|\(hold ? 1 : 0)"
+        let frame = ([header]+rows).joined(separator:"\n")
+        return frame.utf8.count < 2048 ? frame : nil
+    }
+}
+
+// Serial request/reply with a hard bound on message size and time. Connection
+// identity and request ids invalidate delayed callbacks after a reconnect.
+private final class RoomSocket {
+    private let connection:NWConnection
+    private var serial = 0
+    private var response: (([String:Any]?) -> Void)?
+    private var buffer = Data()
+    private var started = false
+    init(_ catalog:RoomCatalog) {
+        let parameters:NWParameters = catalog.host == "127.0.0.1" ? .tcp : .tls
+        // NWParameters.tls validates the chain and hostname using platform trust.
+        connection = NWConnection(host:NWEndpoint.Host(catalog.host),port:NWEndpoint.Port(rawValue:catalog.port)!,using:parameters)
+    }
+    func cancel() {
+        serial += 1
+        response = nil
+        connection.cancel()
+    }
+    func leave() {
+        response = nil
+        serial += 1
+        let old = connection
+        old.send(content:Data("{\"leave\":true}\n".utf8),completion:.contentProcessed { _ in old.cancel() })
+        DispatchQueue.main.asyncAfter(deadline:.now()+1) { old.cancel() }
+    }
+    private func finish(_ input:[String:Any]?, _ task:Int) {
+        guard task == serial, let callback = response else { return }
+        response = nil
+        if input == nil { connection.cancel() }
+        callback(input)
+    }
+    func send(_ body:[String:Any], timeout:Double, then:@escaping ([String:Any]?) -> Void) {
+        guard response == nil, var data = try? JSONSerialization.data(withJSONObject:body),
+              data.count < 768 else { then(nil); return }
+        data.append(10)
+        serial += 1
+        let task = serial
+        response = then
+        buffer.removeAll(keepingCapacity:true)
+        if !started {
+            started = true
+            connection.start(queue:.main)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+timeout) { [weak self] in self?.finish(nil,task) }
+        connection.send(content:data,completion:.contentProcessed { [weak self] error in
+            guard let self, self.serial == task else { return }
+            if error != nil { self.finish(nil,task) }
+            else { self.read(task) }
+        })
+    }
+    private func read(_ task:Int) {
+        connection.receive(minimumIncompleteLength:1,maximumLength:8192) { [weak self] data, _, done, error in
+            guard let self, self.serial == task, self.response != nil else { return }
+            guard let data, error == nil, self.buffer.count + data.count <= 8192 else {
+                self.finish(nil,task)
+                return
+            }
+            self.buffer.append(data)
+            if let newline = self.buffer.firstIndex(of:10) {
+                guard newline == self.buffer.count - 1,
+                      let value = try? JSONSerialization.jsonObject(with:self.buffer) as? [String:Any] else {
+                    self.finish(nil,task)
+                    return
+                }
+                self.finish(value,task)
+            } else if done { self.finish(nil,task) }
+            else { self.read(task) }
+        }
+    }
+}
+
+final class PrivateRide: ObservableObject {
+    @Published var nickname = "Rytter"
+    @Published var invitation = ""
+    @Published var hold = false
+    @Published private(set) var code = ""
+    @Published private(set) var route = ""
+    @Published private(set) var host = false
+    @Published private(set) var status = ""
+    @Published private(set) var joined = false
+    @Published private(set) var loading = false
+    @Published private(set) var assisted = false
+    private let catalog:RoomCatalog?
+    private var socket:RoomSocket?
+    private var token = ""
+    private var name = ""
+    private var timer:Timer?
+    private var waiting = false
+    private var retry = 0
+    private var previous = -Double.infinity
+    private var outbound:(String,Double)?
+    private var inbound:(String,Double)?
+    private var invitationExpires = Date.distantPast
+    private var released = false
+    private var uptime:Double { ProcessInfo.processInfo.systemUptime }
+    var attached:Bool { !code.isEmpty }
+    var allowed:Bool { !loading && (!attached || joined) }
+    var shareable:String { host && joined && Date() < invitationExpires ? code : "" }
+
+    init(catalog:RoomCatalog? = RoomCatalog.load()) { self.catalog = catalog }
+    deinit { timer?.invalidate(); socket?.cancel() }
+
+    private func reason(_ reply:[String:Any]?) -> String {
+        switch reply?["error"] as? String {
+        case "version": return "Ulik kartversjon. Oppdater Brostein før start."
+        case "expired": return "Koden er utløpt. Be om en ny kode."
+        case "limited": return "For mange forsøk. Vent ett minutt."
+        case "invalid": return "Fant ikke rommet. Sjekk koden."
+        default: return "Ingen kontakt med romtjenesten. Du kan sykle alene."
+        }
+    }
+
+    func open(_ requested:String?, installation:Installation, select:@escaping (String)->Void) {
+        guard !loading, !attached else { return }
+        guard let catalog else { status = "Romtjenesten er ikke konfigurert."; return }
+        name = nickname.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard RoomCourse.validName(name) else { status = "Velg et visningsnavn på 1–18 tegn."; return }
+        token = (0..<24).map { _ in String(format:"%02x",Int.random(in:0...255)) }.joined()
+        var body:[String:Any]
+        let typed = invitation.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+        if let requested {
+            guard let course = catalog.courses[requested], course.matches(installation.snapshot) else {
+                status = reason(["error":"version"])
+                return
+            }
+            body = ["op":"create","token":token,"route":requested,"version":course.version]
+        } else {
+            guard RoomCourse.validCode(typed) else { status = "Skriv inn koden på åtte tegn."; return }
+            body = ["op":"resolve","code":typed]
+        }
+        loading = true
+        status = "Sjekker rom og kart …"
+        let link = RoomSocket(catalog)
+        socket = link
+        link.send(body,timeout:6) { [weak self, weak link] reply in
+            guard let self, let link, self.socket === link else { return }
+            link.cancel()
+            self.socket = nil
+            self.loading = false
+            guard let id = reply?["route"] as? String, let key = reply?["code"] as? String,
+                  RoomCourse.validCode(key), requested == nil ? key == typed : id == requested else {
+                self.status = self.reason(reply)
+                return
+            }
+            guard let course = catalog.courses[id], reply?["version"] as? String == course.version,
+                  course.matches(installation.snapshot), installation.plans[id] != nil else {
+                self.status = self.reason(["error":"version"])
+                return
+            }
+            if let expires = reply?["expires"] as? Double, expires.isFinite {
+                self.invitationExpires = Date(timeIntervalSince1970:expires/1000)
+            }
+            self.code = key
+            self.invitation = ""
+            self.host = requested != nil
+            self.route = id
+            self.assisted = false
+            select(id)
+            self.connect()
+        }
+    }
+
+    private func connect() {
+        guard let catalog, let course = catalog.courses[route], attached, socket == nil else { return }
+        let link = RoomSocket(catalog)
+        socket = link
+        status = retry > 0 ? "Frakoblet · prøver igjen …" : "Kobler til …"
+        link.send(["op":"join","code":code,"route":route,"version":course.version,"token":token,
+                   "name":name,"extended":true,"country":"-"], timeout:5) { [weak self, weak link] reply in
+            guard let self, let link, self.socket === link else { return }
+            guard let id = reply?["joined"] as? Int, id > 0 else {
+                if let reply, reply["error"] != nil {
+                    self.status = self.reason(reply)
+                    link.cancel()
+                    self.socket = nil
+                    return
+                }
+                self.dropped()
+                return
+            }
+            self.joined = true
+            self.retry = 0
+            self.previous = -.infinity
+            self.outbound = nil
+            self.waiting = false
+            self.tick()
+            let clock = Timer(timeInterval:0.05,repeats:true) { [weak self] _ in self?.tick() }
+            RunLoop.main.add(clock,forMode:.common)
+            self.timer = clock
+        }
+    }
+    private func dropped() {
+        socket?.cancel()
+        socket = nil
+        timer?.invalidate()
+        timer = nil
+        joined = false
+        inbound = ("G1|-1|0",uptime)
+        status = "Frakoblet · " + (released ? "turen fortsetter lokalt." : "venter på kontakt.")
+        let attempt = token
+        retry = min(5,retry+1)
+        DispatchQueue.main.asyncAfter(deadline:.now()+Double(retry)) { [weak self] in
+            guard let self, self.token == attempt else { return }
+            self.connect()
+        }
+    }
+    func engine(_ text:String) {
+        if joined { outbound = (text,uptime) }
+    }
+    func nextFrame() -> String? {
+        defer { inbound = nil }
+        guard let (text,stamp) = inbound, uptime-stamp < 0.8 else { return nil }
+        return text
+    }
+    private func tick() {
+        guard joined, !waiting, let link = socket, let course = catalog?.courses[route],
+              uptime - previous >= 0.10 else { return }
+        let sample = outbound
+        outbound = nil
+        let body:[String:Any]
+        let hasSample:Bool
+        if let (text,stamp) = sample, uptime-stamp < 0.5, let m = course.measurement(text,id:route,hold:hold) {
+            hasSample = true
+            body = m
+        } else {
+            guard uptime - previous >= 1 else { return }
+            hasSample = false
+            body = ["waiting":true]
+        }
+        previous = uptime
+        waiting = true
+        link.send(body,timeout:1.2) { [weak self, weak link] reply in
+            guard let self, let link, self.socket === link else { return }
+            self.waiting = false
+            guard let reply, let ready = reply["members"] as? [String], let pending = reply["waiting"] as? [String],
+                  ready.count + pending.count <= 100, (ready+pending).allSatisfy(RoomCourse.validName) else {
+                self.dropped()
+                return
+            }
+            if hasSample {
+                guard self.uptime-self.previous < 1.2,
+                      let text = course.gameFrame(reply,hold:self.hold,allowSpawn:!self.released) else {
+                    self.dropped()
+                    return
+                }
+                if reply["delay"] as? Int == 0 { self.released = true }
+                if self.hold && (reply["buddy"] as? Int ?? 0) > 0 { self.assisted = true }
+                self.inbound = (text,self.uptime)
+            }
+            let description = [("Klar",ready),("Venter",pending)].compactMap { title,names in
+                names.isEmpty ? nil : title + " · " + names.prefix(5).joined(separator:", ")
+            }.joined(separator:"    ")
+            if description != self.status { self.status = description }
+        }
+    }
+    func leave(close:Bool = false) {
+        timer?.invalidate()
+        timer = nil
+        if joined { socket?.leave() } else { socket?.cancel() }
+        socket = nil
+        if host && close, let catalog {
+            let closing = RoomSocket(catalog)
+            closing.send(["op":"close","code":code,"token":token],timeout:4) { reply in
+                closing.cancel()
+                if reply?["closed"] as? Bool != true && !self.attached {
+                    self.status = "Kunne ikke bekrefte at rommet er lukket."
+                }
+            }
+        }
+        name = ""
+        route = ""
+        code = ""
+        token = ""
+        invitation = ""
+        status = ""
+        host = false
+        retry = 0
+        hold = false
+        loading = false
+        joined = false
+        invitationExpires = .distantPast
+        released = false
+        outbound = nil
+        inbound = nil
+    }
+}
