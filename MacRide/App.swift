@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 private let mint = Color(red:0.78,green:0.99,blue:0.20)
 private let night = Color(red:0.038,green:0.082,blue:0.132)
@@ -17,6 +18,7 @@ private struct SetupView: View {
     @State private var backup = false
     @EnvironmentObject var game: PackagedGame
     @StateObject private var room = PrivateRide()
+    @State private var roomSettings = false
     @StateObject private var controls = RideControls()
     @State private var manual = true
     @State private var watts = 180
@@ -202,6 +204,11 @@ private struct SetupView: View {
             HStack {
                 Label("Fellestur",systemImage:"person.2").font(.headline)
                 Spacer()
+                if !room.attached {
+                    Text(verbatim:room.endpoint.map { $0.host + ":" + String($0.port) } ?? "Ingen server valgt")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Button("Serverinnstillinger") { roomSettings = true }
+                }
                 if room.loading { ProgressView().controlSize(.small) }
                 if room.attached {
                     if room.host {
@@ -231,6 +238,7 @@ private struct SetupView: View {
             if !room.status.isEmpty { Text(room.status).font(.callout).foregroundStyle(mint) }
         }.padding(14).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
         .disabled(busy || loading || room.loading || installation == nil)
+        .sheet(isPresented:$roomSettings) { RoomSettings(room:room) }
     }
 
     private var inRideTools:some View {
@@ -733,6 +741,87 @@ private final class Community:ObservableObject {
         account = nil
         room = nil
         owner = ""
+    }
+}
+
+private struct RoomSettings: View {
+    @ObservedObject var room:PrivateRide
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var probe = RoomProbe()
+    @State private var address = ""
+    @State private var port = "443"
+    @State private var warning = ""
+    @State private var importing = false
+
+    private var draft:RoomEndpoint? { RoomEndpoint(address,port) }
+
+    private func read(_ url:URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            guard try url.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile == true else { throw CocoaError(.fileReadCorruptFile) }
+            let file = try FileHandle(forReadingFrom:url)
+            defer { try? file.close() }
+            guard let data = try file.read(upToCount:1025), let value = RoomEndpoint.parse(data) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            probe.reset()
+            warning = ""
+            address = value.host
+            port = String(value.port)
+        } catch { warning = "Velg en gyldig endpoint.json med bare host og port." }
+    }
+
+    var body:some View {
+        VStack(alignment:.leading,spacing:16) {
+            Label("Serverinnstillinger",systemImage:"server.rack").font(.title2.bold())
+            Text("Bruk adressen fra verten. Bare fellesturer bruker denne serveren. Innstillingen lagres på denne Mac-en.")
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            HStack {
+                VStack(alignment:.leading) {
+                    Text("Serveradresse")
+                    TextField("rom.dittdomene.no",text:$address).accessibilityLabel("Serveradresse")
+                }
+                VStack(alignment:.leading) {
+                    Text("Port")
+                    TextField("443",text:$port).accessibilityLabel("Port")
+                }.frame(width:88)
+            }.textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Importer endpoint.json") { importing = true }
+                Button("Test forbindelse") { if let draft { probe.start(draft) } }
+                    .disabled(draft == nil || probe.testing)
+            }
+            Group {
+                if !warning.isEmpty { Text(warning).foregroundStyle(.orange) }
+                else if probe.testing { ProgressView("Tester TLS …").controlSize(.small) }
+                else if let ok = probe.result {
+                    if ok { Label("TLS-forbindelse bekreftet",systemImage:"checkmark.circle").foregroundStyle(.green) }
+                    else { Text("Ingen sikker forbindelse. Sjekk server, port og privat nettverk.").foregroundStyle(.orange) }
+                } else if draft == nil {
+                    Text("Bruk et DNS-navn uten https:// og port 443 eller 1024–65535.")
+                } else { Text("Testen sjekker TLS uten å sende navn eller turdata.") }
+            }.font(.callout).frame(minHeight:36,alignment:.leading)
+            Divider()
+            HStack {
+                Button("Tilbakestill") { if room.configure(nil) { dismiss() } }
+                    .disabled(room.endpoint == nil)
+                Spacer()
+                Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Lagre") { if let draft, room.configure(draft) { dismiss() } }
+                    .keyboardShortcut(.defaultAction).disabled(draft == nil || probe.testing || !warning.isEmpty)
+            }
+        }
+        .padding(24).frame(width:490)
+        .onAppear {
+            if let current = room.endpoint { address = current.host; port = String(current.port) }
+        }
+        .onChange(of:address) { _ in probe.reset(); warning = "" }
+        .onChange(of:port) { _ in probe.reset(); warning = "" }
+        .onDisappear { probe.reset() }
+        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
+            if case let .success(url) = result { read(url) }
+        }
     }
 }
 
