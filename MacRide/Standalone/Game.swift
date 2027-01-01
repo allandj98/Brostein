@@ -278,6 +278,13 @@ final class RideSurface: NSView {
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
         if event.isARepeat && ![123,124,125,126].contains(event.keyCode) { return }
+        // The embedded ride can receive Option-M directly when the menu
+        // shortcut does not consume it. Never fall through to master mute.
+        if event.modifierFlags.contains(.option),
+           event.charactersIgnoringModifiers?.lowercased() == "m" {
+            sendRideKey("F8")
+            return
+        }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
         if let shift, event.keyCode == 125 || event.keyCode == 126 {
             shift(event.keyCode == 126 ? 1 : -1)

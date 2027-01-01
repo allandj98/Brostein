@@ -8,7 +8,7 @@ enum RideKeys {
         for (code, text, shifted, repeated, expected) in [
             (48, "\t", false, false, "Tab"), (48, "\t", true, false, "Shift+Tab"),
             (100, "", false, false, "F8"), (118, "", false, false, "F4"),
-            (46, "m", false, true, ""), (46, "m", false, false, "M"),
+            (46, "m", false, true, ""), (46, "µ", false, false, "F8"), (46, "m", false, false, "M"),
             (8, "c", false, false, "C"), (37, "l", false, false, "L"),
             (45, "n", false, false, "N"), (4, "h", false, false, "H"),
             (49, " ", false, false, "SpaceBar"), (126, "", false, true, "Up")
@@ -16,8 +16,8 @@ enum RideKeys {
             let surface = try RideSurface(.zero)
             defer { surface.finish() }
             let event = NSEvent.keyEvent(with:.keyDown, location:.zero,
-                modifierFlags:shifted ? .shift : [], timestamp:0, windowNumber:0,
-                context:nil, characters:text, charactersIgnoringModifiers:text,
+                modifierFlags:shifted ? .shift : (text == "µ" ? .option : []), timestamp:0, windowNumber:0,
+                context:nil, characters:text, charactersIgnoringModifiers:text == "µ" ? "m" : text,
                 isARepeat:repeated, keyCode:UInt16(code))!
             surface.keyDown(with:event)
             surface.refresh()
