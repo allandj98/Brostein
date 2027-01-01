@@ -62,7 +62,9 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         let task = Process()
         task.executableURL = helpers.appendingPathComponent("DrivOslo.app/Contents/MacOS/DrivOslo")
         task.currentDirectoryURL = helpers
-        var args = ["-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0",
+        // UE 5.9 starts memory tracking before parsing arguments. Keep it
+        // active so AppKit allocations cannot race tracker teardown at launch.
+        var args = ["-LLM", "-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0",
                     "-windowed", "-ResX=1440", "-ResY=810",
                     "-nosplash", "-noanalytics", "-saveddirsuffix=Brostein"]
         var env = ProcessInfo.processInfo.environment
