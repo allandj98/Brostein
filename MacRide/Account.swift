@@ -193,6 +193,18 @@ private enum LoginPalette {
     static let border = Color(.sRGB, red: 69 / 255, green: 69 / 255, blue: 63 / 255)
 }
 
+private struct LoginButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.vertical, 8)
+            .foregroundStyle(enabled ? LoginPalette.surface : LoginPalette.secondary)
+            .background(enabled ? LoginPalette.primary : LoginPalette.border, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
 struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
@@ -240,7 +252,7 @@ struct LoginView: View {
                 } label: {
                     Text(account.busy ? "Venter …" : sending ? "Send engangskode" : "Logg inn")
                         .fontWeight(.semibold).frame(maxWidth: .infinity)
-                }.foregroundStyle(LoginPalette.surface).buttonStyle(.borderedProminent).tint(LoginPalette.primary).controlSize(.large)
+                }.buttonStyle(LoginButtonStyle())
                     .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || (sending ? email.isEmpty : code.isEmpty))
                 if !sending {
                     Button("Endre e-post eller be om ny kode") {
