@@ -91,7 +91,11 @@ enum Smoke {
                 }
                 if task.isRunning { task.terminate() }
                 task.waitUntilExit()
-                if !ready {
+                // Confirm that UE kept the tracker active through startup.
+                let logText = try String(contentsOf:log,encoding:.utf8)
+                let tracking = logText.contains("LogInit: LLM enabled CsvWriter: off TraceWriter: off")
+                if !ready || !tracking || task.terminationStatus != 0 {
+                    print("Ready",ready,"LLM",tracking,"exit",task.terminationStatus)
                     print("FAILED",route.id)
                     try? fm.copyItem(at:log,to:URL(fileURLWithPath:route.id+".log"))
                     throw InstallIssue(route.id)
