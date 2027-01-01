@@ -62,7 +62,7 @@ import Foundation
                     Thread.sleep(forTimeInterval:0.15)
                     guard let text = try? String(contentsOf:stats,encoding:.utf8) else { continue }
                     let fields = text.trimmingCharacters(in:.whitespacesAndNewlines).components(separatedBy:",")
-                    if fields.count == 6, fields[2] == String(watts), fields[5] == (paused ? "1" : "0"),
+                    if fields.count == 14, fields[2] == String(watts), fields[5] == (paused ? "1" : "0"),
                        (Double(fields[0]) ?? 0) >= 2, (Double(fields[1]) ?? 0) > 0 { return fields }
                 }
                 print("Last sample", (try? String(contentsOf:stats,encoding:.utf8)) ?? "missing")

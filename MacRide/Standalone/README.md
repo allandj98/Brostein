@@ -1,4 +1,9 @@
-# Brostein.app · 19 ruter på Mac
+# Brostein.app · Ride Together 0.5.1
+
+Bruk [bygge- og testoppskriften for 0.5.1](RideTogether.md) for den private utviklingsutgaven med 67 rutevalg.
+Den eldre piloten og prosjektarkivet nedenfor kan ikke brukes til å bygge den nye spillprosessen.
+
+## Historisk pilot med 19 ruter
 
 På Apple Silicon med macOS 14 eller nyere åpner du Brostein.app i Finder.
 Velg **Fortsett som gjest**, velg rute, behold **Manuell test** og trykk **Start tur**.
@@ -107,7 +112,7 @@ xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.sw
 ## Lokal kontroll
 
 ```sh
-xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/*.swift -o /sti/bygg/smoke
+xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Game,Library,Smoke}.swift -o /sti/bygg/smoke
 /sti/bygg/smoke "/sti/utpakket/Brostein.app" --launch
 ```
 
@@ -141,7 +146,7 @@ xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
 "$testdir/sensors" "/sti/til/Brostein.app"
 ~~~
 
-Testen dekoder simulerte FTMS- og Cycling Power-pakker og starter den innebygde spillfilen uten grafikk på Tryvann. Den sender 250 W, bryter signalet og kobler til på nytt ved 210 W. Turen skal fortsatt være pauset. Gjesten får ingen dagbok. En midlertidig testprofil får én tur, og den andre profilen skal være tom. Testen bruker ingen fysisk rulle, Bluetooth-tillatelse eller konto. Disse må kontrolleres separat i #91.
+Testen dekoder simulerte FTMS- og Cycling Power-pakker og starter den innebygde spillfilen uten grafikk på Tryvann. Den sender 250 W, bryter signalet og kobler til på nytt ved 210 W. Turen skal fortsatt være pauset. Gjesten får ingen dagbok. En midlertidig testprofil får én tur, og en eksisterende tur i den andre testprofilen skal være uendret. Testen bruker ingen fysisk rulle, Bluetooth-tillatelse eller konto. Disse må kontrolleres separat i #91.
 
 ## Kontroller spillpakken før distribusjon (#93 og #94)
 

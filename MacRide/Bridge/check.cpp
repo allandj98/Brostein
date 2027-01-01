@@ -62,6 +62,10 @@ int main()
         std::string Summary;
         std::getline(std::ifstream(Output), Summary);
         assert(Summary == "14.532,48.004,250,88,120,0");
+        Link.Save(1.5, 15.032, 50.504, false, true, -1.45, 108., 5., true, true, 98., 3758.);
+        std::getline(std::ifstream(Output), Summary);
+        assert(Link.Valid() && Summary.starts_with("15.032,50.504,250,88,120,0,-145,108000,5000,"));
+        assert(Summary.ends_with(",1,1,98000,3758000"));
         std::ofstream(Input) << Stamp << ",0,0,0,0";
         assert(!Link.Poll(2., false) && !Link.Latest().Live);
         Link.Save(2., 17., 58., true, true);

@@ -89,22 +89,39 @@ public:
         return Signal.Update(Read(), Paused);
     }
 
+    bool Valid() const { return Directory >= 0; }
     const Frame& Latest() const { return Signal.Latest; }
 
-    void Save(double Now, double Seconds, double Metres, bool Paused, bool Final = false)
+    void Save(double Now, double Seconds, double Metres, bool Paused, bool Final = false,
+              double Grade = 0., double Altitude = 0., double Speed = 0., bool Extended = false, bool Assisted = false,
+              double Mass = 0., double Work = 0.)
     {
         if (Directory < 0 || (!Final && WasPaused == Paused && Now < WriteAt)) return;
         if (!(Seconds >= 0. && Seconds < 1.e8 && Metres >= 0. && Metres < 1.e9)) return;
-        WriteAt = Now + .5;
+        WriteAt = Now + .25;
         WasPaused = Paused;
         const auto Millis = std::llround(Seconds * 1000.);
         const auto Millimetres = std::llround(Metres * 1000.);
         const auto& Values = Latest();
-        char Text[128];
-        const int Length = std::snprintf(Text, sizeof(Text), "%lld.%03lld,%lld.%03lld,%d,%d,%d,%d\n",
+        char Text[192];
+        if (!std::isfinite(Grade) || !std::isfinite(Altitude) || !std::isfinite(Speed) ||
+            !std::isfinite(Mass) || !std::isfinite(Work)) return;
+        const auto Stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        int Length = std::snprintf(Text, sizeof(Text), "%lld.%03lld,%lld.%03lld,%d,%d,%d,%d",
             Millis / 1000LL, Millis % 1000LL, Millimetres / 1000LL, Millimetres % 1000LL,
             Values.Watts, Values.Cadence, Values.Heart, int(Paused));
         if (Length <= 0 || Length >= int(sizeof(Text))) return;
+        // Decimal-independent telemetry, timestamped when produced by UE.
+        // The old six-column format remains readable in a legacy pilot.
+        const int Tail = Extended
+            ? std::snprintf(Text+Length, sizeof(Text)-Length, ",%lld,%lld,%lld,%lld,%d,%d,%lld,%lld\n",
+                std::llround(Grade*100.), std::llround(Altitude*1000.), std::llround(Speed*1000.),
+                static_cast<long long>(Stamp), int(Values.Live), int(Assisted),
+                std::llround(Mass*1000.), std::llround(Work*1000.))
+            : std::snprintf(Text+Length, sizeof(Text)-Length, "\n");
+        if (Tail <= 0 || Tail >= int(sizeof(Text))-Length) return;
+        Length += Tail;
         const int Output = ::openat(Directory, ".stats.next", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
         if (Output < 0) return;
         const bool Complete = ::write(Output, Text, static_cast<std::size_t>(Length)) == Length;

@@ -6,6 +6,7 @@ HERE = Path(__file__).resolve().parent
 READ = """    if (auto* MacBridge = DrivMacInput::Current())
     {
         const double MacNow = FPlatformTime::Seconds();
+        if (Session.IsOpen() && !Session.bReady) return;
         const bool StartMacRide = MacBridge->Poll(MacNow, bPausedRide);
         const auto& MacData = MacBridge->Latest();
         bSensorOnly = true;
@@ -26,15 +27,20 @@ READ = """    if (auto* MacBridge = DrivMacInput::Current())
             Session.Stream.bHasCadence = MacData.Cadence > 0;
             bLive = true;
             bDropped = false;
-            if (StartMacRide && bDataReady && !Dock.Asking() && !Dock.bFailed)
+            if (StartMacRide && !GroupRide.Active() && bDataReady && !Dock.Asking() && !Dock.bFailed)
+            {
                 bPausedRide = false;
+                if (Session.IsOpen()) Session.Progress.Start(Metres);
+            }
         }
-        MacBridge->Save(MacNow, Seconds, Distance, bPausedRide || Traffic.Stopped());
+        MacBridge->Save(MacNow, Seconds, Distance, bPausedRide || Traffic.Stopped(),
+                        false, Grade, ElevationAt(Metres), Speed, true, Session.bTogether, Mass+Session.Bike.Kg, Work);
         return;
     }
 """
 FINAL = """    if (auto* MacBridge = DrivMacInput::Current())
-        MacBridge->Save(FPlatformTime::Seconds(), Seconds, Distance, true, true);
+        MacBridge->Save(FPlatformTime::Seconds(), Seconds, Distance, true, true,
+                        Grade, ElevationAt(Metres), Speed, true, Session.bTogether, Mass+Session.Bike.Kg, Work);
 """
 
 

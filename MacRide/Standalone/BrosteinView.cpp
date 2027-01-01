@@ -4,6 +4,7 @@
 #include "UnrealClient.h"
 #include "RHIGPUReadback.h"
 #include "RHICommandList.h"
+#include <chrono>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/file.h>
@@ -18,6 +19,52 @@ namespace BrosteinView
     static uint32* Memory=nullptr;
     static int MouseX=-1,MouseY=-1;
     static FKey Current;
+    // The render thread and the game thread use one file description. Keep
+    // their nonblocking flock sections disjoint even on platforms where a
+    // second successful flock on the same fd does not nest the lock.
+    static FCriticalSection Local;
+    struct Access
+    {
+        bool Held=false;
+        Access()
+        {
+            if(!Memory || !Local.TryLock()) return;
+            Held=flock(File,LOCK_EX|LOCK_NB)==0;
+            if(!Held) Local.Unlock();
+        }
+        ~Access(){if(Held){flock(File,LOCK_UN);Local.Unlock();}}
+    };
+    static uint32 Stamp()
+    {
+        return uint32(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+
+    // The game stays sandboxed without network entitlements. Only validated
+    // D2/D3 and G2 frames cross the unused part of the existing 4 KiB header.
+    // A slot is consumed once, and stale data cannot open the start gate.
+    void SendRide(const FString& Sample)
+    {
+        const FTCHARToUTF8 Bytes(*Sample);
+        if(Bytes.Length()<1 || Bytes.Length()>256) return;
+        Access Guard;
+        if(!Guard.Held) return;
+        Memory[16]=uint32(Bytes.Length());
+        Memory[18]=Stamp();
+        FMemory::Memcpy(Memory+32,Bytes.Get(),Bytes.Length());
+    }
+
+    bool ReadRide(FString& Snapshot)
+    {
+        Access Guard;
+        if(!Guard.Held) return false;
+        const uint32 Size=Memory[17];
+        Memory[17]=0;
+        if(Size<6 || Size>=2048 || Stamp()-Memory[19]>1200) return false;
+        const FUTF8ToTCHAR In(reinterpret_cast<const ANSICHAR*>(Memory+128),int32(Size));
+        Snapshot=FString(In.Length(),In.Get());
+        return true;
+    }
     static void Copy(FRHICommandListImmediate& RHICmdList,FViewport* Viewport)
     {
         static TUniquePtr<FRHIGPUTextureReadback> Reader;
@@ -28,7 +75,8 @@ namespace BrosteinView
             if(!Reader->IsReady()) return;
             int32 Pitch=0;
             void* Bits=Reader->Lock(Pitch);
-            if(Bits && Pitch>=Width && flock(File,LOCK_EX|LOCK_NB)==0)
+            Access Guard;
+            if(Bits && Pitch>=Width && Guard.Held)
             {
                 for(int Y=0;Y<Height;++Y)
                 {
@@ -42,7 +90,6 @@ namespace BrosteinView
                     }
                 }
                 ++Memory[0];
-                flock(File,LOCK_UN);
             }
             Reader->Unlock();
             Pending=false;
@@ -81,7 +128,8 @@ namespace BrosteinView
         static bool Started=false;
         if(!Started){Started=true;Connect();}
         Current=FKey();
-        if(!Memory || flock(File,LOCK_EX|LOCK_NB)!=0) return;
+        Access Guard;
+        if(!Guard.Held) return;
         MouseX=int(Memory[1]); MouseY=int(Memory[2]);
         if(Memory[3])
         {
@@ -90,7 +138,6 @@ namespace BrosteinView
             Current=FKey(FName(ANSI_TO_TCHAR(Text)));
             Memory[3]=0;
         }
-        flock(File,LOCK_UN);
     }
 
     bool Mouse(APlayerController* PC,float& X,float& Y)
@@ -108,7 +155,8 @@ namespace BrosteinView
     bool Fullscreen()
     {
         if(!Memory) return false;
-        if(flock(File,LOCK_EX|LOCK_NB)==0){Memory[12]=1;flock(File,LOCK_UN);}
+        Access Guard;
+        if(Guard.Held) Memory[12]=1;
         return true;
     }
 }

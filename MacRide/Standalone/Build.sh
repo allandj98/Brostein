@@ -18,7 +18,9 @@ import sys
 import os
 from pathlib import Path
 binary = Path(sys.argv[1]).read_bytes()
-if b"BROSTEIN_SENSOR_ROOT" not in binary or not any(
+if not any("BrosteinSync".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")):
+    raise SystemExit("Rebuild the game with Ride Together support")
+if b"BROSTEIN_VIEW" not in binary or b"BROSTEIN_SENSOR_ROOT" not in binary or not any(
     "BROSTEIN_CONTENT".encode(enc) in binary for enc in ("utf-16le", "utf-32le", "ascii")
 ):
     raise SystemExit("Rebuild the game using prepare_game.py")
@@ -50,13 +52,15 @@ for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$key" -string Brostein "$plist"
 done
 if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
-    plutil -replace CFBundleShortVersionString -string 0.5.0 "$plist"
-    plutil -replace CFBundleVersion -string 500 "$plist"
+    plutil -replace CFBundleShortVersionString -string 0.5.1 "$plist"
+    plutil -replace CFBundleVersion -string 501 "$plist"
 fi
 plutil -replace CFBundleIdentifier -string no.driv.mac.brostein.pilot "$plist"
+plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, puls, kadens og girknapper. Du kan velge å styre en FTMS-rulle i Naturlig eller ERG." "$plist"
+plutil -replace NSBluetoothPeripheralUsageDescription -string "Brostein bruker valgte sensorer, girknapper og eventuell rullestyring." "$plist"
 plutil -replace LSMinimumSystemVersion -string 14.0 "$plist"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx14.0 \
-    -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift \
+    -D BROSTEIN_PACKAGED App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift Standalone/Together.swift Standalone/Controls.swift \
     -o "$app/Contents/MacOS/Brostein"
 if [[ "${BROSTEIN_FRANCE:-}" == 1 ]]; then
     python3 ../Ruter/pakk.py "$out/feed" --sequence 8 --network49
@@ -70,6 +74,8 @@ if [[ -n "${BROSTEIN_ASSETS:-}" ]]; then
 else
     python3 Standalone/library.py "$out/feed" "$3" "$routes"
 fi
+python3 Standalone/rooms_catalog.py "$routes/manifest.json" "$app/Contents/Resources/Rooms.json"
+python3 Standalone/identity.py "$app/Contents/Resources"
 python3 Standalone/credits.py "$game" "$app/Contents/Resources/Kartkilder.txt"
 ditto "$game" "$app/Contents/Helpers/DrivOslo.app"
 python3 Standalone/bundle_paths.py "$app/Contents/Helpers/DrivOslo.app/Contents/MacOS/DrivOslo"
