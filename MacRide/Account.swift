@@ -190,6 +190,8 @@ private enum LoginPalette {
     static let surface = Color(.sRGB, white: 16 / 255, opacity: 1) // #101010
     static let primary = Color(.sRGB, red: 238 / 255, green: 237 / 255, blue: 231 / 255)
     static let secondary = Color(.sRGB, red: 179 / 255, green: 178 / 255, blue: 170 / 255)
+    static let raised = Color(.sRGB, red: 27 / 255, green: 27 / 255, blue: 24 / 255)
+    static let control = Color(.sRGB, red: 119 / 255, green: 120 / 255, blue: 109 / 255)
     static let border = Color(.sRGB, red: 69 / 255, green: 69 / 255, blue: 63 / 255)
 }
 
@@ -209,6 +211,8 @@ struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
     @State private var code = ""
+    private enum Field { case email, code }
+    @FocusState private var focused: Field?
     private var sending: Bool { account.sentTo.isEmpty }
 
     var body: some View {
@@ -234,13 +238,34 @@ struct LoginView: View {
                 Text(sending ? "Bruk e-postadressen til Brostein-kontoen din. Vi sender deg en engangskode."
                              : "Skriv inn koden vi sendte til \(account.sentTo).")
                     .foregroundColor(LoginPalette.secondary).fixedSize(horizontal: false, vertical: true)
-                Group {
-                    if sending {
-                        TextField("E-postadresse", text: $email)
-                    } else {
-                        SecureField("Engangskode", text: $code)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(sending ? "E-postadresse" : "Engangskode")
+                        .fontWeight(.semibold).accessibilityHidden(true)
+                    Group {
+                        if sending {
+                            TextField("E-postadresse", text: $email, prompt: Text(""))
+                                .focused($focused, equals: .email)
+                        } else {
+                            SecureField("Engangskode", text: $code, prompt: Text(""))
+                                .focused($focused, equals: .code)
+                        }
                     }
-                }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(account.busy)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15))
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(LoginPalette.raised, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(focused == nil ? LoginPalette.control : LoginPalette.primary,
+                                          lineWidth: focused == nil ? 1 : 2)
+                            .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = sending ? .email : .code }
+                    .disabled(account.busy)
+                }
+                .onChange(of: sending) { _, isEmail in focused = isEmail ? .email : .code }
                 if !account.problem.isEmpty {
                     Text(account.problem).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
                 }
