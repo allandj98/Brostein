@@ -3,6 +3,16 @@
 Bruk [bygge- og testoppskriften for 0.5.1](RideTogether.md) for den private utviklingsutgaven med 67 rutevalg.
 Den eldre piloten og prosjektarkivet nedenfor kan ikke brukes til å bygge den nye spillprosessen.
 
+## Tastatur under turen
+
+Åpne **Tur** i menylinjen for å se handlingene. Bruk mellomrom for start og pause,
+Esc for pausemenyen, Tab for kart, C for kamera og H for å skjule eller vise HUD.
+N styrer dronebilder på støttede Oslo-ruter. F4 viser rullehjelp der den finnes.
+
+M slår all spilllyd av eller på. F8 eller ⌥M styrer bare musikken.
+Bruk fn sammen med funksjonstasten hvis macOS tar den til mediekontroll.
+Musikken følger med i appen og trenger ingen nettforbindelse.
+
 ## Historisk pilot med 19 ruter
 
 På Apple Silicon med macOS 14 eller nyere åpner du Brostein.app i Finder.
