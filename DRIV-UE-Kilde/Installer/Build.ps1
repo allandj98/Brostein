@@ -28,8 +28,11 @@ $required=@(
     "$hub\Content\Rides\RoutePhotos\oslo-spesial-2.jpg"
 )
 $u4=$base -eq 'DRIV-Spill\U4'
+$branded=$u4 -and ((Test-Path -LiteralPath "$root\Brostein.exe") -or (Test-Path -LiteralPath "$root\Start-Brostein.cmd"))
 if($u4) {
     $required+=@('DRIV-Release.pub','Start-DRIV.cmd',"$base\Launcher.exe","$base\catalog.json","$base\catalog.json.sig","$base\routes.txt")
+    # Older U4 packages have neither alias. Never ship a partial or mismatched pair.
+    if($branded){ $required+=@('Brostein.exe','Start-Brostein.cmd') }
     foreach($dll in 'vcruntime140','vcruntime140_1','msvcp140'){ $required+="$hub\Binaries\Win64\$dll.dll" }
     if(!(Get-ChildItem -LiteralPath "$assets\Seed" -File)){throw 'Missing starter route.'}
 } else {
@@ -57,6 +60,15 @@ $entries=@(Get-Item -LiteralPath "$root\DRIV-Unreal.exe") + @(Get-DrivPayload $a
 if(Test-Path -LiteralPath "$root\DRIV.txt"){ $entries+=Get-Item -LiteralPath "$root\DRIV.txt" }
 else { throw 'Missing DRIV.txt with licensing and attribution.' }
 if($u4){ $entries+=@(Get-Item -LiteralPath "$root\DRIV-Release.pub","$root\Start-DRIV.cmd") }
+if($branded){
+    $aliases=@(Get-Item -LiteralPath "$root\Brostein.exe","$root\Start-Brostein.cmd")
+    if(($aliases | Where-Object LinkType) -or
+       (Get-FileHash -LiteralPath "$root\Brostein.exe").Hash -ne (Get-FileHash -LiteralPath "$root\DRIV-Unreal.exe").Hash -or
+       [IO.File]::ReadAllText("$root\Start-Brostein.cmd") -cne [IO.File]::ReadAllText("$root\Start-DRIV.cmd").Replace('DRIV-Unreal.exe','Brostein.exe')){
+        throw 'Rebuild both Brostein entry points with Update\Build.ps1.'
+    }
+    $entries+=$aliases
+}
 foreach($name in 'GameInputRedist.msi','vc_redist.x64.exe'){
     $candidate="$root\Engine\Extras\Redist\en-us\$name"
     if(Test-Path -LiteralPath $candidate -PathType Leaf){

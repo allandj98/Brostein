@@ -92,6 +92,9 @@ def main():
             install(0)
             assert requests[0] == (large, "bytes=131072-") and all(x[0] != first for x in requests)
             executable = app / "DRIV-Unreal.exe"
+            branded = app / "Brostein.exe"
+            assert branded.read_bytes() == executable.read_bytes() and (app / "Start-Brostein.cmd").is_file()
+            run(branded, "--check")
             run(executable, "--check")
             assert (app / ".driv-version").read_text() == manifest["version"]
             print("PASS clean signed installation resumed at 131072 bytes, completed objects reused", flush=True)
@@ -115,6 +118,8 @@ def main():
             mode = "normal"
             install(0)
             assert requests == [(first, "")] and (destination/"Previous"/extra.name).read_text() == "keep"
+            assert (destination / "Previous" / branded.name).read_bytes() == branded.read_bytes()
+            run(branded, "--check")
             run(executable, "--check")
             print("PASS repair fetched one damaged object and retained previous installation", flush=True)
         finally:

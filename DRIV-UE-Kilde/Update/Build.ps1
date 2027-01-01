@@ -83,12 +83,16 @@ internal static class Release {
 "@)
 & $compiler @resources /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll "/win32icon:$icon" "/win32manifest:$PSScriptRoot\..\Installer\Setup.manifest" "/out:$work\DRIV-Unreal.exe" "$work\Release.cs" "$PSScriptRoot\Trust.cs" "$PSScriptRoot\Bootstrap.cs" "$PSScriptRoot\Download.cs" "$PSScriptRoot\Manifest.cs"
 if($LASTEXITCODE){throw 'Bootstrap build failed.'}
-Copy-Item -LiteralPath "$work\DRIV-Unreal.exe" -Destination $target -Force
 [IO.File]::WriteAllText("$target\DRIV-Release.pub",$anchor.Trim())
-[IO.File]::WriteAllLines("$target\Start-DRIV.cmd",@(
-    '@echo off','setlocal DisableDelayedExpansion','cd /d "%~dp0"',
-    'if /i "%~1"=="--check" goto check',
-    'start "" "%~dp0DRIV-Unreal.exe" %*','exit /b %ERRORLEVEL%',
-    ':check','start "" /wait "%~dp0DRIV-Unreal.exe" --check','exit /b %ERRORLEVEL%'
-),[Text.Encoding]::ASCII)
+# Both entry points use the same compiled bootstrap and signed game slots.
+foreach($name in 'DRIV','Brostein'){
+    $exe=if($name -eq 'DRIV'){'DRIV-Unreal.exe'}else{'Brostein.exe'}
+    Copy-Item -LiteralPath "$work\DRIV-Unreal.exe" -Destination "$target\$exe" -Force
+    [IO.File]::WriteAllLines("$target\Start-$name.cmd",@(
+        '@echo off','setlocal DisableDelayedExpansion','cd /d "%~dp0"',
+        'if /i "%~1"=="--check" goto check',
+        ('start "" "%~dp0{0}" %*' -f $exe),'exit /b %ERRORLEVEL%',
+        ':check',('start "" /wait "%~dp0{0}" --check' -f $exe),'exit /b %ERRORLEVEL%'
+    ),[Text.Encoding]::ASCII)
+}
 Get-Item -LiteralPath "$target\DRIV-Unreal.exe" | Select-Object FullName,Length

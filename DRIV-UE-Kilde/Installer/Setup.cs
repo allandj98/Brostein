@@ -242,7 +242,7 @@ internal static class Setup
     }
     static void RequireStopped(string root)
     {
-        foreach(string name in new[]{"DrivOslo-Win64-Shipping","Launcher","Service","DRIV-Unreal"})
+        foreach(string name in new[]{"DrivOslo-Win64-Shipping","Launcher","Service","DRIV-Unreal","Brostein"})
             foreach(var p in Process.GetProcessesByName(name))
                 using(p)
                 {

@@ -12,7 +12,7 @@ try {
     if($LASTEXITCODE){throw 'Group bridge test failed'}
     & node "$PSScriptRoot\test-together-client.mjs" "$work\GroupTest.exe"
     if($LASTEXITCODE){throw 'Ride Together bridge test failed'}
-    & node --test "$PSScriptRoot\together.test.mjs"
+    & node --test "$PSScriptRoot\together.test.mjs" "$PSScriptRoot\private\game-host.test.mjs"
     if($LASTEXITCODE){throw 'Ride Together service test failed'}
     if($PSVersionTable.PSVersion -ge [version]'7.4'){
         & node --test "$PSScriptRoot\private\service.test.mjs"

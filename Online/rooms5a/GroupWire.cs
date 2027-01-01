@@ -30,7 +30,18 @@ internal sealed class GroupWire : IDisposable {
             return new JavaScriptSerializer().Deserialize<Course[]>(text.Substring(at,text.LastIndexOf(']')-at+1));
         }
     }
+    internal sealed class Listing {
+        public string handle {get;set;}
+        public bool started {get;set;}
+        public string route {get;set;}
+        public string version {get;set;}
+        public int online {get;set;}
+        public string[] names {get;set;}
+        internal Course course;
+        public override string ToString(){return String.Join(", ",names)+"  ·  "+course.title;}
+    }
     internal sealed class Reply {
+        public Listing[] rides {get;set;}
         public string code {get;set;} public string route {get;set;} public string version {get;set;}
         public long expires {get;set;} public string error {get;set;} public bool closed {get;set;}
         public int buddy {get;set;} public object[] spawn {get;set;} public string[] waiting {get;set;}
@@ -65,6 +76,7 @@ internal sealed class GroupWire : IDisposable {
     string code;
     readonly bool together;
     internal volatile bool Hold;
+    internal bool VisibleRider {get;set;}
     internal Action<string[],string[],int> Roster {get;set;}
     internal string Code {get{return code;}}
     internal long Expires {get;private set;}
@@ -127,17 +139,18 @@ internal sealed class GroupWire : IDisposable {
         }
         return stream;
     }
-    Reply Command(object body){
+    Reply Command(object body){return Request(host,port,body,1024);}
+    static Reply Request(string host,int port,object body,int limit){
         using(var c=new TcpClient{NoDelay=true,SendTimeout=2200,ReceiveTimeout=2200}){
             Open(host,port,c);
             using(var stream=Transport(c,host))
             using(var input=new StreamReader(stream,Utf,false,1024,true))
             using(var output=new StreamWriter(stream,Utf,1024,true){NewLine="\n",AutoFlush=true}){
-                var codec=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=6};
+                var codec=new JavaScriptSerializer{MaxJsonLength=limit,RecursionLimit=6};
                 output.WriteLine(codec.Serialize(body));
                 var line=new StringBuilder();
-                long deadline=time.ElapsedMilliseconds+2200;
-                while(line.Length<1024 && time.ElapsedMilliseconds<=deadline){
+                var watch=Stopwatch.StartNew();
+                while(line.Length<limit && watch.ElapsedMilliseconds<=2500){
                     int ch=input.Read();
                     if(ch==-1)throw new EndOfStreamException();
                     if(ch=='\n')return codec.Deserialize<Reply>(line.ToString());
@@ -147,14 +160,31 @@ internal sealed class GroupWire : IDisposable {
             }
         }
     }
-    internal void Prepare(){
+    internal static Listing[] Browse(string host,int port){
+        Require((Uri.CheckHostName(host)==UriHostNameType.Dns || Uri.CheckHostName(host)==UriHostNameType.IPv4) &&
+            (port==443 || port>=1024 && port<=65535));
+        var reply=Request(host,port,new{op="browse"},65536);
+        Require(reply!=null);
+        if(reply.error!=null)throw new InvalidDataException(reply.error);
+        Require(reply.rides!=null && reply.rides.Length<=64);
+        var courses=Courses();
+        foreach(var row in reply.rides){
+            Require(row!=null && row.handle!=null && Regex.IsMatch(row.handle,@"\A[a-f0-9]{24}\z") &&
+                row.online>=1 && row.online<=100 && row.names!=null && row.names.Length>0 &&
+                row.names.Length<=Math.Min(10,row.online) && row.names.All(ValidName));
+            row.course=courses.SingleOrDefault(c=>c.id==row.route && c.version==row.version);
+        }
+        return reply.rides.Where(r=>r.course!=null).ToArray();
+    }
+    internal void Prepare(Listing picked=null){
         Require(together);
-        bool create=String.IsNullOrEmpty(code);
-        var msg=create?Command(new{op="create",route=route.id,version=route.version,token}):
+        bool create=picked==null && String.IsNullOrEmpty(code);
+        var msg=picked!=null?Command(new{op="pick",handle=picked.handle}):
+            create?Command(new{op="create",route=route.id,version=route.version,token,listed=VisibleRider}):
             Command(new{op="resolve",code});
         if(msg.error!=null)throw new InvalidDataException(msg.error);
         Require(msg.code!=null && Regex.IsMatch(msg.code,@"\A[A-HJ-NP-Z2-9]{8}\z") &&
-                (create?msg.route==route.id:msg.code==code));
+                (picked!=null?msg.route==picked.route && msg.version==picked.version:create?msg.route==route.id:msg.code==code));
         var found=Courses().SingleOrDefault(c=>c.id==msg.route && c.version==msg.version);
         if(found==null)throw new InvalidDataException("version");
         Require(msg.expires>0 && msg.expires<=253402300799999L);
@@ -170,7 +200,7 @@ internal sealed class GroupWire : IDisposable {
         var stream=Transport(client,host);
         reader=new StreamReader(stream,Utf,false,1024,true);
         writer=new StreamWriter(stream,Utf,1024,true){NewLine="\n",AutoFlush=true};
-        var welcome=Exchange(new{op="join",route=route.id,version=route.version,code,name,token,country,extended=true});
+        var welcome=Exchange(new{op="join",route=route.id,version=route.version,code,name,token,country,extended=true,visible=together && VisibleRider});
         if(welcome!=null && welcome.error!=null)throw new InvalidDataException(welcome.error);
         Require(welcome!=null && welcome.joined>0);
     }

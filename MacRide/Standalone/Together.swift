@@ -82,6 +82,32 @@ struct RoomCourse: Decodable {
     }
 }
 
+// A directory entry is not an invitation. Resolve the opaque handle again
+// before joining, so a closed or unlisted room cannot be opened from a stale row.
+struct OnlineRide: Decodable, Identifiable, Equatable {
+    let route, version, handle: String
+    let online: Int
+    let names: [String]
+    let started: Bool?
+    var id: String { handle }
+
+    static func list(_ reply:[String:Any]?) -> [OnlineRide]? {
+        guard let rows = reply?["rides"] as? [[String:Any]], rows.count <= 64,
+              let data = try? JSONSerialization.data(withJSONObject:rows),
+              let rides = try? JSONDecoder().decode([OnlineRide].self,from:data) else { return nil }
+        var handles = Set<String>()
+        for ride in rides {
+            guard ride.handle.range(of:#"\A[a-f0-9]{24}\z"#,options:.regularExpression) != nil,
+                  handles.insert(ride.handle).inserted,
+                  ride.route.range(of:#"\A[a-z0-9-]{1,64}\z"#,options:.regularExpression) != nil,
+                  (1...64).contains(ride.version.utf8.count), (1...100).contains(ride.online),
+                  !ride.names.isEmpty, ride.names.count <= min(ride.online,10),
+                  ride.names.allSatisfy(RoomCourse.validName) else { return nil }
+        }
+        return rides
+    }
+}
+
 // Serial request/reply with a hard bound on message size and time. Connection
 // identity and request ids invalidate delayed callbacks after a reconnect.
 private final class RoomSocket {
@@ -90,7 +116,9 @@ private final class RoomSocket {
     private var response: (([String:Any]?) -> Void)?
     private var buffer = Data()
     private var started = false
-    init(_ catalog:RoomCatalog) {
+    private let byteLimit:Int
+    init(_ catalog:RoomCatalog, directory:Bool = false) {
+        byteLimit = directory ? 65_536 : 8192
         let parameters:NWParameters = catalog.host == "127.0.0.1" ? .tcp : .tls
         // NWParameters.tls validates the chain and hostname using platform trust.
         connection = NWConnection(host:NWEndpoint.Host(catalog.host),port:NWEndpoint.Port(rawValue:catalog.port)!,using:parameters)
@@ -135,7 +163,7 @@ private final class RoomSocket {
     private func read(_ task:Int) {
         connection.receive(minimumIncompleteLength:1,maximumLength:8192) { [weak self] data, _, done, error in
             guard let self, self.serial == task, self.response != nil else { return }
-            guard let data, error == nil, self.buffer.count + data.count <= 8192 else {
+            guard let data, error == nil, self.buffer.count + data.count <= self.byteLimit else {
                 self.finish(nil,task)
                 return
             }
@@ -156,6 +184,9 @@ private final class RoomSocket {
 final class PrivateRide: ObservableObject {
     @Published var nickname = "Rytter"
     @Published var invitation = ""
+    @Published var visible = false
+    @Published private(set) var rides:[OnlineRide]?
+    private var picked = false
     @Published var hold = false
     @Published private(set) var code = ""
     @Published private(set) var route = ""
@@ -196,7 +227,42 @@ final class PrivateRide: ObservableObject {
         }
     }
 
-    func open(_ requested:String?, installation:Installation, select:@escaping (String)->Void) {
+    func browse() {
+        guard !loading, !attached else { return }
+        rides = nil
+        guard let catalog else { status = "Romtjenesten er ikke konfigurert."; return }
+        loading = true
+        status = "Henter fellesturer …"
+        let link = RoomSocket(catalog,directory:true)
+        socket = link
+        link.send(["op":"browse"],timeout:6) { [weak self, weak link] reply in
+            guard let self, let link, self.socket === link else { return }
+            link.cancel()
+            self.socket = nil
+            self.loading = false
+            guard let entries = OnlineRide.list(reply) else {
+                self.status = reply?["error"] as? String == "invalid"
+                    ? "Serveren støtter ikke turlisten. Bruk romkode." : self.reason(reply)
+                return
+            }
+            self.rides = entries
+            self.status = entries.isEmpty ? "Ingen åpne fellesturer akkurat nå." : ""
+        }
+    }
+
+    func hideRides() {
+        guard !loading, !attached, rides != nil else { return }
+        rides = nil
+        status = ""
+    }
+
+    func compatible(_ ride:OnlineRide, installation:Installation) -> Bool {
+        guard let course = catalog?.courses[ride.route], course.version == ride.version,
+              installation.plans[ride.route] != nil else { return false }
+        return course.matches(installation.snapshot)
+    }
+
+    func open(_ requested:String?, installation:Installation, pick:OnlineRide? = nil, select:@escaping (String)->Void) {
         guard !loading, !attached else { return }
         guard let catalog else { status = "Romtjenesten er ikke konfigurert."; return }
         name = nickname.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -204,12 +270,22 @@ final class PrivateRide: ObservableObject {
         token = (0..<24).map { _ in String(format:"%02x",Int.random(in:0...255)) }.joined()
         var body:[String:Any]
         let typed = invitation.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
-        if let requested {
+        if let pick {
+            guard requested == nil, rides?.contains(pick) == true else {
+                status = "Oppdater listen og velg turen på nytt."
+                return
+            }
+            guard compatible(pick,installation:installation) else {
+                status = reason(["error":"version"])
+                return
+            }
+            body = ["op":"pick","handle":pick.handle]
+        } else if let requested {
             guard let course = catalog.courses[requested], course.matches(installation.snapshot) else {
                 status = reason(["error":"version"])
                 return
             }
-            body = ["op":"create","token":token,"route":requested,"version":course.version]
+            body = ["op":"create","token":token,"route":requested,"version":course.version,"listed":visible]
         } else {
             guard RoomCourse.validCode(typed) else { status = "Skriv inn koden på åtte tegn."; return }
             body = ["op":"resolve","code":typed]
@@ -223,8 +299,14 @@ final class PrivateRide: ObservableObject {
             link.cancel()
             self.socket = nil
             self.loading = false
+            if let pick, let error = reply?["error"] as? String, error == "invalid" || error == "expired" {
+                self.rides?.removeAll { $0.id == pick.id }
+                self.status = "Turen er ikke lenger tilgjengelig. Oppdater listen."
+                return
+            }
+            let target = requested ?? pick?.route
             guard let id = reply?["route"] as? String, let key = reply?["code"] as? String,
-                  RoomCourse.validCode(key), requested == nil ? key == typed : id == requested else {
+                  RoomCourse.validCode(key), target == nil ? key == typed : id == target else {
                 self.status = self.reason(reply)
                 return
             }
@@ -237,6 +319,8 @@ final class PrivateRide: ObservableObject {
                 self.invitationExpires = Date(timeIntervalSince1970:expires/1000)
             }
             self.code = key
+            self.picked = pick != nil
+            self.rides = nil
             self.invitation = ""
             self.host = requested != nil
             self.route = id
@@ -252,18 +336,18 @@ final class PrivateRide: ObservableObject {
         socket = link
         status = retry > 0 ? "Frakoblet · prøver igjen …" : "Kobler til …"
         link.send(["op":"join","code":code,"route":route,"version":course.version,"token":token,
-                   "name":name,"extended":true,"country":"-"], timeout:5) { [weak self, weak link] reply in
+                   "name":name,"extended":true,"country":"-","visible":visible], timeout:5) { [weak self, weak link] reply in
             guard let self, let link, self.socket === link else { return }
             guard let id = reply?["joined"] as? Int, id > 0 else {
                 if let reply, reply["error"] != nil {
                     // A resolved code can still fail when the nickname is taken.
                     // Allow an explicit retry without detaching an existing ride.
                     if !self.host && !self.joinedBefore {
-                        let retryCode = self.code
+                        let retryCode = self.picked ? "" : self.code
                         self.leave()
                         self.invitation = retryCode
                         self.status = reply["error"] as? String == "invalid"
-                            ? "Rommet er lukket eller navnet er opptatt. Sjekk koden og prøv et annet navn."
+                            ? "Rommet er lukket eller navnet er opptatt. Prøv et annet navn eller finn en ny tur."
                             : self.reason(reply)
                         return
                     }
@@ -379,6 +463,9 @@ final class PrivateRide: ObservableObject {
         code = ""
         token = ""
         invitation = ""
+        visible = false
+        picked = false
+        rides = nil
         status = ""
         host = false
         retry = 0

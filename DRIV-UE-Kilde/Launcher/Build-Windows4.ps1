@@ -8,7 +8,7 @@ param(
  [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$Sequence,
  [string]$RouteUrl='', [string]$WebOutput='', [string]$ReleaseUrl='',
  [ValidateSet('stable','beta','development')][string]$Channel='beta',
- [string]$Python='python'
+ [string]$Python='python', [string]$ServerRuntime=''
 )
 $ErrorActionPreference='Stop'
 $ue=Split-Path $PSScriptRoot
@@ -38,7 +38,7 @@ Copy-Item "$ue\Installer\DRIV.txt" $portable -Force
 $rooms="$slot\Online\rooms5a"
 $null=[IO.Directory]::CreateDirectory($rooms)
 foreach($file in 'README.md','bridge.mjs','protocol.mjs','rates.mjs','roads.mjs','courses.mjs','server.mjs','start.mjs','together.mjs'){Copy-Item "$repo\Online\rooms5a\$file" $rooms -Force}
-& "$repo\Online\rooms5a\Build-Client.ps1" -Output $rooms
+& "$repo\Online\rooms5a\Build-Client.ps1" -Output $rooms -ServerRuntime $ServerRuntime
 & "$PSScriptRoot\Build.ps1" -Slot $slot
 [IO.File]::WriteAllText("$slot\Versjon.txt","Brostein 0.5.1.0 - Windows x64 - Unreal Engine 5.9"+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
 # Add redistributables before signing. The final bootstrap embeds this exact manifest.

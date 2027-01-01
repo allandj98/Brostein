@@ -169,6 +169,8 @@ import Foundation
         precondition(course.measurement("D2|tryvann|15|3|1|70|210|0",id:"tryvann",hold:true)?["ready"] as? Bool == false)
         let host = PrivateRide(catalog:catalog)
         let guest = PrivateRide(catalog:catalog)
+        let observer = PrivateRide(catalog:catalog)
+        precondition(!host.visible && !guest.visible && observer.rides == nil)
         host.nickname = "Mac A"
         guest.nickname = "Mac A"
         func wait(_ test:() -> Bool) throws {
@@ -181,6 +183,11 @@ import Foundation
         }
         host.open("tryvann",installation:install) { precondition($0 == "tryvann") }
         try wait { host.joined }
+        observer.browse()
+        try wait { !observer.loading }
+        precondition(observer.rides?.isEmpty == true)
+        observer.hideRides()
+        precondition(observer.rides == nil)
         guest.invitation = " " + host.code.lowercased() + "\n"
         guest.open(nil,installation:install) { precondition($0 == "tryvann") }
         try wait { !guest.loading && !guest.attached }
@@ -230,5 +237,44 @@ import Foundation
         try wait { !guest.joined }
         guest.leave()
         print("PASS two Swift clients with private Node room, code-only route resolution, gate, peer frames, mutual hold and close")
+
+        // A directory request itself never publishes a name. Listing requires
+        // both an explicitly listed room and a visible, connected host.
+        host.visible = true
+        host.open("tryvann",installation:install) { precondition($0 == "tryvann") }
+        try wait { host.joined }
+        guest.browse()
+        try wait { !guest.loading }
+        guard let row = guest.rides?.first else { throw InstallIssue("Expected an open ride") }
+        precondition(row.names == ["Mac A"] && row.online == 1 && row.route == "tryvann")
+        precondition(row.version == version && row.handle.count == 24 && row.started != true)
+        precondition(guest.compatible(row,installation:install))
+        let wrong = OnlineRide(route:row.route,version:"old",handle:row.handle,online:1,names:row.names,started:nil)
+        precondition(!guest.compatible(wrong,installation:install))
+        let bad:[String:Any] = ["handle":row.handle,"route":row.route,"version":version,"online":1,"names":["Bad|name"]]
+        precondition(OnlineRide.list(["rides":[bad]]) == nil)
+        guest.open(nil,installation:install,pick:row) { precondition($0 == "tryvann") }
+        try wait { guest.joined }
+        precondition(guest.invitation.isEmpty && guest.rides == nil && !guest.visible)
+        observer.browse()
+        try wait { !observer.loading }
+        precondition(observer.rides?.first?.online == 2 && observer.rides?.first?.names == ["Mac A"])
+        late.visible = true
+        late.invitation = host.code
+        late.open(nil,installation:install) { precondition($0 == "tryvann") }
+        try wait { late.joined }
+        observer.browse()
+        try wait { !observer.loading }
+        guard let stale = observer.rides?.first else { throw InstallIssue("Listed ride disappeared") }
+        precondition(stale.online == 3 && stale.names == ["Mac A","Mac C"])
+        host.leave(close:true)
+        try wait { !guest.joined && !late.joined }
+        guest.leave()
+        late.leave()
+        precondition(!host.visible && !late.visible)
+        observer.open(nil,installation:install,pick:stale) { _ in preconditionFailure("Closed room selected") }
+        try wait { !observer.loading }
+        precondition(!observer.attached && observer.rides?.isEmpty == true && !observer.status.isEmpty)
+        print("PASS opt-in private list, online counts, hidden names, one-click join, stale ride and revision checks")
     }
 }

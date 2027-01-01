@@ -123,6 +123,19 @@ for spillfilen her.
 - **Rapporter feil** viser de fire feltene før en eventuell aktiv innsending.
   Romkode, navn, enhetsidentifikatorer, nøkler og fritekst er utelatt.
 
+## Finn turer på den private serveren
+
+Velg **Fellestur → Finn turer**. Du ser rute, antall ryttere, navnene de
+har valgt å vise og om turen er i gang. Velg **Bli med** og deretter **Klar**
+når wattkilden er valgt. **Oppdater** henter listen på nytt. En stengt tur
+forsvinner når du prøver å bli med. Ved ulik kartversjon må kartet oppdateres.
+
+**Vis meg på nett** er avslått som standard for hver fellestur. Slår du det på
+før du oppretter en tur, kan alle med tilgang til den private serveren bli med
+fra listen mens invitasjonen er gyldig. Som gjest velger du om navnet ditt skal
+vises i listen. Antallet omfatter alle tilkoblede ryttere. I selve rommet ser
+deltakerne hverandres visningsnavn. Romkode fungerer fortsatt for skjulte turer.
+
 ## Fysisk prøve med to hjemmenett
 
 1. Bruk godkjente testkontoer i signerte klienter. Velg wattkilde og deretter
