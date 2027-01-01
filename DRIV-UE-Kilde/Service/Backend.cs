@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: AssemblyProduct("Brostein Unreal")]
 #if STANDALONE
 [assembly: AssemblyDescription("Brostein · Profil, Bluetooth og treningsdata")]
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
 #else
 [assembly: AssemblyDescription("Brostein lokal test – konto, Bluetooth og treningsdata")]
 [assembly: AssemblyVersion("0.2.0.0")]
@@ -343,6 +343,7 @@ partial class Driv {
                 RecoveryState(cache);
 #if STANDALONE
                 cache["groups"]=new object[0];
+                cache["segmentBests"]=SegmentBests();
 #else
                 cache["groups"]=GroupState();
 #endif

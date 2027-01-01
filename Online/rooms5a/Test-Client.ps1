@@ -10,6 +10,10 @@ try {
     if($LASTEXITCODE){throw 'Group bridge test build failed'}
     & node "$PSScriptRoot\test-client.mjs" "$work\GroupTest.exe"
     if($LASTEXITCODE){throw 'Group bridge test failed'}
+    & node "$PSScriptRoot\test-together-client.mjs" "$work\GroupTest.exe"
+    if($LASTEXITCODE){throw 'Ride Together bridge test failed'}
+    & node --test "$PSScriptRoot\together.test.mjs"
+    if($LASTEXITCODE){throw 'Ride Together service test failed'}
 }finally{
     foreach($f in 'Brostein-Group.exe','GroupTest.exe'){
         $path=Join-Path $work $f

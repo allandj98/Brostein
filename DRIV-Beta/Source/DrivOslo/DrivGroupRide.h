@@ -24,7 +24,12 @@ struct FDrivGroupRide
     };
     FPeer Peers[MaxPeers];
     int32 Online=0, SecondsLeft=-1;
-    bool bStarted=false;
+    bool bStarted=false, bHold=false, bAdjusting=false;
+    FString Buddy;
+    double Spawn=-1., PaceSpeed=0., PaceGap=0., NextTrace=0.;
+    int32 SpawnSign=1;
+    void Pace(ADrivPawn& P,double Dt);
+    bool Place(ADrivPawn& P,double End);
     double Draft=0.; // aerodynamic relief only, never scales input power
     bool Active() const { return Bridge!=nullptr; }
     bool Waiting() const { return Active() && !bStarted; }

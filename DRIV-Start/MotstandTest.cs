@@ -86,8 +86,13 @@ partial class DrivSensor {
         Check(motor.Applied==0,"no active target on pause");
         send("E800,0");await motor.Step();f.Expect("00 07 05-46-00");
         f.Time+=1500;await motor.Step();f.Expect("11-00-00-00-00-28-20 08-01 01");
-        f.Time+=1600;send("E300,0");await motor.Step();f.Expect(""); // no watts
+        f.Time+=1600;Check(!send("E300,0"),"no ERG command with stale watts");await motor.Step();f.Expect("");
         target.Power(f.Time,8.5,-1,0);motor.CanSim=false;
+        await motor.Step();f.Expect(""); // restored telemetry alone must stay passive
+        Check(send("E300,0"),"fresh command after dropout");
+        target.Inhibit();await motor.Step();f.Expect(""); // selected external meter disappeared
+        target.Power(f.Time,8.5,-1,0);await motor.Step();f.Expect("");
+        Check(send("E300,0"),"fresh command after meter resumes");
         await motor.Step();f.Expect("00 07 05-2D-00");
         send("4.0");await motor.Step();f.Expect("05-14-00 08-01 01");
         target.Power(f.Time,8.5,-2,200);send("E300,0");

@@ -176,11 +176,13 @@ partial class DrivSensor {
         Check(!ride.Input(Encoding.ASCII.GetBytes(header+"6.0"),new IPEndPoint(IPAddress.Loopback,47638),1) &&
               !ride.Input(Encoding.ASCII.GetBytes(header+"6.0"),new IPEndPoint(IPAddress.Parse("192.0.2.7"),47639),1) &&
               !ride.Input(Encoding.ASCII.GetBytes("DRIV,"+Guid.NewGuid().ToString("N")+",6.0"),endpoint,1),"peer isolation");
-        Check(input("6.0",1) && !ExpectedGrade(ride,1).HasValue,"no power");
+        Check(!input("6.0",1) && !ExpectedGrade(ride,1).HasValue,"no power");
         RideBars.ResetGear();ride.Power(1);
-        Check(ExpectedGrade(ride,1)==300 && !ExpectedGrade(ride,1501).HasValue,"half and grade timeout");
+        Check(!ExpectedGrade(ride,1).HasValue,"no stale SIM after first power");
+        Check(input("6.0",1) && ExpectedGrade(ride,1)==300 && !ExpectedGrade(ride,1501).HasValue,"half and grade timeout");
         Check(input("6.0",2999) && !ExpectedGrade(ride,3001).HasValue,"watts timeout");
         ride.Power(3002);
+        Check(!ExpectedGrade(ride,3002).HasValue,"new power must not reactivate a pre-gap SIM request");
         Check(input("STOP",3002) && !ExpectedGrade(ride,3002).HasValue,"pause");
         Check(input("UP",3003) && RideBars.Gear==13 && !ExpectedGrade(ride,3003).HasValue,"preselect");
         Check(input("DN",3004) && RideBars.Gear==12,"shift down");

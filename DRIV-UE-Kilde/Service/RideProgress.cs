@@ -18,6 +18,7 @@ sealed partial class Karriere {
         // Keep the relative TT advantage at 20% for the same clothing.
         return Math.Round(clothes+(100.0-clothes)*rider.Bike.AeroPct/100.0,3);
     }
+    internal bool HasReceipt(Guid id){return current.Claims.Contains(id);}
     internal bool RecordRide(Guid id,string route,bool trainer,double metres,double climb,double kcal,double seconds,int laps){
         if(id==Guid.Empty||!ValidRoute(route)||metres<=0||metres>20000000||kcal>1000000||laps<0||laps>100)return false;
         return Change(s=>{
@@ -42,18 +43,47 @@ sealed partial class Karriere {
 partial class Driv {
     void SaveRideProgress(Course course,string id,Guid uuid,bool trainer,double meters,double climb,
                           double kcal,double split,int laps,bool notify){
+        string archive=Path.Combine(DiaryHome,Path.GetFileName(id));
+        var t=ReadTour(archive+".tour");
+        if(t==null || t.Sensor!=trainer || Math.Abs(t.Meters-meters)>.001 ||
+           Math.Abs(t.Climb-climb)>.001 || Math.Abs(t.Kcal-kcal)>.001)
+            throw new InvalidDataException("Økta stemmer ikke med kvitteringen i dagboka.");
+        bool together=t.Together || File.Exists(id+".together");
+        // Build one canonical FIT per session. Personal exports to Downloads
+        // are still explicit, separate copies and never overwrite user files.
+        if(File.Exists(archive+".stream")){
+            if(!File.Exists(archive+".fit")){
+                var readings=RideStats.Read(archive+".stream",t.Seconds,t.Kg);
+                if(readings.HasData)SaveFit(archive+".fit",t,readings);
+            }
+            // A guest's diary is ephemeral. Preserve synthetic evidence only
+            // in an explicitly marked, isolated automation directory.
+            if(testing && !trainer && File.Exists(Path.Combine(ipc,"keep-evidence.qa"))){
+                var target=Path.Combine(profileHome,"Evidence");
+                Directory.CreateDirectory(target);
+                foreach(string ext in new[]{".stream",".tour",".fit",".together"}){
+                    var dest=Path.Combine(target,t.Id+ext);
+                    if(ext==".together" && together)WriteDiaryFile(dest,"1");
+                    else if(File.Exists(archive+ext) && !File.Exists(dest))File.Copy(archive+ext,dest);
+                }
+            }
+        }
+        // Cloud career merges only have the physical source flag. Keep
+        // assisted UUIDs in the immutable diary and out of career claims.
+        if(together)trainer=false;
         int oldXP=career.XP,level=career.Level;
         var locked=Enumerable.Range(2,Ryttervalg.Names.Length-2)
             .Where(i=>Ryttervalg.Valid(i)&&!Ryttervalg.Unlocked(career,i)).ToArray();
-        if(!career.RecordRide(uuid,course.Id,trainer,meters,climb,kcal,split,laps))return;
-        lastRideGain=trainer?"+"+(career.XP-oldXP)+" XP":"Manuell test";
+        bool credited=!together && career.RecordRide(uuid,course.Id,trainer,meters,climb,kcal,split,laps);
+        if(!together && !credited && !career.HasReceipt(uuid))return;
+        lastRideGain=together?"Assistert distanse":trainer?"+"+(career.XP-oldXP)+" XP":"Manuell test";
         var unlocked=locked.Where(i=>Ryttervalg.Unlocked(career,i)).Select(i=>Ryttervalg.Names[i]).ToArray();
         if(unlocked.Length>0)lastRideGain+="   ·   Låst opp   "+string.Join(", ",unlocked);
-        if(notify)Notify((level==career.Level?course.Title:"Nivå "+career.Level)+"   ·   "+lastRideGain);
+        if(notify && (credited||together))Notify((level==career.Level?course.Title:"Nivå "+career.Level)+"   ·   "+lastRideGain);
         try{
             File.Delete(id+".ride");File.Delete(id+".checkpoint");File.Delete(id+".gravel");
             if(laps==0||!trainer)File.Delete(id+".ready");
-            if(!trainer){File.Delete(id+".done");File.Delete(id+".manual");}
+            if(!trainer){File.Delete(id+".done");File.Delete(id+".manual");File.Delete(id+".together");}
         }catch(IOException){}
     }
 }

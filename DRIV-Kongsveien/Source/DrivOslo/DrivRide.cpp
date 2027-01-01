@@ -135,6 +135,7 @@ void ADrivPawn::MoveRide(double Dt)
         Acceleration=FMath::Min(Acceleration,3.*(Limit-Speed));
     }
     Speed = FMath::Clamp(Speed+Dt*FMath::Clamp(Acceleration,-5.2,3.5),0.,24.);
+    GroupRide.Pace(*this,Dt);
     const double End = (Path.Num()-1)*2.;
     const double Old = Metres;
     Metres = FMath::Clamp(Metres + Dir*Speed*Dt/LaneScale, 0., End);
@@ -535,6 +536,10 @@ void ADrivPawn::Tick(float DeltaTime)
             Dock.bFailed=false;
             if (AutoStart)
             {
+                if(!GroupRide.Place(*this,(Path.Num()-1)*2.)){
+                    Dock.bFailed=Dock.bShown=true; return;
+                }
+                UpdateGrade();
                 GroupRide.bStarted=true;
                 UE_LOG(LogTemp,Display,TEXT("DRIV GROUP: Start at %.2f m with %d online."),Metres,GroupRide.Online);
             }

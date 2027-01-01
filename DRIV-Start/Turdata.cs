@@ -65,6 +65,10 @@ partial class Driv {
             if(!double.TryParse(fields[i+2],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out n[i])||
                double.IsInfinity(n[i])||double.IsNaN(n[i])||n[i]<0)return false;
         double meters=n[0],climb=n[1],kcal=n[2],split=n[3],seconds=n[4];
+        // Late joins may finish a lap without covering the entire course.
+        // Keep the athlete's own measured distance and time, never lap credit.
+        bool together=File.Exists(id+".together");
+        if(together){laps=0;split=0;fields[1]=fields[5]="0";}
         if(course.IsFree&&(laps!=0||split!=0||checkpoint))return false;
         if(seconds<=0||seconds>604800||meters>seconds*35+1||climb>meters||kcal>seconds*4+.01||
             split>seconds+.01||meters+1<course.Length*.69*laps)return false;
@@ -77,6 +81,19 @@ partial class Driv {
             if(meters+.001<course.Length*laps)return false;
             laps=Math.Min(laps,1);
         }
+#if BROSTEIN_SERVICE
+        // A session UUID is the primary key across all routes in this
+        // profile. A renamed replay cannot add another workout to the diary.
+        if(Directory.Exists(DiaryHome) && Directory.EnumerateFiles(DiaryHome,"*_"+uuid.ToString("N")+".tour")
+            .Any(p=>!String.Equals(Path.GetFileNameWithoutExtension(p),key,StringComparison.OrdinalIgnoreCase)))return false;
+#if STANDALONE
+        if(course.Id=="tryvann"){
+            // The raw route split is not a verified Gressbanen result.
+            split=trainer && !together && mode.HasValue && id==session ? segmentMs*.001:0;
+            fields[5]=split.ToString("0.000",CultureInfo.InvariantCulture);
+        }
+#endif
+#endif
         if(recoverCheckpoint){
             // Promote only after validation. A failed archive can retry the .ride.
             File.Move(src,id+".ride");

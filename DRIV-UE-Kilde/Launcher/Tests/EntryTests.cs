@@ -30,6 +30,16 @@ public static class EntryTests {
             try{Window.ParseRoom(library,pair,out course,out port);}catch(InvalidDataException){rejected=true;}
             Expect(rejected,"reject invalid private room handoff");
         }
+        cards[2].depends=new[]{"road"};
+        library.packages=new[]{new Part{id="road",path="Norge/DrivData/road.csv",sha256="first"}};
+        var changed=new Catalog{routes=cards,packages=new[]{new Part{id="road",path="Norge/DrivData/road.csv",sha256="second"}}};
+        Expect(Window.SameStations(library,library,"ob","ob-extra"),"same track on variant");
+        Expect(!Window.SameStations(library,changed,"ob","ob-extra") && !Window.SameStations(library,library,"ob","oa"),"map update or variant mismatch blocks entry");
+        var issue=DrivCloud.Preview51(library,"bad|test","unknown model serial");
+        Expect(issue.p_version=="0.5.1.0" && issue.p_platform=="windows" && issue.p_route=="unknown" && issue.p_trainer=="unknown","anonymous report allowlist");
+        Expect(DrivCloud.Preview51(library,"ob","core2").p_trainer=="core2","model survives sanitization");
+        Expect(!DrivCloud.Tag51("QA rider") && !DrivCloud.RoomCode51("12345678") && DrivCloud.Tag51("ABCD012345"),"friend tag and display name are distinct");
+        Expect(DrivCloud.Today51("tryvann|20260101|1200000\ncalperates|20260101|1000\ntryvann|20251231|900000",new DateTime(2026,1,1)).Single()=="tryvann|1200000|2026-01-01","only share today, known gates and bounded duration");
         return 0;
     }
 }

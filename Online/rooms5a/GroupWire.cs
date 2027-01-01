@@ -30,7 +30,11 @@ internal sealed class GroupWire : IDisposable {
             return new JavaScriptSerializer().Deserialize<Course[]>(text.Substring(at,text.LastIndexOf(']')-at+1));
         }
     }
-    sealed class Reply {
+    internal sealed class Reply {
+        public string code {get;set;} public string route {get;set;} public string version {get;set;}
+        public long expires {get;set;} public string error {get;set;} public bool closed {get;set;}
+        public int buddy {get;set;} public object[] spawn {get;set;} public string[] waiting {get;set;}
+
         public int joined {get;set;} public int online {get;set;} public int delay {get;set;}
         public object[][] peers {get;set;} public string[] members {get;set;} public object[][] rates {get;set;}
     }
@@ -57,10 +61,17 @@ internal sealed class GroupWire : IDisposable {
             Number(data[offset+3],0,260),Number(data[offset+4],0,3500)};
     }
     readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=6};
-    readonly string host,code,name,country,token;
+    readonly string host,name,country,token;
+    string code;
+    readonly bool together;
+    internal volatile bool Hold;
+    internal Action<string[],string[],int> Roster {get;set;}
+    internal string Code {get{return code;}}
+    internal long Expires {get;private set;}
+    internal Course Route {get{return route;}}
     readonly int port;
     readonly double kg;
-    readonly Course route;
+    Course route;
     readonly HashSet<string> friends;
     readonly UdpClient udp;
     readonly Action<int,string> report;
@@ -75,11 +86,13 @@ internal sealed class GroupWire : IDisposable {
     string pending;
     internal int Port {get;private set;}
     internal GroupWire(string server,int serverPort,string key,string rider,Course course,string nationality,double weight,
-                       IEnumerable<string> pins,Action<int,string> status){
+                       IEnumerable<string> pins,Action<int,string> status,bool managed=false){
+        together=managed;
         host=server;port=serverPort;code=key;name=rider;country=nationality;route=course;kg=weight;report=status;
         friends=new HashSet<string>(pins,StringComparer.OrdinalIgnoreCase);
         Require((Uri.CheckHostName(host)==UriHostNameType.Dns || Uri.CheckHostName(host)==UriHostNameType.IPv4)
-            && port>=1024 && port<=65535 && Regex.IsMatch(code,@"\A[A-Z0-9]{8,32}\z") &&
+            && (port>=1024 || (managed && port==443)) && port<=65535 &&
+            (managed?(String.IsNullOrEmpty(code) || Regex.IsMatch(code,@"\A[A-HJ-NP-Z2-9]{8}\z")):Regex.IsMatch(code,@"\A[A-Z0-9]{8,32}\z")) &&
             ValidName(name) && ValidCountry(country) && (kg==0 || kg>=20 && kg<=250) &&
             friends.Count<=100 && friends.All(ValidName));
         var nonce=new byte[24]; using(var rng=RandomNumberGenerator.Create())rng.GetBytes(nonce);
@@ -100,23 +113,65 @@ internal sealed class GroupWire : IDisposable {
         }
         throw new InvalidDataException();
     }
+    static void Open(string host,int port,TcpClient client){
+        var ar=client.BeginConnect(host,port,null,null);
+        using(ar.AsyncWaitHandle){if(!ar.AsyncWaitHandle.WaitOne(4000))throw new TimeoutException();}
+        client.EndConnect(ar);
+    }
+    static Stream Transport(TcpClient client,string host){
+        Stream stream=client.GetStream();
+        if(host!="127.0.0.1"){
+            var tls=new SslStream(stream,false);
+            tls.AuthenticateAsClient(host,null,SslProtocols.Tls12,true);
+            return tls;
+        }
+        return stream;
+    }
+    Reply Command(object body){
+        using(var c=new TcpClient{NoDelay=true,SendTimeout=2200,ReceiveTimeout=2200}){
+            Open(host,port,c);
+            using(var stream=Transport(c,host))
+            using(var input=new StreamReader(stream,Utf,false,1024,true))
+            using(var output=new StreamWriter(stream,Utf,1024,true){NewLine="\n",AutoFlush=true}){
+                var codec=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=6};
+                output.WriteLine(codec.Serialize(body));
+                var line=new StringBuilder();
+                long deadline=time.ElapsedMilliseconds+2200;
+                while(line.Length<1024 && time.ElapsedMilliseconds<=deadline){
+                    int ch=input.Read();
+                    if(ch==-1)throw new EndOfStreamException();
+                    if(ch=='\n')return codec.Deserialize<Reply>(line.ToString());
+                    line.Append((char)ch);
+                }
+                throw new InvalidDataException();
+            }
+        }
+    }
+    internal void Prepare(){
+        Require(together);
+        bool create=String.IsNullOrEmpty(code);
+        var msg=create?Command(new{op="create",route=route.id,version=route.version,token}):
+            Command(new{op="resolve",code});
+        if(msg.error!=null)throw new InvalidDataException(msg.error);
+        Require(msg.code!=null && Regex.IsMatch(msg.code,@"\A[A-HJ-NP-Z2-9]{8}\z") &&
+                (create?msg.route==route.id:msg.code==code));
+        var found=Courses().SingleOrDefault(c=>c.id==msg.route && c.version==msg.version);
+        if(found==null)throw new InvalidDataException("version");
+        Require(msg.expires>0 && msg.expires<=253402300799999L);
+        route=found;code=msg.code;Expires=msg.expires;
+        try{Connect();}catch{Disconnect();throw;}
+    }
+    internal bool CloseRoom(){return together && Command(new{op="close",code,token}).closed;}
     void Connect(){
         var client=new TcpClient{NoDelay=true,SendTimeout=2200,ReceiveTimeout=2200};
         tcp=client;
         if(done){client.Close();throw new ObjectDisposedException("GroupWire");}
-        var ar=client.BeginConnect(host,port,null,null);
-        using(ar.AsyncWaitHandle){if(!ar.AsyncWaitHandle.WaitOne(4000))throw new TimeoutException();}
-        client.EndConnect(ar);
-        Stream stream=client.GetStream();
-        if(host!="127.0.0.1"){
-            // Platform trust store, hostname and revocation checks, no fallback to cleartext.
-            var tls=new SslStream(stream,false);
-            tls.AuthenticateAsClient(host,null,SslProtocols.Tls12,true);
-            stream=tls;
-        }
+        Open(host,port,client);
+        var stream=Transport(client,host);
         reader=new StreamReader(stream,Utf,false,1024,true);
         writer=new StreamWriter(stream,Utf,1024,true){NewLine="\n",AutoFlush=true};
-        var welcome=Exchange(new{route=route.id,version=route.version,code,name,token,country,extended=true});
+        var welcome=Exchange(new{op="join",route=route.id,version=route.version,code,name,token,country,extended=true});
+        if(welcome!=null && welcome.error!=null)throw new InvalidDataException(welcome.error);
         Require(welcome!=null && welcome.joined>0);
     }
     void Disconnect(){
@@ -136,13 +191,15 @@ internal sealed class GroupWire : IDisposable {
         Require(bytes.Length<=128);
         var f=Utf.GetString(bytes).Split('|');
         bool rates=route.id=="calperates";
-        Require(f.Length==(rates?8:7) && f[0]==(rates?"D3":"D2") && f[1]==route.id);
+        int expected=rates?8:7;
+        bool ready=f.Length==expected || (f.Length==expected+1 && f[expected]=="1");
+        Require((ready || (f.Length==expected+1 && f[expected]=="0")) && f[0]==(rates?"D3":"D2") && f[1]==route.id);
         if(Number(f[5],-1,260)==-1)f[5]="0";
         var p=Point(f,2,route);
         var ratio=kg==0?(object)"-":Math.Round(p[4]/kg,2);
         var ms=rates?Integer(f[7],-1,604800000):-1;
         // Serialize on the listener thread using its own serializer.
-        return new JavaScriptSerializer().Serialize(new{p,ms,ratio});
+        return new JavaScriptSerializer().Serialize(new{p,ms,ratio,hold=Hold,ready});
     }
     void Listen(){
         while(!done){
@@ -171,6 +228,19 @@ internal sealed class GroupWire : IDisposable {
                 r.peers!=null && r.peers.Length<=Math.Min(8,r.online-1));
         var ids=new HashSet<int>();
         var frame=new StringBuilder("G1|"+r.delay+"|"+r.online);
+        if(together){
+            Require(r.buddy>=0);
+            double station=-1;
+            int direction=1;
+            if(r.spawn!=null){
+                Require(r.spawn.Length==2);
+                station=Number(r.spawn[0],0,route.end);
+                direction=Integer(r.spawn[1],-1,1);
+                Require(direction==1 || (!route.loop && direction==-1));
+            }
+            frame.Clear();
+            frame.AppendFormat(Inv,"G2|{0}|{1}|{2}|{3:F3}|{4}|{5}",r.delay,r.online,Hold?r.buddy:0,station,direction,Hold?1:0);
+        }
         foreach(var row in r.peers){
             Require(row.Length==7 || row.Length==9);
             var id=Integer(row[0],1,int.MaxValue);
@@ -183,6 +253,7 @@ internal sealed class GroupWire : IDisposable {
             frame.AppendFormat(Inv,"\n{0}|{1}|{2:F3}|{3:F3}|{4}|{5:F0}|{6:F0}|{7}|{8}|{9}",
                 id,label,p[0],p[1],p[2],p[3],p[4],cc,ratio,friends.Contains(label)?1:0);
         }
+        if(together && Hold && r.buddy!=0)Require(ids.Contains(r.buddy));
         if(route.id=="calperates"){
             Require(r.rates!=null && r.rates.Length<=4);
             var rows=new List<string>();
@@ -196,9 +267,16 @@ internal sealed class GroupWire : IDisposable {
         Send(frame.ToString(),destination);
         var names=(r.members??new string[0]).Where(x=>x!=name && ValidName(x) && friends.Contains(x)).Distinct();
         report(r.online,string.Join(", ",names));
+        PublishRoster(r);
+    }
+    void PublishRoster(Reply r){
+        if(!together || Roster==null)return;
+        var ready=r.members??new string[0];var waiting=r.waiting??new string[0];
+        Require(ready.Length+waiting.Length<=100 && ready.All(ValidName) && waiting.All(ValidName));
+        Roster(ready,waiting,r.delay);
     }
     void Run(){
-        long retry=0;
+        long retry=0,heartbeat=-2000;
         while(!done){
             IPEndPoint destination=null;
             try{
@@ -208,14 +286,23 @@ internal sealed class GroupWire : IDisposable {
                     if(done)return;
                     destination=source;data=pending;pending=null;
                     if(time.ElapsedMilliseconds-received>1500){
-                        if(tcp!=null){Disconnect();report(0,"");}
-                        continue;
+                        if(!together){
+                            if(tcp!=null){Disconnect();report(0,"");}
+                            continue;
+                        }
+                        data=null;
                     }
                 }
-                if(data==null)continue;
+                bool idle=data==null && together && time.ElapsedMilliseconds-received>1500;
+                if(data==null && (!idle || time.ElapsedMilliseconds-heartbeat<1000))continue;
                 if(tcp==null){
                     if(time.ElapsedMilliseconds<retry){Send("G1|-1|0",destination);continue;}
                     Connect();
+                }
+                if(idle){
+                    heartbeat=time.ElapsedMilliseconds;
+                    PublishRoster(Exchange(new{waiting=true}));
+                    continue;
                 }
                 if(time.ElapsedMilliseconds-received>1000)continue;
                 var start=time.ElapsedMilliseconds;

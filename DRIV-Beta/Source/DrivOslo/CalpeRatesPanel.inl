@@ -9,7 +9,7 @@ if(ShowRates){
     const float Depth=Standings.Num()?150.f+23.f*Standings.Num():174.f;
     const bool Timed=Attempt.Running || Attempt.Done;
     const bool BeforeGate=Bike->Metres<=Attempt.Start;
-    const bool Eligible=Ranks.SignedSensor && !Attempt.Interrupted && (!Timed || Attempt.Qualified);
+    const bool Eligible=!Bike->Session.bTogether && Ranks.SignedSensor && !Attempt.Interrupted && (!Timed || Attempt.Qualified);
     const auto Colour=Attempt.Done && Attempt.Qualified?Green:Gold;
     const auto FormatTime=[](int32 Ms){
         const int32 N=(Ms+5)/10;
@@ -35,11 +35,16 @@ if(ShowRates){
     if(Attempt.Running)State=Whole(Attempt.Finish-Bike->Metres)+(English?TEXT(" m left"):TEXT(" m igjen"));
     else if(Attempt.Done)State=English?TEXT("Climb time"):TEXT("Klatretid");
     else State=TEXT("Parcent");
+    const auto& PB=Bike->Session.Ghost.Personal;
+    if(Timed && Eligible && PB.Points.Num()>=2){
+        const double Delta=Attempt.Elapsed-PB.Sample(Bike->Metres-Attempt.Start,true);
+        State=FString::Printf(TEXT("PB   %+.1f s"),Delta);
+    }
     Label(45,TopRates+89,State,Ash,14,119);
     Label(161,TopRates+89,Eligible?(Attempt.Done?(English?TEXT("Completed"):TEXT("Fullført")):
         (English?TEXT("Sensor ride"):TEXT("Rulletur"))):(English?TEXT("Unranked"):TEXT("Uten rangering")),Eligible?Green:Ash,14,144,true,true);
     Box(45,TopRates+112,257,1,DrivMarine::Stroke);
-    const TCHAR* Title=Shared?(Group.Connected()?(English?TEXT("PRIVATE ROOM"):TEXT("PRIVAT ROM")):
+    const TCHAR* Title=Bike->Session.bTogether?(English?TEXT("ASSISTED"):TEXT("ASSISTERT")):Shared?(Group.Connected()?(English?TEXT("PRIVATE ROOM"):TEXT("PRIVAT ROM")):
         (English?TEXT("DISCONNECTED"):TEXT("FRAKOBLET"))):(English?TEXT("ON THIS PC"):TEXT("PÅ DENNE PC-EN"));
     Label(45,TopRates+122,Title,Gold,12,147,false,true);
     Label(189,TopRates+122,Ranks.Pinned?(English?TEXT("K   Unpin"):TEXT("K   Løsne")):

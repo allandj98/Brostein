@@ -27,11 +27,23 @@ void ADrivPawn::SetupTraining()
     if(U2::Coach().Live.View==0)PanelMode=2;
     double Foot=0.,Gate=(Path.Num()-1)*2.;
 #if !0
-    if(OnRates()){Foot=FCalpeRates::Start;Gate=FCalpeRates::Finish;}
+    if(IsTryvann()){Foot=FDrivSegment::StartGate;Gate=FDrivSegment::FinishGate;}
+    else if(OnRates()){Foot=FCalpeRates::Start;Gate=FCalpeRates::Finish;}
     else if(bHamar && !bHamarLong){Foot=DrivGasbu::Foot;Gate=DrivGasbu::Gate;}
     if(bFree)return;
 #endif
     Session.Ghost.Init(Session.File,FCommandLine::Get(),bSensorOnly,Session.bGravel,Foot,Gate);
+    // A validated result without a trace cannot give a live time split.
+    if(IsTryvann() || OnRates()){
+        int32 Pb=0;
+        const TCHAR* Flag=IsTryvann()?TEXT("DrivTryvannBestMs="):TEXT("DrivRatesBestMs=");
+        FParse::Value(FCommandLine::Get(),Flag,Pb);
+        if(Pb<=0 || FMath::Abs(Session.Ghost.Personal.Time()*1000.-Pb)>1.)
+            Session.Ghost.Personal.Points.Reset();
+        if(Session.Resumed)Session.Ghost.Ranked=false;
+    }
+    if(Session.Resumed && IFileManager::Get().FileExists(*(Session.File+TEXT(".together"))))
+        Session.MarkTogether();
     if(Session.Resumed){
         if(!ResumeRide()){
             bDataReady=false;

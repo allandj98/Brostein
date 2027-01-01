@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-public static class DrivCloud
+public static partial class DrivCloud
 {
     internal class Identity { public string profile {get;set;} public string nickname {get;set;} }
     internal class LocalUser {
@@ -23,7 +23,7 @@ public static class DrivCloud
         public string salt {get;set;} public string verifier {get;set;}
         public double kg {get;set;} public int cm {get;set;}
     }
-    internal class Settings { public string url {get;set;} public string publishable {get;set;} }
+    internal class Settings { public bool social51 {get;set;} public string url {get;set;} public string publishable {get;set;} }
     internal class AuthUser { public string id {get;set;} public string email {get;set;} }
     internal class Session {
         public AuthUser user {get;set;} public string access_token {get;set;} public string refresh_token {get;set;}
