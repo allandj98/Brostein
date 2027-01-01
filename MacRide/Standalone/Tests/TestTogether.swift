@@ -4,11 +4,43 @@ import Foundation
     static func main() throws {
         let args = CommandLine.arguments
         let directory = URL(fileURLWithPath:args[1])
+        endpoints()
         try Trainer.check()
         force()
         try recovery(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
+    }
+    static func endpoints() {
+        let suite = "BrosteinTest." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        let bundled = RoomCatalog(host:"127.0.0.1",port:45670,courses:[:])
+        let room = PrivateRide(catalog:bundled,preferences:defaults)
+        precondition(room.endpoint == nil)
+        let first = RoomEndpoint(" Room.Example.org ","443")!
+        precondition(first.host == "room.example.org")
+        for text in [#"{"port":443,"host":"room.example.org"}"#, #"{"host":"room.example.org", "port":443}"#] {
+            precondition(RoomEndpoint.parse(Data(text.utf8)) == first)
+        }
+        for text in [#"{"host":"room.example.org","port":443,"key":"a"}"#,
+                     #"{"host":"room.example.org","port":"443"}"#,
+                     #"{"host":"room.example.org","port":443,"port":45670}"#,
+                     #"{"host":"room.example.org","port":443.1}"#] {
+            precondition(RoomEndpoint.parse(Data(text.utf8)) == nil)
+        }
+        for host in ["127.0.0.1","localhost","host.local","https://room.example.org","a..b","user@foo.org","host.org/path"] {
+            precondition(RoomEndpoint(host,"443") == nil)
+        }
+        for port in ["0","80","1023","65536","-1","abc"] { precondition(RoomEndpoint(first.host,port) == nil) }
+        precondition(room.configure(first))
+        let reopened = PrivateRide(catalog:bundled,preferences:defaults)
+        precondition(reopened.endpoint == first)
+        let next = RoomEndpoint("ride.example.org","45670")!
+        precondition(reopened.configure(next) && reopened.endpoint == next)
+        precondition(reopened.configure(nil) && reopened.endpoint == nil)
+        precondition(defaults.data(forKey:RoomEndpoint.key) == nil)
+        print("PASS manual and imported TLS endpoints, persistence, switch and reset")
     }
     static func force() {
         let grid = WattsRange(Data([0,0,0x08,0x07,5,0]))!

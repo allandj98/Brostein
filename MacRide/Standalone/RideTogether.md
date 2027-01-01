@@ -4,7 +4,19 @@ Dette er kildekoden til en privat utviklingsutgave for macOS 14 eller nyere.
 Den pakkede klienten bruker samme to Unreal-verdener og de samme 67 rutevalgene
 som Windows. Bruk en ny utsjekk av denne grenen. Unngå å blande inn spillfiler fra
 19-ruterspiloten. Det ferdige spillet trenger verken Xcode eller en lokal romserver
-når utgiver har konfigurert en tilgjengelig privat tjeneste og fullført distribusjonen.
+på spillmaskinen. Spilleren kan velge server etter installasjon.
+
+## Serverinnstillinger på Mac
+
+Velg **Fellestur → Serverinnstillinger** før du oppretter eller blir med i et rom.
+Skriv DNS-navn og port (443 eller 1024–65535), eller velg **Importer endpoint.json**
+fra en betrodd vert. Bare feltene `host` og `port` er tillatt. Kontroller adressen
+før du velger **Test forbindelse**. Testen kontrollerer TLS med macOS og sender
+ingen turdata. Test en faktisk romkode for å kontrollere spillprotokollen.
+**Lagre** gjelder for denne Mac-brukeren, også etter omstart. **Tilbakestill**
+fjerner eget valg og går tilbake til eventuell innebygd TLS-server. En pakke
+med lokal utviklingsadresse starter uten valgt server. Sykle alene er alltid
+tilgjengelig uten romtjeneste. Endringer i vertsnavn og port krever ingen ny signatur.
 
 ## Start her på en Mac
 
@@ -21,8 +33,11 @@ romoppsett tester du lokalt. En annen Mac trenger et separat distribuert
 bygg. La Gatekeeper være på.
 
 **Til en annen Mac** bruker utgiver en ren Git-utsjekk av godkjent kode på
-Apple Silicon. Sørg for at grunnkravene over er på plass og at DNS-navn og
-port til det private TLS-rommet er avklart. Velg kontooppsett før bygging
+Apple Silicon. Sørg for at grunnkravene over er på plass før bygging.
+Ved separat signering kan byggemaskinen kjøre Verify051.sh uten servervariabler
+og overføre signeringsgrunnlaget privat til signeringsmaskinen. Ikke distribuer
+utviklingspakken. Eksemplet under gjelder samlet bygging og signering med et
+forhåndsvalgt DNS-navn og port. Velg kontooppsett før bygging
 for lokal dagbok. Uten det er bare gjest tilgjengelig. Bruk en Developer ID
 Application-identitet og en eksisterende notarytool-profil i Nøkkelring.
 Kommandoen under bygger og tester på nytt, signerer en kopi, sender

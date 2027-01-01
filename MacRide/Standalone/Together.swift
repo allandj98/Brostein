@@ -2,8 +2,75 @@ import Foundation
 import Combine
 import Network
 
-// The catalog, endpoint and supported revisions are bundled before signing.
-// Connecting never requires an address from the rider.
+// Only the course data belongs to the signed bundle. Never write into the app.
+struct RoomEndpoint: Equatable {
+    static let key = "no.driv.mac.room.endpoint.v1"
+    let host: String
+    let port: UInt16
+
+    init?(_ address:String, _ number:String) {
+        let value = address.trimmingCharacters(in:.whitespacesAndNewlines)
+        let text = number.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard value.utf8.count <= 253,
+              value.range(of:#"\A(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\z"#,options:.regularExpression) != nil,
+              !["localhost","invalid","local","test","example"].contains(String(value.lowercased().split(separator:".").last!)),
+              text.range(of:#"\A[0-9]{1,5}\z"#,options:.regularExpression) != nil,
+              let port = UInt16(text), port == 443 || port >= 1024 else { return nil }
+        self.host = value.lowercased()
+        self.port = port
+    }
+
+    // Accept the two-field Windows export in either order. Reject duplicate
+    // keys, credentials, string ports and non-integer JSON numbers.
+    static func parse(_ data:Data) -> Self? {
+        guard data.count <= 1024, let text = String(data:data,encoding:.utf8),
+              text.filter({ $0 == ":" }).count == 2,
+              let fields = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              fields.count == 2, let host = fields["host"] as? String,
+              let port = fields["port"] as? NSNumber,
+              text.range(of:#""port"\s*:\s*[0-9]{1,5}\s*[,}]"#,options:.regularExpression) != nil else { return nil }
+        return Self(host,port.stringValue)
+    }
+
+    func apply(to catalog:RoomCatalog) -> RoomCatalog {
+        RoomCatalog(host:host,port:port,courses:catalog.courses)
+    }
+}
+
+final class RoomProbe: ObservableObject {
+    @Published private(set) var testing = false
+    @Published private(set) var result:Bool?
+    private var connection:NWConnection?
+
+    func reset() {
+        connection?.cancel()
+        connection = nil
+        testing = false
+        result = nil
+    }
+
+    func start(_ endpoint:RoomEndpoint) {
+        reset()
+        let link = NWConnection(host:NWEndpoint.Host(endpoint.host),port:NWEndpoint.Port(rawValue:endpoint.port)!,using:.tls)
+        connection = link
+        testing = true
+        let finish: (Bool)->Void = { [weak self, weak link] ok in
+            guard let self, let link, self.connection === link else { return }
+            self.reset()
+            self.result = ok
+        }
+        link.stateUpdateHandler = { state in
+            switch state {
+            case .ready: finish(true)
+            case .failed, .cancelled: finish(false)
+            default: break
+            }
+        }
+        link.start(queue:.main)
+        DispatchQueue.main.asyncAfter(deadline:.now()+6) { finish(false) }
+    }
+}
+
 struct RoomCatalog: Decodable {
     let host: String
     let port: UInt16
@@ -164,7 +231,15 @@ final class PrivateRide: ObservableObject {
     @Published private(set) var joined = false
     @Published private(set) var loading = false
     @Published private(set) var assisted = false
-    private let catalog:RoomCatalog?
+    private let bundled:RoomCatalog?
+    private let preferences:UserDefaults?
+    @Published private(set) var endpoint:RoomEndpoint?
+    private var catalog:RoomCatalog? {
+        guard let bundled else { return nil }
+        // Only explicit test fixtures can use plaintext loopback.
+        if preferences == nil { return bundled }
+        return endpoint?.apply(to:bundled)
+    }
     private var socket:RoomSocket?
     private var token = ""
     private var name = ""
@@ -183,7 +258,31 @@ final class PrivateRide: ObservableObject {
     var allowed:Bool { !loading && (!attached || joined) }
     var shareable:String { host && joined && Date() < invitationExpires ? code : "" }
 
-    init(catalog:RoomCatalog? = RoomCatalog.load()) { self.catalog = catalog }
+    convenience init() { self.init(catalog:RoomCatalog.load(),preferences:.standard) }
+    init(catalog:RoomCatalog?, preferences:UserDefaults? = nil) {
+        bundled = catalog
+        self.preferences = preferences
+        if let saved = preferences?.data(forKey:RoomEndpoint.key) {
+            endpoint = RoomEndpoint.parse(saved)
+        } else if let catalog {
+            endpoint = RoomEndpoint(catalog.host,String(catalog.port))
+        }
+    }
+
+    @discardableResult
+    func configure(_ value:RoomEndpoint?) -> Bool {
+        guard !loading, !attached, let preferences else { return false }
+        if let value {
+            guard let data = try? JSONSerialization.data(withJSONObject:["host":value.host,"port":Int(value.port)]) else { return false }
+            preferences.set(data,forKey:RoomEndpoint.key)
+        } else {
+            preferences.removeObject(forKey:RoomEndpoint.key)
+        }
+        endpoint = value ?? bundled.flatMap { RoomEndpoint($0.host,String($0.port)) }
+        invitation = ""
+        status = endpoint == nil ? "Velg en server for fellestur." : "Serverinnstillingene er lagret."
+        return true
+    }
     deinit { timer?.invalidate(); socket?.cancel() }
 
     private func reason(_ reply:[String:Any]?) -> String {
@@ -198,7 +297,7 @@ final class PrivateRide: ObservableObject {
 
     func open(_ requested:String?, installation:Installation, select:@escaping (String)->Void) {
         guard !loading, !attached else { return }
-        guard let catalog else { status = "Romtjenesten er ikke konfigurert."; return }
+        guard let catalog else { status = "Velg Serverinnstillinger og legg inn adressen fra verten."; return }
         name = nickname.trimmingCharacters(in:.whitespacesAndNewlines)
         guard RoomCourse.validName(name) else { status = "Velg et visningsnavn på 1–18 tegn."; return }
         token = (0..<24).map { _ in String(format:"%02x",Int.random(in:0...255)) }.joined()
