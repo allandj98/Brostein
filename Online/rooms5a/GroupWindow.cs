@@ -11,7 +11,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("Brostein")]
-[assembly: AssemblyVersion("0.5.1.1")]
+[assembly: AssemblyVersion("0.5.1.2")]
 [assembly: AssemblyTitle("Brostein Group Ride")]
 
 sealed partial class GroupWindow : Form {
@@ -92,7 +92,7 @@ sealed partial class GroupWindow : Form {
         FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;
         BackColor=Color.FromArgb(23,23,23);ForeColor=Color.FromArgb(241,240,236);
 
-        Caption("BROSTEIN    /    0.5.1.1",26,9,300,25,11,lime);
+        Caption("BROSTEIN    /    0.5.1.2",26,9,300,25,11,lime);
         Caption(Tr("Privat fellestur","Private group ride"),24,31,378,44,22,ForeColor);
         legacy=ActionButton("",414,552,183);
         findRides=ActionButton(Tr("Ryttere på nett","Online riders"),404,18,193);

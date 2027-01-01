@@ -3,10 +3,35 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
 import sys
+
+
+def road_times(path):
+    """Read the same generated road-bike data as HubPlanner, without resimulating."""
+    source = path.read_text(encoding="utf-8")
+
+    def sample(name, value):
+        row = re.search(rf"\b{name}\[\]\s*=\s*\{{([^}}]+)\}}", source)
+        if not row:
+            raise ValueError(f"Missing {name} in {path}")
+        return [int(n) for n in row[1].split(",")].index(value)
+
+    mass = sample("RiderSamples", 90)
+    power = sample("PowerSamples", 220)
+    times = {}
+    # plan-times.mjs emits one JSON-shaped C++ initializer per surface.
+    for key, body in re.findall(r'^\{TEXT\("([^"]+)"\),(.+)\},$', source, re.M):
+        length, _, _, _, gravel, bikes = json.loads("[" + body.replace("{", "[").replace("}", "]") + "]")
+        if not gravel:
+            if key in times:
+                raise ValueError(f"Duplicate road plan for {key}")
+            times[key] = (length, bikes[0][mass][power])
+    return times
+
 
 feed, seed, out = map(Path, sys.argv[1:])
 repo = Path(__file__).resolve().parents[2]
@@ -16,6 +41,13 @@ mac_routes = runpy.run_path(str(repo / "MacRide/routes.py"))["mac_routes"]
 full = os.getenv("BROSTEIN_FULL_CATALOG") == "1"
 routes = [dict(r, depends=dependencies[r["id"]])
           for r in mac_routes(repo / "Ruter/katalog.json", full=full, flanders=os.getenv("BROSTEIN_FLANDERS") == "1")]
+if full:
+    plans = road_times(repo / "DRIV-UE-Kilde/Hub/HubPlanData.inl")
+    for route in routes:
+        length, seconds = plans[route["id"]]
+        if length != route["distance_m"]:
+            raise ValueError(f"Stale road plan for {route['id']}")
+        route["seconds220"] = seconds
 photos = {}
 if full or os.getenv("BROSTEIN_FRANCE") == "1":
     network = repo / "DRIV-Beta/Route/Network49"
@@ -37,7 +69,7 @@ if full or os.getenv("BROSTEIN_FRANCE") == "1":
             ascent = round(sum(max(0, b-a) for a, b in zip(heights, heights[1:])))
             routes.append(dict(id=key, title=entry["name"], country=card["country"], region=card["region"],
                                description=entry["description"], platform="windows", distance_m=2*(len(rows)-1),
-                               ascent_m=ascent, depends=card["depends"]))
+                               ascent_m=ascent, depends=card["depends"], seconds220=entry["seconds220"]))
             photos[key] = card["id"]
     if not full and len(photos) != 28:
         raise ValueError("Expected 16 French courses and 12 variants")
@@ -45,6 +77,8 @@ if full:
     expected = [key for card in catalog["routes"] for key in [card["id"], *card.get("variants", [])]]
     if len(catalog["routes"]) != 50 or len(set(expected)) != 67 or sorted(expected) != sorted(r["id"] for r in routes):
         raise ValueError("Expected all 50 courses and 17 variants exactly once")
+    if not all(type(r["seconds220"]) is int and 0 < r["seconds220"] <= 604800 for r in routes):
+        raise ValueError("Invalid 90 kg / 220 W reference time")
 required = {dep for route in routes for dep in route["depends"]}
 objects = out / "objects"
 objects.mkdir(parents=True)

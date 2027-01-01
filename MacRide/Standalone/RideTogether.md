@@ -54,7 +54,7 @@ python3 -B MacRide/Standalone/private_release.py \
   --profile "Brostein" --submit-to-apple
 ```
 
-Bruk bare `Delivery/Brostein-0.5.1-Mac-arm64.zip` fra den nye testmappen
+Bruk bare `Delivery/Brostein-0.5.1.2-Mac-arm64.zip` fra den nye testmappen
 til overføring. Bekreft med `shasum -a 256 -c SHA256SUMS.txt` i
 `Delivery`. Ingen publisering eller overføring til ryttere skjer automatisk.
 Test deretter på en ren Mac og kontroller den faktiske romforbindelsen.

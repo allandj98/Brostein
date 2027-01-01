@@ -53,7 +53,7 @@ for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
 done
 if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
     plutil -replace CFBundleShortVersionString -string 0.5.1 "$plist"
-    plutil -replace CFBundleVersion -string 501 "$plist"
+    plutil -replace CFBundleVersion -string 501.2 "$plist"
 fi
 plutil -replace CFBundleIdentifier -string no.driv.mac.brostein.pilot "$plist"
 plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, puls, kadens og girknapper. Du kan velge å styre en FTMS-rulle i Naturlig eller ERG." "$plist"

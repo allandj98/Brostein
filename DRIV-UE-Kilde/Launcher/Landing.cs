@@ -8,7 +8,7 @@ using System.Windows.Forms;
 sealed partial class Window {
     bool hasIdentity;
     string L(string no,string en){return s.prefs.english?en:no;}
-    string ReleaseVersion { get {return Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.0";} }
+    string ReleaseVersion { get {return Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.2";} }
     void ChangeLanguage(){
         s.prefs.english=!s.prefs.english;
         try{s.Save();}catch(Exception){msg=L("Kunne ikke lagre språk.","Could not save language.");}

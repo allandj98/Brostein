@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
-[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyVersion("0.5.1.2")]
 [assembly: AssemblyProduct("Brostein")]
 [assembly: AssemblyTitle("Brostein")]
 static class Program {

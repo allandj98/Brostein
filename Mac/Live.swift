@@ -5,6 +5,9 @@ struct Route: Identifiable, Decodable {
     let id, region, country, title, description, platform: String
     let distance_m, ascent_m: Int
     let depends: [String]?
+    // Full Mac bundles carry the Windows road-bike reference for a 90 kg rider.
+    // Older manifests and data updates without a matching time omit it.
+    let seconds220: Int?
 }
 
 private struct LiveError: LocalizedError {

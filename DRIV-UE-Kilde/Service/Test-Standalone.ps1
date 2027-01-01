@@ -203,7 +203,20 @@ try{
     Send-DrivAction guest
     Assert-NewProfile
     $norway=@($state.routes | Where-Object region -eq 'Norge')
-    Assert-DrivQA ($norway.Count -eq 17 -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
+    $expectedTotal=26
+    $expectedNorway=17
+    if($ReleasePackage -and (Test-Path -LiteralPath "$ReleasePackage\catalog.json")){
+        # Full U4 test uses a disposable copy with the signed route assets mounted.
+        # The service also lists the non-playable Oslo preview.
+        $catalog=Get-Content -LiteralPath "$ReleasePackage\catalog.json" -Encoding UTF8 -Raw | ConvertFrom-Json
+        $ids=@(foreach($card in $catalog.routes){$card.id;foreach($variant in $card.variants){$variant}})
+        $selected=@($state.routes | Where-Object {!$_.comingSoon} | ForEach-Object id)
+        Assert-DrivQA ($catalog.routes.Count -eq 50 -and $ids.Count -eq 67 -and
+            @($ids|Sort-Object -Unique).Count -eq 67 -and !(Compare-Object $ids $selected -CaseSensitive)) 'Wrong playable route IDs.'
+        $expectedNorway=31
+        $expectedTotal=68
+    }
+    Assert-DrivQA ($norway.Count -eq $expectedNorway -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
     Assert-DrivQA ($norway[5].id -eq 'oslo-3-kings' -and $norway[5].length -eq 36074 -and $norway[5].ascent -eq 940 -and
         $norway[6].id -eq 'oslo-spesial' -and $norway[6].length -eq 56096 -and $norway[6].ascent -eq 1407) 'Wrong Oslo profiles.'
     $belgium=@('rvvblue','rvvyellow','rvvred')
@@ -300,8 +313,8 @@ try{
     Assert-DrivQA (!$state.riding -and !$state.diary.Count) 'Kopparen preview added a guest ride.'
     Write-Host 'PASS Kopparen profile, installation and preview handoff.'
     if($ReleasePackage){
-        Assert-DrivQA (!($state.routes | Where-Object {!$_.installed})) 'Missing installed route.'
-        Write-Host "Testing $($state.routes.Count) installed profiles from $exe"
+        Assert-DrivQA (!($state.routes | Where-Object {!$_.installed -and !$_.comingSoon})) 'Missing installed route.'
+        Write-Host "Testing $(@($state.routes | Where-Object {!$_.comingSoon}).Count) playable profiles from $exe"
     }
     Assert-DrivQA ($state.guest -and $state.name -eq 'Gjest' -and !$state.remember) 'Bad guest state.'
     Send-DrivAction kg 81
@@ -318,7 +331,7 @@ try{
     Test-AssistedRide maridalen
     Test-AssistedRide ring3
     Test-AssistedRide kongsveien
-    Assert-DrivQA ($state.routes.Count -eq 26) 'Fictional world in active catalogue.'
+    Assert-DrivQA ($state.routes.Count -eq $expectedTotal) 'Fictional world in active catalogue.'
     Send-DrivAction preview s10 -Rejected
     Send-DrivAction preview solerna-11 -Rejected
     Test-AssistedRide oslo-3-kings

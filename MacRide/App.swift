@@ -78,13 +78,6 @@ private struct SetupView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
-    private var countries:[String] {
-        let order = ["Norge","Frankrike","Spania","Belgia"]
-        return Set(routes.map(\.country)).sorted { a,b in
-            let i = order.firstIndex(of:a) ?? 99, j = order.firstIndex(of:b) ?? 99
-            return i == j ? a < b : i < j
-        }
-    }
     private func pinRoute() {
         guard !busy, !loading, let app = installation, let entry = route else { return }
         let enable = !saved.contains(entry.id)
@@ -118,24 +111,72 @@ private struct SetupView: View {
     }
 #endif
     @State private var search = ""
+    private enum RouteOrder: String { case title = "Rute", length = "Lengde", ascent = "Høyde" }
+    @State private var sortBy: RouteOrder = .length
+    @State private var descending = true
     private var routes:[Route] { installation?.snapshot.manifest.routes ?? [] }
     private var route: Route? { routes.first(where: { $0.id == selected }) }
-    private var filtered:[Route] {
-        let matches = routes.filter { search.isEmpty || ($0.title+" "+$0.region+" "+$0.country).localizedCaseInsensitiveContains(search) }
-#if BROSTEIN_PACKAGED
-        let order = countries
-        return matches.filter { country.isEmpty || $0.country == country }.sorted { a,b in
-            if a.country != b.country { return (order.firstIndex(of:a.country) ?? 99) < (order.firstIndex(of:b.country) ?? 99) }
-            if a.region != b.region {
-                if a.region == "Oslo" || b.region == "Oslo" { return a.region == "Oslo" }
-                return a.region.localizedStandardCompare(b.region) == .orderedAscending
-            }
-            if a.distance_m != b.distance_m { return a.distance_m > b.distance_m }
-            return a.id < b.id
+
+    // Match the Windows area order while keeping every individual variant selectable.
+    private static let countryOrder = ["Norge", "Belgia", "Spania", "Frankrike"]
+    private static let regionOrder = [
+        "Oslo", "Hamar", "Fosen", "Lysebotn og Sirdal", "Trollstigen og Valldal",
+        "Geiranger og Dalsnibba", "Flandern", "Calpe", "Torrox", "Paris og Montmartre",
+        "Roubaix og Arenberg", "Nice, Monaco og Menton", "Mont Ventoux",
+        "Alpe d’Huez og Oisans", "Télégraphe og Galibier"
+    ]
+    private func precedes(_ a:String, _ b:String, in order:[String]) -> Bool {
+        let i = order.firstIndex(of:a) ?? order.count
+        let j = order.firstIndex(of:b) ?? order.count
+        return i == j ? a.localizedStandardCompare(b) == .orderedAscending : i < j
+    }
+    private var countries:[String] {
+        Set(routes.map(\.country)).sorted { precedes($0,$1,in:Self.countryOrder) }
+    }
+    private func region(_ r:Route) -> String {
+        switch r.region {
+        case "Oslo og omegn": return "Oslo"
+        case "Sirdal": return "Lysebotn og Sirdal"
+        case "Vlaanderen": return "Flandern"
+        default: return r.country == "Frankrike" ? r.region.replacingOccurrences(of:" et ",with:" og ") : r.region
         }
-#else
-        return matches
+    }
+    private func ordered(_ a:Route, _ b:Route) -> Bool {
+        if sortBy == .length && a.distance_m != b.distance_m {
+            return descending ? a.distance_m > b.distance_m : a.distance_m < b.distance_m
+        }
+        if sortBy == .ascent && a.ascent_m != b.ascent_m {
+            return descending ? a.ascent_m > b.ascent_m : a.ascent_m < b.ascent_m
+        }
+        let names = a.title.localizedStandardCompare(b.title)
+        if names == .orderedSame { return a.id < b.id }
+        return names == (sortBy == .title && descending ? .orderedDescending : .orderedAscending)
+    }
+    private struct RouteSection: Identifiable {
+        let country, region:String
+        let rows:[Route]
+        var id:String { country + "/" + region }
+    }
+    private var sections:[RouteSection] {
+        let terms = search.split(whereSeparator:\.isWhitespace).map(String.init)
+        let matches = routes.filter { r in
+#if BROSTEIN_PACKAGED
+            if !country.isEmpty && country != r.country { return false }
 #endif
+            if terms.isEmpty { return true }
+            let words = [r.title, r.region, region(r), r.country].joined(separator:" ")
+            return terms.allSatisfy { words.localizedStandardContains($0) }
+        }
+        var result = [RouteSection]()
+        for name in countries {
+            let areas = Dictionary(grouping:matches.filter { $0.country == name }, by:region)
+            let keys = areas.keys.sorted { precedes($0,$1,in:Self.regionOrder) }
+            for key in keys {
+                let rows = (areas[key] ?? []).sorted(by:ordered)
+                result.append(RouteSection(country:name,region:key,rows:rows))
+            }
+        }
+        return result
     }
 #if BROSTEIN_PACKAGED
     private var ready: Bool {
@@ -415,21 +456,90 @@ private struct SetupView: View {
     }
 
     private func routeButton(_ r:Route) -> some View {
-        let summary = "\(r.region)   ·   \(distance(r))   ·   \(r.ascent_m) hm"
+        let active = r.id == selected
         return Button { selected = r.id } label: {
-            VStack(alignment:.leading,spacing:4) {
-                HStack {
-                    Text(r.title).font(.headline).lineLimit(1)
+            HStack(spacing:6) {
+                Text(verbatim:r.title).fontWeight(.medium).lineLimit(2)
+                    .multilineTextAlignment(.leading).frame(maxWidth:.infinity,alignment:.leading)
 #if BROSTEIN_PACKAGED
-                    if saved.contains(r.id) { Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint) }
-#endif
+                if saved.contains(r.id) {
+                    Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint)
+                        .accessibilityLabel("Lagret uten nett")
                 }
-                Text(verbatim: summary)
-                    .font(.caption).opacity(0.8)
-            }.padding(11).frame(maxWidth:.infinity,alignment:.leading)
-                .background(r.id == selected ? mint.opacity(0.17) : Color.clear,in:RoundedRectangle(cornerRadius:10))
-                .foregroundStyle(r.id == selected ? mint : Color.white)
-        }.buttonStyle(.plain).disabled(busy || loading)
+#endif
+                Text(verbatim:distance(r)).frame(width:64,alignment:.trailing)
+                Text(verbatim:"\(r.ascent_m) m").frame(width:57,alignment:.trailing)
+                    .accessibilityLabel("\(r.ascent_m) høydemeter")
+            }.monospacedDigit().padding(.horizontal,9).frame(minHeight:41)
+                .foregroundStyle(active ? mint : Color.white)
+                .background(active ? mint.opacity(0.14) : Color.clear,in:RoundedRectangle(cornerRadius:8))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).help(r.title).accessibilityAddTraits(active ? .isSelected : [])
+            .disabled(busy || loading)
+    }
+    private func column(_ field:RouteOrder) -> some View {
+        Button {
+            if sortBy == field { descending.toggle() }
+            else { sortBy = field; descending = field != .title }
+        } label: {
+            HStack(spacing:3) {
+                Text(field.rawValue)
+                if sortBy == field {
+                    Image(systemName:descending ? "chevron.down" : "chevron.up")
+                        .accessibilityLabel(descending ? "Synkende" : "Stigende")
+                }
+            }.foregroundStyle(sortBy == field ? mint : Color.secondary)
+        }.buttonStyle(.plain).help("Sorter etter \(field.rawValue.lowercased()) i hvert område")
+    }
+    private func areaHeading(_ group:RouteSection) -> some View {
+        HStack {
+            Text(verbatim:group.country + "  /  " + group.region).lineLimit(2)
+            Spacer()
+            Text("\(group.rows.count)").monospacedDigit()
+        }.font(.caption.bold()).foregroundStyle(mint)
+            .padding(.horizontal,9).padding(.vertical,7)
+            .background(night)
+    }
+    private var routeList:some View {
+        let groups = sections
+        let ids = groups.flatMap { $0.rows.map(\.id) }
+        return VStack(spacing:6) {
+            HStack(spacing:6) {
+                column(.title).frame(maxWidth:.infinity,alignment:.leading)
+                column(.length).frame(width:64,alignment:.trailing)
+                column(.ascent).frame(width:57,alignment:.trailing)
+            }.font(.caption.bold()).padding(.horizontal,9)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing:2,pinnedViews:[.sectionHeaders]) {
+                        if groups.isEmpty {
+                            Text("Ingen ruter passer").foregroundStyle(.secondary).padding(.top,12)
+                            Button("Nullstill søk") { search = "" }
+                        }
+                        ForEach(groups) { group in
+                            Section(header:areaHeading(group)) {
+                                ForEach(group.rows) { r in
+                                    routeButton(r)
+#if BROSTEIN_PACKAGED
+                                        .disabled(room.loading || room.attached)
+#endif
+                                }
+                            }
+                        }
+                    }
+                }
+                .onAppear { proxy.scrollTo(selected,anchor:.center) }
+                .onChange(of:selected) { id in proxy.scrollTo(id,anchor:.center) }
+                .onChange(of:ids) { visible in
+                    if visible.contains(selected) {
+                        proxy.scrollTo(selected,anchor:.center)
+                    } else if let first = visible.first {
+                        proxy.scrollTo(first,anchor:.center)
+                    }
+                }
+            }
+        }
     }
     private var list: some View {
         VStack(alignment:.leading,spacing:14) {
@@ -440,13 +550,19 @@ private struct SetupView: View {
                 Spacer()
                 Text(BrosteinAbout.version).font(.caption.monospaced()).foregroundStyle(mint)
             }
-            Picker("Land", selection:$country) {
-                Text("Alle land").tag("")
+            let countryPicker = Picker("Land", selection:$country) {
+                Text("Alle").tag("")
                 ForEach(countries,id:\.self) { name in Text(name).tag(name) }
+            }
+            ViewThatFits(in:.horizontal) {
+                countryPicker.labelsHidden().pickerStyle(.segmented).controlSize(.small).fixedSize()
+                countryPicker.pickerStyle(.menu)
             }.disabled(busy || loading || room.attached || room.loading).onChange(of:country) { _ in
                 guard !room.attached else { return }
                 search = ""
-                if let first = filtered.first { selected = first.id }
+                if !country.isEmpty, route?.country != country, let first = sections.first?.rows.first {
+                    selected = first.id
+                }
             }
 #else
             HStack {
@@ -456,15 +572,18 @@ private struct SetupView: View {
                     .help("Se etter nye ruter").disabled(loading || busy)
             }
 #endif
-            TextField("Søk etter rute",text:$search).textFieldStyle(.roundedBorder)
-            ScrollView {
-                LazyVStack(spacing:4) {
-                    ForEach(filtered) { r in
-                        routeButton(r)
-#if BROSTEIN_PACKAGED
-                            .disabled(room.loading || room.attached)
-#endif
+            VStack(spacing:12) {
+                HStack {
+                    TextField("Søk etter rute eller område",text:$search).textFieldStyle(.roundedBorder)
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName:"xmark.circle.fill") }
+                            .buttonStyle(.plain).accessibilityLabel("Nullstill søk")
                     }
+                }
+                if installation != nil {
+                    routeList
+                } else {
+                    Spacer()
                 }
             }
             Divider()
@@ -480,11 +599,17 @@ private struct SetupView: View {
                 }
                 Button("Logg ut",action:logOut).disabled(busy || loading)
             }
-        }.padding(18).frame(width:288).background(.white.opacity(0.035))
+        }.padding(16).frame(width:338).background(.white.opacity(0.035))
     }
     private func distance(_ route:Route) -> String {
         if route.distance_m < 1000 { return "\(route.distance_m) m" }
         return String(format:"%.1f km",Double(route.distance_m)/1000).replacingOccurrences(of:".",with:",")
+    }
+    private func referenceTime(_ route:Route) -> String? {
+        guard let seconds = route.seconds220, (1...604800).contains(seconds) else { return nil }
+        if seconds < 60 { return "\(seconds) s" }
+        let minutes = (seconds + 59) / 60
+        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) t \(minutes % 60) min"
     }
     private func header(_ route:Route) -> some View {
         ZStack(alignment:.bottomLeading) {
@@ -495,13 +620,21 @@ private struct SetupView: View {
                         .frame(width:size.size.width,height:size.size.height).clipped()
                 }
             }
-            LinearGradient(colors:[.clear,.black.opacity(0.87)],startPoint:.top,endPoint:.bottom)
-            VStack(alignment:.leading,spacing:5) {
-                Text(verbatim:"\(route.region.uppercased())   /   \(distance(route))   /   \(route.ascent_m) hm")
+            LinearGradient(colors:[.clear,.black.opacity(0.5),.black.opacity(0.92)],startPoint:.top,endPoint:.bottom)
+            VStack(alignment:.leading,spacing:7) {
+                Text(verbatim:"\(route.country.uppercased())   /   \(region(route).uppercased())")
                     .font(.caption.bold()).tracking(1.2).foregroundStyle(mint)
-                Text(route.title).font(.system(size:30,weight:.bold))
+                Text(verbatim:route.title).font(.system(size:28,weight:.bold)).lineLimit(2)
+                HStack(spacing:16) {
+                    Label(distance(route),systemImage:"arrow.left.and.right")
+                    Label("\(route.ascent_m) hm",systemImage:"mountain.2")
+                    if let duration = referenceTime(route) {
+                        Label(duration,systemImage:"clock")
+                        Text("ved 220 W og 90 kg").font(.callout)
+                    }
+                }.font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85)
             }.padding(20)
-        }.frame(height:188).clipShape(RoundedRectangle(cornerRadius:16))
+        }.frame(height:204).clipShape(RoundedRectangle(cornerRadius:16))
     }
     private var devices: some View {
         VStack(alignment:.leading,spacing:12) {

@@ -32,7 +32,7 @@ public sealed class Catalog {
     public static Catalog Read(byte[] data,string signature,string key){
         if(data.Length>4194304 || !Trust.Verify(data,signature,key))throw new InvalidDataException("Ugyldig signatur på rutekatalogen.");
         var c=Store.Json().Deserialize<Catalog>(Encoding.UTF8.GetString(data));
-        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.0");
+        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.2");
         if(c.schema!=1 || c.sequence<1 || c.platform!="windows-x64" || new Version(c.minGame)>game || new Version(c.maxGame)<game)
             throw new InvalidDataException("Rutekatalogen krever en annen spillversjon.");
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
