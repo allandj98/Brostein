@@ -2,7 +2,7 @@
 
 Brostein er et norsk sykkelspill utviklet av Allan. Noen filnavn og lagringsnøkler beholder navnet DRIV slik at tidligere installasjoner og profiler fortsatt fungerer. Her ligger Unreal Engine 5.9-klientene, ruter, sensorbroer og nettspillet. Vi prioriterer Unreal for videre spillgrafikk.
 
-**Skal du sykle?** [Åpne nettstedet](https://driv-allan.lovable.app/) for nedlastinger og krav. Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
+**Skal du sykle?** [Åpne nettstedet](https://brostein.lovable.app/) for nedlastinger og krav. Nettsted, konto og statistikk vedlikeholdes i [driv-allan](https://github.com/allandj98/driv-allan).
 
 ## Lukket beta 0.5.0 under testing
 
@@ -41,7 +41,7 @@ Windows-koden fra **0.4.9.3** samler rutevalg etter land og område, Naturlig og
 
 ## Kom i gang
 
-Den eldre nettklienten har en egen lenke for å [spille i nettleseren](https://driv-allan.lovable.app/spill). **3D i nettleseren** har 16 spillbare ruter. På Trollstigen og Dalsnibba får du oppvarming i dalen og egen klatretid. Ved toppen av Tryvann kan du velge en av tre steinportaler eller sykle rett forbi. Velger du et nytt fjell, samler dagboken etappene i én tur.
+Den eldre nettklienten har en egen lenke for å [spille i nettleseren](https://brostein.lovable.app/spill). **3D i nettleseren** har 16 spillbare ruter. På Trollstigen og Dalsnibba får du oppvarming i dalen og egen klatretid. Ved toppen av Tryvann kan du velge en av tre steinportaler eller sykle rett forbi. Velger du et nytt fjell, samler dagboken etappene i én tur.
 
 For å bygge [3D-versjonen](Web/README.md) lokalt, kjør disse kommandoene fra prosjektroten og åpne [spillet på den lokale serveren](http://127.0.0.1:8000/DRIV-Nett.html).
 
