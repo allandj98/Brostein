@@ -154,6 +154,80 @@ test('late rider behind host, no placement on reconnect after 31 seconds, room c
   assert.ok(host.socket.destroyed && returned.socket.destroyed);
 });
 
+test('disconnected names stay with their original slot until leave or expiry',async t=>{
+  const {hostKey,code,advance,join,command}=await harness(t);
+  const host=await join(ride(code,'Host',hostKey));
+  const hello=ride(code,'Gj\u00f8st');
+  const first=await join(hello);
+  first.socket.destroy();
+  // Wait for the server to observe the close before trying a new session.
+  for(let n=0;n<30;n++){
+    if((await host.ask({waiting:true})).waiting.length===1)break;
+    await pause(5);
+    advance(100);
+  }
+  assert.deepEqual((await host.ask({waiting:true})).waiting,['Host']);
+  const other=ride(code,'GJ\u00d8ST');
+  assert.equal((await command(other)).error,'invalid');
+  const back=await join(hello);
+  assert.equal(back.id,first.id);
+  assert.deepEqual((await host.ask({waiting:true})).waiting,['Host',hello.name]);
+  assert.ok((await back.ask({leave:true})).left);
+  const replacement=await join(other);
+  assert.notEqual(replacement.id,first.id);
+  replacement.socket.destroy();
+  advance(600_001);
+  assert.notEqual((await join(hello)).id,replacement.id);
+});
+
+test('late start waits for a fresh host position through outages, never repositions a started rider',async t=>{
+  const {hostKey,code,advance,join}=await harness(t);
+  const owner=ride(code,'Host',hostKey), hello=ride(code,'Late');
+  const host=await join(owner), active=await join(ride(code,'Active'));
+  for(let i=0;i<=6;i++){
+    advance(500);await host.ask(sample(1500));await active.ask(sample(1501));
+  }
+  advance(601);
+  const late=await join(hello);
+  const checkWaiting=async c=>{
+    const frame=await c.ask(sample(0));
+    assert.equal(frame.delay,999000);
+    assert.equal(frame.buddy,0);
+    assert.ok(!frame.spawn);
+  };
+  await checkWaiting(late);
+  const running=await active.ask(sample(1530));
+  assert.equal(running.delay,0);
+  assert.equal(running.buddy,0);
+  assert.deepEqual(running.peers,[]);
+  host.socket.destroy();
+  late.socket.destroy();
+  advance(30_000);
+  const resumed=await join(hello);
+  assert.equal(resumed.id,late.id);
+  await checkWaiting(resumed);
+  const back=await join(owner);
+  await back.ask({waiting:true});
+  await checkWaiting(resumed);
+  await back.ask({...sample(1700),ready:false});
+  await checkWaiting(resumed);
+  await back.ask(sample(1750));
+  const frame=await resumed.ask(sample(0));
+  assert.equal(frame.delay,0);
+  assert.deepEqual(frame.spawn,[1747,1]);
+  await back.ask({waiting:true});
+  const riding=await resumed.ask(sample(1751));
+  assert.equal(riding.delay,0);
+  assert.ok(!riding.spawn);
+  await back.ask(sample(1800));
+  assert.ok(!(await resumed.ask(sample(1754))).spawn);
+  // A different course has its own start and cannot use the host's station.
+  const other=await join({...ride(code,'Different'),shared:true,route:'sorkedalen',version:courses.sorkedalen.version});
+  const separate=await other.ask(sample(0));
+  assert.equal(separate.delay,0);
+  assert.ok(!separate.spawn);
+});
+
 test('all 67 routes support creation and control with the matching station revision',async t=>{
   const {command,advance}=await harness(t);
   const rows=Object.values(courses);

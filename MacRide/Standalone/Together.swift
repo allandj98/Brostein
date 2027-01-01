@@ -12,7 +12,9 @@ struct RoomCatalog: Decodable {
     static func load() -> Self? {
         guard let url = Bundle.main.url(forResource:"Rooms",withExtension:"json"),
               let bytes = try? Data(contentsOf:url) else { return nil }
-        return try? JSONDecoder().decode(Self.self,from:bytes)
+        guard let catalog = try? JSONDecoder().decode(Self.self,from:bytes),
+              catalog.port == 443 || catalog.port >= 1024 else { return nil }
+        return catalog
     }
 }
 
@@ -173,7 +175,9 @@ final class PrivateRide: ObservableObject {
     private var outbound:(String,Double)?
     private var inbound:(String,Double)?
     private var invitationExpires = Date.distantPast
+    private var joinedBefore = false
     private var released = false
+    private var pendingStart:[Double]?
     private var uptime:Double { ProcessInfo.processInfo.systemUptime }
     var attached:Bool { !code.isEmpty }
     var allowed:Bool { !loading && (!attached || joined) }
@@ -252,6 +256,17 @@ final class PrivateRide: ObservableObject {
             guard let self, let link, self.socket === link else { return }
             guard let id = reply?["joined"] as? Int, id > 0 else {
                 if let reply, reply["error"] != nil {
+                    // A resolved code can still fail when the nickname is taken.
+                    // Allow an explicit retry without detaching an existing ride.
+                    if !self.host && !self.joinedBefore {
+                        let retryCode = self.code
+                        self.leave()
+                        self.invitation = retryCode
+                        self.status = reply["error"] as? String == "invalid"
+                            ? "Rommet er lukket eller navnet er opptatt. Sjekk koden og prøv et annet navn."
+                            : self.reason(reply)
+                        return
+                    }
                     self.status = self.reason(reply)
                     link.cancel()
                     self.socket = nil
@@ -260,6 +275,7 @@ final class PrivateRide: ObservableObject {
                 self.dropped()
                 return
             }
+            self.joinedBefore = true
             self.joined = true
             self.retry = 0
             self.previous = -.infinity
@@ -292,6 +308,10 @@ final class PrivateRide: ObservableObject {
     func nextFrame() -> String? {
         defer { inbound = nil }
         guard let (text,stamp) = inbound, uptime-stamp < 0.8 else { return nil }
+        if text.hasPrefix("G2|0|") {
+            released = true
+            pendingStart = nil
+        }
         return text
     }
     private func tick() {
@@ -320,12 +340,17 @@ final class PrivateRide: ObservableObject {
                 return
             }
             if hasSample {
+                // The server supplies the late start exactly once. Until the
+                // game reads it, refresh peer data without losing the placement.
+                var frame = reply
+                let starting = !self.released && reply["delay"] as? Int == 0
+                if starting, let placement = self.pendingStart { frame["spawn"] = placement }
                 guard self.uptime-self.previous < 1.2,
-                      let text = course.gameFrame(reply,hold:self.hold,allowSpawn:!self.released) else {
+                      let text = course.gameFrame(frame,hold:self.hold,allowSpawn:starting) else {
                     self.dropped()
                     return
                 }
-                if reply["delay"] as? Int == 0 { self.released = true }
+                if starting { self.pendingStart = frame["spawn"] as? [Double] }
                 if self.hold && (reply["buddy"] as? Int ?? 0) > 0 { self.assisted = true }
                 self.inbound = (text,self.uptime)
             }
@@ -360,8 +385,10 @@ final class PrivateRide: ObservableObject {
         hold = false
         loading = false
         joined = false
+        joinedBefore = false
         invitationExpires = .distantPast
         released = false
+        pendingStart = nil
         outbound = nil
         inbound = nil
     }

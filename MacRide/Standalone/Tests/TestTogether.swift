@@ -170,7 +170,7 @@ import Foundation
         let host = PrivateRide(catalog:catalog)
         let guest = PrivateRide(catalog:catalog)
         host.nickname = "Mac A"
-        guest.nickname = "Mac B"
+        guest.nickname = "Mac A"
         func wait(_ test:() -> Bool) throws {
             let before = Date().addingTimeInterval(8)
             while Date() < before {
@@ -181,7 +181,11 @@ import Foundation
         }
         host.open("tryvann",installation:install) { precondition($0 == "tryvann") }
         try wait { host.joined }
-        guest.invitation = host.code
+        guest.invitation = " " + host.code.lowercased() + "\n"
+        guest.open(nil,installation:install) { precondition($0 == "tryvann") }
+        try wait { !guest.loading && !guest.attached }
+        precondition(!guest.joined && guest.invitation == host.code && guest.nickname == "Mac A")
+        guest.nickname = "Mac B"
         guest.open(nil,installation:install) { precondition($0 == "tryvann") }
         try wait { guest.joined }
         host.hold = true
@@ -194,6 +198,34 @@ import Foundation
             if let frame = guest.nextFrame(), frame.hasPrefix("G2|0|2|"), frame.contains("|Mac A|") { b = true }
             return a && b && host.assisted && guest.assisted
         }
+        // A slow first game read must retain the one-time station but never
+        // replay that station after the ride has started.
+        let late = PrivateRide(catalog:catalog)
+        late.nickname = "Mac C"
+        late.invitation = host.code
+        late.open(nil,installation:install) { precondition($0 == "tryvann") }
+        try wait { late.joined }
+        late.hold = true
+        func update() {
+            host.engine("D2|tryvann|5|7|1|88|300|1")
+            late.engine("D2|tryvann|0|7|1|89|180|1")
+        }
+        try wait { update(); return late.assisted }
+        let readAfter = Date().addingTimeInterval(1.1)
+        try wait { update(); return Date() >= readAfter }
+        func checkStation(_ expected:String) throws {
+            try wait {
+                update()
+                guard let frame = late.nextFrame() else { return false }
+                let fields = frame.components(separatedBy:"\n")[0].components(separatedBy:"|")
+                precondition(fields.count == 7 && fields[1] == "0" && fields[4] == expected)
+                return true
+            }
+        }
+        try checkStation("2.000")
+        try checkStation("-1")
+        late.leave()
+        print("PASS reserved name retry and one late placement with delayed game read")
         host.leave(close:true)
         try wait { !guest.joined }
         guest.leave()

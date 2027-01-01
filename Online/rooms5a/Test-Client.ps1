@@ -14,6 +14,10 @@ try {
     if($LASTEXITCODE){throw 'Ride Together bridge test failed'}
     & node --test "$PSScriptRoot\together.test.mjs"
     if($LASTEXITCODE){throw 'Ride Together service test failed'}
+    if($PSVersionTable.PSVersion -ge [version]'7.4'){
+        & node --test "$PSScriptRoot\private\service.test.mjs"
+        if($LASTEXITCODE){throw 'Private room TLS test failed'}
+    }
 }finally{
     foreach($f in 'Brostein-Group.exe','GroupTest.exe'){
         $path=Join-Path $work $f

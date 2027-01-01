@@ -24,7 +24,13 @@ class TogetherTests(unittest.TestCase):
             catalog(manifest, "127.0.0.1", 45670)
 
     def test_host_and_port(self):
+        for host, port in [("rooms.example.net", 443), ("10.0.0.12", 443),
+                           ("rooms.example.net", 1024), ("127.0.0.1", 65535)]:
+            result = catalog(dict(routes=[], files=[]), host, port)
+            self.assertEqual((result["host"], result["port"]), (host, port))
         for host, port in [("https://example.net", 45670), ("one", 45670),
+                           ("999.0.0.1", 443), ("rooms.example.net", 80),
+                           ("rooms.example.net", 1023), ("rooms.example.net", 443.0),
                            ("127.0.0.1", 0), ("127.0.0.1", 65536)]:
             with self.assertRaises(ValueError):
                 catalog({}, host, port)

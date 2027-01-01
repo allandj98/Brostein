@@ -8,12 +8,13 @@ import sys
 
 
 def catalog(manifest, host, port):
-    if not 1024 <= port <= 65535:
+    # Match the managed Windows client. Port 443 also carries raw TLS here.
+    if type(port) is not int or not (port == 443 or 1024 <= port <= 65535):
         raise ValueError("Invalid room port")
     try:
         ipaddress.IPv4Address(host)
     except ValueError:
-        if len(host) > 253 or "." not in host or not all(
+        if len(host) > 253 or "." not in host or not re.search("[a-zA-Z]", host) or not all(
             re.fullmatch(r"[a-zA-Z0-9](?:[-a-zA-Z0-9]{0,61}[a-zA-Z0-9])?", s)
             for s in host.split(".")
         ):
