@@ -1,0 +1,24 @@
+name: Brostein private account checks
+on:
+  pull_request:
+    paths:
+      - 'DRIV-UE-Kilde/Cloud/**'
+      - '.github/workflows/brostein-friends.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  friends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check access, private rides and consent on disposable PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb brostein_qa
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d brostein_qa -f DRIV-UE-Kilde/Cloud/Test-Together.sql
