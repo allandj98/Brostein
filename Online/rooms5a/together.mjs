@@ -16,7 +16,7 @@ const validCode=c=>typeof c==='string' && /^[A-HJ-NP-Z2-9]{8}$/.test(c);
 const compatible=r=>validRoute(r.route) && r.version===courses[r.route].version;
 const minute=60_000;
 
-export async function openTogether({host='127.0.0.1',port=45670,cert,key,data,countdown=5,
+export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCredentials,permitted,data,countdown=5,
     inviteMs=30*minute,now=()=>Date.now()}={}) {
   if(!validHost(host) || !Number.isInteger(port) || port<0 || port>65535 ||
      !Number.isInteger(countdown) || countdown<0 || countdown>60 ||
@@ -107,8 +107,16 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,data,co
       send(socket,room.snapshot(rider,time));
     });
   };
-  const server=host==='127.0.0.1'?net.createServer(onClient):
-    tls.createServer({minVersion:'TLSv1.2',cert:readFileSync(cert),key:readFileSync(key),handshakeTimeout:5000},onClient);
+  const secure=host!=='127.0.0.1' || cert!==undefined || key!==undefined || tlsCredentials!==undefined;
+  if(permitted && (!secure || !(permitted instanceof Set) || !permitted.size))
+    throw Error('Private clients require TLS and an address list.');
+  const server=secure?
+    tls.createServer({minVersion:'TLSv1.2',cert:tlsCredentials?.cert??readFileSync(cert),
+      key:tlsCredentials?.key??readFileSync(key),handshakeTimeout:5000},onClient):
+    net.createServer(onClient);
+  if(permitted)server.prependListener('connection',s=>{
+    if(!permitted.has(s.remoteAddress))s.destroy();
+  });
   server.maxConnections=512;
   server.on('connection',s=>{sockets.add(s);s.on('close',()=>sockets.delete(s));});
   await new Promise((resolve,reject)=>{

@@ -26,9 +26,7 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         if let send = roomSend, let receive = roomReceive {
             surface.roomSend = send
             surface.roomReceive = receive
-            // DrivGroupPort is the activation flag in the common game code.
-            // The packaged helper uses only its per-ride mapping, never UDP.
-            task.arguments?.append(contentsOf:["-DrivGroupPort=45671", "-DrivPrivate5A", "-DrivRoute=" + content.files.id])
+            Self.enableGroup(task, route:content.files.id)
         }
         task.arguments?.append(contentsOf:["-RenderOffscreen", "-ForceRes", "-unattended"])
         task.terminationHandler = { process in
@@ -53,6 +51,11 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         child = task
         display = surface
         surface.start(task)
+    }
+
+    static func enableGroup(_ task:Process, route:String) {
+        // DrivGroupPort is an activation flag. Only the per-ride mapping carries data.
+        task.arguments?.append(contentsOf:["-DrivGroupPort=45671", "-DrivPrivate5A", "-DrivRoute=" + route])
     }
 
     static func process(helpers:URL,content:CourseTransfer,watts:Int,bridge:URL?) -> Process {
@@ -114,7 +117,7 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
 // One NSWindow owns the menu and the active game. Only pixels and input
 // cross this mapping. Profile, Bluetooth and diary stay in the Swift app.
 @MainActor
-private final class RideSurface: NSView {
+final class RideSurface: NSView {
     static let width = 1440, height = 810, header = 4096
     static let bytes = width * height * 4 + header
     let file = Installation.cache.appendingPathComponent("View-" + UUID().uuidString)
@@ -200,7 +203,7 @@ private final class RideSurface: NSView {
         unlink(file.path)
     }
 
-    private func refresh() {
+    func refresh() {
         guard flock(fd,LOCK_EX|LOCK_NB)==0 else { return }
         let words = map.assumingMemoryBound(to:UInt32.self)
         let now = UInt32(truncatingIfNeeded:Int64(Date().timeIntervalSince1970 * 1000))
@@ -211,7 +214,9 @@ private final class RideSurface: NSView {
             }
             words[16] = 0
         }
-        if let frame = roomReceive?() {
+        // A delayed Unreal tick must consume the one-time start position before
+        // the next network frame replaces it. The helper clears word 17 on read.
+        if words[17] == 0, let frame = roomReceive?() {
             let bytes = Array(frame.utf8)
             if !bytes.isEmpty && bytes.count < 2048 {
                 bytes.withUnsafeBytes { buffer in

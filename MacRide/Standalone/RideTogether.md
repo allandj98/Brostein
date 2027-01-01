@@ -6,6 +6,44 @@ som Windows. Bruk en ny utsjekk av denne grenen. Unngå å blande inn spillfiler
 19-ruterspiloten. Det ferdige spillet trenger verken Xcode eller en lokal romserver
 når utgiver har konfigurert en tilgjengelig privat tjeneste og fullført distribusjonen.
 
+## Start her på en Mac
+
+Åpne Terminal og skriv `bash ` med mellomrom. Dra filen
+`MacRide/Standalone/CheckMac.command` inn i vinduet og trykk Retur.
+Sjekken kan kjøres med bare macOS. Den installerer ingenting og viser hvilke
+verktøy og versjoner du mangler. Hvis Unreal ligger et annet sted, dra også
+inn mappen `UE_5.9` som eget argument før du trykker Retur.
+
+**Bare på byggemaskinen** kan du bruke utviklingsbygget fra
+`Tests/Verify051.sh` nedenfor uten Developer ID. Etter bestått test ligger
+appen i `build/release/Brostein.app` under den nye testmappen. Uten
+romoppsett tester du lokalt. En annen Mac trenger et separat distribuert
+bygg. La Gatekeeper være på.
+
+**Til en annen Mac** bruker utgiver en ren Git-utsjekk av godkjent kode på
+Apple Silicon. Sørg for at grunnkravene over er på plass og at DNS-navn og
+port til det private TLS-rommet er avklart. Velg kontooppsett før bygging
+for lokal dagbok. Uten det er bare gjest tilgjengelig. Bruk en Developer ID
+Application-identitet og en eksisterende notarytool-profil i Nøkkelring.
+Kommandoen under bygger og tester på nytt, signerer en kopi, sender
+appen til **Apple for notarisering** og kontrollerer en ny utpakking med
+Gatekeeper. Kjør den først når innsending til Apple er godkjent. Bytt
+eksempelverdiene, og kjør fra repoets rot.
+
+```sh
+export BROSTEIN_ROOM_HOST="fyll-inn-privat-vertsnavn"
+export BROSTEIN_ROOM_PORT=45670
+python3 -B MacRide/Standalone/private_release.py \
+  "/Users/Shared/Epic Games/UE_5.9" "$HOME/Brostein-test-051" \
+  --identity "Developer ID Application: Navn (TEAMID1234)" \
+  --profile "Brostein" --submit-to-apple
+```
+
+Bruk bare `Delivery/Brostein-0.5.1-Mac-arm64.zip` fra den nye testmappen
+til overføring. Bekreft med `shasum -a 256 -c SHA256SUMS.txt` i
+`Delivery`. Ingen publisering eller overføring til ryttere skjer automatisk.
+Test deretter på en ren Mac og kontroller den faktiske romforbindelsen.
+
 ## Utviklertest uten maskinvare
 
 Kjør i roten av repoet på en Mac med Xcode, Node og Python 3.11 eller nyere.
@@ -33,8 +71,10 @@ bash MacRide/Standalone/Tests/Verify051.sh "/Users/Shared/Epic Games/UE_5.9" "/a
 Dette kjører først den isolerte testen, bygger begge spillverdener, pakker hele
 katalogen uten nettavhengighet og kontrollerer signaturen. Deretter prøves
 kompakt levering med et lokalt speil, reparasjon, oppdatering og tilbakeføring av
-rutedata. Til slutt prøves 67 manuelle starter og 134 korte sensorturer med
-simulerte målinger uten lyd eller grafikk. Dette er starttester. Tid, beståtte
+rutedata. På Tryvann prøves den pakkede spillmotoren med to simulerte
+romsvar og grafikk uten synlig vindu. Testen skal holde rytteren i ro og så
+plassere den på 123 meter. I tillegg prøves 67 manuelle starter og 134 korte
+sensorturer med simulerte målinger uten lyd eller grafikk. Tid, beståtte
 rutevalg og alle avvik må føres i testprotokollen.
 
 Skriptet bruker ad hoc-signering og lager private byggfiler. En reell overføring

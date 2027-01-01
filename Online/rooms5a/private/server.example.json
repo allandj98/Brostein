@@ -1,0 +1,8 @@
+{
+  "bind": "10.42.0.10",
+  "host": "rooms.example.invalid",
+  "port": 45670,
+  "allow": ["10.42.0.11", "10.42.0.12"],
+  "cert": "fullchain.pem",
+  "key": "private.pem"
+}

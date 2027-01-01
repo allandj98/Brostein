@@ -50,7 +50,7 @@ xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
     Mac/Live.swift MacRide/{Trainer,SensorSession,Streaming}.swift \
     MacRide/Standalone/{Game,Library,Tests/Sensors}.swift -o "$out/sensors"
 cd "$out"
-"$out/smoke" "$app" --launch
+"$out/smoke" "$app" --launch --group
 "$out/sensors" "$app" --all
 codesign --verify --deep --strict "$app"
 echo "Private development tests finished. Apple distribution and physical rides are separate."

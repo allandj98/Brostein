@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url';
 import { cli, courses, MAX_RIDERS, MAX_VISIBLE, receive, REJOIN_MS, send, STALE_MS,
   validCode, validName, validPoint, validRoute, validCountry, validRatio } from './protocol.mjs';
 
+const FRESH_POSITION_MS = 600;
+
 export class Room {
   #members = new Map();
   #next = 1;
@@ -39,7 +41,8 @@ export class Room {
     const old = this.#members.get(token);
     if (old && (old.name !== name || old.route !== route)) return null;
     if (!old && this.#members.size >= MAX_RIDERS) return null;
-    if(this.hostKey && !old && [...this.#members.values()].some(r=>r.connected &&
+    // Keep a name with its reconnect slot until an explicit leave or expiry.
+    if(this.hostKey && !old && [...this.#members.values()].some(r=>
        r.name.normalize('NFC').toLowerCase()===name.normalize('NFC').toLowerCase()))return null;
     const rider = {id:old ? old.id : this.#next++, name, route, country, extended, key:token, last:now, p:null, connected:true, ready:false, hold:false,
       late:old ? old.late : this.started && token!==this.hostKey, seen:old?.seen??false, assisted:old?.assisted??false};
@@ -57,11 +60,14 @@ export class Room {
     }
     return {members,waiting};
   }
+  pendingPlacement(rider) {
+    return rider.late && !rider.seen && rider.route===this.route;
+  }
   // Same route only. Never jump a reconnecting rider or credit a teleport as distance.
   spawn(rider, now) {
-    if(!rider.late || rider.seen || !rider.ready)return;
+    if(!this.pendingPlacement(rider) || !rider.ready)return;
     const host=this.#members.get(this.hostKey);
-    if(!host?.p || !host.ready || now-host.last>STALE_MS || host.route!==rider.route)return;
+    if(!host?.p || !host.ready || now-host.last>FRESH_POSITION_MS || host.route!==rider.route)return;
     const {end,loop}=courses[rider.route], [m,,dir]=host.p;
     const s=m-3*dir;
     return [loop?(s+end)%end:Math.max(0,Math.min(end,s)),dir];
@@ -98,7 +104,7 @@ export class Room {
       members.push(other.name);
       // A slow peer may remain in the roster briefly. Never reissue an
       // old position as a fresh one for drafting or speed assistance.
-      if(this.hostKey && (!other.ready || now-other.last>600))continue;
+      if(this.hostKey && (!other.ready || now-other.last>FRESH_POSITION_MS || this.pendingPlacement(other)))continue;
       const point=this.roads.project(rider,other);
       if(!point)continue;
       const delta=Math.abs(rider.p[0]-point[0]);
@@ -119,14 +125,17 @@ export class Room {
     const together={};
     if(this.hostKey){
       Object.assign(together,this.roster(now));
-      const buddy=this.started && rider.hold && rider.ready && rider.p[4]>0 &&
+      // A zero delay starts Unreal irrevocably. Never send it to a late
+      // arrival before we can include their actual starting station.
+      const spawn=this.spawn(rider,now);
+      const waiting=this.pendingPlacement(rider) && !spawn;
+      const buddy=this.started && !waiting && rider.hold && rider.ready && rider.p[4]>0 &&
         nearby.slice(0,MAX_VISIBLE).find(({other:r,point})=>r.hold && r.ready &&
           r.route===rider.route && point[2]===rider.p[2] && point[4]>0);
       together.buddy=buddy?buddy.other.id:0;
-      together.delay=delay===86400000 || (!rider.ready && !rider.seen)?999000:delay;
-      const spawn=this.spawn(rider,now);
+      together.delay=delay===86400000 || waiting || (!rider.ready && !rider.seen)?999000:delay;
       if(spawn)together.spawn=spawn;
-      if(rider.ready && this.started)rider.seen=true;
+      if(together.delay===0)rider.seen=true;
     }
     return {...(rider.route==='calperates'?{rates:this.#rates.best(rider)}:{}),
       ...(rider.extended?{members}:{}),...(delay?{delay}:{}),online:members.length,...together,

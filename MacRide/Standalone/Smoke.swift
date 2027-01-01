@@ -1,7 +1,49 @@
-import Foundation
+import AppKit
 
 @main
 enum Smoke {
+    // Run against the actual packaged helper, using its normal shared-memory path.
+    // The two synthetic room replies keep this test off the network and out of the diary.
+    @MainActor static func groupRide(_ transfer:CourseTransfer, bundle:URL) throws {
+        _ = NSApplication.shared
+        let surface = try RideSurface(.zero)
+        let task = PackagedGame.process(helpers:bundle.appendingPathComponent("Helpers"),
+                                        content:transfer,watts:180,bridge:nil)
+        defer {
+            if task.isRunning { task.terminate(); task.waitUntilExit() }
+            surface.finish()
+        }
+        task.arguments = task.arguments!.filter { !$0.hasPrefix("-saveddirsuffix=") }
+            + ["-saveddirsuffix=BrosteinGroupTest" + UUID().uuidString, "-RenderOffscreen",
+               "-ForceRes", "-nosound", "-unattended", "-NoCrashDialog"]
+        task.environment?["BROSTEIN_VIEW"] = surface.file.path
+        PackagedGame.enableGroup(task, route:transfer.files.id)
+        var waiting = 0, moved = false, early = false
+        var reply:String?
+        surface.roomSend = { sample in
+            let fields = sample.components(separatedBy:"|")
+            guard fields.count == 8, fields[0] == "D2", fields[1] == "tryvann", fields[7] == "1",
+                  let metres = Double(fields[2]) else { return }
+            if waiting < 4 {
+                early = early || metres > 0.01
+                waiting += 1
+                reply = "G2|999000|2|0|-1|1|0"
+            } else {
+                moved = metres >= 123 && metres < 160
+                reply = "G2|0|2|0|123.000|1|0\n1|Test|126.000|7.000|1|80|180"
+            }
+        }
+        surface.roomReceive = { defer { reply = nil }; return reply }
+        try task.run()
+        let deadline = Date().addingTimeInterval(90)
+        while task.isRunning && !moved && !early && Date() < deadline {
+            autoreleasepool { surface.refresh() }
+            RunLoop.current.run(until:Date().addingTimeInterval(0.02))
+        }
+        guard moved && !early else { throw InstallIssue("Tryvann group start or position") }
+        print("PASS packaged Tryvann group gate and 123 m placement with synthetic room replies")
+    }
+
     @MainActor static func main() throws {
         let bundle = URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("Contents")
         let fm = FileManager.default
@@ -14,6 +56,9 @@ enum Smoke {
             let transfer = try install.transfer(route.id)
             defer { transfer.finish() }
             try transfer.prepare { _ in }
+            if route.id == "tryvann" && CommandLine.arguments.contains("--group") {
+                try groupRide(transfer,bundle:bundle)
+            }
             let plan = transfer.files
             recent = [route.id] + recent.prefix(1)
             let saved = try Data(contentsOf:root.appendingPathComponent("recent-routes.json"))

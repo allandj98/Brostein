@@ -35,7 +35,10 @@ Windows-testen bygger to egne broer og bruker simulerte målinger. Nettbruddet g
 
 ## Drift i et godkjent, lukket testmiljø
 
-Denne versjonen oppretter ingen ekstern tjeneste. Følgende må settes opp av driftsansvarlig før to hjem kan bruke én kode.
+Denne versjonen oppretter ingen ekstern tjeneste. For to hjem, bruk
+[serveroppsettet for to private enheter](private/README.md). Det kontrollerer
+TLS, avgrenser tilgangen og lager én felles innstillingsfil. Oppskriften
+nedenfor er for manuell drift på et separat tilgangsbegrenset testnett.
 
 1. Bruk en egen testmaskin på et godkjent, adgangsbegrenset nett med DNS-navn og gyldig TLS-sertifikat. Hold sertifikatnøkkelen utenfor Git. Begrens trafikken til testdeltakerne. Romkoder gir tilgang til ett rom og erstatter ikke tilgangskontroll til testnettet.
 2. Kopier `together.mjs`, `server.mjs`, `protocol.mjs`, `courses.mjs`, `roads.mjs` og `rates.mjs` fra samme revisjon. Bruk én Node-prosess. Last eventuelt inn samsvarende stasjonsfiler for projeksjon på tvers av kompatible ruter. Bruk den private adressen til testmaskinen i stedet for eksempelet under.
