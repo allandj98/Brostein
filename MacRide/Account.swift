@@ -197,8 +197,15 @@ struct LoginView: View {
                                     Color(red: 0.05, green: 0.16, blue: 0.21)],
                            startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 17) {
+#if BROSTEIN_PACKAGED
+                HStack(spacing:8) {
+                    Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:62,height:62).accessibilityHidden(true)
+                    Text("Brostein").font(.system(size:44,weight:.heavy))
+                }
+#else
                 Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
                     .foregroundColor(.cyan)
+#endif
 #if BROSTEIN_PACKAGED
                 if RideIdentity.beta != nil { Text("Privat testkonto").font(.caption).foregroundStyle(.orange) }
 #endif
