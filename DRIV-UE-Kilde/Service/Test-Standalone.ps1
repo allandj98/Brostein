@@ -513,6 +513,19 @@ try{
     $untagged=Join-Path "$data\Guests" ([guid]::NewGuid().ToString('N'))
     $null=New-Item -ItemType Directory -Path $untagged
     Write-DrivText "$untagged\keep.txt" 'fixture'
+    # Probe the same exclusive lease required before scanning guest folders.
+    # Only a Windows sharing violation counts, never a missing or unreadable file.
+    $leasePath=Join-Path $data 'driv-session.lock'
+    $leaseBlocked=$false
+    try{
+        $probe=[IO.File]::Open($leasePath,'Open','ReadWrite','None')
+        $probe.Dispose()
+    }catch{
+        $cause=$_.Exception.GetBaseException()
+        if($cause -isnot [IO.IOException] -or ($cause.HResult -band 65535) -ne 32){throw}
+        $leaseBlocked=$true
+    }
+    Assert-DrivQA ($leaseBlocked -and !$proc.HasExited) 'Active guest did not hold the exclusive profile lock.'
     $proc.Kill()
     Assert-DrivQA ($proc.WaitForExit(6000)) 'Interrupted mock did not exit.'
     Assert-DrivQA ([IO.File]::Exists("$guestPath\interrupted.checkpoint")) 'Guest fixture did not survive interruption.'
