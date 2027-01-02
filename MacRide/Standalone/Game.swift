@@ -210,6 +210,7 @@ final class RideSurface: NSView {
     var roomSend: ((String) -> Void)?
     var roomReceive: (() -> String?)?
     var shift: ((Int) -> Void)?
+    private(set) var currentFrame:CGImage?
     private var frameID: UInt32 = 0
     private var timer: Timer?
     private var queued = [(String, CGPoint)]()
@@ -350,6 +351,7 @@ final class RideSurface: NSView {
                 bytesPerRow:Self.width*4,space:CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo:[.byteOrder32Little,CGBitmapInfo(rawValue:CGImageAlphaInfo.noneSkipFirst.rawValue)],
                 provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent) else { return }
+        currentFrame = frame
         frameID = number
         loading.isHidden = true
         CATransaction.begin()
@@ -365,6 +367,7 @@ final class RideSurface: NSView {
                                           y:(p.y-r.minY)*CGFloat(Self.height)/r.height) : CGPoint(x:-1,y:-1)
     }
     override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
         mouseMoved(with:event)
         if pointer.x >= 0 { press("LeftMouseButton") }
     }

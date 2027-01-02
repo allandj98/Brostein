@@ -1,4 +1,5 @@
 import Foundation
+import CoreBluetooth
 
 @main enum TogetherTest {
     static func main() throws {
@@ -8,7 +9,10 @@ import Foundation
         try equipment()
         try Trainer.check()
         force()
+        powerAndClick()
         try recovery(directory)
+        try website(directory)
+        try strava(directory)
         try manualIsolation(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
@@ -35,6 +39,52 @@ import Foundation
         precondition(kit.arguments.contains("-DrivAero=1.00"))
         precondition(!kit.arguments.contains("-KitOther=42"))
         print("PASS rider weight, saved kit, TT aero and invalid selection fallback")
+    }
+    static func powerAndClick() {
+        let controls = RideControls()
+        let service = CBUUID(string:"FC82")
+        precondition(RideControls.buttonLabel("KICKR CORE",[service],[]) == nil)
+        precondition(RideControls.buttonLabel("",[service,CBUUID(string:"1826")],[]) == nil)
+        precondition(RideControls.buttonLabel("",[],[0x4a,9,9]) == "Zwift Click")
+        precondition(RideControls.buttonLabel("ZWIFT CLICK",[],[]) == "Zwift Click")
+        precondition(RideControls.buttonLabel("Zwift Ride",[],[0x4a,9,8]) == "Zwift Ride · Venstre")
+        var click = RidePaddles()
+        let plus = Data([0x37,8,0,16,1]), minus = Data([0x37,8,1,16,0])
+        let idle = Data([0x37,8,1,16,1])
+        controls.shift(click.shift(plus))
+        precondition(controls.gear == 12 && controls.target == 180)
+        controls.mode = .road
+        precondition(click.shift(idle) == 0)
+        controls.shift(click.shift(plus))
+        controls.shift(click.shift(plus))
+        precondition(controls.gear == 13)
+        for invalid in [[0x37,8,0],[0x37,8,1,16,2],[0x37,8,0,8,1,16,1],[0x37,8,0,16,0]] {
+            precondition(click.shift(Data(invalid.map(UInt8.init))) == 0)
+        }
+        precondition(click.shift(idle) == 0)
+        controls.shift(click.shift(minus))
+        precondition(controls.gear == 12)
+        controls.mode = .erg
+        controls.shift(click.shift(plus))
+        precondition(controls.target == 185 && controls.gear == 12)
+
+        func send(_ quarter:Int, _ joules:Int) {
+            let row = "\(Double(quarter)/4),0,200,80,0,0,0,0,5000,1800000000000,1,0,85000,\(joules*1000)"
+            controls.update(EngineState(row)!,active:true)
+        }
+        for i in 0..<120 { send(i,i*50) }
+        precondition(controls.normalized == nil && controls.average == 200)
+        send(120,6000)
+        send(120,6000)
+        precondition(controls.normalized == 200)
+        controls.update(nil,active:false)
+        for i in 0..<120 { send(i+120,6000+i*100) }
+        precondition(controls.normalized == 200)
+        send(240,18000)
+        precondition(controls.normalized == 341 && controls.average == 300)
+        controls.resetPower()
+        precondition(controls.normalized == nil && controls.average == nil)
+        print("PASS Click v1, read-only, gear, ERG, active windows, interrupted NP and new ride")
     }
     static func endpoints() {
         let suite = "BrosteinTest." + UUID().uuidString
@@ -100,6 +150,38 @@ import Foundation
         precondition(keys.shift(left) == -1 && keys.shift(left) == 0)
         precondition(keys.shift(right) == 1 && keys.shift(right) == 0)
         precondition(keys.shift(Data([0x23,8,0xff])) == 0)
+        let erg = RideControls()
+        erg.mode = .erg
+        let plus = Data([0x37,8,0,16,1]), minus = Data([0x37,8,1,16,0]), up = Data([0x37,8,1,16,1])
+        var machine = RideMotor()
+        var clock = 0.0
+        func apply(_ dt:Double = 0.3) -> [UInt8]? {
+            clock += dt
+            let d = RideDemand(mode:.erg,gear:12,target:erg.target,grade:1200,difficulty:100,
+                               speed:7,cadence:90,watts:180,mass:85)
+            let command = machine.step(now:clock,demand:d,sim:true,grid:grid)
+            if let op = command?.first {
+                machine.acknowledged(true)
+                machine.reply(Data([128,op,1]))
+            }
+            return command
+        }
+        precondition(apply() == [0] && apply() == [7] && apply() == [5,70,0])
+        for w in [90,110,130,150,170,180] {
+            precondition(apply() == nil && apply() == RideMotor.command(.erg,w))
+        }
+        erg.receiveButton(minus)
+        erg.receiveButton(minus)
+        precondition(apply(0.01) == [5,175,0])
+        erg.receiveButton(up)
+        erg.receiveButton(plus)
+        precondition(apply() == nil && apply() == [5,180,0])
+        erg.easy()
+        precondition(apply(0.01) == [5,70,0])
+        erg.shift(-1)
+        erg.easy()
+        precondition(erg.target == 65 && apply(0.01) == [5,65,0])
+        print("PASS simulated Click to ERG commands, single press, immediate easing and no increase below 70 W")
         var motor = RideMotor()
         var time = 0.0
         func step(_ d:RideDemand?) -> [UInt8]? {
@@ -209,6 +291,71 @@ import Foundation
         try reopened.save(trainer)
         precondition(reopened.read().map(\.id) == [trainer.id] && reopened.manualTests().count == 5)
         print("PASS isolated 251 W manual summaries, variants, profiles, trainer diary and upload queue")
+    }
+    static func strava(_ directory:URL) throws {
+        let binding = UUID()
+        var log = ResultLog(id:UUID(),started:Date(),route:"Tryvann")
+        log.seconds = 15
+        log.metres = 81
+        log.saved = true
+        precondition(!StravaWire.eligible(log,binding:binding))
+        log.stravaBinding = binding
+        log.stravaVisibility = "only_me"
+        precondition(!StravaWire.eligible(log,binding:UUID()))
+        log.saved = false
+        precondition(!StravaWire.eligible(log,binding:binding))
+        log.saved = true
+        let stored = try JSONDecoder().decode(ResultLog.self,from:JSONEncoder().encode(log))
+        precondition(StravaWire.eligible(stored,binding:binding))
+        let fit = Data("01234567.FIT1234".utf8)
+        let upload = try StravaWire.upload(log,fit:fit,visibility:"only_me")
+        precondition(upload.url?.absoluteString == "https://www.strava.com/api/v3/uploads" && upload.httpMethod == "POST")
+        let body = String(decoding:upload.httpBody!,as:UTF8.self)
+        precondition(body.contains("only_me") && body.contains("Brostein – Tryvann") &&
+                     body.contains(log.id.uuidString.lowercased()) && !body.contains("jpeg"))
+        precondition(upload.httpBody!.range(of:fit) != nil)
+        let query = "GET /strava?state=good&code=demo&scope=read,activity%3Awrite HTTP/1.1\r\nHost: 127.0.0.1:4321\r\n\r\n"
+        precondition(StravaWire.code(query,state:"good",port:4321) == "demo")
+        precondition(StravaWire.code(query,state:"bad",port:4321) == nil)
+        precondition(StravaWire.code(query,state:"good",port:4322) == nil)
+        precondition(StravaWire.code(query.replacingOccurrences(of:"write",with:"read"),state:"good",port:4321) == "")
+        let file = directory.appendingPathComponent("upload-receipt")
+        try StravaReceipt(state:.sending).save(file)
+        do {try StravaReceipt(state:.sending).save(file);preconditionFailure()} catch {}
+        let pending = try StravaReceipt.parse(Data(#"{"id":123,"activity_id":null,"error":null}"#.utf8))
+        try pending.save(file)
+        precondition(StravaReceipt.load(file) == StravaReceipt(state:.processing,number:123))
+        let reply = Data(#"{"id":123,"activity_id":999,"error":null}"#.utf8)
+        do {_ = try StravaReceipt.parse(reply,expected:124);preconditionFailure()} catch {}
+        try StravaReceipt.parse(reply,expected:123).save(file)
+        precondition(StravaReceipt.load(file) == StravaReceipt(state:.complete,number:999))
+        let duplicate = try StravaReceipt.parse(Data(#"{"id":123,"error":"duplicate"}"#.utf8))
+        precondition(duplicate.state == .rejected)
+        print("PASS offline Strava callback, scope, FIT body, owner binding, interrupted POST and poll receipts")
+    }
+
+    static func website(_ directory:URL) throws {
+        let a = RideDiary(UUID().uuidString,storage:directory)!
+        let b = RideDiary(UUID().uuidString,storage:directory)!
+        var log = ResultLog(id:UUID(),started:Date(),route:"Private")
+        log.seconds = 52.4
+        log.metres = 392.9
+        log.syncWebsite = true
+        precondition(WebsiteRide(log) == nil)
+        log.saved = true
+        try a.save(log)
+        let ride = WebsiteRide(a.read()[0])!
+        precondition(a.read()[0].syncWebsite == true && ride.seconds == 52 && ride.metres == 393)
+        precondition(Set(ride.fields.keys) == ["ride_id","duration_s","distance_m"])
+        precondition(ride.fields["ride_id"] as? String == log.id.uuidString.lowercased())
+        do { try ride.confirm(Data("null".utf8),in:a); preconditionFailure() } catch {}
+        precondition(!ride.acknowledged(in:a))
+        try ride.confirm(Data("false".utf8),in:a)
+        try ride.confirm(Data("true".utf8),in:a)
+        precondition(ride.acknowledged(in:a) && !ride.acknowledged(in:b))
+        log.metres = 0
+        precondition(WebsiteRide(log) == nil)
+        print("PASS account summary, rejected partial ride, idempotent retry and isolated receipts")
     }
 
     static func privacy(_ directory:URL) throws {
@@ -376,11 +523,17 @@ import Foundation
         observer.browse()
         try wait { !observer.loading }
         precondition(observer.rides?.first?.online == 2 && observer.rides?.first?.names == ["Mac A"])
+        // The guest can receive the first zero-delay frame before the host.
+        // Directory metrics require the host to have crossed the gate as well.
+        var hostReleased = false, guestSawHost = false
         try wait {
             host.engine(point)
             guest.engine("D2|tryvann|9|7|1|88|300|1")
-            guard let frame = guest.nextFrame() else { return false }
-            return frame.hasPrefix("G2|0|2|") && frame.contains("|251|-|2.79|0")
+            if let frame = host.nextFrame(), frame.hasPrefix("G2|0|2|") { hostReleased = true }
+            if let frame = guest.nextFrame(), frame.hasPrefix("G2|0|2|"), frame.contains("|251|-|2.79|0") {
+                guestSawHost = true
+            }
+            return hostReleased && guestSawHost
         }
         observer.browse()
         try wait { !observer.loading }
