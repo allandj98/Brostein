@@ -622,6 +622,9 @@ private struct SetupView: View {
     private func launch() {
         guard ready, let install = installation, let chosen = route else { return }
 #if BROSTEIN_PACKAGED
+#if BROSTEIN_UPDATES
+        guard !BrosteinUpdates.shared.installing else { return }
+#endif
         room.hideRides()
 #else
         let runner = RideRuntime(project:install.project,engine:URL(fileURLWithPath:engine))
@@ -665,6 +668,9 @@ private struct SetupView: View {
             message = "Klarte ikke å opprette den lokale forbindelsen til rulla."
             return
         }
+#if BROSTEIN_UPDATES
+        BrosteinUpdates.shared.riding = true
+#endif
         busy = true
         message = "Klargjør \(title) …"
 #if BROSTEIN_PACKAGED
@@ -787,6 +793,9 @@ private struct SetupView: View {
         message = issue ?? result
         busy = false
         session = nil
+#if BROSTEIN_UPDATES
+        BrosteinUpdates.shared.riding = false
+#endif
     }
 
     private func logOut() {
@@ -1943,6 +1952,10 @@ private struct CreditCommands: Commands {
 
 private struct DrivMacApp: App {
     @StateObject private var account = RideAccount()
+#if BROSTEIN_UPDATES
+    @StateObject private var updates = BrosteinUpdates.shared
+    @AppStorage("brostein.english") private var english = false
+#endif
 #if BROSTEIN_PACKAGED
     @NSApplicationDelegateAdaptor(PackagedGame.self) var game
     private let title = "Brostein"
@@ -1956,12 +1969,28 @@ private struct DrivMacApp: App {
                 else { LoginView(account:account) }
             }.frame(minWidth:910,idealWidth:1180,minHeight:590,idealHeight:760)
             .preferredColorScheme(.dark)
+#if BROSTEIN_UPDATES
+            .onAppear { updates.start() }
+            .safeAreaInset(edge: .bottom) {
+                if updates.ready && !updates.riding {
+                    Button(english ? "Restart and update" : "Start på nytt og oppdater") {
+                        updates.check()
+                    }.padding(8)
+                }
+            }
+#endif
 #if BROSTEIN_PACKAGED
             .environmentObject(game)
 #endif
         }.windowResizability(.contentMinSize)
 #if BROSTEIN_PACKAGED
-        .commands { CreditCommands(); RideCommands(game: game) }
+        .commands {
+            CreditCommands()
+            RideCommands(game: game)
+#if BROSTEIN_UPDATES
+            UpdateCommands(updates: updates)
+#endif
+        }
 #endif
 #if BROSTEIN_PACKAGED
         Window("Om Brostein",id:"about") {

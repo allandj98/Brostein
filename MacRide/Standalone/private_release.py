@@ -112,7 +112,7 @@ def verify(app, team):
           "Unexpected Unreal helper permissions.")
 
 
-def distribute(source, out, identity, profile, revision, host, port):
+def distribute(source, out, identity, profile, revision, host, port, *, sparkle=None):
     team = identity[-11:-1]
     validate(source, revision, host, port)
     run("codesign", "--verify", "--deep", "--strict", source)
@@ -120,6 +120,11 @@ def distribute(source, out, identity, profile, revision, host, port):
         stage = Path(folder)
         app = stage / "Brostein.app"
         run("ditto", source, app)
+        if sparkle:
+            import updates
+            signing_key = updates.configure(app, sparkle)
+        elif (app / "Contents/Frameworks/Sparkle.framework").exists():
+            raise ValueError("The updater must be configured before distribution")
         sign(app, identity)
         verify(app, team)
         submission = stage / "submit.zip"
@@ -143,6 +148,11 @@ def distribute(source, out, identity, profile, revision, host, port):
         with archive.open("rb") as handle:
             digest = file_digest(handle, "sha256").hexdigest()
         (delivery / "SHA256SUMS.txt").write_text(f"{digest}  {ZIP}\n", encoding="ascii")
+        if sparkle:
+            info = plistlib.loads((final / "Contents/Info.plist").read_bytes())
+            check(info["SUPublicEDKey"] == signing_key, "Unexpected Sparkle key")
+            signer = [sparkle / "bin/sign_update", "--account", updates.ACCOUNT]
+            updates.feed(archive, info, revision, signer)
         delivery.rename(out / "Delivery")
 
 

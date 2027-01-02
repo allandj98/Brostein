@@ -32,6 +32,7 @@ jobs:
           $null=New-Item -ItemType Directory -Path $work
           ./DRIV-UE-Kilde/Launcher/Build.ps1 -Slot $work
           ./DRIV-UE-Kilde/Launcher/Test-Entry.ps1 -Work $work
+          ./DRIV-UE-Kilde/Update/Test-Update.ps1 -WorkRoot $work
           ./DRIV-UE-Kilde/Service/Build.ps1 -Standalone -RunStandaloneTests -BuildRoot "$work/Build" -Destination "$work/Service"
           ./DRIV-UE-Kilde/Build-Hub.ps1 -GenerateOnly -Work "$work/UE"
           node DRIV-UE-Kilde/Launcher/Tests/friends.test.mjs
@@ -58,6 +59,8 @@ jobs:
           work="$RUNNER_TEMP/brostein"
           mkdir "$work"
           xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/{App,Account,Trainer,SensorSession,Streaming}.swift MacRide/Standalone/{Game,Library,Together,Controls,Strava}.swift -o "$work/Brostein"
+          curl --fail --location --retry 3 https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-2.11.2.tar.xz -o "$work/sparkle.tar.xz"
+          python3 MacRide/Standalone/Tests/check_updates.py "$work/sparkle.tar.xz"
           bash MacRide/Standalone/Tests/Together.sh
           xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Library,Tests/Compact}.swift -o "$work/compact"
           python3 MacRide/Project/make_project.py "$work/seed"
