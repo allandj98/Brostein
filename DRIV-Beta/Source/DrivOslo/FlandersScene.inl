@@ -63,7 +63,8 @@ static void Memorial(Gfx& G,V O,V N,V Y)
 // This avoids clipping through the next street at very tight village turns.
 static bool ClearPlot(const TArray<V>& Path,double S,V O,V N,V Y,double D,double W,double Buffer)
 {
-    if(!Drawing->Pavement.Clear(O.X,O.Y,O.Z,D,W,N.X,N.Y))return false;
+    // France also places houses here, without a Flanders course.
+    if(Drawing && !Drawing->Pavement.Clear(O.X,O.Y,O.Z,D,W,N.X,N.Y))return false;
     const int Count=Path.Num()-1;
     for(int J=-33;J<=33;++J)
     {
