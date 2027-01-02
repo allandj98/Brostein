@@ -369,6 +369,11 @@ final class RideSurface: NSView {
         if pointer.x >= 0 { press("LeftMouseButton") }
     }
 
+    func adjustPower(_ direction:Int) {
+        if let shift { shift(direction) }
+        else { press(direction > 0 ? "Up" : "Down") }
+    }
+
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
         if event.isARepeat && ![123,124,125,126].contains(event.keyCode) { return }
@@ -380,17 +385,27 @@ final class RideSurface: NSView {
             return
         }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
-        if let shift, event.keyCode == 125 || event.keyCode == 126 {
-            shift(event.keyCode == 126 ? 1 : -1)
+        // Resolve navigation before trainer arrows, including compact keyboards.
+        let navigation: [UInt16:String] = [115:"Home",119:"End",116:"PageUp",121:"PageDown"]
+        if let key = navigation[event.keyCode] {
+            press(key)
+            return
+        }
+        if event.keyCode == 125 || event.keyCode == 126 {
+            if shift == nil || !event.isARepeat { adjustPower(event.keyCode == 126 ? 1 : -1) }
             return
         }
         if event.keyCode == 48 && event.modifierFlags.contains(.shift) {
             press("Shift+Tab")
             return
         }
-        let keys: [UInt16:String] = [48:"Tab",49:"SpaceBar",53:"Escape",123:"Left",124:"Right",125:"Down",126:"Up",
+        let keys: [UInt16:String] = [48:"Tab",49:"SpaceBar",53:"Escape",123:"Left",124:"Right",
             36:"Enter",122:"F1",120:"F2",99:"F3",118:"F4",96:"F5",97:"F6",98:"F7",100:"F8",101:"F9",109:"F10",111:"F12"]
         let raw = event.charactersIgnoringModifiers?.uppercased() ?? ""
+        if raw == "," || raw == "." {
+            press(raw == "," ? "Comma" : "Period")
+            return
+        }
         let digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"]
         let key = keys[event.keyCode] ?? (Int(raw).flatMap { digits.indices.contains($0) ? digits[$0] : nil } ?? raw)
         guard keys[event.keyCode] != nil || (raw.utf8.count == 1 && raw.allSatisfy({ $0.isLetter || $0.isNumber })) else { return }
