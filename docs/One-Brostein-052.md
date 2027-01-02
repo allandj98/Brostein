@@ -4,7 +4,7 @@ Bruk samme revisjon til begge klientene. Windows har filversjon 0.5.2.0. Mac har
 
 ## Windows
 
-Følg [Windows-bygg](Windows.md) for Unreal 5.9, Visual Studio og Windows SDK, fra en ren utsjekk med rutedata i Git. Kjør tjenesten med `-Standalone -RunStandaloneTests`. Bruk nye byggemapper. Gjør editor-, verdens- og Hub-steget som beskrevet der. Bytt ut det gamle pakkesteget med følgende. `$work` er arbeidsmappen, `$keys` ligger utenfor kilde- og byggemappene og `$node` er full sti til en signert Node 24 eller 26 for privat romvert.
+Følg [Windows-bygg](Windows.md) for Unreal 5.9, Visual Studio og Windows SDK, fra en ren utsjekk med rutedata i Git. Kjør tjenesten med `-Standalone -RunStandaloneTests`. Bruk nye byggemapper. Gjør editor-, verdens- og Hub-steget som beskrevet der. Bytt ut det gamle pakkesteget med følgende. `$work` er arbeidsmappen, `$keys` ligger utenfor kilde- og byggemappene og `$node` er full sti til en signert Node 26 for privat romvert.
 
 ~~~powershell
 $hub = "$work\Hub\Project\Binaries\Win64\DrivOslo-Win64-Shipping.exe"
