@@ -12,6 +12,7 @@ Bruk denne sjekklisten for klienten som skal deles. Noter resultatene i utgivels
 
 | Klient | Kontroller |
 | --- | --- |
+| Mac | Kjør [kontrollen av signert DMG](Bytte-Mac.md) på den faktiske utgivelsesfilen. Før en egen prøve av installasjon, tur og oppdatering på ren Mac. |
 | Windows | Følg [bygging og pakketest](Windows.md) med ny arbeidsmappe. Installer på ren test-PC. Prøv gjest, to simulerte profiler, manuell watt, pause, lagring og gjenoppretting fra kontrollpunkt. Sjekk at en kopi av en eldre testprofil beholder historikken. Prøv fysisk rulle ved sensorendringer. |
 | Nett | Kjør [Chrome-testen](Utvikling.md#nettlesertest). Prøv den ferdige HTML-filen på samme testadresse som forrige versjon i en egen nettleserprofil. Sjekk gammel dagbok, to faner og nytt lagringsforsøk. |
 | Begge | Bruk kun testdata. Stopp ved datatap, profilblanding eller feil som hindrer turstart. Beskriv øvrige avvik og avklar dem før deling. Skill mellom simulert, fysisk testet og ikke testet. |
