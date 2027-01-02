@@ -5,6 +5,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/PointLightComponent.h"
+#include "DrivAsphalt.h"
 #include "DrivSupporters.inl"
 
 bool FDrivValley::Load(const FString& Filename,const TArray<FVector>& Path)
