@@ -523,11 +523,17 @@ import CoreBluetooth
         observer.browse()
         try wait { !observer.loading }
         precondition(observer.rides?.first?.online == 2 && observer.rides?.first?.names == ["Mac A"])
+        // The guest can receive the first zero-delay frame before the host.
+        // Directory metrics require the host to have crossed the gate as well.
+        var hostReleased = false, guestSawHost = false
         try wait {
             host.engine(point)
             guest.engine("D2|tryvann|9|7|1|88|300|1")
-            guard let frame = guest.nextFrame() else { return false }
-            return frame.hasPrefix("G2|0|2|") && frame.contains("|251|-|2.79|0")
+            if let frame = host.nextFrame(), frame.hasPrefix("G2|0|2|") { hostReleased = true }
+            if let frame = guest.nextFrame(), frame.hasPrefix("G2|0|2|"), frame.contains("|251|-|2.79|0") {
+                guestSawHost = true
+            }
+            return hostReleased && guestSawHost
         }
         observer.browse()
         try wait { !observer.loading }

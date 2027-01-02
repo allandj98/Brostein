@@ -14,7 +14,8 @@ import Foundation
         }
         precondition(defaults.persistentDomain(forName: suite)?.isEmpty != false)
         for (kit, id) in [(RideKit.brostein, 1), (.primapelle, -101), (.aeroRace, -103),
-                          (.evade, -104), (.training, -107), (.mechanism, -108)] {
+                          (.evade, -104), (.training, -107), (.mechanism, -108),
+                          (.unoMobility, -102), (.unoNorway, -105), (.unoDenmark, -106)] {
             var setup = MacRideSetup()
             setup["Jersey"] = 7
             setup["Bike"] = 2
@@ -28,6 +29,6 @@ import Foundation
         }
         defaults.set("unknown", forKey: "rideKit.v1." + a)
         precondition(RideKit.load(a, from: defaults) == .original)
-        print("PASS six outfits, profile isolation, guest, reload and unknown value")
+        print("PASS nine outfits, profile isolation, guest, reload and unknown value")
     }
 }

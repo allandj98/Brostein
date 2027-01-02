@@ -34,6 +34,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Windows performance report with simulated data
         run: python -m unittest discover -s scripts -p test_ride_report.py
+      - name: Kongshavn road geometry and rider lines
+        run: python -m unittest discover -s scripts -p test_kongshavn.py -v
       - name: Simulated trainer
         run: python -m unittest discover -s DRIV-Beta/Bridge -p test_kickr.py
       - name: Check Bluetooth dependency without scanning
