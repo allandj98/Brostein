@@ -12,3 +12,9 @@ Prøven bygger på Atelier-innloggingen i main etter #154 og #159. Den tester f�
 6. Kontroller samspill med fornyelse under lang tur og nettstedssynk før eventuell aktivering i vanlig klient. Gjør deretter en tilbakeføring til ordinært bygg og kontroller at kodeinnlogging og historikk er uendret.
 
 Prøven lagrer bare bruker-ID og fornyelsestoken i en egen nøkkelringpost per testmiljø. Den har ingen automatisk innlogging ved oppstart. Ikke aktiver vanlig passordinnlogging før Lovable har dokumentert e-postbekreftelse, krav til sensitiv handling og tilbakeføring.
+
+## Kandidat for nettstedet
+
+Bygg den separate nettstedsklienten med BROSTEIN_WEBSITE_PASSWORD=1, BROSTEIN_WEBSITE_CLIENT satt til den godkjente offentlige klientfilen og BROSTEIN_FULL_CATALOG=1. Ikke sett BROSTEIN_TEST_ACCOUNT, BROSTEIN_PERSONAL_STRAVA eller BROSTEIN_ACCOUNT_PREVIEW. Bygg uten passordflagget beholder engangskode. Begge bruker samme konto og lokale profil. Nettstedets nøkkelringpost er adskilt fra testmiljøet. Passord opprettes og bekreftes på /konto. Appen ber fortsatt om driv_access og kan ikke aktivere en ny konto.
+
+Kjør AccountPreview.sh for simulert test av alle tre byggemåtene. Nettstedstesten erstatter HTTP ved kompilering og bruker minne i stedet for nøkkelring. Før deling må den signerte appen kontrolleres på en annen Mac med ekte kontotilgang, samtykke til lagring, øktfornyelse og utlogging. Sjekk gjest og en tidligere dagbok uten å sende simulerte turer til nettstedet. Publiser bare ZIP-en som er verifisert etter notarisering.

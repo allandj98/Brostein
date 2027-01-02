@@ -1,6 +1,6 @@
 import Foundation
 
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
 final class MemoryLogin: LoginStore {
     var saved: RememberedLogin?
     var hasLogin: Bool { saved != nil }
@@ -53,20 +53,20 @@ enum LoginFixture {
 
 @main enum CheckLogin {
     @MainActor static func main() async throws {
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
         let store = MemoryLogin()
         let a = RideAccount(store: store)
         let email = LoginFixture.email
         if CommandLine.arguments.contains("--guest") {
-            precondition(!a.preview)
+            precondition(!a.passwordEnabled)
             await a.submit(email: email, code: "", password: " synthetic ", rememberMe: true)
             precondition(!a.isLoggedIn && store.saved == nil)
             a.startGuest()
             precondition(a.isGuest)
-            print("PASS guest build excludes preview")
+            print("PASS guest build excludes password login")
             return
         }
-        precondition(a.preview)
+        precondition(a.passwordEnabled)
         await a.submit(email: email, code: "", password: "wrong")
         precondition(!a.isLoggedIn && !a.problem.isEmpty && store.saved == nil)
         await a.submit(email: email, code: "", password: " synthetic ")
@@ -83,6 +83,22 @@ enum LoginFixture {
         let saved = store.saved!
         let keys = try JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as! [String:Any]
         precondition(Set(keys.keys) == ["owner","refresh"])
+#if BROSTEIN_WEBSITE_PASSWORD
+        precondition(a.siteEnabled && !a.sandboxEnabled)
+        LoginFixture.user = UUID()
+        do {
+            _ = try await a.renewWebsiteSession()
+            preconditionFailure("Unexpected account switch")
+        } catch RideIdentity.Failure.denied {}
+        LoginFixture.user = LoginFixture.alice
+        precondition(store.saved == saved)
+        _ = try await a.renewWebsiteSession()
+        precondition(store.saved?.refresh == "rotated")
+        a.signOut()
+        precondition(store.saved == nil)
+        store.saved = saved
+        print("PASS website account, long ride refresh, Keychain rotation and logout")
+#endif
         let b = RideAccount(store: store)
         precondition(b.hasSavedLogin)
         await b.resumeLogin()

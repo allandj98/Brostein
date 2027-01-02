@@ -113,15 +113,24 @@ final class RideAccount: ObservableObject {
     private var sharingPresence = false
 #endif
 
-#if BROSTEIN_ACCOUNT_PREVIEW
-    // This code is only compiled for isolated testing. A website build must never opt in.
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+    private static var loginClient: RideIdentity.Client? {
+#if BROSTEIN_WEBSITE_PASSWORD && BROSTEIN_ACCOUNT_PREVIEW
+#error("Choose only one account environment")
+#elseif BROSTEIN_WEBSITE_PASSWORD
+        guard let client = RideIdentity.client, client.url == RideIdentity.origin else { return nil }
+        return client
+#else
+        return RideIdentity.beta
+#endif
+    }
     private let store: LoginStore?
-    var preview: Bool { store != nil && RideIdentity.beta != nil }
+    var passwordEnabled: Bool { store != nil && Self.loginClient != nil }
     @Published private(set) var hasSavedLogin = false
     private var remembered = false
 
     init(store: LoginStore? = nil) {
-        let storage = store ?? RideIdentity.beta.map { LoginKeychain(origin: $0.url) }
+        let storage = store ?? Self.loginClient.map { LoginKeychain(origin: $0.url) }
         self.store = storage
         hasSavedLogin = storage?.hasLogin == true
     }
@@ -129,7 +138,7 @@ final class RideAccount: ObservableObject {
     private var english: Bool { UserDefaults.standard.bool(forKey: "brostein.english") }
 
     @MainActor func resumeLogin() async {
-        guard preview, !busy, !isLoggedIn else { return }
+        guard passwordEnabled, !busy, !isLoggedIn else { return }
         do {
             guard let saved = try store?.read(), !saved.refresh.isEmpty else {
                 hasSavedLogin = false
@@ -163,7 +172,7 @@ final class RideAccount: ObservableObject {
         profileID = ""
         sentTo = ""
         problem = ""
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
         if remembered { forgetLogin() }
 #endif
         busy = false
@@ -195,8 +204,8 @@ final class RideAccount: ObservableObject {
     }
 
     @MainActor func submit(email: String, code: String, password: String? = nil, rememberMe: Bool = false) async {
-#if BROSTEIN_ACCOUNT_PREVIEW
-        guard preview || (password == nil && !rememberMe) else { return }
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+        guard passwordEnabled || (password == nil && !rememberMe) else { return }
         guard password == nil || (sentTo.isEmpty && password?.isEmpty == false) else { return }
 #else
         guard password == nil, !rememberMe else { return }
@@ -229,7 +238,7 @@ final class RideAccount: ObservableObject {
             }
             var path = "/auth/v1/verify"
             var fields = ["email": address, "token": digits, "type": "email"]
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
             if let refresh {
                 path = "/auth/v1/token?grant_type=refresh_token"
                 fields = ["refresh_token": refresh]
@@ -245,8 +254,8 @@ final class RideAccount: ObservableObject {
             do {
                 let identity = try await RideIdentity.identity(email: address, token: access, owner: owner)
                 guard generation == attempt else { await RideIdentity.revoke(access); return }
-#if BROSTEIN_ACCOUNT_PREVIEW
-                if preview {
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+                if passwordEnabled {
                     if rememberMe {
                         guard let next = session.refresh_token, !next.isEmpty, let id = UUID(uuidString: identity.0)
                         else { throw RideIdentity.Failure.denied }
@@ -272,7 +281,7 @@ final class RideAccount: ObservableObject {
             }
         } catch {
             guard generation == attempt else { return }
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
             if refresh != nil, let failure = error as? RideIdentity.Failure,
                failure == .invalid || failure == .denied {
                 problem = english ? "Session expired. Sign in again." : "Økten er utløpt. Logg inn på nytt."
@@ -358,7 +367,7 @@ struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
     @State private var code = ""
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
     @State private var usePassword = false
     @State private var password = ""
     @State private var rememberMe = false
@@ -370,15 +379,15 @@ struct LoginView: View {
     private func tr(_ no:String,_ en:String) -> String { english ? en : no }
 
     private var needsPassword: Bool {
-#if BROSTEIN_ACCOUNT_PREVIEW
-        account.preview && sending && usePassword
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+        account.passwordEnabled && sending && usePassword
 #else
         false
 #endif
     }
 
     private var incomplete: Bool {
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
         if needsPassword { return email.isEmpty || password.isEmpty }
 #endif
         return sending ? email.isEmpty : code.isEmpty
@@ -426,8 +435,8 @@ struct LoginView: View {
                         "Guest rides are available. Sign-in is not configured for this build."))
                     .fixedSize(horizontal:false,vertical:true)
             } else {
-#if BROSTEIN_ACCOUNT_PREVIEW
-                if account.preview && sending {
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+                if account.passwordEnabled && sending {
                     Picker(tr("Logg inn med","Sign in with"), selection: $usePassword) {
                         Text(tr("Engangskode","One-time code")).tag(false)
                         Text(tr("Passord","Password")).tag(true)
@@ -444,16 +453,22 @@ struct LoginView: View {
                     Text(tr("Bruk e-postadressen til Brostein-kontoen din.","Use your Brostein account email."))
                         .fixedSize(horizontal:false,vertical:true)
                     input(.email, tr("E-postadresse","Email address"), $email)
-#if BROSTEIN_ACCOUNT_PREVIEW
-                    if needsPassword { input(.password, tr("Passord","Password"), $password) }
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+                    if needsPassword {
+                        input(.password, tr("Passord","Password"), $password)
+#if BROSTEIN_WEBSITE_PASSWORD
+                        Link(tr("Opprett eller endre passord på nett", "Set or change password online"),
+                             destination: URL(string: "https://brostein.lovable.app/konto")!)
+#endif
+                    }
 #endif
                 } else {
                     Text(tr("Engangskode sendt til ","One-time code sent to ") + account.sentTo)
                         .fixedSize(horizontal:false,vertical:true)
                     input(.code, tr("Engangskode","One-time code"), $code)
                 }
-#if BROSTEIN_ACCOUNT_PREVIEW
-                if account.preview {
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
+                if account.passwordEnabled {
                     Toggle(tr("Husk meg på denne Mac-en","Remember me on this Mac"), isOn: $rememberMe)
                         .disabled(account.busy)
                     if sending && account.hasSavedLogin {
@@ -472,7 +487,7 @@ struct LoginView: View {
                 }
                 Button {
                     Task {
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
                         let secret = needsPassword ? password : nil
                         let digits = code
                         password = ""
@@ -517,7 +532,7 @@ struct LoginView: View {
                 Button(english ? "Norsk" : "English") { english.toggle() }.disabled(account.busy)
             }
             Spacer()
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
             ViewThatFits(in: .vertical) {
                 signIn.fixedSize(horizontal: false, vertical: true)
                 ScrollView { signIn.frame(maxWidth: .infinity, alignment: .leading) }
@@ -647,6 +662,30 @@ extension RideAccount {
     var siteEnabled:Bool {
         RideIdentity.client?.url == RideIdentity.origin && token != nil && isLoggedIn && UUID(uuidString:profileID) != nil
     }
+    @MainActor func renewWebsiteSession() async throws -> String {
+        guard siteEnabled, let owner = UUID(uuidString: profileID), let refreshToken else {
+            throw RideIdentity.Failure.unavailable
+        }
+        let attempt = generation
+        let bytes = try await RideIdentity.request("/auth/v1/token?grant_type=refresh_token",
+                                                   body:["refresh_token":refreshToken])
+        let fresh = try JSONDecoder().decode(RideIdentity.Session.self, from: bytes)
+        guard generation == attempt, !fresh.access_token.isEmpty else { throw RideIdentity.Failure.invalid }
+        _ = try await RideIdentity.identity(email: nil, token: fresh.access_token, owner: owner)
+        guard generation == attempt else { throw RideIdentity.Failure.denied }
+#if BROSTEIN_WEBSITE_PASSWORD
+        if remembered {
+            guard let next = fresh.refresh_token, !next.isEmpty,
+                  let store, try store.read() == RememberedLogin(owner: owner, refresh: refreshToken)
+            else { throw RideIdentity.Failure.denied }
+            try store.write(RememberedLogin(owner: owner, refresh: next))
+        }
+#endif
+        token = fresh.access_token
+        remember(fresh)
+        return fresh.access_token
+    }
+
     @MainActor func syncWebsite(includeEarlier:Bool = false) async {
         guard siteEnabled, !syncing, let diary = privateDiary, let access = token else { return }
         let attempt = generation
@@ -662,18 +701,8 @@ extension RideAccount {
         var bearer = access
         var count = 0
         do {
-            // The login can expire during a long ride. Keep refresh credentials in memory only.
-            if Date() >= refreshAt, let refreshToken {
-                let bytes = try await RideIdentity.request("/auth/v1/token?grant_type=refresh_token",
-                                                          body:["refresh_token":refreshToken])
-                let fresh = try JSONDecoder().decode(RideIdentity.Session.self,from:bytes)
-                guard generation == attempt, !fresh.access_token.isEmpty else { return }
-                let identity = try await RideIdentity.request("/auth/v1/user",bearer:fresh.access_token)
-                let user = try JSONDecoder().decode(RideIdentity.User.self,from:identity)
-                guard generation == attempt, user.id.uuidString.lowercased() == profileID else { throw RideIdentity.Failure.denied }
-                bearer = fresh.access_token
-                token = bearer
-                remember(fresh)
+            if Date() >= refreshAt, refreshToken != nil {
+                bearer = try await renewWebsiteSession()
             }
             for ride in pending {
                 guard generation == attempt, !Task.isCancelled else { return }
