@@ -1,6 +1,6 @@
 # Privat innloggingsprøve på Mac (#129)
 
-Utgangspunktet er 7df625d fra #154. Kjør `bash MacRide/Standalone/Tests/AccountPreview.sh` fra roten. Prøven bruker fiktive kontoer, en simulert nøkkelring og en kompilert erstatning for HTTP. Den inngår også i Together.sh. Ingen ekte passord eller tjenesteinnstillinger er nødvendige.
+Prøven bygger på Atelier-innloggingen i main etter #154 og #159. Den tester først vanlig engangskode uten passordstøtte og deretter den separate passordvarianten. Kjør `bash MacRide/Standalone/Tests/AccountPreview.sh` fra roten. Prøven bruker fiktive kontoer, en simulert nøkkelring og en kompilert erstatning for HTTP. Den inngår også i Together.sh. Ingen ekte passord eller tjenesteinnstillinger er nødvendige.
 
 ## Når Lovable har bekreftet et separat testmiljø
 

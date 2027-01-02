@@ -4,7 +4,9 @@ namespace DrivFlanders {
 struct Place { double S,Side; FString Type,Name; };
 struct Span { double A,B; };
 }
+#include "DrivRoadClearance.h"
 struct FFlandersCourse {
+    DrivFlanders::RoadClearance Pavement;
     TArray<DrivFlanders::Place> Features, Marks;
     TArray<DrivFlanders::Span> Setts,Event;
     TArray<uint8> DEM,Land; TArray<float> HalfWidth;

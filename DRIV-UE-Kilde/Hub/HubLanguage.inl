@@ -19,6 +19,18 @@ void ToggleLanguage(){
 static FString LocalisePart(const FString& Source){
     // FString keys are case-insensitive. Distinguish HUD capitals from titles.
     static const TMap<FString,FString> Labels={
+    { TEXT("Trening"), TEXT("Training") },
+    { TEXT("Alle turer"), TEXT("All rides") },
+    { TEXT("Effektkurve"), TEXT("Power curve") },
+    { TEXT("Soner"), TEXT("Zones") },
+    { TEXT("Drag"), TEXT("Efforts") },
+    { TEXT("Sammenlign"), TEXT("Compare") },
+    { TEXT("Tall"), TEXT("Stats") },
+    { TEXT("Påbegynt"), TEXT("Partial") },
+    { TEXT("Ingen tidligere tid å sammenligne med."), TEXT("No previous time to compare.") },
+    { TEXT("Minustid betyr at du syklet raskere."), TEXT("A negative time means you rode faster.") },
+    { TEXT("Tid i wattsoner"), TEXT("Time in power zones") },
+    { TEXT("Pulssoner ved start"), TEXT("Starting heart rate zones") },
     { TEXT("Lav"), TEXT("Low") },
     { TEXT("Automatisk"), TEXT("Automatic") },
     { TEXT("Grafikkprofil"), TEXT("Graphics preset") },
@@ -301,6 +313,7 @@ static FString LocalisePart(const FString& Source){
     { TEXT("Ryttere"), TEXT("Riders") },
     { TEXT("Hjelmer"), TEXT("Helmets") },
     { TEXT("Briller"), TEXT("Glasses") },
+    { TEXT("Sykkeltøy"), TEXT("Outfit") },
     { TEXT("Trøyer"), TEXT("Jerseys") },
     { TEXT("Bukser"), TEXT("Bibs") },
     { TEXT("Hansker"), TEXT("Gloves") },
@@ -742,6 +755,9 @@ static FString LocalisePart(const FString& Source){
     if(!Out.Contains(TEXT(" ")))return Out;
     struct FTranslation {const TCHAR* From; const TCHAR* To;};
     static const FTranslation Parts[]={
+    { TEXT("Drag "), TEXT("Effort ") },
+    { TEXT("Påbegynt"), TEXT("Partial") },
+    { TEXT("Maksfart "), TEXT("Top speed ") },
     { TEXT("NORGE"), TEXT("NORWAY") },
     { TEXT("SPANIA"), TEXT("SPAIN") },
     { TEXT("BELGIA"), TEXT("BELGIUM") },

@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum Brostein-France-049.zip | tee SHA256SUMS.txt
-          gh release create mac-ride-beta-5 --prerelease --target "$GITHUB_SHA" --title "Brostein · Frankrike · Innhold for Mac" --notes "Hentes automatisk av Brostein for Mac ved første tur i Frankrike. Installer startprogrammet på https://driv-allan.lovable.app/ for å sykle." Brostein-France-049.zip SHA256SUMS.txt
+          gh release create mac-ride-beta-5 --prerelease --target "$GITHUB_SHA" --title "Brostein · Frankrike · Innhold for Mac" --notes "Hentes automatisk av Brostein for Mac ved første tur i Frankrike. Installer startprogrammet på https://brostein.lovable.app/ for å sykle." Brostein-France-049.zip SHA256SUMS.txt
           mkdir verify && cd verify
           curl --proto '=https' --proto-redir '=https' --retry 5 --retry-all-errors --max-time 300 -fsSL "https://github.com/$GH_REPO/releases/download/mac-ride-beta-5/Brostein-France-049.zip" -o Brostein-France-049.zip
           sha256sum -c ../SHA256SUMS.txt

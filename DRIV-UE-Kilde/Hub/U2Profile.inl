@@ -118,6 +118,6 @@ void SDrivLobby::PaintU2Profile(FInk& D)const{
     for(int j=0;j<5;j++)D.Button(82+j*257,278,248,48,U2::Views(j),TEXT("u2view:")+I(j),C.View==j?1:2,18);
     D.Label(82,374,TEXT("Egendefinerte felt"),22,Paper,1);
     D.Label(1356,374,TEXT("Velg plassering og deretter målingen du vil se."),17,Muted,0,695,2);
-    for(int j=0;j<6;j++)D.Button(82+j*214,402,205,51,I(j+1)+TEXT("   ")+U2::Caption(j<6?C.Custom[j]:0),TEXT("u2slot:")+I(j),U2Slot==j?1:0,17);
-    for(int j=0;j<20;j++)D.Button(82+(j%5)*257,489+(j/5)*52,248,44,U2::Caption(j),TEXT("u2metric:")+I(j),C.Custom[U2Slot]==j?1:2,17);
+    for(int j=0;j<6;j++)D.Button(82+j*214,402,205,51,I(j+1)+TEXT("   ")+U2::Caption(C.Custom[j],English()),TEXT("u2slot:")+I(j),U2Slot==j?1:0,17);
+    for(int j=0;j<20;j++)D.Button(82+(j%5)*257,489+(j/5)*52,248,44,U2::Caption(j,English()),TEXT("u2metric:")+I(j),C.Custom[U2Slot]==j?1:2,17);
 }

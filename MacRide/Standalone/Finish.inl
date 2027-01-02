@@ -32,8 +32,11 @@ void DrawDock(const ADrivPawn& P,float W,float H,const TBox& Box,const TLabel& L
     const auto Row=D.Layout(P.bPausedRide);
     const float X=D.Left(W,P.bPausedRide),Y=D.Top(H,P.bPausedRide);
     const bool Save=P.bSensorOnly && P.Seconds>=1. && FParse::Param(DrivHub::Args(),TEXT("BrosteinDiary"));
-    const TCHAR* Status=Save ? TEXT("Lagrer på Mac") : !P.bSensorOnly ? TEXT("Test · lagres ikke") :
-        P.Seconds<1. ? TEXT("Ingen tur ennå") : TEXT("Gjest · lagres ikke");
+    const bool English=DrivHub::English();
+    const TCHAR* Status=Save ? (English?TEXT("Saving on Mac"):TEXT("Lagrer på Mac")) :
+        !P.bSensorOnly ? (English?TEXT("Manual test"):TEXT("Manuell test")) :
+        P.Seconds<1. ? (English?TEXT("No ride yet"):TEXT("Ingen tur ennå")) :
+        (English?TEXT("Guest · not saved"):TEXT("Gjest · lagres ikke"));
     Box(X,Y,Row.W,Row.H,DrivMarine::Card,16.f);
     const auto Button=[&](const FDrivDock::FKeyArea& A,EDockAction Action,const TCHAR* Text)
     {
@@ -44,11 +47,11 @@ void DrawDock(const ADrivPawn& P,float W,float H,const TBox& Box,const TLabel& L
     const float Left=D.Asking()?Row.Accept.X+Row.Accept.W:0.f;
     const float Right=D.Asking()?Row.Back.X:Row.Save.X;
     Label(X+Left+4,Y+Row.H*.5f-9,Status,DrivMarine::White,16.f,Right-Left-8,true);
-    const TCHAR* Finish=Save?TEXT("Avslutt og lagre"):TEXT("Avslutt tur");
+    const TCHAR* Finish=Save?(English?TEXT("End and save"):TEXT("Avslutt og lagre")):(English?TEXT("End ride"):TEXT("Avslutt tur"));
     if (D.Asking())
     {
         Button(Row.Accept,EDockAction::Confirm,Finish);
-        Button(Row.Back,EDockAction::Cancel,TEXT("Avbryt"));
+        Button(Row.Back,EDockAction::Cancel,English?TEXT("Cancel"):TEXT("Avbryt"));
     }
     else Button(Row.Save,EDockAction::Finish,Finish);
 }

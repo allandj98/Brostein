@@ -126,17 +126,19 @@ final class RideAccount: ObservableObject {
         hasSavedLogin = storage?.hasLogin == true
     }
 
+    private var english: Bool { UserDefaults.standard.bool(forKey: "brostein.english") }
+
     @MainActor func resumeLogin() async {
         guard preview, !busy, !isLoggedIn else { return }
         do {
             guard let saved = try store?.read(), !saved.refresh.isEmpty else {
                 hasSavedLogin = false
-                problem = "Ingen lagret økt. Logg inn på nytt."
+                problem = english ? "No saved session. Sign in again." : "Ingen lagret økt. Logg inn på nytt."
                 return
             }
             await login(email: "", code: "", rememberMe: true, owner: saved.owner, refresh: saved.refresh)
         } catch {
-            problem = "Kunne ikke åpne nøkkelringen. Logg inn på nytt."
+            problem = english ? "Unable to open Keychain. Sign in again." : "Kunne ikke åpne nøkkelringen. Logg inn på nytt."
         }
     }
 
@@ -147,7 +149,7 @@ final class RideAccount: ObservableObject {
             hasSavedLogin = false
             problem = ""
         } catch {
-            problem = "Kunne ikke fjerne økten fra nøkkelringen. Prøv igjen."
+            problem = english ? "Unable to remove the session from Keychain. Try again." : "Kunne ikke fjerne økten fra nøkkelringen. Prøv igjen."
         }
     }
 #endif
@@ -204,15 +206,16 @@ final class RideAccount: ObservableObject {
 
     @MainActor private func login(email: String, code: String, password: String? = nil,
                                   rememberMe: Bool = false, owner: UUID? = nil, refresh: String? = nil) async {
+        let english = UserDefaults.standard.bool(forKey:"brostein.english")
         guard !busy, !isLoggedIn else { return }
         let usesCode = password == nil && refresh == nil
         let sending = sentTo.isEmpty && usesCode
         let address = sentTo.isEmpty ? email.trimmingCharacters(in: .whitespacesAndNewlines) : sentTo
         let digits = code.filter { !$0.isWhitespace }
         guard refresh != nil || (address.count <= 254 && address.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil)
-        else { problem = "Skriv inn en gyldig e-postadresse."; return }
+        else { problem = (english ? "Enter a valid email address." : "Skriv inn en gyldig e-postadresse."); return }
         guard sending || !usesCode || digits.range(of: #"^[0-9]{6,10}$"#, options: .regularExpression) != nil
-        else { problem = "Koden må bestå av 6 til 10 sifre."; return }
+        else { problem = (english ? "The code must contain 6 to 10 digits." : "Koden må bestå av 6 til 10 sifre."); return }
 
         let attempt = generation
         busy = true
@@ -272,33 +275,82 @@ final class RideAccount: ObservableObject {
 #if BROSTEIN_ACCOUNT_PREVIEW
             if refresh != nil, let failure = error as? RideIdentity.Failure,
                failure == .invalid || failure == .denied {
-                problem = "Økten er utløpt. Logg inn på nytt."
+                problem = english ? "Session expired. Sign in again." : "Økten er utløpt. Logg inn på nytt."
                 do {
                     try store?.write(nil)
                     hasSavedLogin = false
                 } catch {
-                    problem = "Kunne ikke fjerne økten fra nøkkelringen."
+                    problem = english ? "Unable to remove the session from Keychain." : "Kunne ikke fjerne økten fra nøkkelringen."
                 }
                 return
             }
             if error is LoginKeychain.Failure {
-                problem = "Nøkkelringen er utilgjengelig. Lås den opp og prøv igjen."
+                problem = english ? "Keychain is unavailable. Unlock it and try again." : "Nøkkelringen er utilgjengelig. Lås den opp og prøv igjen."
                 return
             }
             if password != nil, let failure = error as? RideIdentity.Failure,
                failure == .invalid || failure == .denied {
-                problem = "Kunne ikke logge inn. Sjekk e-post og passord eller bruk engangskode."
+                problem = english ? "Check your email and password or use a one-time code." : "Kunne ikke logge inn. Sjekk e-post og passord eller bruk engangskode."
                 return
             }
 #endif
             switch error {
-            case RideIdentity.Failure.limited: problem = "For mange forsøk. Vent litt og prøv igjen."
-            case RideIdentity.Failure.denied: problem = "Kontoen har ikke tilgang til Brostein."
+            case RideIdentity.Failure.limited: problem = (english ? "Too many attempts. Wait and try again." : "For mange forsøk. Vent litt og prøv igjen.")
+            case RideIdentity.Failure.denied: problem = (english ? "This account does not have access to Brostein." : "Kontoen har ikke tilgang til Brostein.")
             case RideIdentity.Failure.invalid:
-                problem = sending ? "Kunne ikke sende kode. Sjekk kontoen på nettsiden." : "Koden er feil eller utløpt. Be om en ny kode."
-            default: problem = "Fikk ikke kontakt med Brostein. Sjekk nettet og prøv igjen."
+                problem = sending ? (english ? "Unable to send code. Check your account on the website." : "Kunne ikke sende kode. Sjekk kontoen på nettsiden.") : (english ? "The code is invalid or has expired. Request another code." : "Koden er feil eller utløpt. Be om en ny kode.")
+            default: problem = (english ? "Unable to reach Brostein. Check your connection and try again." : "Fikk ikke kontakt med Brostein. Sjekk nettet og prøv igjen.")
             }
         }
+    }
+}
+
+// The same sRGB palette as the Windows Slate lobby in DrivHub.cpp.
+enum RideStyle {
+    static let ink = Color(white:23/255)
+    static let card = Color(white:32/255)
+    static let paper = Color(red:240/255,green:239/255,blue:236/255)
+    static let mint = Color(red:188/255,green:245/255,blue:119/255)
+}
+
+struct RideBackground:View {
+    var body:some View {
+        GeometryReader { proxy in
+            ZStack {
+                RideStyle.ink
+                if let url = Bundle.main.url(forResource:"Welcome",withExtension:"jpg"),
+                   let image = NSImage(contentsOf:url) {
+                    Image(nsImage:image).resizable().scaledToFill()
+                        .frame(width:proxy.size.width,height:proxy.size.height).clipped()
+                }
+                LinearGradient(colors:[RideStyle.ink,RideStyle.ink.opacity(0.88),RideStyle.ink.opacity(0.05)],
+                               startPoint:.leading,endPoint:.trailing)
+                LinearGradient(colors:[.black.opacity(0.45),.clear,.black.opacity(0.45)],
+                               startPoint:.top,endPoint:.bottom)
+            }
+        }.ignoresSafeArea()
+    }
+}
+
+// Atelier du Brostein / ADB Colors. Keep these roles local to login.
+private enum LoginPalette {
+    static let surface = Color(.sRGB, white: 16 / 255, opacity: 1) // #101010
+    static let primary = Color(.sRGB, red: 238 / 255, green: 237 / 255, blue: 231 / 255)
+    static let secondary = Color(.sRGB, red: 179 / 255, green: 178 / 255, blue: 170 / 255)
+    static let raised = Color(.sRGB, red: 27 / 255, green: 27 / 255, blue: 24 / 255)
+    static let control = Color(.sRGB, red: 119 / 255, green: 120 / 255, blue: 109 / 255)
+    static let border = Color(.sRGB, red: 69 / 255, green: 69 / 255, blue: 63 / 255)
+}
+
+private struct LoginButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.vertical, 8)
+            .foregroundStyle(enabled ? LoginPalette.surface : LoginPalette.secondary)
+            .background(enabled ? LoginPalette.primary : LoginPalette.border, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -306,93 +358,179 @@ struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
     @State private var code = ""
+#if BROSTEIN_ACCOUNT_PREVIEW
     @State private var usePassword = false
     @State private var password = ""
     @State private var rememberMe = false
-    private var sending: Bool { account.sentTo.isEmpty }
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(red: 0.03, green: 0.08, blue: 0.13),
-                                    Color(red: 0.05, green: 0.16, blue: 0.21)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 17) {
-                Text(Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "DRIV").font(.system(size: 44, weight: .black, design: .rounded).italic()).tracking(4)
-                    .foregroundColor(.cyan)
-#if BROSTEIN_PACKAGED
-                if RideIdentity.beta != nil { Text("Privat testkonto").font(.caption).foregroundStyle(.orange) }
 #endif
-                if RideIdentity.client == nil {
-                    Text("Denne utgaven er klargjort for gjesteturer. Innlogging er ikke konfigurert.").foregroundStyle(.orange)
+    @AppStorage("brostein.english") private var english = false
+    private enum Field { case email, code, password }
+    @FocusState private var focused: Field?
+    private var sending: Bool { account.sentTo.isEmpty }
+    private func tr(_ no:String,_ en:String) -> String { english ? en : no }
+
+    private var needsPassword: Bool {
+#if BROSTEIN_ACCOUNT_PREVIEW
+        account.preview && sending && usePassword
+#else
+        false
+#endif
+    }
+
+    private var incomplete: Bool {
+#if BROSTEIN_ACCOUNT_PREVIEW
+        if needsPassword { return email.isEmpty || password.isEmpty }
+#endif
+        return sending ? email.isEmpty : code.isEmpty
+    }
+
+    private func input(_ field: Field, _ title: String, _ value: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).fontWeight(.semibold).accessibilityHidden(true)
+            Group {
+                if field == .email {
+                    TextField(title, text: value, prompt: Text(""))
+                } else {
+                    SecureField(title, text: value, prompt: Text(""))
                 }
-                Text(sending ? "Logg inn" : "Sjekk e-posten din").font(.title.bold())
+            }
+            .accessibilityLabel(title)
+            .focused($focused, equals: field)
+            .textFieldStyle(.plain)
+            .font(.system(size: 15))
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(LoginPalette.raised, in: RoundedRectangle(cornerRadius: 4))
+            .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(focused != field ? LoginPalette.control : LoginPalette.primary,
+                                  lineWidth: focused != field ? 1 : 2)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { focused = field }
+            .disabled(account.busy)
+        }
+    }
+
+    private var signIn: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text(tr("VELKOMMEN TIL BROSTEIN","WELCOME TO BROSTEIN"))
+                .font(.caption.bold()).tracking(1.3).foregroundStyle(RideStyle.mint)
+            Text(tr("KLAR FOR TUR?","READY TO RIDE?")).font(.system(size:39,weight:.heavy)).italic()
+#if BROSTEIN_PACKAGED
+            if RideIdentity.beta != nil { Text(tr("Privat testkonto","Private test account")).font(.caption).foregroundStyle(.orange) }
+#endif
+            if RideIdentity.client == nil {
+                Text(tr("Gjesteturer er tilgjengelige. Innlogging er ikke konfigurert i denne pakken.",
+                        "Guest rides are available. Sign-in is not configured for this build."))
+                    .fixedSize(horizontal:false,vertical:true)
+            } else {
 #if BROSTEIN_ACCOUNT_PREVIEW
                 if account.preview && sending {
-                    Picker("Logg inn med", selection: $usePassword) {
-                        Text("Engangskode").tag(false)
-                        Text("Passord").tag(true)
+                    Picker(tr("Logg inn med","Sign in with"), selection: $usePassword) {
+                        Text(tr("Engangskode","One-time code")).tag(false)
+                        Text(tr("Passord","Password")).tag(true)
                     }.pickerStyle(.segmented).disabled(account.busy)
-                        .onChange(of: usePassword) { _, _ in
+                        .onChange(of: usePassword) { _, selected in
                             password = ""
                             code = ""
                             account.problem = ""
+                            focused = selected && !email.isEmpty ? .password : .email
                         }
                 }
 #endif
-                Text(usePassword ? "Bruk passordet til Brostein-kontoen din." : sending ? "Bruk e-postadressen til Brostein-kontoen din. Vi sender deg en engangskode."
-                             : "Skriv inn koden vi sendte til \(account.sentTo).")
-                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                Group {
-                    if sending {
-                        TextField("E-postadresse", text: $email)
-                        if usePassword {
-                            SecureField("Passord", text: $password)
-                        }
-                    } else {
-                        SecureField("Engangskode", text: $code)
-                    }
-                }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(account.busy)
+                if sending {
+                    Text(tr("Bruk e-postadressen til Brostein-kontoen din.","Use your Brostein account email."))
+                        .fixedSize(horizontal:false,vertical:true)
+                    input(.email, tr("E-postadresse","Email address"), $email)
+#if BROSTEIN_ACCOUNT_PREVIEW
+                    if needsPassword { input(.password, tr("Passord","Password"), $password) }
+#endif
+                } else {
+                    Text(tr("Engangskode sendt til ","One-time code sent to ") + account.sentTo)
+                        .fixedSize(horizontal:false,vertical:true)
+                    input(.code, tr("Engangskode","One-time code"), $code)
+                }
 #if BROSTEIN_ACCOUNT_PREVIEW
                 if account.preview {
-                    Toggle("Husk meg på denne Mac-en", isOn: $rememberMe).disabled(account.busy)
+                    Toggle(tr("Husk meg på denne Mac-en","Remember me on this Mac"), isOn: $rememberMe)
+                        .disabled(account.busy)
                     if sending && account.hasSavedLogin {
                         HStack {
-                            Button("Fortsett med lagret økt") { Task { await account.resumeLogin() } }
-                            Button("Glem økt") { account.forgetLogin() }
+                            Button(tr("Fortsett med lagret økt","Resume saved session")) {
+                                password = ""
+                                Task { await account.resumeLogin() }
+                            }
+                            Button(tr("Glem økt","Forget session")) { account.forgetLogin() }
                         }.buttonStyle(.link).disabled(account.busy)
                     }
                 }
 #endif
                 if !account.problem.isEmpty {
-                    Text(account.problem).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                    Text(account.problem).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
                 }
                 Button {
                     Task {
-                        let secret = usePassword ? password : nil
+#if BROSTEIN_ACCOUNT_PREVIEW
+                        let secret = needsPassword ? password : nil
                         let digits = code
                         password = ""
                         code = ""
                         await account.submit(email: email, code: digits, password: secret, rememberMe: rememberMe)
+#else
+                        await account.submit(email:email,code:code)
+                        code = ""
+#endif
                     }
                 } label: {
-                    Text(account.busy ? "Venter …" : sending && !usePassword ? "Send engangskode" : "Logg inn")
+                    Text(account.busy ? tr("Venter …","Waiting …") : sending && !needsPassword ? tr("Send engangskode","Send code") : tr("Logg inn","Sign in"))
                         .fontWeight(.semibold).frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).tint(.cyan).controlSize(.large)
-                    .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || (sending ? email.isEmpty || (usePassword && password.isEmpty) : code.isEmpty))
+                }.buttonStyle(LoginButtonStyle())
+                    .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || incomplete)
                 if !sending {
-                    Button("Endre e-post eller be om ny kode") {
+                    Button(tr("Endre e-post eller be om ny kode","Change email or request a new code")) {
                         code = ""
                         account.sentTo = ""
                         account.problem = ""
                     }.buttonStyle(.link).disabled(account.busy)
                 }
-                Divider()
-                Button("Fortsett som gjest") { account.startGuest() }
-                    .buttonStyle(.bordered).controlSize(.large).disabled(account.busy)
-                Text("Treningsdagboken lagres lokalt på denne Mac-en. Gjesteturer lagres ikke. Innlogging krever nett.")
-                    .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.padding(32).frame(maxWidth: 460)
-        }.environment(\.colorScheme, .dark)
+            }
+            Button { account.startGuest() } label: {
+                Text(tr("Fortsett som gjest","Continue as guest")).fontWeight(.semibold)
+                    .frame(maxWidth:.infinity,minHeight:42)
+                    .foregroundStyle(RideIdentity.client == nil ? RideStyle.ink : RideStyle.paper)
+                    .background(RideIdentity.client == nil ? RideStyle.paper : .white.opacity(0.14),in:Capsule())
+            }.buttonStyle(.plain).disabled(account.busy)
+            Text(tr("Gjesteturer lagres ikke. Logg inn på nett for å lagre rulleøkter lokalt på denne Mac-en.",
+                    "Guest rides are temporary. Sign in online to save trainer rides on this Mac."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }.frame(maxWidth:400,alignment:.leading)
+    }
+
+    var body: some View {
+        VStack(alignment:.leading) {
+            HStack(spacing:8) {
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:36,height:36).accessibilityHidden(true)
+                Text("Brostein").font(.title.bold())
+                Spacer()
+                Button(english ? "Norsk" : "English") { english.toggle() }.disabled(account.busy)
+            }
+            Spacer()
+#if BROSTEIN_ACCOUNT_PREVIEW
+            ViewThatFits(in: .vertical) {
+                signIn.fixedSize(horizontal: false, vertical: true)
+                ScrollView { signIn.frame(maxWidth: .infinity, alignment: .leading) }
+            }
+#else
+            signIn
+#endif
+            Spacer()
+        }
+        .onChange(of: sending) { _, isEmail in focused = isEmail ? .email : .code }
+        .padding(.horizontal,48).padding(.vertical,28)
+            .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+            .foregroundStyle(LoginPalette.primary).background(RideBackground()).environment(\.colorScheme,.dark)
     }
 }
 
@@ -454,7 +592,7 @@ struct IssuePreview {
         self.trainer = ["kickr","core","core2","ftms","read","manual"].contains(trainer) ? trainer : "unknown"
     }
     var request:[String:String] {
-        ["p_version":"0.5.1.0","p_platform":"macos","p_route":route,"p_trainer":trainer]
+        ["p_version":"0.5.2.0","p_platform":"macos","p_route":route,"p_trainer":trainer]
     }
 }
 

@@ -10,7 +10,7 @@ export POWERSHELL_TELEMETRY_OPTOUT=1 POWERSHELL_UPDATECHECK=Off PYTHONDONTWRITEB
 missing=0
 need() { echo "Mangler  $*"; missing=1; }
 ok() { echo "OK       $*"; }
-echo "Brostein 0.5.1 på denne Mac-en"
+echo "Brostein 0.5.2 på denne Mac-en"
 if [[ "$(uname -m)" == arm64 ]]; then
     ok "Apple Silicon"
 elif [[ "$(sysctl -in hw.optional.arm64)" == 1 ]]; then
@@ -74,7 +74,7 @@ if [[ -f "$here/Tests/Verify051.sh" && -f "$here/../../Branding/icons.py" ]] &&
         need "Installer DMG-verktøyene som beskrevet i MacRide/Standalone/README.md."
     fi
 else
-    need "Kjør fra en full Git-utsjekk av Brostein 0.5.1 med Branding og rutefilene."
+    need "Kjør fra en full Git-utsjekk av Brostein 0.5.2 med Branding og rutefilene."
 fi
 echo "Ledig på hjemmedisken: $(df -h "$HOME" | tail -1 | awk '{print $4}')"
 echo "Overføring til andre Mac-er (valgfritt)"

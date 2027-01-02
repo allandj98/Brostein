@@ -131,11 +131,11 @@ if(AtFork){
 }
 if(!Simple && Book.Enabled){
     const float CY=Book.Map?CardY+245.f:CardY;
-    const FString Wind=FString::Printf(TEXT("%s%.1f m/s"),Bike->Atmos.Headwind>0.?TEXT("Motvind "):TEXT("Medvind "),FMath::Abs(Bike->Atmos.Headwind));
+    const FString Wind=FString::Printf(TEXT("%s%.1f m/s"),Bike->Atmos.Headwind>0.?(English?TEXT("Headwind "):TEXT("Motvind ")):(English?TEXT("Tailwind "):TEXT("Medvind ")),FMath::Abs(Bike->Atmos.Headwind));
     Box(CardX,CY,304,93,Ink,14);
-    Label(CardX+13,CY+11,Bike->bEnebakk?TEXT("ENEBAKK RUNDT"):TEXT("FORHOLD"),Azure,15,276,false,true);
+    Label(CardX+13,CY+11,Bike->bEnebakk?TEXT("ENEBAKK RUNDT"):(English?TEXT("CONDITIONS"):TEXT("FORHOLD")),Azure,15,276,false,true);
     Label(CardX+13,CY+35,Wind,Ice,14,278);
-    Label(CardX+13,CY+59,!Book.Split.IsEmpty()?Book.Split:Bike->GroupRide.Active()?TEXT("K   Rekorder"):TEXT("K   Rekorder     Y   Film"),Ash,13,278);
+    Label(CardX+13,CY+59,!Book.Split.IsEmpty()?Book.Split:Bike->GroupRide.Active()?(English?TEXT("K   Records"):TEXT("K   Rekorder")):(English?TEXT("K   Records     Y   Replay"):TEXT("K   Rekorder     Y   Film")),Ash,13,278);
     if(Bike->Seconds<Book.Until && !Book.Message.IsEmpty() && !AtFork && !ShowingResult){
         Box(W*.5f-234,146,468,44,Ink,16);
         Label(W*.5f-224,158,Book.Message,Gold,16,448,true,true);

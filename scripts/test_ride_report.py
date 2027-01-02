@@ -1,11 +1,12 @@
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from ride_report import MIB, ROUTES, metrics, report
+from ride_report import MIB, ROUTES, compare, metrics, report
 
 
 class ReportTests(unittest.TestCase):
@@ -27,6 +28,8 @@ class ReportTests(unittest.TestCase):
                     folder = root / f'{scenario}-{run}'
                     folder.mkdir()
                     meta = dict(scenario=scenario, run=run, process=7, build='test',
+                                executableSha256='a'*64, graphics='1080p', manualWatts=251,
+                                cpu=['cpu'], gpu=['gpu'], ramGiB=16, windows='test', presentMon='v1',
                                 device='TEST-RIDER-123', notes='FREE-TEXT-MARKER',
                                 future={'token': 'TEST-CREDENTIAL-456'},
                                 loadSeconds=None if scenario == 'menu' else run)
@@ -43,6 +46,25 @@ class ReportTests(unittest.TestCase):
             for marker in ('TEST-RIDER-123', 'FREE-TEXT-MARKER', 'TEST-CREDENTIAL-456'):
                 self.assertIn(marker, output)
                 self.assertNotIn(marker, share)
+            with tempfile.TemporaryDirectory() as second:
+                after = Path(second) / 'after'
+                shutil.copytree(root, after)
+                for path in after.glob('*/run.json'):
+                    change = json.loads(path.read_text(encoding='utf-8-sig'))
+                    change.update(build='new', executableSha256='b'*64)
+                    if change['scenario'] != 'menu':
+                        change['loadSeconds'] = 1 if change['run'] != 3 else 20
+                    path.write_text(json.dumps(change))
+                delta = compare(root, after)
+                self.assertIn('| tryvann | ' + '+0.00 | '*6 + '-1.00 |', delta)
+                self.assertIn('| menu | ' + '+0.00 | '*6 + '- |', delta)
+                self.assertNotIn('TEST-RIDER-123', delta)
+                for path in after.glob('*/run.json'):
+                    change = json.loads(path.read_text())
+                    change['graphics'] = 'other resolution'
+                    path.write_text(json.dumps(change))
+                with self.assertRaisesRegex(ValueError, 'between series'):
+                    compare(root, after)
             meta['build'] = 'other'
             (folder / 'run.json').write_text(json.dumps(meta))
             with self.assertRaisesRegex(ValueError, 'Configuration'):

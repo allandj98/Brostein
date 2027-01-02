@@ -8,16 +8,21 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 python3 -m unittest discover -s MacRide/Standalone/Tests
 mkdir "$work/tmp"
+xcrun clang++ -std=c++20 -Wall -Wextra -Werror -O2 MacRide/Standalone/Tests/RideAudio.cpp -o "$work/ride-audio"
+"$work/ride-audio"
 export TMPDIR="$work/tmp"
 bash -n MacRide/Standalone/CheckMac.command
 bash MacRide/Standalone/Tests/AccountPreview.sh
 xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library -typecheck \
     Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Game,Library,Smoke}.swift
+xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
+    Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Game,Library,Tests/Kit}.swift -o "$work/kit"
+"$work/kit"
 xcrun clang++ -std=c++20 -Wall -Wextra -Werror MacRide/Bridge/check.cpp -o "$work/bridge"
 "$work/bridge"
 xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
     Mac/Live.swift MacRide/{Account,Trainer,SensorSession,Streaming}.swift \
-    MacRide/Standalone/{Library,Together,Controls,Strava,Tests/TestTogether}.swift -o "$work/check"
+    MacRide/Standalone/{Game,Library,Together,Controls,Strava,Tests/TestTogether}.swift -o "$work/check"
 node --input-type=module - "$work/check" "$work" <<'NODE'
 import {spawn} from 'node:child_process';
 import {openTogether} from './Online/rooms5a/together.mjs';

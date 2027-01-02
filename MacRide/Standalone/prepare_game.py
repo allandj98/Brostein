@@ -24,7 +24,8 @@ if "GlobalDefaultGameMode=/Script/DrivOslo.DrivGameMode" not in (dest/"Config/De
 for path in (dest / "Source/DrivOslo").rglob("*"):
     if path.suffix in {".cpp", ".h", ".inl"}:
         text = path.read_text()
-        if "FPaths::ProjectContentDir()" in text:
+        # The music belongs to the signed helper, not the mutable route cache.
+        if path.name != "HubAudio.inl" and "FPaths::ProjectContentDir()" in text:
             path.write_text(text.replace("FPaths::ProjectContentDir()",
                 'FPlatformMisc::GetEnvironmentVariable(TEXT("BROSTEIN_CONTENT"))'))
 
@@ -45,11 +46,47 @@ bridge.write_text(text.replace(old_root, 'const char* Root = std::getenv("BROSTE
 # so its PumpShutdown cannot process an exit queued by either world.
 hub = bridge.parent / "DrivHub.cpp"
 source = hub.read_text()
+# Swift replaces the Windows lobby, including its process-wide audio ticker.
+audio = '#include "HubAudio.inl"'
+if source.count(audio) != 1:
+    raise ValueError("Missing shared audio implementation")
+source = source.replace('#include "DrivHub.h"', '#include "DrivHub.h"\n#include "RideAudio.h"', 1)
+source = source.replace(audio, audio + """
+bool MacTrackPlaying(){
+    return MusicOn && !MasterOff && IsValid(TrackVoice.Get()) && TrackVoice->IsPlaying();
+}
+void MacRideAudio(){
+    static bool Started=false;
+    if(!Started){
+        Started=true;
+        // Swift owns the foreground window. The offscreen UE process would
+        // otherwise mute its mixer when AppKit activates the ride window.
+        FApp::SetUnfocusedVolumeMultiplier(1.f);
+        FApp::SetVolumeMultiplier(1.f);
+        AudioInit();
+        FCoreDelegates::OnEnginePreExit.AddStatic(&AudioEnd);
+    }
+    AudioPump();
+}
+""")
+hub.write_text(source)
 if "PumpShutdown" in source:
     queued = "if(PendingShutdown==0)PendingShutdown=1;"
     if source.count(queued) != 1:
         raise ValueError("Unexpected Mac helper shutdown path")
     hub.write_text(source.replace(queued, "FPlatformMisc::RequestExit(false);"))
+
+# The signed Swift front end owns language selection. Retain the old file
+# fallback for direct launches and older seeds without the language include.
+language = bridge.parent / "HubLanguage.inl"
+if language.is_file():
+    source = language.read_text()
+    preference = "static bool Active=Read(LanguagePath())"
+    if source.count(preference) != 1:
+        raise ValueError("Review language preference in the Mac helper")
+    language.write_text(source.replace(preference, """
+    static bool Active=FParse::Param(DrivHub::Args(),TEXT("BrosteinEnglish")) ? true :
+        FParse::Param(DrivHub::Args(),TEXT("BrosteinNorwegian")) ? false : Read(LanguagePath())"""))
 
 # Both packaged worlds use Swift's diary, without a Windows service session.
 here = Path(__file__).resolve().parent
@@ -78,6 +115,14 @@ for prefix in ("", "Kong"):
             Session.File=FString(UTF8_TO_TCHAR(Root)) / TEXT("ride");
     }""")
     mode.write_text(code)
+    sound = folder / (prefix + "DrivSound.cpp")
+    mixer = sound.read_text()
+    volumes = "for(int32 J=0;J<9;++J)C.Bus[J]=FU3Mix::Unit(Settings.Volume[J]);"
+    if mixer.count(volumes) != 1:
+        raise ValueError(f"Review Mac ride audio levels in {sound.name}")
+    mixer = mixer.replace(volumes, volumes + "\n    RideAudio::Balance(C.Bus,DrivHub::MacTrackPlaying());")
+    sound.write_text(mixer.replace('#include "U3Mix.h"', '#include "U3Mix.h"\n#include "RideAudio.h"', 1))
+
     ride = folder / (prefix + "DrivRide.cpp")
     original = ride.read_text()
     gate = "Escape && Action!=EDock::Cancel && Session.IsOpen()"
@@ -87,7 +132,7 @@ for prefix in ("", "Kong"):
 
 # Render to the existing Swift window. Ordinary test launches without the
 # private surface continue to use native Unreal input and rendering.
-for name in ("BrosteinView.cpp", "BrosteinView.h"):
+for name in ("BrosteinView.cpp", "BrosteinView.h", "RideAudio.h"):
     shutil.copyfile(here / name, bridge.parent / name)
 rules = bridge.parent / "DrivOslo.Build.cs"
 rules.write_text(rules.read_text().replace('"ApplicationCore"', '"ApplicationCore","RHI","RenderCore"'))
@@ -100,7 +145,13 @@ for prefix in ("", "Kong"):
             source = source.replace('#pragma once', '#pragma once\n#include "BrosteinView.h"')
             source = source.replace("if (Button==EButton::Display)", "if (Button==EButton::Display && !BrosteinView::Fullscreen())")
         if part == "Ride.cpp":
-            source = source.replace("Super::Tick(DeltaTime);", "Super::Tick(DeltaTime);\n    BrosteinView::Tick();")
+            source = source.replace("Super::Tick(DeltaTime);", "Super::Tick(DeltaTime);\n    BrosteinView::Tick(Seconds,Distance,Work,Climbing);")
+            # Swift sends the chord in a single frame. The offscreen helper
+            # never receives the physical Shift key through its controller.
+            zoom = 'TestKey==TEXT("Shift+Tab")'
+            if source.count(zoom) != 1:
+                raise ValueError("Review overview map shortcut")
+            source = source.replace(zoom, '(' + zoom + ' || BrosteinView::Pressed(PC,FKey(FName(TEXT("Shift+Tab")))))')
         if part == "PausePanel.inl":
             source = source.replace("Bike->Session.bAssisted ? Bike->Distance : Bike->Session.MetresEarned", "Bike->Distance")
             source = source.replace("Avslutt og lagre turen.", "Avslutt turen.")

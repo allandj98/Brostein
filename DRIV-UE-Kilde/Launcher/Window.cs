@@ -171,10 +171,25 @@ sealed partial class Window:Form {
         list.Add(new PointF(x+w,y+h));list.Add(new PointF(x,y+h));
         using(var b=new SolidBrush(Color.FromArgb(60,paper)))g.FillPolygon(b,list.ToArray());
     }
+    static readonly Dictionary<string,int[]> plans=ReferenceTimes();
+    static Dictionary<string,int[]> ReferenceTimes(){
+        using(var source=typeof(Window).Assembly.GetManifestResourceStream("Brostein.plan.json")){
+            if(source==null)return new Dictionary<string,int[]>();
+            using(var reader=new StreamReader(source))
+                return Store.Json().Deserialize<Dictionary<string,int[]>>(reader.ReadToEnd());
+        }
+    }
+    string Estimate(CourseCard r){
+        int[] plan;
+        if(plans.TryGetValue(r.id,out plan) && Math.Round(r.km*1000)==plan[0]){
+            if(plan[1]<60)return plan[1]+" s";
+            int minutes=(plan[1]+59)/60;
+            return minutes<60?minutes+" min":minutes/60+L(" t "," h ")+minutes%60+" min";
+        }
+        return "~ "+Math.Max(1,Math.Round(r.km*2+r.ascent*.041))+" min";
+    }
     void Metrics(CourseCard r,int x,int y,int w){
-        // 220 W, 90 kg rider. Calpe/clockride.py integrates the road-bike physics with corner braking.
-        double minutes=r.id=="calpecosta"?64:r.id=="calpevall"?119:r.id=="calperates"?183:r.km*2+r.ascent*.041;
-        string[] vals={r.km.ToString("0.##")+" km",r.ascent+" m","~ "+(minutes<1?"30 sek":Math.Round(minutes)+" min")};
+        string[] vals={r.km.ToString("0.##")+" km",r.ascent+" m",Estimate(r)};
         string[] labels={L("DISTANSE","DISTANCE"),L("STIGNING","ASCENT"),L("ANSLÅTT TID","EST. TIME")};
         for(int i=0;i<3;i++){
             TextAt(labels[i],x+i*w/3,y,w/3,18,11,fog,true);
@@ -182,8 +197,11 @@ sealed partial class Window:Form {
         }
     }
     string Status(CourseCard c){
-        if(s.Available(s.Installed(c.id),c.id))return s.prefs.pinned.Contains(c.id)?L("Lagret offline","Saved offline"):L("Klar på PC","On this PC");
-        return s.Included(c)?L("Inkludert","Included"):L("Hentes ved start","On demand");
+        if(s.Available(s.Installed(c.id),c.id)){
+            if(s.prefs.pinned.Contains(c.id))return L("Lagret offline","Saved offline");
+            return s.Included(c)?L("Inkludert","Included"):L("Klar på PC","On this PC");
+        }
+        return L("Hentes ved start","On demand");
     }
     void TogglePause(){
         s.paused=!s.paused;
@@ -191,39 +209,51 @@ sealed partial class Window:Form {
     }
     void Details(CourseCard r){
         Photo(r,626,92,462,175,2);
+        Shade(new Rectangle(626,197,462,70),Color.Transparent,Color.FromArgb(200,ink),90);
+        Profile(r,641,216,432,44);
         TextAt(r.title,626,272,462,42,24,paper,true);
         Map(r,626,317,203,123);Metrics(r,839,321,255);
-        TextAt(L("Oppdatert  ","Updated  ")+r.updated,839,388,247,23,14,fog);
+        TextAt("220 W  ·  90 kg  ·  "+r.updated,839,388,247,23,14,fog);
         TextAt(r.region+"  ·  "+SizeOf(r),839,413,247,23,14,paper,true);
         bool pin=s.prefs.pinned.Contains(id);
-        Button(pin?L("Fjern lokal nedlasting","Remove download"):L("Last ned for offline bruk","Save for offline use"),626,454,291,42,()=>Offline(pin),2);
-        Button(L("Reparer","Repair"),924,454,164,42,()=>Run(()=>s.Prepare(id,false,pin,true),L("Rutefiler kontrollert","Route files verified")));
-        if(pin)Button((s.prefs.auto.Contains(id)?"✓  ":"")+L("Hold oppdatert automatisk","Keep up to date"),626,502,291,40,()=>{
+        Button(pin?L("Opphev offlinevalg","Unpin route"):L("Lagre offline","Save offline"),626,454,189,42,()=>Offline(pin),2);
+        Button(L("Reparer","Repair"),822,454,pin?107:266,42,()=>Run(()=>s.Prepare(id,false,pin,true),L("Rutefiler kontrollert","Route files verified")));
+        if(pin)Button((s.prefs.auto.Contains(id)?"✓  ":"")+L("Autooppdater","Auto-update"),936,454,152,42,()=>{
             if(!s.prefs.auto.Remove(id))s.prefs.auto.Add(id);s.Save();Invalidate();},s.prefs.auto.Contains(id)?2:0,14);
-        Button(L("Hent ","Get ")+r.region, pin?924:626,502,pin?164:291,40,()=>DownloadRegion(r.region),0,14);
+        Button(L("Lagre området","Save area"),626,502,189,40,()=>SaveGroup(false),0,14);
+        Button(L("Lagre hele ","Save all of ")+Country(r.country),822,502,266,40,()=>SaveGroup(true),0,14);
         bool automatic=s.DefaultStream(id);
         Button(automatic?L("Strøm nå   ▸","Stream now   ▸"):L("Velg rute   ▸","Select route   ▸"),626,561,r.step>0?216:462,63,()=>Play(automatic),1,19);
         if(r.step>0)Button(automatic?L("Hele ruten","Entire route"):L("Strøm underveis","Stream as you ride"),851,561,237,63,()=>Play(!automatic),2,17);
     }
     void Offline(bool remove){
-        if(remove){
-            long size=s.Remove(id,false);
-            if(MessageBox.Show(this,L("Fjern "+R.title+" fra PC-en? Du frigjør "+MB(size)+". Økter og delte filer beholdes.","Remove "+R.title+" from this PC? Frees "+MB(size)+". Rides and shared files are kept."),L("Fjern nedlasting","Remove download"),MessageBoxButtons.YesNo)==DialogResult.Yes){
-                msg=MB(s.Remove(id,true))+L(" frigjort"," freed");Invalidate();
-            }
-        }else Run(()=>s.Prepare(id,false,true,true),L("Ruten er lagret for offline bruk","Route saved offline"));
+        if(!remove){
+            Run(()=>s.SaveOffline(new[]{R}),L("Ruten er lagret for offline bruk","Route saved offline"));
+            return;
+        }
+        string prompt=L("Opphev offlinevalget for ","Unpin ")+R.title+"?\n"+
+            L("Kun ekstrakopier kan fjernes. Grunnpakken, delte filer og turene dine beholdes.",
+              "Only verified duplicates can be removed. The base game, shared files and your rides are kept.");
+        if(MessageBox.Show(this,prompt,L("Opphev offlinevalg","Unpin route"),MessageBoxButtons.YesNo)==DialogResult.Yes)
+            Run(()=>s.notice=MB(s.Remove(id,true))+L(" frigjort"," freed"),"");
     }
-    void DownloadRegion(string name){
-        var region=s.current.routes.Where(x=>x.region==name&&x.country==R.country).ToList();
-        long size=region.SelectMany(x=>s.current.Parts(x)).GroupBy(p=>p.sha256).Select(g=>g.First()).Where(p=>!s.Has(p,false)).Sum(p=>p.size);
-        if(MessageBox.Show(this,L("Hent "+region.Count+" ruter i "+name+" ("+MB(size)+") for offline bruk?","Save "+region.Count+" routes in "+name+" ("+MB(size)+") for offline use?"),L("Lagre område","Save area"),MessageBoxButtons.YesNo)==DialogResult.Yes)
-            Run(()=>{foreach(var r in region)s.Prepare(r.id,false,true,true);},L("Området er lagret på PC-en","Area saved locally"));
+    void SaveGroup(bool wholeCountry){
+        var chosen=R;
+        var cards=s.current.routes.Where(x=>x.country==chosen.country && (wholeCountry || x.region==chosen.region)).ToArray();
+        var parts=s.UniqueParts(cards);
+        var name=wholeCountry?Country(chosen.country):chosen.region;
+        int count=cards.Sum(c=>1+(c.variants??new string[0]).Length);
+        string prompt=L("Lagre ","Save ")+name+L(" offline?"," offline?")+"\n\n"+
+            count+L(" rutevalg"," route options")+"  ·  "+MB(parts.Sum(p=>p.size))+"\n"+
+            L("Ekstra plass på PC-en  ","Additional space needed  ")+MB(parts.Where(p=>!s.Has(p,false)).Sum(p=>p.size));
+        if(MessageBox.Show(this,prompt,L("Lagre offline","Save offline"),MessageBoxButtons.YesNo)==DialogResult.Yes)
+            Run(()=>s.SaveOffline(cards),name+L(" er lagret offline"," saved offline"));
     }
     void News(){
         TextAt(L("Nytt i Brostein","What’s new")+"   /   "+ReleaseVersion,32,90,900,58,32,paper,true);
         string[] rows={
-            L("Siste oppdatering","Latest update"), Environment.GetEnvironmentVariable("BROSTEIN_RELEASE_NOTES")??L("Velg Ruter for å lagre et område eller reparere en rute.","Choose Routes to save an area or repair a route."),
-            L("Fellestur","Group rides"),L("Velg Ruter og Opprett fellestur. Del koden med en venn. Krever en aktiv romtjeneste.","Open Routes, create a group ride and share the code. Requires an active room service."),
+            L("Siste oppdatering","Latest update"), Environment.GetEnvironmentVariable("BROSTEIN_RELEASE_NOTES")??L("Lagre hele land i Ruter. Filer i grunnpakken bruker ingen ekstra plass.","Save entire countries in Routes. Bundled files use no extra space."),
+            L("Fellestur","Group rides"),L("Velg Gå online for å se hvem som sykler på den private serveren.","Choose Go online to see who is riding on the private server."),
             L("Kart og lys","Map and lights"),L("Tab viser kartet. Shift + Tab endrer målestokk. L slår lykten av og på.","Tab shows the map. Shift + Tab changes scale. L toggles the headlight."),
             L("Ruter","Routes"),L("Lagre favorittrutene lokalt. Du kan styre lagringsplassen i Innstillinger.","Save routes for offline use. Manage storage in Settings."),
             L("Trening","Training"),L("Velg ERG eller naturlig motstand og juster bakkefølelsen før du starter.","Choose ERG or natural resistance and adjust climbing feel before the ride.")};
@@ -246,7 +276,7 @@ sealed partial class Window:Form {
         Button(L("Ruter","Routes"),299,15,95,45,()=>Page(1),page==1?2:3);
         Button(L("Nytt","News"),398,15,87,45,()=>Page(2),page==2?2:3);
         Button(L("Innstillinger","Settings"),497,15,136,45,Settings,3);
-        if(page==1 && File.Exists(GroupHelper))Button(L("Opprett fellestur","Create group ride"),656,15,242,45,GroupRide,2,16);
+        if(page==1 && File.Exists(GroupHelper))Button(L("Gå online","Go online"),656,15,242,45,GroupRide,2,16);
         else TextAt(sync,647,19,255,39,13,positive,false,2);
         Button((profile==""?L("Konto","Account"):(profile=="Gjest"?L("Gjest","Guest"):profile)+L("  /  Konto","  /  Account"))+"  ›",918,15,170,45,()=>{DrivCloud.Open(this);Run(DrivCloud.Sync,"");},0);
         Rect(32,73,1056,1,line);
@@ -279,6 +309,8 @@ sealed partial class Window:Form {
             case "Rutekatalog kontrollert":return "Route library verified";
             case "Oppdatert":return "Up to date";
             case "Ny versjon installert":return "Updated";
+            case "Gjenopprettet forrige versjon":return "Previous version restored";
+            case "Spillfiler reparert":return "Game files repaired";
             case "Frakoblet · bruker lokal versjon":return "Offline · using installed version";
             default:return text;
         }
@@ -291,18 +323,26 @@ sealed partial class Window:Form {
             var server=new TextBox{BackColor=surface,ForeColor=paper,Text=s.prefs.server,Bounds=new Rectangle(23,124,575,32)};
             var limit=new NumericUpDown{BackColor=surface,ForeColor=paper,Minimum=64,Maximum=500000,Value=s.prefs.limit,Bounds=new Rectangle(23,201,167,34)};
             f.Controls.AddRange(new Control[]{path,server,limit});
+            f.Controls.Add(new Label{Text=L("Rutebuffer  ","Route cache  ")+MB(s.CacheBytes()),AutoSize=true,Location=new Point(210,204),ForeColor=fog});
             Action<string,int,int,int,Action> add=(label,x,y,w,cb)=>{
                 var b=new Button{Text=label,BackColor=label==L("Lagre","Save")?paper:surface,ForeColor=label==L("Lagre","Save")?ink:paper,FlatStyle=FlatStyle.Flat,Bounds=new Rectangle(x,y,w,41)};b.FlatAppearance.BorderColor=line;b.Click+=(a,e)=>cb();f.Controls.Add(b);
             };
             add(L("Velg …","Select …"),500,40,98,()=>{using(var d=new FolderBrowserDialog{SelectedPath=path.Text})if(d.ShowDialog()==DialogResult.OK)path.Text=d.SelectedPath;});
-            add(L("Administrer nedlastinger","Manage downloads"),23,245,266,()=>{f.Close();Page(1);});
+            add(L("Lagrede ruter","Saved routes"),23,245,266,()=>{f.Close();Page(1);});
             add(L("Konto og synkronisering","Account and sync"),302,245,296,()=>{f.Close();Account();});
-            header(L("Spillfiler   ·   utføres ved neste oppstart","Game files   ·   changes apply on restart"),300);
+            header(L("Reparasjon og versjonsbytte gjelder fra neste oppstart","Repair and version changes take effect on restart"),300);
             foreach(var op in new[]{"repair","rollback"}){
                 add(op=="repair"?L("Reparer spillet","Repair game"):L("Forrige versjon","Previous version"),op=="repair"?23:230,330,195,()=>{
                     File.WriteAllText(Path.Combine(s.slot,@"..\"+op+".request"),"");msg=L("Start Brostein på nytt","Restart Brostein");f.Close();
                 });
             }
+            add(L("Fjern ekstrakopier","Clear duplicate files"),432,330,166,()=>{
+                if(MessageBox.Show(f,L("Fjern verifiserte ekstrakopier? Lagrede ruter og siste tur beholdes.",
+                    "Remove verified duplicates? Saved routes and the last route are kept."),
+                    "Brostein",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                f.Close();
+                Run(()=>s.notice=MB(s.Evict(s.prefs.last,true))+L(" frigjort"," freed"),"");
+            });
             add(L("Lagre","Save"),400,402,198,()=>{
                 if(server.Text.Trim()!=""&&!Store.SafeUrl(server.Text.Trim())){MessageBox.Show(L("Velg HTTPS eller lokal testserver.","Choose HTTPS or a local test server."));return;}
                 string old=s.Cache;

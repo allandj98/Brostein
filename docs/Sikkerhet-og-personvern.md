@@ -21,7 +21,7 @@ Prioritet bygger på mulig konsekvens og hvor ofte situasjonen kan oppstå. Sann
 | 2 · P1 · [#40](https://github.com/allandj98/DRIV/issues/40) | Byggeskriptet rapporterer usignert installasjonsfil. Dette gjelder hver pakke fra dette steget. Eventuell senere signering er ukjent. | Avklar utgiver og verifiser signaturen på endelig nedlasting sammen med [#38](https://github.com/allandj98/DRIV/issues/38). |
 | 3 · P2 · [#41](https://github.com/allandj98/DRIV/issues/41) | Dagboken kan inneholde puls, vekt og fritekst. Delte Windows-brukere kan gi flere personer tilgang til samme lokale data. | Vurder dataminimering, oppbevaring, tilgang og gjenoppretting før valg av kryptering. |
 | 4 · P2 · [#42](https://github.com/allandj98/DRIV/issues/42) | Nettprofilen blir liggende mellom besøk i samme nettleser. Grensen på 50 turer gir ingen tidsfrist. | Avklar sletting per profil og test med flere faner. |
-| 5 · P2 · [#43](https://github.com/allandj98/DRIV/issues/43) | Normal avslutning rydder midlertidige øktfiler. Om data blir igjen etter krasj er uavklart. | Test avbrudd i isolert miljø. Beskytt kontrollpunktene som trengs for å redde turer. |
+| 5 · P2 · [#43](https://github.com/allandj98/DRIV/issues/43) | Normal avslutning rydder midlertidige øktfiler. Etter tvungen stopp kan gjestedata og menytilstand bli liggende. | Se avbruddstesten nedenfor og kontroller den pakkede menyen i #33. |
 | 6 · P2 · [#44](https://github.com/allandj98/DRIV/issues/44) | Ved FIT-eksport lagres en separat kopi. På en delt PC kan den bli liggende etter gjestens utlogging. | Forklar dette ved eksport og kontroller oppførselen på Windows. |
 | 7 · P2 · [#45](https://github.com/allandj98/DRIV/issues/45) | Opplysningene i repoet er spredt. Vi vet ikke hva nettstedet forteller spilleren. | Sammenhold eksisterende informasjon med faktisk drift og avklar ansvar før publisering. |
 | 8 · P3 · [#46](https://github.com/allandj98/DRIV/issues/46) | GitHub Actions bruker versjonstagger som kan endre innhold mellom kjøringer. | Vurder låsing til verifiserte commit-ID-er og test oppdateringsrutinen. |
@@ -66,6 +66,13 @@ Fellesturer er deaktivert i Windows 0.2.3. Følgende gjelder [den separate serve
 ## Grunnlag og begrensninger
 
 Kildegjennomgangen er supplert med lokale tester på Node 26 og simulert sensorbro på Python 3.11 og 3.14. [Windows-testen](../DRIV-UE-Kilde/Service/Test-Standalone.ps1) dekker blant annet profilskille, utlogging, gjesteopprydding og FIT med simulerte data. Testen bruker en egen eksportmappe.
+
+**Windows ved avbrudd (#43)**
+
+- Ved normal avslutning skal gjestemappen forsvinne. Testen kontrollerer også at begge FIT-eksportene er uendret (#44).
+- Mens gjesten er aktiv skal en annen prosess få delingsfeil på profillåsen. Tjenesten må ha denne låsen før den kan rydde gjestemapper.
+- Ved tvungen stopp av testtjenesten overlever den merkede gjestemappen med et syntetisk kontrollpunkt. Den fjernes ved neste vellykkede opprydding under lås. Umerkede mapper, lagret profil og profilens eget kontrollpunkt skal være uendret. Gjenoppretting testes separat.
+- En midlertidig menykopi kan også bli liggende etter avbrudd. Testverktøyet fjerner selv kopien ved omstart. Dette dokumenterer ingen automatisk utløpsfrist i spillet. Kontroller meny og tjeneste hver for seg i pakket Windows-klient under #33.
 
 Produksjon, eksternt nettsted, faktiske tilgangsregler hos kontoleverandøren, sikkerhetskopier og distribuert installasjonsfil er ikke undersøkt. Pakket spill og fysisk rulle gjenstår i [#33](https://github.com/allandj98/DRIV/issues/33). Rapporten er en teknisk vurdering og gir ingen juridisk konklusjon.
 

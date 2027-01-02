@@ -136,6 +136,8 @@ function Test-DrivLocalProfile {
     Assert-DrivQA ($state.login -and !$state.guest -and $state.remember -and $state.name -eq 'TestRider' -and $state.kg -eq '90.0' -and !$state.diary.Count) 'Incorrect initial local profile.'
     Complete-DrivRide
     $ride=$state.statsId
+    Send-DrivAction equip 'set:1'
+    Send-DrivAction equip 'set:0'
     Stop-DrivTest
     foreach($file in Get-ChildItem -LiteralPath $ipc -File -Recurse -Force){
         $bytes=[IO.File]::ReadAllBytes($file.FullName)
@@ -157,6 +159,9 @@ function Test-DrivLocalProfile {
     Send-DrivAction logout
     Assert-LoggedOut
     Send-DrivLocalLogin $password 0
+    Assert-DrivQA ($state.appearance -match ' -KitJersey=1 -KitBibs=1\b' -and
+        ($state.equipment | Where-Object id -eq 'set:0').active -and
+        !($state.equipment | Where-Object id -eq 'set:1').active) 'Outfit lost after local re-login.'
     Assert-DrivQA ($state.login -and !$state.remember -and $state.diary.Count -eq 1) 'Local re-login failed.'
     Send-DrivAction stats $ride
     Assert-DrivQA ($state.note -eq 'Isolated test note') 'Local ride detail missing.'
@@ -203,7 +208,20 @@ try{
     Send-DrivAction guest
     Assert-NewProfile
     $norway=@($state.routes | Where-Object region -eq 'Norge')
-    Assert-DrivQA ($norway.Count -eq 17 -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
+    $expectedTotal=26
+    $expectedNorway=17
+    if($ReleasePackage -and (Test-Path -LiteralPath "$ReleasePackage\catalog.json")){
+        # Full U4 test uses a disposable copy with the signed route assets mounted.
+        # The service also lists the non-playable Oslo preview.
+        $catalog=Get-Content -LiteralPath "$ReleasePackage\catalog.json" -Encoding UTF8 -Raw | ConvertFrom-Json
+        $ids=@(foreach($card in $catalog.routes){$card.id;foreach($variant in $card.variants){$variant}})
+        $selected=@($state.routes | Where-Object {!$_.comingSoon} | ForEach-Object id)
+        Assert-DrivQA ($catalog.routes.Count -eq 50 -and $ids.Count -eq 67 -and
+            @($ids|Sort-Object -Unique).Count -eq 67 -and !(Compare-Object $ids $selected -CaseSensitive)) 'Wrong playable route IDs.'
+        $expectedNorway=31
+        $expectedTotal=68
+    }
+    Assert-DrivQA ($norway.Count -eq $expectedNorway -and $norway[9].comingSoon -and $norway[9].id -eq 'oslo-free' -and ($norway[2..4].id -join ',') -eq 'sorkedalen,maridalen,ring3') 'Unexpected Norway route list.'
     Assert-DrivQA ($norway[5].id -eq 'oslo-3-kings' -and $norway[5].length -eq 36074 -and $norway[5].ascent -eq 940 -and
         $norway[6].id -eq 'oslo-spesial' -and $norway[6].length -eq 56096 -and $norway[6].ascent -eq 1407) 'Wrong Oslo profiles.'
     $belgium=@('rvvblue','rvvyellow','rvvred')
@@ -300,8 +318,8 @@ try{
     Assert-DrivQA (!$state.riding -and !$state.diary.Count) 'Kopparen preview added a guest ride.'
     Write-Host 'PASS Kopparen profile, installation and preview handoff.'
     if($ReleasePackage){
-        Assert-DrivQA (!($state.routes | Where-Object {!$_.installed})) 'Missing installed route.'
-        Write-Host "Testing $($state.routes.Count) installed profiles from $exe"
+        Assert-DrivQA (!($state.routes | Where-Object {!$_.installed -and !$_.comingSoon})) 'Missing installed route.'
+        Write-Host "Testing $(@($state.routes | Where-Object {!$_.comingSoon}).Count) playable profiles from $exe"
     }
     Assert-DrivQA ($state.guest -and $state.name -eq 'Gjest' -and !$state.remember) 'Bad guest state.'
     Send-DrivAction kg 81
@@ -318,7 +336,7 @@ try{
     Test-AssistedRide maridalen
     Test-AssistedRide ring3
     Test-AssistedRide kongsveien
-    Assert-DrivQA ($state.routes.Count -eq 26) 'Fictional world in active catalogue.'
+    Assert-DrivQA ($state.routes.Count -eq $expectedTotal) 'Fictional world in active catalogue.'
     Send-DrivAction preview s10 -Rejected
     Send-DrivAction preview solerna-11 -Rejected
     Test-AssistedRide oslo-3-kings
@@ -352,7 +370,16 @@ try{
     Assert-DrivQA ($secondFit -ne $firstFit -and (Split-Path -Parent $secondFit) -eq $ipc) 'Repeated export reused the original path.'
     $secondFitHash=(Get-FileHash -LiteralPath $secondFit -Algorithm SHA256).Hash
     Assert-DrivQA (!(Get-ChildItem -LiteralPath $ipc -Filter '.driv-*.tmp' -File -Force)) 'Guest export left a temporary FIT file.'
+    Send-DrivAction equip 'set:0'
+    Assert-DrivQA ($state.appearance -match ' -KitJersey=1 -KitBibs=1\b') 'Brostein pair missing.'
+    foreach($id in 2,5,6){
+        Send-DrivAction equip "set:$id"
+        $render=-100-$id
+        Assert-DrivQA ($state.appearance -match " -KitJersey=$render -KitBibs=$render\b" -and
+            ($state.equipment | Where-Object id -eq "set:$id").active) 'Uno-X set missing.'
+    }
     Send-DrivAction equip 'set:3'
+    Assert-DrivQA ($state.appearance -match ' -KitJersey=-103 -KitBibs=-103\b') 'Collection pair missing.'
     Send-DrivAction equip '1:11'
     Assert-DrivBaseBike 2
     $firstGuest=[IO.File]::ReadAllText("$ipc\last-session.txt",$utf)
@@ -486,6 +513,19 @@ try{
     $untagged=Join-Path "$data\Guests" ([guid]::NewGuid().ToString('N'))
     $null=New-Item -ItemType Directory -Path $untagged
     Write-DrivText "$untagged\keep.txt" 'fixture'
+    # Probe the same exclusive lease required before scanning guest folders.
+    # Only a Windows sharing violation counts, never a missing or unreadable file.
+    $leasePath=Join-Path $data 'driv-session.lock'
+    $leaseBlocked=$false
+    try{
+        $probe=[IO.File]::Open($leasePath,'Open','ReadWrite','None')
+        $probe.Dispose()
+    }catch{
+        $cause=$_.Exception.GetBaseException()
+        if($cause -isnot [IO.IOException] -or ($cause.HResult -band 65535) -ne 32){throw}
+        $leaseBlocked=$true
+    }
+    Assert-DrivQA ($leaseBlocked -and !$proc.HasExited) 'Active guest did not hold the exclusive profile lock.'
     $proc.Kill()
     Assert-DrivQA ($proc.WaitForExit(6000)) 'Interrupted mock did not exit.'
     Assert-DrivQA ([IO.File]::Exists("$guestPath\interrupted.checkpoint")) 'Guest fixture did not survive interruption.'

@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { cli, courses, MAX_RIDERS, MAX_VISIBLE, receive, REJOIN_MS, send, STALE_MS,
   validCode, validName, validPoint, validRoute, validCountry, validRatio } from './protocol.mjs';
 
-const FRESH_POSITION_MS = 600;
+export const FRESH_POSITION_MS = 600;
 
 export class Room {
   #members = new Map();

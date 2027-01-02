@@ -58,3 +58,15 @@ Se også [målingene på Apple Silicon](Ytelse-Mac.md) for Beta 3 og pakket spil
 Kjør `python scripts/ride_report.py "$($series.Output)" --share` i PowerShell for en tabell med faste rutenavn og beregnede tall. Kontrollen av konfigurasjonen er den samme. Dette valget utelater alle metadata, også nye felt, lokale stier, maskinnavn, prosess-ID, merknader og skjermkortbeskrivelser. Ved feil undersøker du originalen lokalt. Kjør uten flagget bare når du trenger den lokale konfigurasjonen.
 
 Bruk en separat mappe under testbrukeren med tilgang bare for testeren. Behold råfiler og konsollutskrift lokalt mens du validerer målingen. Fjern testkopiene etter gjennomgangen. Hold dem adskilt fra ordinære spillfiler, eksporterte turer og kontrollpunkter. Del bare gjennomgåtte måltall. Legg til nødvendige tekniske opplysninger som skjermstørrelse og versjon manuelt. Filteret behandler ikke logger fra sensorer, Unreal eller Windows-tjenesten. Ikke legg ved slike logger, brukerdata, innloggingsinformasjon eller uredigerte skjermbilder i en supportsak.
+
+## Sammenlign to bygg
+
+Behold to komplette serier på samme maskin. Bruk første mappe som referanse og den andre som ny måling.
+
+```powershell
+python scripts/ride_report.py --baseline "$env:TEMP\DRIV-serie-01" "$env:TEMP\DRIV-serie-02"
+```
+
+Tabellen viser ny verdi minus gammel verdi. Positiv FPS betyr flere bilder per sekund. Positiv bildetid, lastetid eller minnetopp betyr økning i den aktuelle enheten. Beregningen bruker medianen av tre prøver for hver kort serie og én prøve for langturen. Se også enkeltmålingene for å vurdere spredningen. En hel Kongsveien-prøve isolerer ikke skolesvingen i #59.
+
+Byggnavn og filhash kan variere mellom seriene. Endret maskin, driver, grafikkvalg, måleverktøy eller andre konfigurasjonsfelt stopper sammenligningen. Resultatet inneholder bare faste ledetekster og måltall. Oppgi versjonene separat.

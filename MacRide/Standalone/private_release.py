@@ -17,7 +17,7 @@ from rooms_catalog import catalog
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 HELPER = Path("Contents/Helpers/DrivOslo.app")
-ZIP = "Brostein-0.5.1-Mac-arm64.zip"
+ZIP = "Brostein-0.5.2.0-Mac-arm64.zip"
 MACH = {bytes.fromhex(n) for n in ("feedface", "cefaedfe", "feedfacf", "cffaedfe",
                                    "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
 
@@ -49,8 +49,8 @@ def endpoint(env):
 def validate(app, revision, host, port):
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     for key, expected in {"CFBundleIdentifier": "no.driv.mac.brostein.pilot",
-                          "CFBundleExecutable": "Brostein", "CFBundleShortVersionString": "0.5.1",
-                          "CFBundleVersion": "501", "LSMinimumSystemVersion": "14.0"}.items():
+                          "CFBundleExecutable": "Brostein", "CFBundleShortVersionString": "0.5.2",
+                          "CFBundleVersion": "502.0", "LSMinimumSystemVersion": "14.0"}.items():
         check(info.get(key) == expected, "Unexpected app " + key)
     for file in (Path("Contents/MacOS/Brostein"), HELPER / "Contents/MacOS/DrivOslo"):
         check((app / file).is_file(), "Missing executable " + str(file))

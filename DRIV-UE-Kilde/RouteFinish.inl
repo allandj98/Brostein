@@ -2,6 +2,10 @@
     template <typename PawnT> inline auto OnCollDeRates(const PawnT& Rider,int) -> decltype(Rider.OnRates()) {return Rider.OnRates();}
     template <typename PawnT> inline bool OnCollDeRates(const PawnT&,long) {return false;}
 
+    // The second world has no Tryvann segment. Keep its pawn interface optional.
+    template <typename PawnT> inline auto OnTryvannClimb(const PawnT& Rider,int) -> decltype(Rider.IsTryvann()) {return Rider.IsTryvann();}
+    template <typename PawnT> inline bool OnTryvannClimb(const PawnT&,long) {return false;}
+
     // Shared by both packaged worlds. The finish display never changes the
     // simulation. Snapshot results at the line, even if the road continues.
     inline void Draw(const DrivMarine::FPainter& P,const ADrivPawn& Ride,float W,float Top,double CaptureTime=-1.)
@@ -71,7 +75,10 @@
             P.Rect(X+25+I*6,Y+20+J*6,6,6,Accent,0);
         FString Title;
         const bool RatesFinish=Badge.Climb && OnCollDeRates(Ride,0);
-        if(RatesFinish)
+        const bool TryvannFinish=Badge.Climb && OnTryvannClimb(Ride,0);
+        if(TryvannFinish)
+            Title=FString(English?TEXT("TRYVANN   /   EFFORT "):TEXT("TRYVANN   /   DRAG "))+FString::FromInt(Badge.Number);
+        else if(RatesFinish)
             Title=TEXT("COLL DE RATES");
         else if(Badge.Climb)
             Title=FString(English?TEXT("GÅSBU   /   EFFORT "):TEXT("GÅSBU   /   DRAG "))+FString::FromInt(Badge.Number);
@@ -104,7 +111,7 @@
                     (English?TEXT(" ahead of Ghost"):TEXT(" foran Ghost")):(English?TEXT(" behind Ghost"):TEXT(" bak Ghost")));
             if(Badge.Gap<-.05)Tone=Fade(DrivMarine::Pulse,Alpha);
         }
-        else if(RatesFinish)Notice=English?TEXT("K   Leaderboard"):TEXT("K   Resultatliste");
+        else if(RatesFinish || TryvannFinish)Notice=English?TEXT("K   Leaderboard"):TEXT("K   Resultatliste");
         else if(Badge.Climb)Notice=English?TEXT("E   Choose another climb"):TEXT("E   Ta ett drag til");
         else if(Ride.bPausedRide)Notice=English?TEXT("Save or review the ride below"):TEXT("Se resultatene og lagre økta under");
         else Notice=English?TEXT("Keep riding or pause to save"):TEXT("Sykle videre eller ta pause for å lagre");

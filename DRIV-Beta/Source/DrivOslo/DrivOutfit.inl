@@ -216,7 +216,8 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
                     const double Panel=Bibs==1?.85:Bibs==3?.52+.3*Rise:
                         Bibs==4?.81-.33*Rise:Bibs==7?.64:.5+.35*Square(Rise);
                     C[I]=SidePanel>Panel || Row>=Hem-1?Shorts.Dark:Shorts.Main;
-                    if((Bibs==1 && SidePanel>.93 && Row==Hem-2) ||
+                    if(((Bibs==2 || Bibs==5 || Bibs==6) && Row==Hem-1) ||
+                       (Bibs==1 && SidePanel>.93 && Row==Hem-2) ||
                        (Bibs==3 && SidePanel>.63 && Row==Hem-1) ||
                        (Bibs==4 && SidePanel>.92 && Row>=Hem-4 && Row<Hem-2) ||
                        (Bibs==7 && SidePanel>.75 && Row==Hem) ||
@@ -247,6 +248,7 @@ inline void FDrivOutfit::Bind(const FDrivMotion& Clip,TArray<FVector>* P,TArray<
                     const int32 Edge=Jersey==1?14:Jersey==3?12:Jersey==7?11:13;
                     C[I]=Row>=Edge?Shirt.Dark:Shirt.Main;
                     if(Jersey!=1 && Row==Edge-1) C[I]=Shirt.Trim;
+                    if(Jersey==2 || Jersey==5 || Jersey==6) C[I]=Row==13?Shirt.Trim:Shirt.Main;
                     if(Jersey==4 && Row<5) C[I]=Mix(Shirt.Main,Shirt.Dark,.6);
                 }
                 else

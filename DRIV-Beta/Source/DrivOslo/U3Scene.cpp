@@ -35,8 +35,8 @@ static double LocalHour(const FDateTime& Now){
     return std::fmod(Now.GetTimeOfDay().GetTotalHours()+(Summer?2.:1.),24.);
 }
 
-static void SunPosition(const FDateTime& Now,const ADrivPawn* Ride,double& Height,double& Azimuth){
-    double Latitude=59.92,Longitude=10.73;
+static void Location(const ADrivPawn* Ride,double& Latitude,double& Longitude){
+    Latitude=59.92;Longitude=10.73;
     if(Ride){
         if(Ride->InNetwork() && Ride->Network->French){
             const FString& RegionFR=Ride->Network->Map;
@@ -46,6 +46,8 @@ static void SunPosition(const FDateTime& Now,const ADrivPawn* Ride,double& Heigh
             else if(RegionFR==TEXT("ventoux48")){Latitude=44.16;Longitude=5.28;}
             else {Latitude=45.16;Longitude=6.26;}
         }
+        else if(Ride->InNetwork() && Ride->Network->Id.StartsWith(TEXT("geir-"))){Latitude=62.10;Longitude=7.21;}
+        else if(Ride->InNetwork() && Ride->Network->Id.StartsWith(TEXT("troll-"))){Latitude=62.46;Longitude=7.67;}
         else if(Ride->InCalpe()){Latitude=38.66;Longitude=.02;}
         else if(Ride->InSpain()){Latitude=36.77;Longitude=-3.96;}
         else if(Ride->InFlanders()){Latitude=50.81;Longitude=3.66;}
@@ -53,6 +55,8 @@ static void SunPosition(const FDateTime& Now,const ADrivPawn* Ride,double& Heigh
         else if(Ride->bHamar){Latitude=60.84;Longitude=11.11;}
         else if(Ride->bLyse){Latitude=59.03;Longitude=6.72;}
     }
+}
+static void SunPosition(const FDateTime& Now,double Latitude,double Longitude,double& Height,double& Azimuth){
     const double H=Now.GetTimeOfDay().GetTotalHours();
     const double Gamma=UE_TWO_PI*(Now.GetDayOfYear()-1.+(H-12.)/24.)/(FDateTime::IsLeapYear(Now.GetYear())?366.:365.);
     const double A=FMath::Cos(Gamma),B=FMath::Sin(Gamma);
@@ -72,7 +76,7 @@ static void SunPosition(const FDateTime& Now,const ADrivPawn* Ride,double& Heigh
 
 // A single sky mesh follows the eye in translation only. Tops of trees,
 // roofs and ridgelines occlude its points through normal depth testing.
-static UProceduralMeshComponent* NightSky(UCameraComponent& View){
+static UProceduralMeshComponent* SkyPart(UCameraComponent& View){
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/DrivMaterials/M_DrivColour.M_DrivColour"),nullptr,LOAD_NoWarn);
     if(!Material)return nullptr;
     auto* Part=NewObject<UProceduralMeshComponent>(View.GetOwner());
@@ -82,6 +86,11 @@ static UProceduralMeshComponent* NightSky(UCameraComponent& View){
     Part->SetCanEverAffectNavigation(false);
     Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Part->SetMaterial(0,Material);
+    return Part;
+}
+static UProceduralMeshComponent* NightSky(UCameraComponent& View){
+    auto* Part=SkyPart(View);
+    if(!Part)return nullptr;
     TArray<FVector> V,N;TArray<FColor> Colours;TArray<int32> I;
     FRandomStream Rng(1529341);
     constexpr double Radius=680000.;
@@ -104,6 +113,30 @@ static UProceduralMeshComponent* NightSky(UCameraComponent& View){
     Part->CreateMeshSection(0,V,I,N,TArray<FVector2D>(),Colours,TArray<FProcMeshTangent>(),false);
     Part->RegisterComponent();
     return Part;
+}
+// A curved terminator tracks the projection of the sun on the disc. Like
+// the stars, the mesh follows the eye, but keeps its world-space direction.
+static void DrawMoon(UProceduralMeshComponent& Part,const U3Moon::Sky& Phase,
+                     double SunHeight,double SunYaw){
+    const FVector Axis=FRotator(Phase.Altitude,Phase.Bearing,0.).Vector();
+    const FVector Sun=FRotator(SunHeight,SunYaw+180.,0.).Vector();
+    FVector Bright=(Sun-Axis*FVector::DotProduct(Sun,Axis)).GetSafeNormal();
+    if(Bright.IsNearlyZero())Bright=FVector::CrossProduct(FVector::UpVector,Axis).GetSafeNormal();
+    const FVector Across=FVector::CrossProduct(Axis,Bright);
+    constexpr double Range=660000.;
+    TArray<FVector> V,N;TArray<FColor> Colours;TArray<int32> I;
+    for(int32 J=0;J<=32;++J){
+        const double Angle=PI*(J/32.-.5);
+        const FVector Limb=Bright*(Range*Phase.Radius*FMath::Cos(Angle));
+        const FVector Middle=Axis*Range+Across*(Range*Phase.Radius*FMath::Sin(Angle));
+        const int32 K=V.Num();
+        V.Add(Middle+Limb*(1.-2.*Phase.Fraction));V.Add(Middle+Limb);
+        // Face the night key so the lit world material reads as a bright disc.
+        N.Add(Axis);N.Add(Axis);
+        Colours.Add(FColor(220,226,239));Colours.Add(FColor(250,247,232));
+        if(J)I.Append({K-2,K-1,K+1,K-2,K+1,K});
+    }
+    Part.CreateMeshSection(0,V,I,N,TArray<FVector2D>(),Colours,TArray<FProcMeshTangent>(),false);
 }
 static double Shelter(const ADrivPawn& P){
     const double D=P.Tour.Active?P.Tour.RingAt(P.Metres,P.bReturning):P.bRing3?P.Metres:-1.;
@@ -176,7 +209,15 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     const double Twilight=FMath::Cos((Day-12.55)*PI/12.);
     double Height=(Spain?58.:46.)*Twilight+4.1;
     double Azimuth=143.+(Day-18.)*15.+(Spain?6.:Hamar?-6.:0.);
-    if(S.TimeMode==2)U3Sky::SunPosition(UTC,Ride,Height,Azimuth);
+    const bool LiveSky=S.TimeMode==2 && !(Ride && Ride->InNetwork() && Ride->Network->FrNight && Ride->Network->Map==TEXT("paris48"));
+    const int64 Stamp=UTC.ToUnixTimestamp();
+    const bool RefreshMoon=LiveSky && (LunarSecond<0 || Stamp/10!=LunarSecond/10);
+    if(S.TimeMode==2){
+        double Latitude,Longitude;
+        U3Sky::Location(Ride,Latitude,Longitude);
+        U3Sky::SunPosition(UTC,Latitude,Longitude,Height,Azimuth);
+        if(RefreshMoon)Lunar=U3Moon::Observe(double(Stamp),Latitude,Longitude);
+    }
     if(Ride && Ride->InNetwork() && Ride->Network->French){
         const auto& NetworkFR=*Ride->Network;
         // Light the Paris finish progressively, independent of test jumps,
@@ -192,11 +233,16 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     }
     const double Golden=1.-FMath::SmoothStep(6.,28.,Height);
     const double Moon=1.-FMath::SmoothStep(-9.,2.,Height);
-    // Reuse the single atmosphere light for a cool moon, avoiding a second
-    // shadow pass. The cycle is illustrative, not a lunar ephemeris.
-    Azimuth+=180.*FMath::SmoothStep(.23,.96,Moon);
+    const double SunYaw=Azimuth;
+    const double Horizon=FMath::SmoothStep(0.,8.,Lunar.Altitude);
+    const double Moonlight=LiveSky?Horizon*Lunar.Fraction:1.;
+    // Keep the old art direction for presets and the scripted Paris finish.
+    const double Turn=LiveSky?FMath::UnwindDegrees(Lunar.Bearing+180.-Azimuth):180.;
+    Azimuth+=Turn*FMath::SmoothStep(.23,.96,Moon);
     const bool Venue=Ride && Ride->bTrack && S.TimeMode!=2;
-    const double LunarRise=13.+10.*FMath::SmoothStep(9.,45.,-Height);
+    // The key also lights the road and atmosphere. Grazing light makes
+    // both disappear in city streets. Only the mesh follows true altitude.
+    const double LunarRise=LiveSky?FMath::Max(18.,Lunar.Altitude):13.+10.*FMath::SmoothStep(9.,45.,-Height);
     const double SolarAngle=Venue?69.:FMath::Lerp(FMath::Max(.65,Height),LunarRise,Moon);
     const bool SnowOK=!Spain || Ride->ElevationAt(Ride->Metres)>950.;
     const auto SkyState=U3Sky::Forecast(S.Weather==7 && !SnowOK?3:S.Weather);
@@ -220,8 +266,20 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
     const bool Starlight=Dark>.74 && Cloudiness<.55 && Fog<.5;
     if(Starlight && !Stars.IsValid())Stars=U3Sky::NightSky(View);
     if(Stars.IsValid() && Stars->IsVisible()!=Starlight)Stars->SetVisibility(Starlight);
+    const bool VisibleMoon=LiveSky && Dark>.50 && Lunar.Altitude>.27 &&
+        Lunar.Fraction>.002 && Cloudiness<.78 && Fog<.6;
+    if(VisibleMoon && !LunarDisc.IsValid()){
+        LunarDisc=U3Sky::SkyPart(View);
+        if(LunarDisc.IsValid())LunarDisc->RegisterComponent();
+    }
+    if(auto* DiscMesh=LunarDisc.Get()){
+        if(VisibleMoon && (RefreshMoon || !DiscMesh->IsVisible() || !DiscMesh->GetNumSections()))
+            U3Sky::DrawMoon(*DiscMesh,Lunar,Height,SunYaw);
+        if(DiscMesh->IsVisible()!=VisibleMoon)DiscMesh->SetVisibility(VisibleMoon);
+    }
+    if(RefreshMoon)LunarSecond=Stamp;
     const double DayPower=FMath::Lerp(57000.,31100.,Golden)*MovingShade*(1.-.858*Cloudiness);
-    const double SunPower=FMath::Lerp(DayPower,3600.*(1.-.45*Cloudiness),Dark);
+    const double SunPower=FMath::Lerp(DayPower,(2300.+1300.*Moonlight)*(1.-.45*Cloudiness),Dark);
     for(const auto& R:PortraitLights)if(auto* L=R.Light.Get())
         L->SetIntensity(R.DayLux*float((1.-.96*Dark)*(1.-.43*Cloudiness)));
     const FLinearColor Clear=FMath::Lerp(FLinearColor(1.f,.953f,.875f),FLinearColor(1.f,.657f,.352f),float(Golden));
@@ -234,7 +292,7 @@ void FU3Scene::Illuminate(UCameraComponent& View,double T,ADrivPawn* Ride){
         Sun->SetIntensity(FMath::Lerp(Sun->Intensity,float(SunPower),float(Blend)));
         Sun->SetLightColor(FMath::Lerp(Sun->GetLightColor(),LightColor,float(Blend)));
         Sun->SetLightSourceAngle(float(FMath::Lerp(.94+3.25*Cloudiness,1.52,Dark)));
-        const float Disc=float((1.-.96*Cloudiness)*(1.-.85*Fog));
+        const float Disc=float((LiveSky?1.-FMath::SmoothStep(.0,.23,Moon):1.)*(1.-.96*Cloudiness)*(1.-.85*Fog));
         Sun->SetAtmosphereSunDiskColorScale(FMath::Lerp(FLinearColor::White,
             FLinearColor(.019f,.017f,.012f),float(Dark))*Disc);
         Sun->SetSpecularScale(float(.68+.48*Water));

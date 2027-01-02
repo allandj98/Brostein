@@ -1,5 +1,6 @@
 import Foundation
 
+#if BROSTEIN_ACCOUNT_PREVIEW
 final class MemoryLogin: LoginStore {
     var saved: RememberedLogin?
     var hasLogin: Bool { saved != nil }
@@ -13,6 +14,8 @@ final class MemoryLogin: LoginStore {
         saved = value
     }
 }
+
+#endif
 
 // No URLSession or real Keychain entries in these tests.
 enum LoginFixture {
@@ -50,6 +53,7 @@ enum LoginFixture {
 
 @main enum CheckLogin {
     @MainActor static func main() async throws {
+#if BROSTEIN_ACCOUNT_PREVIEW
         let store = MemoryLogin()
         let a = RideAccount(store: store)
         let email = LoginFixture.email
@@ -108,5 +112,23 @@ enum LoginFixture {
         b.startGuest()
         precondition(b.isGuest && store.saved == nil)
         print("PASS account mismatch, denied access, expiry, locked store and guest")
+#else
+        let a = RideAccount()
+        let email = LoginFixture.email
+        await a.submit(email: email, code: "", password: " synthetic ")
+        precondition(!a.isLoggedIn)
+        await a.submit(email: "invalid", code: "")
+        precondition(!a.problem.isEmpty)
+        await a.submit(email: email, code: "")
+        precondition(a.problem.isEmpty && !a.isLoggedIn)
+        await a.submit(email: email, code: "12345")
+        precondition(!a.problem.isEmpty && !a.isLoggedIn)
+        await a.submit(email: email, code: "123 456")
+        precondition(a.profileID == LoginFixture.alice.uuidString.lowercased())
+        a.signOut()
+        a.startGuest()
+        precondition(a.isGuest)
+        print("PASS standard build rejects password, validates OTP, signs out and starts guest")
+#endif
     }
 }

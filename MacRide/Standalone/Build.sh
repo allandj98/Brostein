@@ -53,6 +53,8 @@ app="$out/Brostein.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
 mkdir -p "$app/Contents/Resources"
+cp ../DRIV-Start/Utstyr.csv "$app/Contents/Resources/Utstyr.csv"
+cp ../DRIV-UE-Kilde/RoutePhotos/tryvann-1.jpg "$app/Contents/Resources/Welcome.jpg"
 python3 ../Branding/icons.py --mac "$app/Contents/Resources/Brostein.icns"
 cp Info.plist "$plist"
 if [[ "${BROSTEIN_PERSONAL_STRAVA:-}" == 1 ]]; then
@@ -63,8 +65,8 @@ for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$key" -string Brostein "$plist"
 done
 if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
-    plutil -replace CFBundleShortVersionString -string 0.5.1 "$plist"
-    plutil -replace CFBundleVersion -string 501 "$plist"
+    plutil -replace CFBundleShortVersionString -string 0.5.2 "$plist"
+    plutil -replace CFBundleVersion -string 502.0 "$plist"
 fi
 plutil -replace CFBundleIdentifier -string no.driv.mac.brostein.pilot "$plist"
 plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, puls, kadens og girknapper. Du kan velge å styre en FTMS-rulle i Naturlig eller ERG." "$plist"
@@ -89,6 +91,10 @@ python3 Standalone/rooms_catalog.py "$routes/manifest.json" "$app/Contents/Resou
 python3 Standalone/identity.py "$app/Contents/Resources"
 python3 Standalone/credits.py "$game" "$app/Contents/Resources/Kartkilder.txt"
 ditto "$game" "$app/Contents/Helpers/DrivOslo.app"
+# Same local track and relative path as the Windows lobby. Sign after copying.
+music="$app/Contents/Helpers/DrivOslo.app/Contents/UE/DrivOslo/Content/Rides/Norge/DrivData"
+mkdir -p "$music"
+cp ../Web/Oslo.wav "$music/Oslo.wav"
 python3 Standalone/bundle_paths.py "$app/Contents/Helpers/DrivOslo.app/Contents/MacOS/DrivOslo"
 codesign --force --sign - --entitlements Standalone/Game.entitlements "$app/Contents/Helpers/DrivOslo.app"
 codesign --force --sign - "$app"

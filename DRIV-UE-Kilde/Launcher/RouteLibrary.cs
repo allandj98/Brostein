@@ -22,11 +22,20 @@ sealed partial class Window {
             default:return rows.OrderByDescending(r=>r.km).ToArray();
         }
     }
+    static int CountryOrder(string name){
+        switch(name){
+            case "Norge":return 0;
+            case "Belgia":return 1;
+            case "Spania":return 2;
+            case "Frankrike":return 3;
+            default:return 4;
+        }
+    }
     internal static CourseCard[] ByArea(CourseCard[] all,string folder,string order){
         var sorted=Ordered(all,folder,order);
-        if(String.IsNullOrEmpty(folder))return sorted;
         // LINQ's stable sort keeps the selected ordering within each area.
-        return sorted.OrderBy(c=>c.region=="Oslo"?0:c.region=="Oslo og omegn"?1:2)
+        return sorted.OrderBy(c=>CountryOrder(c.country)).ThenBy(c=>c.country,ByName)
+            .ThenBy(c=>c.region=="Oslo"?0:c.region=="Oslo og omegn"?1:2)
             .ThenBy(c=>c.region,ByName).ToArray();
     }
     CourseCard[] VisibleRoutes(){return ByArea(s.current.routes,country,s.prefs.routeOrder);}
@@ -125,7 +134,7 @@ sealed partial class Window {
         }
     }
     void Library(){
-        var lands=new[]{""}.Concat(s.current.routes.Select(c=>c.country).Where(c=>!String.IsNullOrEmpty(c)).Distinct()).ToArray();
+        var lands=new[]{""}.Concat(s.current.routes.Select(c=>c.country).Where(c=>!String.IsNullOrEmpty(c)).Distinct().OrderBy(CountryOrder).ThenBy(n=>n,ByName)).ToArray();
         // The preview starts at x=626. Keep all tabs in the left column.
         for(int j=0;j<lands.Length;j++){
             int left=576*j/lands.Length,right=576*(j+1)/lands.Length;
@@ -153,10 +162,10 @@ sealed partial class Window {
             Photo(row,42,y+7,93,52);
             if(sel)Rect(32,y,4,66,paper);
             TextAt(row.title,148,y+4,293,30,18,paper,true);
-            TextAt((country==""?Country(row.country):row.region)+"  ·  "+row.km.ToString("0.##")+" km  ·  "+row.ascent+" hm",148,y+32,290,26,14,fog);
+            TextAt((country==""?Country(row.country):row.region)+"  ·  "+row.km.ToString("0.##")+" km  ·  "+row.ascent+" hm",148,y+32,357,26,14,fog);
             var state=Status(row);
             TextAt(state,440,y+6,151,26,14,state==L("Hentes ved start","On demand")?fog:positive,true,2);
-            TextAt(SizeOf(row),440,y+33,151,26,13,fog,false,2);
+            TextAt(SizeOf(row),512,y+33,79,26,13,fog,false,2);
             y+=73;
         }
         Details(list.FirstOrDefault(c=>c.id==id)??list[0]);

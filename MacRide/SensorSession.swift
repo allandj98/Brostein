@@ -163,6 +163,61 @@ struct RideDiary {
     }
 }
 
+#if BROSTEIN_PACKAGED
+// Manual rides are offline summaries. The on-disk schema cannot decode as a
+// trainer ResultLog, even if the extension is changed. No frames or receipts.
+struct ManualTestRecord: Codable, Identifiable {
+    let id:UUID
+    let started:Date
+    let course:String
+    let title:String
+    let seconds, metres, watts, ascent:UInt32
+    let group, assisted:Bool
+
+    var valid:Bool {
+        course.range(of:#"\A[a-z0-9-]{1,80}\z"#,options:.regularExpression) != nil &&
+        !title.isEmpty && title.count <= 240 && started.timeIntervalSince1970.isFinite &&
+        (1...604800).contains(seconds) && metres <= 10_000_000 && watts <= 3500 && ascent <= 1_000_000
+    }
+    // Only for presenting shared summary metrics. The trainer saved flag
+    // stays false so this cannot qualify for the receipt or upload path.
+    var display:ResultLog {
+        ResultLog(id:id,started:started,route:title,seconds:Double(seconds),metres:Double(metres),
+                  work:Double(seconds)*Double(watts),saved:false,assisted:assisted)
+    }
+}
+
+extension RideDiary {
+    func saveManual(_ test:ManualTestRecord) throws {
+        guard test.valid else { throw CocoaError(.fileWriteInvalidFileName) }
+        try createFolder()
+        try JSONEncoder().encode(test).write(to:url(test.id,"manualtest"),options:.atomic)
+    }
+    func manualTests() -> [ManualTestRecord] {
+        let entries = (try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil)) ?? []
+        return entries.compactMap { file -> ManualTestRecord? in
+            guard file.pathExtension == "manualtest" else { return nil }
+            let fd = open(file.path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK)
+            guard fd >= 0 else { return nil }
+            let handle = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+            defer { try? handle.close() }
+            var info = stat()
+            guard fstat(fd,&info) == 0, info.st_nlink == 1, info.st_uid == geteuid(),
+                  (info.st_mode & 0o170000) == 0o100000, (1...32768).contains(Int(info.st_size)),
+                  let data = try? handle.read(upToCount:32769), data.count == info.st_size,
+                  let test = try? JSONDecoder().decode(ManualTestRecord.self,from:data), test.valid,
+                  file.lastPathComponent == url(test.id,"manualtest").lastPathComponent else { return nil }
+            return test
+        }.sorted { $0.started > $1.started }
+    }
+    func previousTest(_ current:ManualTestRecord) -> ManualTestRecord? {
+        guard !current.assisted else { return nil }
+        return manualTests().first { $0.id != current.id && $0.course == current.course &&
+            $0.started < current.started && $0.group == current.group && !$0.assisted }
+    }
+}
+#endif
+
 // FIT 2.0 activity using little-endian local message definitions. Blank
 // channels use the profile's invalid sentinels, never interpolated data.
 private enum ActivityFile {
