@@ -365,11 +365,24 @@ final class RideSurface: NSView {
         mouseMoved(with:event)
         if pointer.x >= 0 { press("LeftMouseButton") }
     }
+
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
+        if event.isARepeat && ![123,124,125,126].contains(event.keyCode) { return }
+        // The embedded ride can receive Option-M directly when the menu
+        // shortcut does not consume it. Never fall through to master mute.
+        if event.modifierFlags.contains(.option),
+           event.charactersIgnoringModifiers?.lowercased() == "m" {
+            press("F8")
+            return
+        }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
         if let shift, event.keyCode == 125 || event.keyCode == 126 {
             shift(event.keyCode == 126 ? 1 : -1)
+            return
+        }
+        if event.keyCode == 48 && event.modifierFlags.contains(.shift) {
+            press("Shift+Tab")
             return
         }
         let keys: [UInt16:String] = [48:"Tab",49:"SpaceBar",53:"Escape",123:"Left",124:"Right",125:"Down",126:"Up",
@@ -378,7 +391,6 @@ final class RideSurface: NSView {
         let digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"]
         let key = keys[event.keyCode] ?? (Int(raw).flatMap { digits.indices.contains($0) ? digits[$0] : nil } ?? raw)
         guard keys[event.keyCode] != nil || (raw.utf8.count == 1 && raw.allSatisfy({ $0.isLetter || $0.isNumber })) else { return }
-        if event.isARepeat && !["Up","Down","Left","Right"].contains(key) { return }
         press(key)
     }
 }

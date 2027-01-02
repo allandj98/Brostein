@@ -8,6 +8,8 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 python3 -m unittest discover -s MacRide/Standalone/Tests
 mkdir "$work/tmp"
+xcrun clang++ -std=c++20 -Wall -Wextra -Werror -O2 MacRide/Standalone/Tests/RideAudio.cpp -o "$work/ride-audio"
+"$work/ride-audio"
 export TMPDIR="$work/tmp"
 bash -n MacRide/Standalone/CheckMac.command
 xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library -typecheck \

@@ -12,6 +12,8 @@
 
 // The parent owns a private, per-ride mapping. The render thread never waits
 // for AppKit. Drop a frame if Swift is still reading the last one.
+namespace DrivHub { void MacRideAudio(); }
+
 namespace BrosteinView
 {
     constexpr int Width=1440,Height=810,Bytes=4096+Width*Height*4;
@@ -127,6 +129,7 @@ namespace BrosteinView
     {
         static bool Started=false;
         if(!Started){Started=true;Connect();}
+        if(Memory) DrivHub::MacRideAudio();
         Current=FKey();
         Access Guard;
         if(!Guard.Held) return;

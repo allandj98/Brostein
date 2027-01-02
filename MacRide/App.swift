@@ -1694,6 +1694,31 @@ private struct BrosteinAbout: View {
     }
 }
 
+private struct RideCommands: Commands {
+    @ObservedObject var game: PackagedGame
+    private var surface: RideSurface? { game.display as? RideSurface }
+    private func action(_ title:String, _ key:String) -> some View {
+        Button(title) { surface?.press(key) }.disabled(surface == nil)
+    }
+    var body: some Commands {
+        CommandMenu("Tur") {
+            action("Start / pause / fortsett    ·    Mellomrom", "SpaceBar")
+            action("Pausemeny    ·    Esc", "Escape")
+            Divider()
+            action("Vis / skjul kart    ·    Tab", "Tab")
+            action("Oversiktskart / minikart    ·    ⇧Tab", "Shift+Tab")
+            action("Sykkellykt av / på    ·    L", "L")
+            action("Bytt kamera    ·    C", "C")
+            action("Vis / skjul HUD    ·    H", "H")
+            action("Drone på støttede Oslo-ruter    ·    N", "N")
+            action("Rullehjelp der tilgjengelig    ·    F4", "F4")
+            Divider()
+            action("All spilllyd av / på    ·    M", "M")
+            action("Musikk av / på    ·    F8", "F8").keyboardShortcut("m", modifiers: .option)
+        }
+    }
+}
+
 private struct CreditCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     var body: some Commands {
@@ -1727,7 +1752,7 @@ private struct DrivMacApp: App {
 #endif
         }.windowResizability(.contentMinSize)
 #if BROSTEIN_PACKAGED
-        .commands { CreditCommands() }
+        .commands { CreditCommands(); RideCommands(game: game) }
 #endif
 #if BROSTEIN_PACKAGED
         Window("Om Brostein",id:"about") {
