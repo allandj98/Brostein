@@ -35,7 +35,7 @@ struct ManualSummary {
 // Rendering IDs match DRIV-Start/Plagg.cs and DrivOutfit.h. Store stable
 // names, never raw command-line values supplied by a preferences file.
 enum RideKit: String, CaseIterable {
-    case original, brostein, primapelle, aeroRace, evade, training, mechanism
+    case original, brostein, primapelle, aeroRace, evade, training, mechanism, unoMobility, unoNorway, unoDenmark
 
     var appearance: (name: String, shirt: Int, bibs: Int, renderID: Int) {
         switch self {
@@ -46,6 +46,9 @@ enum RideKit: String, CaseIterable {
         case .evade: return ("MAAP Evade Pro Base", 0x375996, 0x14253D, -104)
         case .training: return ("MAAP Training", 0xB9A7DA, 0x302336, -107)
         case .mechanism: return ("Pas Normal Studios Mechanism Pro", 0x12625E, 0x29342A, -108)
+        case .unoMobility: return ("Uno-X Mobility", 0xE51320, 0x11131B, -102)
+        case .unoNorway: return ("Uno-X Norge", 0xDB1028, 0x11131B, -105)
+        case .unoDenmark: return ("Uno-X Danmark", 0xDB1028, 0x11131B, -106)
         }
     }
 
