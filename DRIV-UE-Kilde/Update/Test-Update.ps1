@@ -56,7 +56,14 @@ internal class Fixture {
 if($LASTEXITCODE){throw 'Fixture compile failed.'}
 $null=[IO.Directory]::CreateDirectory("$hub\Binaries\Win64")
 Copy-Item "$assets\Launcher.exe" "$hub\Binaries\Win64\DrivOslo-Win64-Shipping.exe"
-& "$PSScriptRoot\Build.ps1" -Output $root -PublicKey "$work\qa.pub"
+# The synthetic launcher is managed code. Feed the packaging test isolated
+# byte fixtures instead of copying an installed Visual Studio runtime.
+$fixtureRuntime=Join-Path $work 'Runtime'
+$null=[IO.Directory]::CreateDirectory($fixtureRuntime)
+foreach($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll'){
+    [IO.File]::WriteAllText((Join-Path $fixtureRuntime $file),$seed)
+}
+& "$PSScriptRoot\Build.ps1" -Output $root -PublicKey "$work\qa.pub" -Runtime $fixtureRuntime
 & "$PSScriptRoot\..\Installer\Build.ps1" -Source $root -WorkRoot "$work\Installer" -Output "$work\Setup" -Version 0.4.0.0
 [IO.File]::WriteAllText("$assets\message.txt",'a' * 300000)
 & "$PSScriptRoot\New-Release.ps1" -Source $assets -Output "$work\good" -PrivateKey $key -Version 0.4.1.0 -Channel stable -Notes 'Updated file'
