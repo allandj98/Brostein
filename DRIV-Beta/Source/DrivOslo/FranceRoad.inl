@@ -35,17 +35,22 @@ static void Surface(UProceduralMeshComponent* Dest,const FNetwork47& N,const TAr
         const double W=N.Half(2.*I);
         const bool Track=Row.Zone==TEXT("track");
         const bool SkipStrip=Track && RepeatedTrack(N,Road,I);
-        C Base=Row.Rock?Tone(0x574f48):Row.Gravel?Tone(0xa98e6b):Track?Tone(0xa29889):
-            Row.Zone==TEXT("moon")?Tone(0x77716d):Row.Zone==TEXT("champs")?Tone(0x656568):Tone(0x575b60);
+        C Base=Row.Rock?Tone(0x574f48):Row.Gravel?Tone(0xa98e6b):Tone(0xa29889);
         for(int J=0;J<Columns;++J){
             double F=(J-8)/8.,Y=F*W;
-            double Wear=1.-FMath::SmoothStep(.09,.52,FMath::Abs(FMath::Abs(Y)-W*.53-.06*std::sin(I*.141)));
-            double Edge=FMath::SmoothStep(.77,1.,FMath::Abs(F));
-            double L=1.+.034*std::cos(I*.038+Y*.292)+.027*std::sin(I*.118-Y*.92)-.08*Wear-.21*Edge;
             const int Id=Deck.Positions.Num();
-            Deck.Vertex(Road[I]+Right*(100.*Y)+Up*(100.*BankZ(Y,W,Grade)),T,Normal,Multiply(Base,L),
-                I*2./5.12-Offset+.07*std::sin(I*.24+Y*.17),Y/5.12+.058*std::cos(I*.21-Y*.108),
-                Row.Rock?.054:.01+.041*Wear);
+            const V Location=Road[I]+Right*(100.*Y)+Up*(100.*BankZ(Y,W,Grade));
+            if(!Row.Rock && !Row.Gravel && !Track){
+                const auto Surface=DrivAsphalt::Sample(I*2.,Y,W,Offset);
+                Deck.Vertex(Location,T,Normal,Surface.Colour,Surface.UV.X,Surface.UV.Y,Surface.Param);
+            }else{
+                double Wear=1.-FMath::SmoothStep(.09,.52,FMath::Abs(FMath::Abs(Y)-W*.53-.06*std::sin(I*.141)));
+                double Edge=FMath::SmoothStep(.77,1.,FMath::Abs(F));
+                double L=1.+.034*std::cos(I*.038+Y*.292)+.027*std::sin(I*.118-Y*.92)-.08*Wear-.21*Edge;
+                Deck.Vertex(Location,T,Normal,Multiply(Base,L),
+                    I*2./5.12-Offset+.07*std::sin(I*.24+Y*.17),Y/5.12+.058*std::cos(I*.21-Y*.108),
+                    Row.Rock?.054:.01+.041*Wear);
+            }
             if(!SkipStrip && J<Columns-1 && I<End)Deck.Quad(Id,Id+1,Id+1+Columns,Id+Columns);
         }
         if(I<End && Row.Rock){

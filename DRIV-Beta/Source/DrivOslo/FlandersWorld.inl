@@ -11,10 +11,12 @@ static void Poplar(Gfx& G,V O,V X,V Y,int J,bool Willow){
         const V Axis=(X*std::cos(K*2.1+J)+Y*std::sin(K*2.1+J))*(W*.47);
         const V A=O+Up*(H*(Willow?.43:.26)+K*.46)+Axis;
         const V B=O+Up*(H*(.63+.051*K))+Axis*1.31;
-        const V T=O+Up*(H*(.85+.069*K))+Axis*.8;
         Shaft(G,O+Up*(H*.31),A,.091,.053,Oak,4);
-        Shaft(G,A,B,.26*W,.86*W,Multiply(Leaf,.74+.1*K),6);
-        Shaft(G,B,T,.86*W,.12*W,Multiply(Leaf,.90+.11*K),6,true);
+        Shaft(G,A,B,.054,.023,Oak,4);
+        const double Height=H*(Willow?.24:.34);
+        DrivAxarquia::Grove::Crown(G,B,.86*W,Height,J+.72*K,Multiply(Leaf,.88+.10*K),7);
+        DrivAxarquia::Grove::Crown(G,B+Axis*.65-Up*(Height*.45),.52*W,Height*.61,
+                                   J+K*1.8,Multiply(Leaf,.72+.09*K),5);
     }
 }
 static void PaveStones(Gfx& G,const Frame& A,const Frame& B,int Index){
@@ -100,7 +102,8 @@ static void Countryside(Gfx& G,const TArray<V>& Road,int Begin,int End){
                 Strip(2.27,18.,.085,-.71,Tone(0x9d998a),Tone(0x887e6f));
             }else{
                 Strip(0.,.48,-.039,-.091,Tone(0x907759),Tone(0x9b8f54));
-                Strip(.48,5.,-.091,-.16,Tone(0x879641),Tone(0x768836));
+                const double Light=.93+.084*std::sin(.157*I+Side)+.05*std::cos(.41*I);
+                Strip(.48,5.,-.091,-.16,Multiply(Tone(0x879641),Light),Multiply(Tone(0x768836),Light));
             }
             const C Crop=Wood?Tone(0x516532):Urban?Tone(0x91876b):Tone(((I/74)+(Side+1))%3==0?0x99a947:((I/83)%2?0x879939:0xbaac58));
             Strip(0.,6.,-.117,-.29,Crop,Multiply(Crop,.86));
@@ -139,6 +142,11 @@ bool ADrivPawn::LoadFlanders(){
     DrivFlanders::Polder::Hills(Leaves,Paint,Ronde->DEM,Path);
     SpainBytes.Init(0,12+4*Path.Num());
     for(int32 I=0;I<Path.Num();++I)SpainBytes[15+I*4]=uint8(FMath::Clamp(Ronde->Half(I*2.)*50.,70.,250.));
+    Ronde->Pavement=DrivFlanders::RoadClearance{};
+    for(int32 I=1;I<Path.Num();++I){
+        const FVector A=Path[I-1]*.01,B=Path[I]*.01;
+        Ronde->Pavement.Add(A.X,A.Y,A.Z,B.X,B.Y,B.Z,FMath::Max(Ronde->Half(2.*I-2.),Ronde->Half(2.*I)));
+    }
     SpainLoaded.Init(INDEX_NONE,DrivAxarquia::Slots);
     for(int32 I=0;I<DrivAxarquia::Slots;++I){
         auto* Tile=NewObject<UProceduralMeshComponent>(this);
