@@ -74,3 +74,5 @@ jobs:
           ln -s "$work/legacy" "$work/old.app/Contents/Resources/Routes"
           ln -s "$work/full" "$work/new.app/Contents/Resources/Routes"
           "$work/update" "$work/old.app" "$work/new.app"
+      - name: Recover interrupted sensor sessions with isolated profiles
+        run: bash MacRide/Standalone/Tests/SensorRecovery.sh
