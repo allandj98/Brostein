@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/brostein"
           mkdir "$work"
-          xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/{App,Account,Trainer,SensorSession,Streaming}.swift MacRide/Standalone/{Game,Library,Together,Controls}.swift -o "$work/Brostein"
+          xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/{App,Account,Trainer,SensorSession,Streaming}.swift MacRide/Standalone/{Game,Library,Together,Controls,Strava}.swift -o "$work/Brostein"
           bash MacRide/Standalone/Tests/Together.sh
           xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Library,Tests/Compact}.swift -o "$work/compact"
           python3 MacRide/Project/make_project.py "$work/seed"

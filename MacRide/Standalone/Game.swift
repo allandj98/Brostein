@@ -207,6 +207,7 @@ final class RideSurface: NSView {
     var roomSend: ((String) -> Void)?
     var roomReceive: (() -> String?)?
     var shift: ((Int) -> Void)?
+    private(set) var currentFrame:CGImage?
     private var frameID: UInt32 = 0
     private var timer: Timer?
     private var queued = [(String, CGPoint)]()
@@ -347,6 +348,7 @@ final class RideSurface: NSView {
                 bytesPerRow:Self.width*4,space:CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo:[.byteOrder32Little,CGBitmapInfo(rawValue:CGImageAlphaInfo.noneSkipFirst.rawValue)],
                 provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent) else { return }
+        currentFrame = frame
         frameID = number
         loading.isHidden = true
         CATransaction.begin()
@@ -362,6 +364,7 @@ final class RideSurface: NSView {
                                           y:(p.y-r.minY)*CGFloat(Self.height)/r.height) : CGPoint(x:-1,y:-1)
     }
     override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
         mouseMoved(with:event)
         if pointer.x >= 0 { press("LeftMouseButton") }
     }
@@ -378,7 +381,7 @@ final class RideSurface: NSView {
         }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
         if let shift, event.keyCode == 125 || event.keyCode == 126 {
-            shift(event.keyCode == 126 ? 1 : -1)
+            if !event.isARepeat { shift(event.keyCode == 126 ? 1 : -1) }
             return
         }
         if event.keyCode == 48 && event.modifierFlags.contains(.shift) {
