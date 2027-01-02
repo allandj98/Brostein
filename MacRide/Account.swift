@@ -11,7 +11,7 @@ final class RideNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendabl
     }
 }
 
-private enum RideIdentity {
+enum RideIdentity {
     static let origin = "https://c--5d40c6e8-b9ff-41b7-95a2-09486a0908f9-prod.lovable.cloud"
     struct Client:Decodable {
         let url:String, publishable:String
@@ -39,6 +39,9 @@ private enum RideIdentity {
     enum Failure: Error { case denied, invalid, limited, unavailable }
 
     static func request(_ path: String, body: [String: Any]? = nil, bearer: String? = nil) async throws -> Data {
+#if BROSTEIN_ACCOUNT_TESTS
+        return try await LoginFixture.reply(path, body, bearer)
+#else
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
@@ -65,17 +68,22 @@ private enum RideIdentity {
         case 400, 401, 403, 422: throw Failure.invalid
         default: throw Failure.unavailable
         }
+#endif
     }
 
     static func revoke(_ token: String) async {
         _ = try? await request("/auth/v1/logout?scope=local", body: [:], bearer: token)
     }
 
-    static func identity(email: String, token: String) async throws -> (String, String) {
+    static func identity(email: String?, token: String, owner: UUID? = nil) async throws -> (String, String) {
         let decoder = JSONDecoder()
         let userData = try await request("/auth/v1/user", bearer: token)
         let user = try decoder.decode(User.self, from: userData)
-        guard user.email.caseInsensitiveCompare(email) == .orderedSame else { throw Failure.denied }
+        if let owner {
+            guard user.id == owner else { throw Failure.denied }
+        } else {
+            guard let email, user.email.caseInsensitiveCompare(email) == .orderedSame else { throw Failure.denied }
+        }
         let access = try await request("/rest/v1/rpc/driv_access", body: [:], bearer: token)
         guard try decoder.decode(Bool.self, from: access) else { throw Failure.denied }
         let id = user.id.uuidString.lowercased()
@@ -92,7 +100,7 @@ final class RideAccount: ObservableObject {
     @Published private(set) var displayName = ""
     @Published private(set) var profileID = ""
     @Published fileprivate var busy = false
-    @Published fileprivate var problem = ""
+    @Published fileprivate(set) var problem = ""
     @Published fileprivate var sentTo = ""
     var isGuest: Bool { profileID == "guest" }
     private var token: String?
@@ -105,6 +113,47 @@ final class RideAccount: ObservableObject {
     private var sharingPresence = false
 #endif
 
+#if BROSTEIN_ACCOUNT_PREVIEW
+    // This code is only compiled for isolated testing. A website build must never opt in.
+    private let store: LoginStore?
+    var preview: Bool { store != nil && RideIdentity.beta != nil }
+    @Published private(set) var hasSavedLogin = false
+    private var remembered = false
+
+    init(store: LoginStore? = nil) {
+        let storage = store ?? RideIdentity.beta.map { LoginKeychain(origin: $0.url) }
+        self.store = storage
+        hasSavedLogin = storage?.hasLogin == true
+    }
+
+    private var english: Bool { UserDefaults.standard.bool(forKey: "brostein.english") }
+
+    @MainActor func resumeLogin() async {
+        guard preview, !busy, !isLoggedIn else { return }
+        do {
+            guard let saved = try store?.read(), !saved.refresh.isEmpty else {
+                hasSavedLogin = false
+                problem = english ? "No saved session. Sign in again." : "Ingen lagret økt. Logg inn på nytt."
+                return
+            }
+            await login(email: "", code: "", rememberMe: true, owner: saved.owner, refresh: saved.refresh)
+        } catch {
+            problem = english ? "Unable to open Keychain. Sign in again." : "Kunne ikke åpne nøkkelringen. Logg inn på nytt."
+        }
+    }
+
+    fileprivate func forgetLogin() {
+        do {
+            try store?.write(nil)
+            remembered = false
+            hasSavedLogin = false
+            problem = ""
+        } catch {
+            problem = english ? "Unable to remove the session from Keychain. Try again." : "Kunne ikke fjerne økten fra nøkkelringen. Prøv igjen."
+        }
+    }
+#endif
+
     func signOut() {
         let previous = token
         generation = UUID()
@@ -114,6 +163,9 @@ final class RideAccount: ObservableObject {
         profileID = ""
         sentTo = ""
         problem = ""
+#if BROSTEIN_ACCOUNT_PREVIEW
+        if remembered { forgetLogin() }
+#endif
         busy = false
 #if BROSTEIN_PACKAGED
         refreshToken = nil
@@ -142,15 +194,27 @@ final class RideAccount: ObservableObject {
         isLoggedIn = true
     }
 
-    @MainActor fileprivate func submit(email: String, code: String) async {
+    @MainActor func submit(email: String, code: String, password: String? = nil, rememberMe: Bool = false) async {
+#if BROSTEIN_ACCOUNT_PREVIEW
+        guard preview || (password == nil && !rememberMe) else { return }
+        guard password == nil || (sentTo.isEmpty && password?.isEmpty == false) else { return }
+#else
+        guard password == nil, !rememberMe else { return }
+#endif
+        await login(email: email, code: code, password: password, rememberMe: rememberMe)
+    }
+
+    @MainActor private func login(email: String, code: String, password: String? = nil,
+                                  rememberMe: Bool = false, owner: UUID? = nil, refresh: String? = nil) async {
         let english = UserDefaults.standard.bool(forKey:"brostein.english")
         guard !busy, !isLoggedIn else { return }
-        let sending = sentTo.isEmpty
-        let address = sending ? email.trimmingCharacters(in: .whitespacesAndNewlines) : sentTo
+        let usesCode = password == nil && refresh == nil
+        let sending = sentTo.isEmpty && usesCode
+        let address = sentTo.isEmpty ? email.trimmingCharacters(in: .whitespacesAndNewlines) : sentTo
         let digits = code.filter { !$0.isWhitespace }
-        guard address.count <= 254, address.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil
+        guard refresh != nil || (address.count <= 254 && address.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil)
         else { problem = (english ? "Enter a valid email address." : "Skriv inn en gyldig e-postadresse."); return }
-        guard sending || digits.range(of: #"^[0-9]{6,10}$"#, options: .regularExpression) != nil
+        guard sending || !usesCode || digits.range(of: #"^[0-9]{6,10}$"#, options: .regularExpression) != nil
         else { problem = (english ? "The code must contain 6 to 10 digits." : "Koden må bestå av 6 til 10 sifre."); return }
 
         let attempt = generation
@@ -163,14 +227,37 @@ final class RideAccount: ObservableObject {
                 if generation == attempt { sentTo = address }
                 return
             }
-            let data = try await RideIdentity.request("/auth/v1/verify",
-                body: ["email": address, "token": digits, "type": "email"])
+            var path = "/auth/v1/verify"
+            var fields = ["email": address, "token": digits, "type": "email"]
+#if BROSTEIN_ACCOUNT_PREVIEW
+            if let refresh {
+                path = "/auth/v1/token?grant_type=refresh_token"
+                fields = ["refresh_token": refresh]
+            } else if let password {
+                path = "/auth/v1/token?grant_type=password"
+                fields = ["email": address, "password": password]
+            }
+#endif
+            let data = try await RideIdentity.request(path, body: fields)
             let session = try JSONDecoder().decode(RideIdentity.Session.self, from: data)
             let access = session.access_token
             guard !access.isEmpty else { throw RideIdentity.Failure.invalid }
             do {
-                let identity = try await RideIdentity.identity(email: address, token: access)
+                let identity = try await RideIdentity.identity(email: address, token: access, owner: owner)
                 guard generation == attempt else { await RideIdentity.revoke(access); return }
+#if BROSTEIN_ACCOUNT_PREVIEW
+                if preview {
+                    if rememberMe {
+                        guard let next = session.refresh_token, !next.isEmpty, let id = UUID(uuidString: identity.0)
+                        else { throw RideIdentity.Failure.denied }
+                        try store?.write(RememberedLogin(owner: id, refresh: next))
+                    } else {
+                        try store?.write(nil)
+                    }
+                    hasSavedLogin = rememberMe
+                    remembered = rememberMe
+                }
+#endif
                 token = access
 #if BROSTEIN_PACKAGED
                 remember(session)
@@ -185,6 +272,28 @@ final class RideAccount: ObservableObject {
             }
         } catch {
             guard generation == attempt else { return }
+#if BROSTEIN_ACCOUNT_PREVIEW
+            if refresh != nil, let failure = error as? RideIdentity.Failure,
+               failure == .invalid || failure == .denied {
+                problem = english ? "Session expired. Sign in again." : "Økten er utløpt. Logg inn på nytt."
+                do {
+                    try store?.write(nil)
+                    hasSavedLogin = false
+                } catch {
+                    problem = english ? "Unable to remove the session from Keychain." : "Kunne ikke fjerne økten fra nøkkelringen."
+                }
+                return
+            }
+            if error is LoginKeychain.Failure {
+                problem = english ? "Keychain is unavailable. Unlock it and try again." : "Nøkkelringen er utilgjengelig. Lås den opp og prøv igjen."
+                return
+            }
+            if password != nil, let failure = error as? RideIdentity.Failure,
+               failure == .invalid || failure == .denied {
+                problem = english ? "Check your email and password or use a one-time code." : "Kunne ikke logge inn. Sjekk e-post og passord eller bruk engangskode."
+                return
+            }
+#endif
             switch error {
             case RideIdentity.Failure.limited: problem = (english ? "Too many attempts. Wait and try again." : "For mange forsøk. Vent litt og prøv igjen.")
             case RideIdentity.Failure.denied: problem = (english ? "This account does not have access to Brostein." : "Kontoen har ikke tilgang til Brostein.")
@@ -249,11 +358,60 @@ struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
     @State private var code = ""
+#if BROSTEIN_ACCOUNT_PREVIEW
+    @State private var usePassword = false
+    @State private var password = ""
+    @State private var rememberMe = false
+#endif
     @AppStorage("brostein.english") private var english = false
-    private enum Field { case email, code }
+    private enum Field { case email, code, password }
     @FocusState private var focused: Field?
     private var sending: Bool { account.sentTo.isEmpty }
     private func tr(_ no:String,_ en:String) -> String { english ? en : no }
+
+    private var needsPassword: Bool {
+#if BROSTEIN_ACCOUNT_PREVIEW
+        account.preview && sending && usePassword
+#else
+        false
+#endif
+    }
+
+    private var incomplete: Bool {
+#if BROSTEIN_ACCOUNT_PREVIEW
+        if needsPassword { return email.isEmpty || password.isEmpty }
+#endif
+        return sending ? email.isEmpty : code.isEmpty
+    }
+
+    private func input(_ field: Field, _ title: String, _ value: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).fontWeight(.semibold).accessibilityHidden(true)
+            Group {
+                if field == .email {
+                    TextField(title, text: value, prompt: Text(""))
+                } else {
+                    SecureField(title, text: value, prompt: Text(""))
+                }
+            }
+            .accessibilityLabel(title)
+            .focused($focused, equals: field)
+            .textFieldStyle(.plain)
+            .font(.system(size: 15))
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(LoginPalette.raised, in: RoundedRectangle(cornerRadius: 4))
+            .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(focused != field ? LoginPalette.control : LoginPalette.primary,
+                                  lineWidth: focused != field ? 1 : 2)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { focused = field }
+            .disabled(account.busy)
+        }
+    }
 
     private var signIn: some View {
         VStack(alignment:.leading,spacing:12) {
@@ -268,52 +426,68 @@ struct LoginView: View {
                         "Guest rides are available. Sign-in is not configured for this build."))
                     .fixedSize(horizontal:false,vertical:true)
             } else {
-                Text(sending ? tr("Bruk e-postadressen til Brostein-kontoen din.","Use your Brostein account email.") :
-                     tr("Engangskode sendt til ","One-time code sent to ") + account.sentTo)
-                    .fixedSize(horizontal:false,vertical:true)
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(sending ? tr("E-postadresse","Email address") : tr("Engangskode","One-time code"))
-                        .fontWeight(.semibold).accessibilityHidden(true)
-                    Group {
-                        if sending {
-                            TextField(tr("E-postadresse","Email address"), text: $email, prompt: Text(""))
-                                .accessibilityLabel(tr("E-postadresse","Email address"))
-                                .focused($focused, equals: .email)
-                        } else {
-                            SecureField(tr("Engangskode","One-time code"), text: $code, prompt: Text(""))
-                                .accessibilityLabel(tr("Engangskode","One-time code"))
-                                .focused($focused, equals: .code)
+#if BROSTEIN_ACCOUNT_PREVIEW
+                if account.preview && sending {
+                    Picker(tr("Logg inn med","Sign in with"), selection: $usePassword) {
+                        Text(tr("Engangskode","One-time code")).tag(false)
+                        Text(tr("Passord","Password")).tag(true)
+                    }.pickerStyle(.segmented).disabled(account.busy)
+                        .onChange(of: usePassword) { _, selected in
+                            password = ""
+                            code = ""
+                            account.problem = ""
+                            focused = selected && !email.isEmpty ? .password : .email
                         }
-                    }
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 15))
-                    .padding(.horizontal, 12)
-                    .frame(height: 44)
-                    .background(LoginPalette.raised, in: RoundedRectangle(cornerRadius: 4))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 4)
-                            .strokeBorder(focused == nil ? LoginPalette.control : LoginPalette.primary,
-                                          lineWidth: focused == nil ? 1 : 2)
-                            .allowsHitTesting(false)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { focused = sending ? .email : .code }
-                    .disabled(account.busy)
                 }
-                .onChange(of: sending) { _, isEmail in focused = isEmail ? .email : .code }
+#endif
+                if sending {
+                    Text(tr("Bruk e-postadressen til Brostein-kontoen din.","Use your Brostein account email."))
+                        .fixedSize(horizontal:false,vertical:true)
+                    input(.email, tr("E-postadresse","Email address"), $email)
+#if BROSTEIN_ACCOUNT_PREVIEW
+                    if needsPassword { input(.password, tr("Passord","Password"), $password) }
+#endif
+                } else {
+                    Text(tr("Engangskode sendt til ","One-time code sent to ") + account.sentTo)
+                        .fixedSize(horizontal:false,vertical:true)
+                    input(.code, tr("Engangskode","One-time code"), $code)
+                }
+#if BROSTEIN_ACCOUNT_PREVIEW
+                if account.preview {
+                    Toggle(tr("Husk meg på denne Mac-en","Remember me on this Mac"), isOn: $rememberMe)
+                        .disabled(account.busy)
+                    if sending && account.hasSavedLogin {
+                        HStack {
+                            Button(tr("Fortsett med lagret økt","Resume saved session")) {
+                                password = ""
+                                Task { await account.resumeLogin() }
+                            }
+                            Button(tr("Glem økt","Forget session")) { account.forgetLogin() }
+                        }.buttonStyle(.link).disabled(account.busy)
+                    }
+                }
+#endif
                 if !account.problem.isEmpty {
                     Text(account.problem).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
                 }
                 Button {
                     Task {
+#if BROSTEIN_ACCOUNT_PREVIEW
+                        let secret = needsPassword ? password : nil
+                        let digits = code
+                        password = ""
+                        code = ""
+                        await account.submit(email: email, code: digits, password: secret, rememberMe: rememberMe)
+#else
                         await account.submit(email:email,code:code)
                         code = ""
+#endif
                     }
                 } label: {
-                    Text(account.busy ? tr("Venter …","Waiting …") : sending ? tr("Send engangskode","Send code") : tr("Logg inn","Sign in"))
+                    Text(account.busy ? tr("Venter …","Waiting …") : sending && !needsPassword ? tr("Send engangskode","Send code") : tr("Logg inn","Sign in"))
                         .fontWeight(.semibold).frame(maxWidth: .infinity)
                 }.buttonStyle(LoginButtonStyle())
-                    .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || (sending ? email.isEmpty : code.isEmpty))
+                    .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || incomplete)
                 if !sending {
                     Button(tr("Endre e-post eller be om ny kode","Change email or request a new code")) {
                         code = ""
@@ -343,9 +517,18 @@ struct LoginView: View {
                 Button(english ? "Norsk" : "English") { english.toggle() }.disabled(account.busy)
             }
             Spacer()
+#if BROSTEIN_ACCOUNT_PREVIEW
+            ViewThatFits(in: .vertical) {
+                signIn.fixedSize(horizontal: false, vertical: true)
+                ScrollView { signIn.frame(maxWidth: .infinity, alignment: .leading) }
+            }
+#else
             signIn
+#endif
             Spacer()
-        }.padding(.horizontal,48).padding(.vertical,28)
+        }
+        .onChange(of: sending) { _, isEmail in focused = isEmail ? .email : .code }
+        .padding(.horizontal,48).padding(.vertical,28)
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
             .foregroundStyle(LoginPalette.primary).background(RideBackground()).environment(\.colorScheme,.dark)
     }
