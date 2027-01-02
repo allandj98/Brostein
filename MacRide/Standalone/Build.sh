@@ -23,6 +23,11 @@ elif [[ "${BROSTEIN_ACCOUNT_PREVIEW:-}" == 1 ]]; then
     fi
     accountFlags+=(-D BROSTEIN_ACCOUNT_PREVIEW Standalone/RememberedLogin.swift)
 fi
+if [[ -n "${BROSTEIN_SPARKLE_ARCHIVE:-}" ]]; then
+    sdk="$2-sparkle"
+    python3 Standalone/updates.py unpack "$BROSTEIN_SPARKLE_ARCHIVE" "$sdk"
+    accountFlags+=(-D BROSTEIN_UPDATES -F "$sdk" -Xlinker -rpath -Xlinker @executable_path/../Frameworks Standalone/Updates.swift)
+fi
 game=$1
 out=$2
 content="$game/Contents/UE/DrivOslo/Content"
@@ -78,6 +83,9 @@ plutil -replace CFBundleIdentifier -string no.driv.mac.brostein.pilot "$plist"
 plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, puls, kadens og girknapper. Du kan velge å styre en FTMS-rulle i Naturlig eller ERG." "$plist"
 plutil -replace NSBluetoothPeripheralUsageDescription -string "Brostein bruker valgte sensorer, girknapper og eventuell rullestyring." "$plist"
 plutil -replace LSMinimumSystemVersion -string 14.0 "$plist"
+if [[ -n "${BROSTEIN_SPARKLE_ARCHIVE:-}" ]]; then
+    python3 Standalone/updates.py embed "$app" "$sdk"
+fi
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx14.0 \
     "${accountFlags[@]}" App.swift Account.swift Trainer.swift SensorSession.swift ../Mac/Live.swift Streaming.swift Standalone/Game.swift Standalone/Library.swift Standalone/Together.swift Standalone/Controls.swift Standalone/Strava.swift \
     -o "$app/Contents/MacOS/Brostein"
