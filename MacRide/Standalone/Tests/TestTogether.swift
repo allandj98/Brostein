@@ -9,6 +9,7 @@ import Foundation
         try Trainer.check()
         force()
         try recovery(directory)
+        try manualIsolation(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
     }
@@ -170,6 +171,44 @@ import Foundation
         }
         precondition(first.read().first?.id != second.read().first?.id)
         print("PASS synthetic journal, truncated tail, two accounts, repeat recovery and one FIT per rider")
+    }
+
+    static func manualIsolation(_ directory:URL) throws {
+        let owner = UUID().uuidString
+        let diary = RideDiary(owner,storage:directory)!
+        let other = RideDiary(UUID().uuidString,storage:directory)!
+        precondition(RideDiary("guest",storage:directory) == nil)
+        func sample(_ time:Int, course:String = "tryvann", group:Bool = false,
+                    assisted:Bool = false, watts:UInt32 = 251) -> ManualTestRecord {
+            ManualTestRecord(id:UUID(),started:Date(timeIntervalSince1970:1_800_000_000 + Double(time)),
+                             course:course,title:"Tryvann",seconds:90,metres:450,watts:watts,
+                             ascent:25,group:group,assisted:assisted)
+        }
+        let first = sample(1), latest = sample(5)
+        try diary.saveManual(first)
+        try diary.saveManual(sample(2,course:"another-variant"))
+        try diary.saveManual(sample(3,group:true))
+        try diary.saveManual(sample(4,group:true,assisted:true))
+        try diary.saveManual(latest)
+        do {
+            try diary.saveManual(sample(6,watts:5000))
+            fatalError("Invalid manual power accepted")
+        } catch {}
+        try Data([0]).write(to:diary.url(UUID(),"manualtest"))
+        let reopened = RideDiary(owner,storage:directory)!
+        let results = reopened.manualTests()
+        precondition(results.count == 5 && results.first?.id == latest.id)
+        precondition(results.first?.display.average == 251 && results.first?.ascent == 25)
+        precondition(!latest.display.saved && reopened.previousTest(latest)?.id == first.id)
+        precondition(reopened.previousTest(sample(7,group:true,assisted:true)) == nil)
+        precondition(reopened.read().isEmpty && other.manualTests().isEmpty)
+        let queue = try RideOutbox(diary:reopened).pending()
+        let files = try FileManager.default.contentsOfDirectory(atPath:reopened.folder.path)
+        precondition(queue.isEmpty && files.allSatisfy { $0.hasSuffix(".manualtest") })
+        let trainer = ResultLog(id:UUID(),started:Date(),route:"Tryvann",seconds:120,metres:550,work:18000,saved:true)
+        try reopened.save(trainer)
+        precondition(reopened.read().map(\.id) == [trainer.id] && reopened.manualTests().count == 5)
+        print("PASS isolated 251 W manual summaries, variants, profiles, trainer diary and upload queue")
     }
 
     static func privacy(_ directory:URL) throws {

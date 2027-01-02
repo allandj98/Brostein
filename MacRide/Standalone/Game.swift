@@ -207,8 +207,8 @@ final class RideSurface: NSView {
         loading.stringValue = "Brostein    /    " + title + (english ? "    ·    Preparing your ride …" : "    ·    Gjør klar turen …")
     }
 
-    // Read after normal process exit and before unmapping. A test ride never
-    // creates a sensor file, diary, result or record on disk.
+    // The helper never writes a diary, FIT or records. Swift can save an
+    // isolated manual summary for a signed-in rider.
     var manualSummary:ManualSummary? {
         let data = map.assumingMemoryBound(to:UInt32.self)
         guard data[20] == 1, data[21] > 0 else { return nil }

@@ -126,7 +126,12 @@ for spillfilen her.
   sender ingen segmentresultater eller offisielle rekordkrav.
 - En innlogget rulleøkt lagres lokalt med egen UUID. Åpne treningsdagboken og
   velg **Vis FIT** for å finne filen. Etter avbrudd leser samme konto sin journal
-  og gjenoppretter en deløkt. Verken gjest eller manuell test gir en lagret økt.
+  og gjenoppretter en deløkt. Gjesteturer lagres ikke.
+- **Manuelle tester** i dagboken viser bare den innloggede profilens lokale
+  testsammendrag. De har egen filtype og går ikke til rullerekorder, FIT eller
+  synkronisering. Kjør Tryvann ved 251 W, start appen på nytt og kontroller
+  at testen finnes her og at listen over rulleøkter er uendret. Logg ut og
+  kontroller at en gjest ikke kan se eller lagre testene.
   Nett kreves for innlogging, men en påbegynt økt kan fortsette lokalt.
 - **Legg neste rulleøkt i min private synkroniseringskø** krever en fullstendig
   Unreal-kvittering med tilhørende tidsserie. Velg deretter **Synkroniser kø**

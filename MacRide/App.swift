@@ -119,7 +119,10 @@ private struct SetupView: View {
     @State private var showTools = false
     @State private var summary:ResultLog?
     @State private var summarySaved = false
-    @State private var manualAscent:UInt32?
+    @State private var manualResult:ManualTestRecord?
+    @State private var manualDiary = false
+    @State private var testStarted = Date()
+    @State private var groupTest = false
     @State private var confirmCountry = false
     @State private var saved = Set<String>()
     @State private var country = ""
@@ -524,6 +527,8 @@ private struct SetupView: View {
                         game.stopResistance = controls.stop
                         game.english = english
                         game.setup = preferences.equipment
+                        testStarted = Date()
+                        groupTest = room.attached
                         showTools = false
                         try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil) { issue in
                             content.finish()
@@ -557,7 +562,11 @@ private struct SetupView: View {
     }
 
     private func finish(_ ride:SensorSession?,_ issue:String?) {
-        var result = ride == nil ? "Manuell test avsluttet · Lagres ikke" : "Turen er avsluttet."
+        var result = ride == nil ? tr("Testen er avsluttet uten gyldige målinger.","Test ended without valid measurements.") :
+            tr("Turen er avsluttet.","Ride ended.")
+#if !BROSTEIN_PACKAGED
+        if ride == nil { result = tr("Manuell test avsluttet.","Manual test ended.") }
+#endif
         do {
             try ride?.end(normal:issue == nil)
             if let ride = ride, ride.result.seconds >= 1 {
@@ -567,19 +576,31 @@ private struct SetupView: View {
                 result = label + " · " + ride.result.summary
 #if BROSTEIN_PACKAGED
                 summarySaved = stored
-                manualAscent = nil
+                manualResult = nil
+                manualDiary = false
                 summary = ride.result
 #endif
             }
 #if BROSTEIN_PACKAGED
             if ride == nil, issue == nil, let data = game.manualSummary, let route {
-                let seconds = Double(data.seconds)
-                let log = ResultLog(id:UUID(),started:Date().addingTimeInterval(-seconds),route:route.title,
-                                    seconds:seconds,metres:Double(data.metres),work:seconds * Double(data.watts))
-                result = tr("Manuell test · Ikke lagret","Manual test · Not saved") + " · " + log.summary
+                let test = ManualTestRecord(id:UUID(),started:testStarted,course:route.id,title:route.title,
+                                            seconds:data.seconds,metres:data.metres,watts:data.watts,ascent:data.ascent,
+                                            group:groupTest,assisted:groupTest && room.assisted)
                 summarySaved = false
-                manualAscent = data.ascent
-                summary = log
+                if account.isLoggedIn, !account.isGuest, let diary {
+                    do {
+                        try diary.saveManual(test)
+                        summarySaved = true
+                    } catch {
+                        result = tr("Kunne ikke lagre testen på Mac-en.","Unable to save this test on Mac.")
+                    }
+                }
+                manualResult = test
+                manualDiary = summarySaved
+                if summarySaved || account.isGuest {
+                    result = manualStatus + " · " + test.display.summary
+                }
+                summary = test.display
             }
 #endif
         } catch { result = "Kunne ikke lagre turen på Mac-en." }
@@ -844,7 +865,17 @@ private struct SetupView: View {
                     Button("−25") { watts = max(0,watts - 25) }
                     Button("+25") { watts = min(1800,watts + 25) }
                 }.disabled(busy)
-                Text(tr("Mellomrom starter turen. Piltastene endrer watt. Manuelle tester lagres ikke.","Space starts the ride. Arrow keys adjust power. Manual tests are temporary.")).foregroundStyle(.secondary)
+                Text(tr("Mellomrom starter turen. Piltastene endrer watt.","Space starts the ride. Arrow keys adjust power."))
+                    .foregroundStyle(.secondary)
+#if BROSTEIN_PACKAGED
+                Text(account.isGuest ? tr("Gjesteturer lagres ikke.","Guest rides are temporary.") :
+                     tr("Testene lagres separat på Mac-en. Ingen rekorder, FIT eller synkronisering.",
+                        "Tests are saved separately on this Mac. No records, FIT or sync."))
+                    .font(.caption).foregroundStyle(.secondary)
+#else
+                Text(tr("I denne eldre utviklerutgaven er manuelle tester midlertidige.",
+                        "Manual tests are temporary in this older developer build.")).foregroundStyle(.secondary)
+#endif
             } else {
                 HStack {
                     Text(trainer.status).font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -1043,6 +1074,57 @@ private struct SetupView: View {
             }.disabled(busy || loading || room.loading)
         }
     }
+    private var catalogLabel:String {
+        guard let manifest = installation?.snapshot.manifest else { return "" }
+        let heading = tr("Rutepakke","Catalog")
+        return "Brostein \(BrosteinAbout.version) · \(heading) \(manifest.sequence) · \(manifest.source.prefix(7))"
+    }
+
+    private var storagePage:some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text(tr("Kartlager","Map storage")).font(.title.bold())
+            storageControls
+            Text(verbatim:catalogLabel).font(.caption.monospaced()).foregroundStyle(.secondary)
+        }.confirmationDialog(tr("Fjern alle lagrede ruter i landet fra offline?","Unpin every route in this country?"),
+                             isPresented:$confirmCountry) {
+            Button(role:.destructive,action:{ pinRoute(countryGroup:true) }) {
+                Text(tr("Fjern fra offline","Unpin all"))
+            }
+        }
+    }
+
+    @ViewBuilder private var details:some View {
+        switch tab {
+        case .routes:
+            if let route { header(route) }
+            Button(tr("Søk etter rute   ⌘F","Find a route   ⌘F")) { searchFocus = true }
+        case .equipment: garage
+        case .online: online
+        case .storage: storagePage
+        case .ride: EmptyView()
+        }
+    }
+
+    private var splitMenu:some View {
+        HStack(alignment:.top,spacing:18) {
+            list.frame(minWidth:335,idealWidth:390,maxWidth:480,maxHeight:.infinity)
+                .disabled(busy || room.attached || room.loading || loading)
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) { details }
+                    .frame(maxWidth:.infinity,alignment:.leading)
+            }.frame(maxWidth:.infinity)
+        }.padding(18)
+    }
+
+    private var findShortcut:some View {
+        Button("Find") {
+            tab = .routes
+            DispatchQueue.main.async { searchFocus = true }
+        }.keyboardShortcut("f",modifiers:.command)
+            .opacity(0).accessibilityHidden(true)
+            .disabled(busy || room.attached || room.loading)
+    }
+
     private var menu:some View {
         VStack(spacing:0) {
             navigation
@@ -1050,44 +1132,12 @@ private struct SetupView: View {
             if tab == .ride {
                 ScrollView { home }
             } else {
-                HStack(alignment:.top,spacing:18) {
-                    list.frame(minWidth:335,idealWidth:390,maxWidth:480,maxHeight:.infinity)
-                        .disabled(busy || room.attached || room.loading || loading)
-                    ScrollView {
-                        VStack(alignment:.leading,spacing:16) {
-                            if tab == .routes {
-                                if let route { header(route) }
-                                Button(tr("Søk etter rute   ⌘F","Find a route   ⌘F")) { searchFocus = true }
-                            } else if tab == .equipment {
-                                garage
-                            } else if tab == .online {
-                                online
-                            } else {
-                                Text(tr("Kartlager","Map storage")).font(.title.bold())
-                                storageControls
-                                if let app = installation {
-                                    Text("Brostein " + BrosteinAbout.version + " · " + tr("Rutepakke ","Catalog ") +
-                                         String(app.snapshot.manifest.sequence) + " · " + String(app.snapshot.manifest.source.prefix(7)))
-                                        .font(.caption.monospaced()).foregroundStyle(.secondary)
-                                }
-                            }
-                        }.frame(maxWidth:.infinity,alignment:.leading)
-                    }.frame(maxWidth:.infinity)
-                }.padding(18)
+                splitMenu
             }
             Divider()
             activity.padding(.horizontal,22).padding(.vertical,12).background(RideStyle.card)
         }.background(RideBackground().opacity(0.42)).background(night)
-            .background {
-                Button("Find") {
-                    tab = .routes
-                    DispatchQueue.main.async { searchFocus = true }
-                }.keyboardShortcut("f",modifiers:.command).opacity(0).accessibilityHidden(true)
-                    .disabled(busy || room.attached || room.loading)
-            }
-            .confirmationDialog(tr("Fjern alle lagrede ruter i landet fra offline?","Unpin every route in this country?"),isPresented:$confirmCountry) {
-                Button(tr("Fjern fra offline","Unpin all"),role:.destructive) { pinRoute(countryGroup:true) }
-            }
+            .background(findShortcut)
     }
 
     private func rideScreen(_ surface:NSView) -> some View {
@@ -1120,28 +1170,51 @@ private struct SetupView: View {
         }.background(night)
     }
 
+    private var manualStatus:String {
+        if summarySaved { return tr("Manuell test · lagret lokalt","Manual test · saved locally") }
+        if account.isGuest { return tr("Manuell gjestetest · ikke lagret","Guest test · not saved") }
+        return tr("Manuell test · lagring mislyktes","Manual test · unable to save")
+    }
+
+    private func previousTrainer(_ log:ResultLog) -> ResultLog? {
+        guard manualResult == nil, summarySaved, log.saved, log.assisted != true else { return nil }
+        return diary?.read().first { previous in
+            previous.id != log.id && previous.route == log.route && previous.started < log.started &&
+            previous.saved && previous.assisted != true
+        }
+    }
+
+    @ViewBuilder private func previousRide(_ log:ResultLog) -> some View {
+        if summarySaved, let test = manualResult, let previous = diary?.previousTest(test) {
+            Text(tr("Forrige manuelle test på ruten","Previous manual test on this route")).font(.headline)
+            Text(previous.display.summary).monospacedDigit()
+        } else if let previous = previousTrainer(log) {
+            Text(tr("Forrige tur på ruten","Previous ride on this route")).font(.headline)
+            Text(previous.summary).monospacedDigit()
+        }
+    }
+
     private func rideSummary(_ log:ResultLog) -> some View {
         VStack(alignment:.leading,spacing:18) {
             Text(log.route).font(.largeTitle.bold()).italic()
-            Text(summarySaved ? (log.saved ? tr("Lagret på Mac","Saved on Mac") : tr("Deløkt","Partial ride")) :
-                    (manualAscent == nil ? tr("Gjestetur · Ikke lagret","Guest ride · Not saved") :
-                        tr("Manuell test · Ikke lagret","Manual test · Not saved")))
-                .foregroundStyle(mint)
+            if manualResult != nil {
+                Text(manualStatus).foregroundStyle(summarySaved || account.isGuest ? mint : Color.orange)
+                Text(tr("Ingen treningsrekorder, FIT eller synkronisering.","No training records, FIT or sync."))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(summarySaved ? (log.saved ? tr("Rulleøkt · lagret på Mac","Trainer ride · saved on Mac") :
+                    tr("Deløkt","Partial ride")) : tr("Gjestetur · ikke lagret","Guest ride · not saved")).foregroundStyle(mint)
+            }
             HStack {
                 metric(tr("Aktiv tid","Time"),String(format:"%02d:%02d:%02d",Int(log.seconds)/3600,Int(log.seconds/60)%60,Int(log.seconds)%60))
                 metric(tr("Distanse","Distance"),String(format:"%.2f km",log.metres / 1000))
                 metric(tr("Snitteffekt","Avg power"),"\(log.average) W")
-                if let ascent = manualAscent { metric(tr("Stigning","Ascent"),"\(ascent) m") }
+                if let ascent = manualResult?.ascent { metric(tr("Stigning","Ascent"),"\(ascent) m") }
             }.padding(14).background(RideStyle.card,in:RoundedRectangle(cornerRadius:12))
             if log.assisted == true { Text(tr("Assistert distanse","Assisted distance")) }
-            if summarySaved, log.saved, log.assisted != true,
-               let previous = diary?.read().first(where:{ $0.id != log.id && $0.route == log.route &&
-                   $0.started < log.started && $0.saved && $0.assisted != true }) {
-                Text(tr("Forrige tur på ruten","Previous ride on this route")).font(.headline)
-                Text(previous.summary).monospacedDigit()
-            }
+            previousRide(log)
             HStack {
-                if summarySaved, let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
+                if manualResult == nil, summarySaved, let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
                     Button(tr("Vis FIT","Show FIT")) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
                 }
                 Spacer()
@@ -1149,7 +1222,41 @@ private struct SetupView: View {
             }
         }.padding(24).frame(width:610).background(night)
     }
+    @ViewBuilder private var manualEntries:some View {
+        let entries = diary?.manualTests() ?? []
+        Text(tr("Bare på denne Mac-en. Ingen treningsrekorder, FIT eller synkronisering.",
+                "Only on this Mac. No training records, FIT or sync.")).font(.callout)
+        if entries.isEmpty {
+            Text(tr("Ingen manuelle tester ennå.","No manual tests yet.")).foregroundStyle(.secondary)
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+        } else {
+            List(entries) { test in
+                VStack(alignment:.leading,spacing:5) {
+                    Text(test.title + "  ·  " + test.started.formatted(date:.abbreviated,time:.shortened)).bold()
+                    Text(test.display.summary + "  ·  \(test.ascent) m").monospacedDigit()
+                    if test.group { Text(tr("Fellestur","Group ride")).font(.caption) }
+                }.padding(.vertical,6)
+            }
+        }
+    }
 #endif
+    @ViewBuilder private var trainerEntries:some View {
+        Text(tr("Bluetooth-økter på denne Mac-en · snittwatt er beregnet fra målinger under turen.",
+                "Bluetooth rides on this Mac · average power from ride samples."))
+        List(diary?.read() ?? []) { log in
+            VStack(alignment:.leading,spacing:5) {
+                Text(log.route+"  ·  "+log.started.formatted(date:.abbreviated,time:.shortened)).bold()
+                HStack {
+                    Text(log.summary + (log.saved ? "" : "  ·  deløkt")).monospacedDigit()
+                    Spacer()
+                    if let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
+                        Button(tr("Vis FIT","Show FIT")) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                    }
+                }
+            }.padding(.vertical,6)
+        }
+    }
+
     var body: some View {
         Group {
 #if BROSTEIN_PACKAGED
@@ -1201,20 +1308,19 @@ private struct SetupView: View {
                     Spacer()
                     Button(tr("Lukk","Close")) { showDiary = false }.keyboardShortcut(.cancelAction)
                 }
-                Text(tr("Bluetooth-økter på denne Mac-en · snittwatt er beregnet fra målinger under turen.",
-                        "Bluetooth rides on this Mac · average power from ride samples."))
-                List(diary?.read() ?? []) { log in
-                    VStack(alignment:.leading,spacing:5) {
-                        Text(log.route+"  ·  "+log.started.formatted(date:.abbreviated,time:.shortened)).bold()
-                        HStack {
-                            Text(log.summary + (log.saved ? "" : "  ·  deløkt")).monospacedDigit()
-                            Spacer()
-                            if let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
-                                Button(tr("Vis FIT","Show FIT")) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-                            }
-                        }
-                    }.padding(.vertical,6)
+#if BROSTEIN_PACKAGED
+                Picker(tr("Type","Type"),selection:$manualDiary) {
+                    Text(tr("Rulleøkter","Trainer rides")).tag(false)
+                    Text(tr("Manuelle tester","Manual tests")).tag(true)
+                }.pickerStyle(.segmented).labelsHidden()
+                if manualDiary {
+                    manualEntries
+                } else {
+                    trainerEntries
                 }
+#else
+                trainerEntries
+#endif
             }.padding(24).frame(width:590,height:400)
         }
     }
