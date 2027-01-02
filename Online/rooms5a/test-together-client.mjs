@@ -35,12 +35,14 @@ await once(proxy,'listening');
 try{
   for(const [name,m,power] of [['QA1',1000,300],['QA2',1005,180]]){
     const proc=spawn(process.argv[2],[name==='QA1'?'tryvann':'kongsveien',String(name==='QA1'?room.port:proxy.address().port),name,'together'],{windowsHide:true,
-      env:{...process.env,DRIV_ROOM_CODE:clients[0]?.code??'',DRIV_ROOM_HOLD:'1'},stdio:['pipe','pipe','inherit']});
+      env:{...process.env,DRIV_ROOM_CODE:clients[0]?.code??'',DRIV_ROOM_HOLD:'1',
+        BROSTEIN_TEST_LIST:'1',BROSTEIN_TEST_METRICS:name==='QA1'?'1':'0'},stdio:['pipe','pipe','inherit']});
     const client={proc,frames:[],ready:0,m};clients.push(client);
     createInterface({input:proc.stdout}).on('line',line=>{
       if(line.startsWith('Port '))client.port=Number(line.split(' ')[1]);
       else if(line.startsWith('Code '))client.code=line.slice(5);
       else if(line==='Closed True')client.closed=true;
+      else if(line==='Directory OK')client.directory=true;
     });
     await until(()=>client.port || proc.exitCode!==null,'native bridge did not start');
     assert.ok(client.port);
@@ -53,6 +55,9 @@ try{
   a.ready=b.ready=1;
   await until(()=>a.frames.some(s=>s.startsWith('G2|0|2|2|')&&s.includes('|QA2|1005.000|8.100|1|90|180|NO|2.00|1')) &&
      b.frames.some(s=>s.startsWith('G2|0|2|1|')&&s.includes('|QA1|1000.000|8.100|1|90|300|NO|3.33|1')),'shared release and hold');
+  a.proc.stdin.write('browse\n');
+  await until(()=>a.directory,'directory opt-in and join');
+  console.log('PASS Windows browse, separate opt-in for position/power/ratio, join from list.');
   b.proc.stdin.write('off\n');
   await until(()=>clients.every(c=>c.frames.at(-1).startsWith('G2|0|2|0|')),'disable hold');
   const initial=a.frames.at(-1).split('\n')[1].split('|')[0];

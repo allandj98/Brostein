@@ -45,6 +45,8 @@ app="$out/Brostein.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
 mkdir -p "$app/Contents/Resources"
+cp ../DRIV-Start/Utstyr.csv "$app/Contents/Resources/Utstyr.csv"
+cp ../DRIV-UE-Kilde/RoutePhotos/tryvann-1.jpg "$app/Contents/Resources/Welcome.jpg"
 python3 ../Branding/icons.py --mac "$app/Contents/Resources/Brostein.icns"
 cp Info.plist "$plist"
 plutil -insert CFBundleIconFile -string Brostein.icns "$plist"
@@ -52,8 +54,8 @@ for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     plutil -replace "$key" -string Brostein "$plist"
 done
 if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
-    plutil -replace CFBundleShortVersionString -string 0.5.1 "$plist"
-    plutil -replace CFBundleVersion -string 501.2 "$plist"
+    plutil -replace CFBundleShortVersionString -string 0.5.2 "$plist"
+    plutil -replace CFBundleVersion -string 502.0 "$plist"
 fi
 plutil -replace CFBundleIdentifier -string no.driv.mac.brostein.pilot "$plist"
 plutil -replace NSBluetoothAlwaysUsageDescription -string "Brostein leser watt, puls, kadens og girknapper. Du kan velge å styre en FTMS-rulle i Naturlig eller ERG." "$plist"

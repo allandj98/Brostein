@@ -4,7 +4,7 @@
 
 namespace BrosteinView
 {
-    void Tick();
+    void Tick(double Seconds,double Distance,double Work,double Climb);
     void SendRide(const FString& Sample);
     bool ReadRide(FString& Snapshot);
     bool Mouse(APlayerController* PC,float& X,float& Y);

@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: AssemblyProduct("Brostein Unreal")]
 #if STANDALONE
 [assembly: AssemblyDescription("Brostein · Profil, Bluetooth og treningsdata")]
-[assembly: AssemblyVersion("0.5.1.2")]
+[assembly: AssemblyVersion("0.5.2.0")]
 #else
 [assembly: AssemblyDescription("Brostein lokal test – konto, Bluetooth og treningsdata")]
 [assembly: AssemblyVersion("0.2.0.0")]

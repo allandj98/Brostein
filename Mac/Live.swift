@@ -8,6 +8,34 @@ struct Route: Identifiable, Decodable {
     // Full Mac bundles carry the Windows road-bike reference for a 90 kg rider.
     // Older manifests and data updates without a matching time omit it.
     let seconds220: Int?
+    // Optional display-only samples from the packaged catalog. Legacy and
+    // refreshed routes may not carry geometry for the exact revision.
+    let line: [[Double]]?
+    let plan: RouteEstimate?
+}
+
+// Same two-dimensional interpolation as SDrivLobby::SolvePlan. Only use a
+// stamped estimate when all four source values match the rider and bicycle.
+// A missing plan falls back to an explicitly labelled 90 kg / 220 W reference.
+struct RouteEstimate: Decodable {
+    let mass, power: [Int]
+    let seconds: [[[Int]]]
+
+    func estimate(kg:Int, bike:Int, watts:Int) -> Double? {
+        guard (0...2).contains(bike), seconds.count == 3, mass.count >= 2, power.count >= 2,
+              kg >= mass[0], watts >= power[0],
+              let i = mass.indices.dropFirst().first(where:{ mass[$0] >= kg }),
+              let j = power.indices.dropFirst().first(where:{ power[$0] >= watts }),
+              mass[i] > mass[i-1], power[j] > power[j-1] else { return nil }
+        let rows = seconds[bike]
+        guard rows.count == mass.count, rows[i].count == power.count,
+              rows[i-1].count == power.count else { return nil }
+        let m = (Double(kg) - Double(mass[i-1])) / (Double(mass[i]) - Double(mass[i-1]))
+        let w = (Double(watts) - Double(power[j-1])) / (Double(power[j]) - Double(power[j-1]))
+        func at(_ n:Int) -> Double { Double(rows[n][j-1]) * (1-w) + Double(rows[n][j]) * w }
+        let total = at(i-1) * (1-m) + at(i) * m
+        return (1...604800).contains(total) ? total : nil
+    }
 }
 
 private struct LiveError: LocalizedError {

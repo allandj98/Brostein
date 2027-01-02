@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { courses, validRoute, validHost, receive, send } from './protocol.mjs';
 import { Roads } from './roads.mjs';
-import { Room } from './server.mjs';
+import { Room, FRESH_POSITION_MS } from './server.mjs';
 
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const invitation=()=>Array.from({length:8},()=>alphabet[randomInt(alphabet.length)]).join('');
@@ -29,20 +29,46 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCred
     const owner=entry?.owner;
     return owner?.visible && owner.connected && entry.room.current(owner) && time<entry.info.expires;
   }
-  function browse(time){
+  function browse(time,metrics){
     const rides=[];
     for(const [handle,entry] of listed){
       if(!discoverable(entry,time))continue;
       const {route,version}=entry.info;
-      const names=[entry.owner.name];
+      const visible=[entry.owner];
       let online=0;
       for(const member of entry.sockets.values()){
         // An old socket can linger during a reconnect or after an explicit leave.
         if(!member.connected || !entry.room.current(member))continue;
         online++;
-        if(member!==entry.owner && member.visible && names.length<10)names.push(member.name);
+        if(member!==entry.owner && member.visible && visible.length<10)visible.push(member);
       }
-      rides.push({route,version,handle,online,names,started:entry.room.started});
+      const row={route,version,handle,online,names:visible.map(r=>r.name),started:entry.room.started};
+      // Only a new, explicit opt-in publishes data outside the room. Never
+      // infer consent from name visibility, or project a different route here.
+      if(metrics && row.started){
+        const stats=[];
+        visible.forEach((r,index)=>{
+          if(!r.metrics || !r.ready || !r.p || r.route!==route || !r.seen ||
+              time-r.last>FRESH_POSITION_MS)return;
+          const point={index,m:Math.round(r.p[0]),w:Math.round(r.p[4])};
+          if(typeof r.ratio==='number')point.ratio=Math.round(r.ratio*100)/100;
+          stats.push(point);
+        });
+        if(stats.length)row.stats=stats;
+      }
+      rides.push(row);
+    }
+    // Keep all room handles within the Mac client's 64 KiB frame, even
+    // with 640 long multibyte names. Omit older optional details first.
+    if(metrics){
+      let size=Buffer.byteLength(JSON.stringify({rides}))+1;
+      for(const row of rides){
+        if(size<=65536)break;
+        if(row.stats){
+          size-=Buffer.byteLength(JSON.stringify(row.stats))+9;
+          delete row.stats;
+        }
+      }
     }
     return {rides:rides.reverse()}; // Insertion order, newest room first even within one tick.
   }
@@ -107,7 +133,7 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCred
         const known=!!entry && validToken(r.token) && (entry.room.hostKey===r.token || entry.room.known(r.token));
         // A burst of bad guesses must not evict an existing ride behind the same NAT.
         if(!known && (bucket.fail>=8 || ++bucket.lookups>240))return end({error:'limited'});
-        if(r.op==='browse')return end(browse(time));
+        if(r.op==='browse')return end(browse(time,r.metrics===true));
         if(r.op==='pick'){
           const selected=validHandle(r.handle)?listed.get(r.handle):undefined;
           return discoverable(selected,time)?end(selected.info):reject();
@@ -119,11 +145,13 @@ export async function openTogether({host='127.0.0.1',port=45670,cert,key,tlsCred
         if(time>=entry.info.expires && !(known && r.op==='join'))return reject('expired');
         if(r.op==='resolve')return end(entry.info);
         if(r.op!=='join' || !validToken(r.token) ||
-           (r.visible!==undefined && typeof r.visible!=='boolean'))return reject();
+           (r.visible!==undefined && typeof r.visible!=='boolean') ||
+           (r.metrics!==undefined && typeof r.metrics!=='boolean'))return reject();
         if(!compatible(r) || (r.route!==entry.info.route && r.shared!==true))return reject('version');
         rider=entry.room.join({...r,extended:true},time);
         if(!rider)return reject();
         rider.visible=r.visible===true;
+        rider.metrics=rider.visible && r.metrics===true;
         if(rider.key===entry.room.hostKey)entry.owner=rider;
         entry.sockets.set(socket,rider);
         entry.activity=time;
@@ -175,7 +203,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
     const {values}=parseArgs({options:Object.fromEntries(['host','port','cert','key','data','countdown'].map(k=>[k,{type:'string'}]))});
     for(const k of ['port','countdown'])if(values[k]!==undefined)values[k]=Number(values[k]);
     const service=await openTogether(values);
-    console.log('Brostein 0.5.1 · private rooms · port %d',service.port);
+    console.log('Brostein 0.5.2 · private rooms · port %d',service.port);
     for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>service.close());
   }catch{console.error('Room service unavailable. Check host, port, data and TLS files.');process.exitCode=1;}
 }

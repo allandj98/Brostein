@@ -1,18 +1,16 @@
-BROSTEIN    /    WINDOWS x64    /    LUKKET BETA / CLOSED BETA 0.5.1.2
+BROSTEIN    /    WINDOWS x64    /    LUKKET BETA / CLOSED BETA 0.5.2.0
 
 NORSK
 
 Åpne Brostein i Start-menyen eller start DRIV-Unreal.exe.
-Trykk Start Brostein for å åpne spillet. Ghettodromen ligger på PC-en
-fra første start. Under Ruter kan du velge blant 50 hovedruter i Norge,
-Spania, Belgia og Frankrike. Spillet tilbyr også 17 varianter.
-Velg Last ned for offline bruk før en økt uten nett. Du kan også lagre
-hele områder. Strøm nå henter detaljer underveis på støttede ruter.
-Innstillinger lar deg styre lagringsplass og reparere spillfiler.
+Velg Sykle alene, eller åpne Ruter for å se de 50 hovedrutene i Norge,
+Spania, Belgia og Frankrike. De 17 variantene velges inne i spillet.
+Under Ruter kan du lagre en rute, et område eller et helt land offline.
+Filer i grunnpakken brukes direkte. Innstillinger viser hvor mye plass
+ruter bruker og lar deg styre hurtigbufferen og reparere spillfiler.
 
-For å sykle sammen velger du Fellestur i startprogrammet. Du trenger
-en tilgjengelig romtjener og en invitasjon. Hold romvinduet åpent.
-Vanlig Start Brostein starter en solotur.
+Velg Gå online for en privat fellestur. Du trenger tilgang til en
+romtjener. Hold romvinduet åpent mens du sykler.
 
 Velg en lokal profil hvis du vil beholde turene. Gjesteturer forsvinner
 når du logger ut eller avslutter. Eksporter FIT før du går. Hvis du har
@@ -99,16 +97,14 @@ Profil, treningsdagbok, eksporterte turer og rutelager beholdes.
 ENGLISH
 
 Open Brostein from the Start menu or run DRIV-Unreal.exe.
-Select Start Brostein to open the game. Ghettodromen is available
-offline from the first launch. Routes lists 50 main rides in Norway,
-Spain, Belgium and France. The game includes 17 additional variants.
-Select Save for offline use before riding without a connection. You can
-also save whole areas. Stream now loads details as you ride on supported
-routes. Settings lets you manage disk space and repair game files.
+Select Ride solo or open Routes to see 50 main rides in Norway, Spain,
+Belgium and France. Choose from 17 extra variants inside the game.
+In Routes, save a route, area or whole country offline. Bundled files
+are used in place. Settings shows route storage usage and lets you set
+a cache limit and repair game files.
 
-Choose Group ride in the launcher for a private ride. You need a reachable
-room server and an invitation. Keep the room window open. Choose
-Start Brostein for a solo ride.
+Choose Go online for a private group ride. You need access to a room
+server. Keep the room window open during the ride.
 
 Choose a local profile to keep your rides. Guest rides are temporary.
 Export FIT files before signing out or closing the game. If cloud service

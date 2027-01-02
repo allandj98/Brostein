@@ -1,5 +1,35 @@
 import AppKit
 
+// IDs match the Windows CSV and FDrivOutfit. No user-entered text reaches Unreal.
+struct MacRideSetup: Codable, Equatable {
+    static let slots = ["Bike", "Helmet", "Glasses", "Jersey", "Bibs", "Gloves", "Socks", "Shoes"]
+    var choices: [String:Int] = [:]
+    var weight = 90
+    var kg: Int { min(200, max(35, weight)) }
+    subscript(slot:String) -> Int {
+        get {
+            let value = choices[slot] ?? 0
+            return (0...(slot == "Bike" ? 2 : 9)).contains(value) ? value : 0
+        }
+        set { choices[slot] = newValue }
+    }
+    var arguments: [String] {
+        // Match Karriere.Aero in RideProgress.cs, including the TT multiplier.
+        let jersey = self["Jersey"], socks = self["Socks"]
+        let tenths = (jersey == 9 ? 20 : 2 * jersey) + (socks == 9 ? 10 : socks)
+        let aero = self["Bike"] == 2 ? 2000 + 8 * tenths : 10 * tenths
+        return Self.slots.map { "-Kit" + $0 + "=" + String(self[$0]) }
+            + ["-RiderWeight=\(kg)", String(format:"-DrivAero=%d.%02d",aero / 100,aero % 100)]
+    }
+}
+
+struct ManualSummary {
+    let seconds:UInt32
+    let metres:UInt32
+    let watts:UInt32
+    let ascent:UInt32
+}
+
 @MainActor
 final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var display: NSView?
@@ -12,15 +42,22 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     var roomSend: ((String) -> Void)?
     var roomReceive: (() -> String?)?
     var backup = false
+    var setup = MacRideSetup()
+    var english = false
+    private(set) var manualSummary:ManualSummary?
+    func key(_ name:String) { (display as? RideSurface)?.press(name) }
+    func focusRide() { if let display { display.window?.makeFirstResponder(display) } }
     var shift: ((Int) -> Void)?
     func start(content: CourseTransfer, watts: Int, bridge: URL?, savesRide: Bool, finished: @escaping (String?) -> Void) throws {
         guard child == nil, !stopping else { throw CocoaError(.executableLoad) }
-        let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge)
+        manualSummary = nil
+        let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge,setup:setup,english:english)
         if bridge != nil && savesRide {
             task.arguments?.append("-BrosteinDiary")
             if backup { task.arguments?.append("-BrosteinSync") }
         }
         let surface = try RideSurface(.zero)
+        surface.showLoading(title:content.files.id, english:english)
         task.environment?["BROSTEIN_VIEW"] = surface.file.path
         surface.shift = shift
         if let send = roomSend, let receive = roomReceive {
@@ -32,6 +69,7 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         task.terminationHandler = { process in
             DispatchQueue.main.async {
                 self.display = nil
+                if bridge == nil { self.manualSummary = surface.manualSummary }
                 surface.finish()
                 self.child = nil
                 let ok = process.terminationReason == .exit && process.terminationStatus == 0
@@ -58,15 +96,17 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         task.arguments?.append(contentsOf:["-DrivGroupPort=45671", "-DrivPrivate5A", "-DrivRoute=" + route])
     }
 
-    static func process(helpers:URL,content:CourseTransfer,watts:Int,bridge:URL?) -> Process {
+    static func process(helpers:URL,content:CourseTransfer,watts:Int,bridge:URL?,
+                        setup:MacRideSetup = MacRideSetup(),english:Bool = false) -> Process {
         let task = Process()
         task.executableURL = helpers.appendingPathComponent("DrivOslo.app/Contents/MacOS/DrivOslo")
         task.currentDirectoryURL = helpers
         // UE 5.9 starts memory tracking before parsing arguments. Keep it
         // active so AppKit allocations cannot race tracker teardown at launch.
-        var args = ["-LLM", "-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0",
+        var args = ["-LLM", "-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", english ? "-BrosteinEnglish" : "-BrosteinNorwegian",
                     "-windowed", "-ResX=1440", "-ResY=810",
                     "-nosplash", "-noanalytics", "-saveddirsuffix=Brostein"]
+        args += setup.arguments
         var env = ProcessInfo.processInfo.environment
         let id = content.files.id
         let level = "/Engine/Maps/Entry"
@@ -163,6 +203,22 @@ final class RideSurface: NSView {
 
     required init?(coder:NSCoder) { nil }
 
+    func showLoading(title:String,english:Bool) {
+        loading.stringValue = "Brostein    /    " + title + (english ? "    ·    Preparing your ride …" : "    ·    Gjør klar turen …")
+    }
+
+    // Read after normal process exit and before unmapping. A test ride never
+    // creates a sensor file, diary, result or record on disk.
+    var manualSummary:ManualSummary? {
+        let data = map.assumingMemoryBound(to:UInt32.self)
+        guard data[20] == 1, data[21] > 0 else { return nil }
+        return ManualSummary(seconds:data[21],metres:data[22],watts:data[23],ascent:data[24])
+    }
+    func press(_ name:String) {
+        guard !name.isEmpty, name.utf8.count < 32, queued.count < 12 else { return }
+        queued.append((name,pointer))
+        window?.makeFirstResponder(self)
+    }
     private var picture: CGRect {
         let factor = min(bounds.width / CGFloat(Self.width),bounds.height / CGFloat(Self.height))
         let w = CGFloat(Self.width)*factor, h = CGFloat(Self.height)*factor
@@ -268,7 +324,7 @@ final class RideSurface: NSView {
     }
     override func mouseDown(with event: NSEvent) {
         mouseMoved(with:event)
-        if pointer.x >= 0 { queued.append(("LeftMouseButton",pointer)) }
+        if pointer.x >= 0 { press("LeftMouseButton") }
     }
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
@@ -283,6 +339,7 @@ final class RideSurface: NSView {
         let digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"]
         let key = keys[event.keyCode] ?? (Int(raw).flatMap { digits.indices.contains($0) ? digits[$0] : nil } ?? raw)
         guard keys[event.keyCode] != nil || (raw.utf8.count == 1 && raw.allSatisfy({ $0.isLetter || $0.isNumber })) else { return }
-        if !key.isEmpty && queued.count < 12 { queued.append((key,pointer)) }
+        if event.isARepeat && !["Up","Down","Left","Right"].contains(key) { return }
+        press(key)
     }
 }

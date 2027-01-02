@@ -11,6 +11,10 @@ public static class EntryTests {
         Expect(DrivCloud.HasProfile&&DrivCloud.Profile=="BetaLocal","one-time local sign-in");
         DrivCloud.EndTemporaryLogin();
         Expect(!DrivCloud.HasProfile,"forget temporary local sign-in");
+        bool denied=false;
+        try{DrivCloud.EnterLocal("BetaLocal",Guid.NewGuid().ToString("N"),false,true);}
+        catch(ApplicationException){denied=true;}
+        Expect(denied&&!DrivCloud.HasProfile,"incorrect password cannot open or remember local profile");
         DrivCloud.EnterLocal("BetaLocal",pass,false,false);
         DrivCloud.EnterLocal("BetaLocal",pass,false,true);
         DrivCloud.EndTemporaryLogin();
@@ -22,6 +26,11 @@ public static class EntryTests {
             new CourseCard{id="ob",region="Oslo",country="Norge",km=18,variants=new[]{"ob-extra"}}};
         var rows=Window.ByArea(cards,"Norge","longest");
         Expect(rows.Select(c=>c.id).SequenceEqual(new[]{"ob","oa","ae"}),"Oslo first, length sorted by area");
+        var abroad=new[]{new CourseCard{id="fr",region="Nice",country="Frankrike",km=90},
+            new CourseCard{id="es",region="Calpe",country="Spania",km=60},
+            new CourseCard{id="be",region="Vlaanderen",country="Belgia",km=110}};
+        var everywhere=Window.ByArea(cards.Concat(abroad).ToArray(),"","longest");
+        Expect(everywhere.Select(c=>c.id).SequenceEqual(new[]{"ob","oa","ae","be","es","fr"}),"Oslo, rest of Norway, Belgium, Spain, France");
         int port;string course;
         var library=new Catalog{routes=cards};
         Expect(Window.ParseRoom(library,new[]{"ob-extra","45123"},out course,out port)=="ob"&&course=="ob-extra"&&port==45123,"private room selected variant uses parent assets");

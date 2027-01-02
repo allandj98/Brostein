@@ -376,3 +376,44 @@ test('listing distinguishes equipment check, countdown and ride in progress',asy
   assert.deepEqual((await host.ask(sample())).delay,0);
   assert.equal((await browse()).rides[0].started,true);
 });
+
+test('five riders: the directory shares only opted-in, current measurements and clears them on reconnect',async t=>{
+  const {join,owner,browse,advance,command}=await discoverableRoom(t);
+  const inspect=async()=> (await command({op:'browse',metrics:true})).rides[0];
+  assert.deepEqual(await command({...owner,metrics:1}),{error:'invalid'});
+  const listed={...owner,metrics:true};
+  const clients=[
+    await join(listed),
+    await join({...ride(owner.code,'NameOnly'),visible:true}),
+    await join({...ride(owner.code,'Hidden'),visible:false,metrics:true}),
+    await join({...ride(owner.code,'Shared'),visible:true,metrics:true}),
+    await join({...ride(owner.code,'NoRatio'),visible:true,metrics:true})
+  ];
+  const update=async()=>{
+    for(const [i,c] of clients.entries()){
+      const out=await c.ask({...sample(1000+i*3,1,251+i),ratio:i===4?'-':2.788+i});
+      assert.ok(out);
+    }
+  };
+  await update();
+  assert.equal((await inspect()).stats,undefined);
+  for(let i=0;i<7;i++){advance(500);await update();}
+  assert.equal((await browse()).rides[0].stats,undefined); // 0.5.1 client
+  const row=await inspect();
+  assert.equal(row.online,5);
+  assert.deepEqual(row.names,['Vert','NameOnly','Shared','NoRatio']);
+  assert.deepEqual(row.stats,[{index:0,m:1000,w:251,ratio:2.79},{index:2,m:1009,w:254,ratio:5.79},{index:3,m:1012,w:255}]);
+  await clients[3].ask({...sample(),ready:false});
+  await clients[4].ask({waiting:true});
+  assert.deepEqual((await inspect()).stats,[row.stats[0]]);
+  advance(601);
+  assert.equal((await inspect()).stats,undefined);
+  const old=clients[0];
+  clients[0]=await join(owner);
+  assert.equal(clients[0].id,old.id);
+  await update();
+  const after=await inspect();
+  assert.equal(after.online,5);
+  assert.deepEqual(after.stats,row.stats.slice(1));
+  assert.deepEqual(after.names,row.names);
+});

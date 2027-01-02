@@ -159,7 +159,7 @@ import Foundation
         let privateRider = try JSONDecoder().decode(RideFriends.self,from:Data(hidden.utf8))
         precondition(privateRider.presence(route:"tryvann",invitation:invitation).isEmpty)
         let report = IssuePreview(route:invitation,trainer:"Private BLE name",catalog:nil)
-        precondition(report.request == ["p_version":"0.5.1.0","p_platform":"macos","p_route":"unknown","p_trainer":"unknown"])
+        precondition(report.request == ["p_version":"0.5.2.0","p_platform":"macos","p_route":"unknown","p_trainer":"unknown"])
         let diary = RideDiary(UUID().uuidString,storage:directory)!
         let outbox = RideOutbox(diary:diary)
         let log = ResultLog(id:UUID(),started:Date(),route:"Test",seconds:4,metres:20,work:1200,saved:true,assisted:true)
@@ -202,10 +202,15 @@ import Foundation
         precondition(!RoomCourse.validName("abc|def") && !RoomCourse.validCode("ABCD1234"))
         precondition(course.measurement("D2|tryvann|7000|3|1|70|210|1",id:"tryvann",hold:false) == nil)
         precondition(course.measurement("D2|tryvann|15|3|1|70|210|0",id:"tryvann",hold:true)?["ready"] as? Bool == false)
+        let point = "D2|tryvann|15|3|1|70|251|1"
+        precondition(course.measurement(point,id:"tryvann",hold:false)?["ratio"] as? String == "-")
+        let shared = course.measurement(point,id:"tryvann",hold:false,weight:90)!
+        precondition(shared["ratio"] as? Double == 2.79 && shared["weight"] == nil && shared["kg"] == nil)
         let host = PrivateRide(catalog:catalog)
         let guest = PrivateRide(catalog:catalog)
         let observer = PrivateRide(catalog:catalog)
         precondition(!host.visible && !guest.visible && observer.rides == nil)
+        precondition(!host.shareMetrics && host.weightKG.isEmpty)
         host.nickname = "Mac A"
         guest.nickname = "Mac A"
         func wait(_ test:() -> Bool) throws {
@@ -276,6 +281,15 @@ import Foundation
         // A directory request itself never publishes a name. Listing requires
         // both an explicitly listed room and a visible, connected host.
         host.visible = true
+        host.shareMetrics = true
+        host.visible = false
+        precondition(!host.shareMetrics)
+        host.visible = true
+        host.shareMetrics = true
+        host.weightKG = "19"
+        host.open("tryvann",installation:install) { _ in preconditionFailure("Invalid mass accepted") }
+        precondition(!host.loading && !host.attached)
+        host.weightKG = "90,0"
         host.open("tryvann",installation:install) { precondition($0 == "tryvann") }
         try wait { host.joined }
         guest.browse()
@@ -288,12 +302,28 @@ import Foundation
         precondition(!guest.compatible(wrong,installation:install))
         let bad:[String:Any] = ["handle":row.handle,"route":row.route,"version":version,"online":1,"names":["Bad|name"]]
         precondition(OnlineRide.list(["rides":[bad]]) == nil)
+        var badSample = bad
+        badSample["names"] = ["Test"]
+        badSample["started"] = true
+        badSample["stats"] = [["index":1,"m":25,"w":100]]
+        precondition(OnlineRide.list(["rides":[badSample]]) == nil)
         guest.open(nil,installation:install,pick:row) { precondition($0 == "tryvann") }
         try wait { guest.joined }
         precondition(guest.invitation.isEmpty && guest.rides == nil && !guest.visible)
         observer.browse()
         try wait { !observer.loading }
         precondition(observer.rides?.first?.online == 2 && observer.rides?.first?.names == ["Mac A"])
+        try wait {
+            host.engine(point)
+            guest.engine("D2|tryvann|9|7|1|88|300|1")
+            guard let frame = guest.nextFrame() else { return false }
+            return frame.hasPrefix("G2|0|2|") && frame.contains("|251|-|2.79|0")
+        }
+        observer.browse()
+        try wait { !observer.loading }
+        guard let current = observer.rides?.first else { throw InstallIssue("Missing ride") }
+        precondition(current.stats == [OnlineRide.Sample(index:0,m:15,w:251,ratio:2.79)])
+        precondition(current.displayNames.contains("251 W") && !current.displayNames.contains("Mac B"))
         late.visible = true
         late.invitation = host.code
         late.open(nil,installation:install) { precondition($0 == "tryvann") }
@@ -307,6 +337,7 @@ import Foundation
         guest.leave()
         late.leave()
         precondition(!host.visible && !late.visible)
+        precondition(!host.shareMetrics && host.weightKG.isEmpty)
         observer.open(nil,installation:install,pick:stale) { _ in preconditionFailure("Closed room selected") }
         try wait { !observer.loading }
         precondition(!observer.attached && observer.rides?.isEmpty == true && !observer.status.isEmpty)

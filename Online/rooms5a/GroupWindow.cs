@@ -11,7 +11,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("Brostein")]
-[assembly: AssemblyVersion("0.5.1.2")]
+[assembly: AssemblyVersion("0.5.2.0")]
 [assembly: AssemblyTitle("Brostein Group Ride")]
 
 sealed partial class GroupWindow : Form {
@@ -92,7 +92,7 @@ sealed partial class GroupWindow : Form {
         FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;
         BackColor=Color.FromArgb(23,23,23);ForeColor=Color.FromArgb(241,240,236);
 
-        Caption("BROSTEIN    /    0.5.1.2",26,9,300,25,11,lime);
+        Caption("BROSTEIN    /    0.5.2",26,9,300,25,11,lime);
         Caption(Tr("Privat fellestur","Private group ride"),24,31,378,44,22,ForeColor);
         legacy=ActionButton("",414,552,183);
         findRides=ActionButton(Tr("Ryttere på nett","Online riders"),404,18,193);
@@ -106,12 +106,21 @@ sealed partial class GroupWindow : Form {
         Caption(Tr("Marker navn lokalt · skill med komma · navn er ikke bekreftede venner",
                    "Highlight names locally · comma separated · names are not verified friends"),27,167,570,23,10,fog);
         pins=Input(29,192,568,500);
-        note=Caption(Tr("I rommet deler du navn, status, rute, fart, posisjon, watt og kadens. La land og vekt stå tomme for å skjule land og W/kg.",
-                   "The room sees your name, status, route, speed, position, power and cadence. Leave country and weight empty to hide country and W/kg."),
+        note=Caption(Tr("Rommet ser navn, status, rute, fart, posisjon, watt og kadens. Land er valgfritt. Tom vekt skjuler W/kg. Watt og W/kg sammen kan avsløre vekt.",
+                   "The room sees name, status, route, speed, position, power and cadence. Country is optional. Blank weight hides W/kg. Watts and W/kg can reveal weight."),
                 27,231,570,48,10,fog);
 
         routeLabel=Caption("",27,285,322,22,10,fog);
         route.DropDownStyle=ComboBoxStyle.DropDownList;route.BackColor=field;route.ForeColor=ForeColor;
+        route.DrawMode=DrawMode.OwnerDrawFixed;
+        route.ItemHeight=25;route.DropDownWidth=475;
+        route.DrawItem+=(s,e)=>{
+            bool highlighted=(e.State&DrawItemState.Selected)!=0 && route.DroppedDown;
+            using(var brush=new SolidBrush(highlighted?lime:field))e.Graphics.FillRectangle(brush,e.Bounds);
+            var item=e.Index<0?route.SelectedItem:route.Items[e.Index];
+            if(item!=null)TextRenderer.DrawText(e.Graphics,item.ToString(),route.Font,e.Bounds,highlighted?BackColor:ForeColor,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+        };
         route.Bounds=new Rectangle(29,310,322,34);route.MaxDropDownItems=12;route.IntegralHeight=false;route.DropDownHeight=300;
         var all=GroupWire.Courses();
         var preferred=Environment.GetEnvironmentVariable("BROSTEIN_GROUP_ROUTE");
@@ -125,12 +134,21 @@ sealed partial class GroupWindow : Form {
         join=ActionButton("",365,369,232,true);
         hold.Text=Tr("Hold sammen mens vi tråkker · assistert tur uten rekorder",
                      "Keep together while pedalling · assisted ride without records");
-        hold.Bounds=new Rectangle(29,421,567,39);hold.CheckedChanged+=(s,e)=>{if(bridge!=null)bridge.Hold=hold.Checked;};
+        hold.Bounds=new Rectangle(29,417,567,27);hold.CheckedChanged+=(s,e)=>{if(bridge!=null)bridge.Hold=hold.Checked;};
         Controls.Add(hold);
         visibleRider.Text=Tr("Vis meg på nett · alle på serveren kan bli med når jeg er vert",
                              "Show me online · anyone on this server can join rides I host");
-        visibleRider.Bounds=new Rectangle(29,458,568,37);
+        visibleRider.Bounds=new Rectangle(29,444,568,27);
         Controls.Add(visibleRider);
+        shareMetrics.Text=Tr("Del også posisjon på ruten, watt og eventuell W/kg i listen",
+                             "Also show route position, watts and available W/kg in the list");
+        shareMetrics.Bounds=new Rectangle(29,471,568,27);
+        shareMetrics.Visible=shareMetrics.Enabled=false;
+        visibleRider.CheckedChanged+=(s,e)=>{
+            shareMetrics.Visible=shareMetrics.Enabled=visibleRider.Checked;
+            if(!visibleRider.Checked)shareMetrics.Checked=false;
+        };
+        Controls.Add(shareMetrics);
         status=Caption("",27,473,570,79,11,ForeColor);
 
         key=Caption("",26,280,323,46,22,lime);
@@ -146,7 +164,12 @@ sealed partial class GroupWindow : Form {
             AutoScroll=true;AutoScrollMinSize=ClientSize;Height=Screen.FromControl(this).WorkingArea.Height-8;
         }
         SetMode(false);
-        Shown+=(s,e)=>{if(Environment.GetEnvironmentVariable("BROSTEIN_GROUP_ACTION")=="join")code.Focus();ReadLauncher();};
+        Shown+=(s,e)=>{
+            var action=Environment.GetEnvironmentVariable("BROSTEIN_GROUP_ACTION");
+            if(action=="join")code.Focus();
+            ReadLauncher();
+            if(action=="browse")BrowseRides();
+        };
         legacy.Click+=(s,e)=>SetMode(!old);
         code.TextChanged+=(s,e)=>{if(!active)AcceptButton=old || code.Text.Length>0?join:create;};
         copy.Click+=(s,e)=>{
@@ -187,6 +210,7 @@ sealed partial class GroupWindow : Form {
         status.Top=ServerSpace+(old?493:502);
         status.Height=50;
         visibleRider.Visible=findRides.Visible=!old;
+        shareMetrics.Visible=!old && visibleRider.Checked;
         if(old)visibleRider.Checked=false;
         if(old){
             create.Visible=true;
@@ -233,12 +257,13 @@ sealed partial class GroupWindow : Form {
                 pins.Text.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()),Report,!old);
             var current=bridge;
             current.VisibleRider=!old && visibleRider.Checked;
+            current.ShareMetrics=current.VisibleRider && shareMetrics.Checked;
             if(old)await Task.Run(()=>current.Probe());
             else await Task.Run(()=>current.Prepare(picked));
             if(IsDisposed)return;
             entering=false;active=true;owner=make;
             route.SelectedItem=route.Items.Cast<GroupWire.Course>().Single(x=>x.id==bridge.Route.id);
-            visibleRider.Visible=findRides.Visible=false;
+            shareMetrics.Visible=visibleRider.Visible=findRides.Visible=false;
             legacy.Visible=routeLabel.Visible=route.Visible=caption.Visible=hostLabel.Visible=portLabel.Visible=false;
             host.Visible=port.Visible=code.Visible=join.Visible=create.Visible=false;
             status.Top=ServerSpace+470;
@@ -268,11 +293,12 @@ sealed partial class GroupWindow : Form {
             if(IsDisposed)return;
             entering=false;active=false;
             foreach(Control c in Controls)c.Enabled=true;
+            shareMetrics.Enabled=visibleRider.Checked;
             DrawHost();
             if(ex.Message=="limited")status.Text=Tr("For mange forsøk. Vent et minutt.","Too many attempts. Wait a minute.");
             else if(ex.Message=="expired")status.Text=Tr("Koden har utløpt. Be verten om en ny tur.","Code expired. Ask the host for a new ride.");
             else if(ex.Message=="version")status.Text=Tr("Kartversjonen passer ikke. Oppdater Brostein.","Map version mismatch. Update Brostein.");
-            else if(ex.Message=="invalid" && picked!=null)status.Text=Tr("Turen er ikke lenger tilgjengelig. Oppdater listen over ryttere.","This ride is no longer available. Refresh the rider list.");
+            else if(ex.Message=="invalid" && picked!=null)status.Text=Tr("Turen er lukket eller navnet er opptatt. Oppdater listen eller velg et annet navn.","Ride closed or name taken. Refresh the list or try a different name.");
             else if(ex.Message=="invalid")status.Text=Tr("Kontroller koden. Rommet kan ha blitt lukket.","Check the code. The room may have closed.");
             else if(ex is FormatException || ex is InvalidDataException)status.Text=Tr("Kontroller navn, land, vekt og kode.","Check name, country, weight and code.");
             else if(!old && DefaultAddress && ownedHost==null)status.Text=Tr("Velg «Start server» hvis du er vert. Skal du bli med, sjekk at du bruker riktig server.","Choose Start server to host. If joining, check that you are using the right server.");

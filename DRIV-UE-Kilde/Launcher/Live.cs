@@ -49,7 +49,7 @@ internal static class SharedFeed {
         var uri=new Uri(url);
         for(int step=0;step<4;step++){
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="Brostein-Launcher/0.5.1";
+            req.UserAgent="Brostein-Launcher/0.5.2";
             req.Timeout=asset?15000:4800;req.ReadWriteTimeout=asset?18000:4800;
             req.AllowAutoRedirect=false;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
@@ -83,7 +83,7 @@ internal static class SharedFeed {
         var uri=new Uri("https://github.com/"+Repo+"/releases/download/driv-data-1/"+part.sha256);
         for(int step=0;step<4;step++){
             var req=(HttpWebRequest)WebRequest.Create(uri);
-            req.UserAgent="Brostein-Launcher/0.5.1";
+            req.UserAgent="Brostein-Launcher/0.5.2";
             req.Timeout=10000;req.ReadWriteTimeout=15000;
             req.AllowAutoRedirect=false;
             if(offset>0)req.AddRange(offset);

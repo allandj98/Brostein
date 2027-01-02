@@ -2,14 +2,96 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-private let mint = Color(red:0.78,green:0.99,blue:0.20)
-private let night = Color(red:0.038,green:0.082,blue:0.132)
+private let mint = RideStyle.mint
+private let night = RideStyle.ink
+
+private struct TrackPreview: View {
+    let samples:[[Double]]
+    let profile:Bool
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 24, size.height > 24, (2...512).contains(samples.count),
+                  samples.allSatisfy({ $0.count == 3 && $0.allSatisfy { $0.isFinite && abs($0) <= 1e7 } }) else { return }
+            let x = samples.map { CGFloat($0[0]) }
+            let y = samples.map { CGFloat($0[1]) }
+            let z = samples.map { CGFloat($0[2]) }
+            let dx = x.max()! - x.min()!, dy = y.max()! - y.min()!
+            let bottom = z.min()!, dz = max(1,z.max()! - bottom)
+            let inner = CGRect(origin:.zero,size:size).insetBy(dx:11,dy:9)
+            let scale = min(inner.width / max(1,dx), inner.height / max(1,dy))
+            let midX = x.min()! + dx / 2, midY = y.min()! + dy / 2
+            let points = samples.indices.map { i -> CGPoint in
+                if profile {
+                    return CGPoint(x:inner.minX + inner.width * CGFloat(i) / CGFloat(samples.count-1),
+                                   y:inner.maxY - inner.height * (z[i] - bottom) / dz)
+                }
+                return CGPoint(x:inner.midX + (x[i] - midX) * scale,
+                               y:inner.midY - (y[i] - midY) * scale)
+            }
+            var grid = Path()
+            for i in 1..<8 {
+                let column = size.width * CGFloat(i) / 8
+                grid.move(to:CGPoint(x:column,y:0))
+                grid.addLine(to:CGPoint(x:column,y:size.height))
+            }
+            context.stroke(grid,with:.color(.white.opacity(0.07)),lineWidth:1)
+            var trace = Path()
+            trace.addLines(points)
+            context.stroke(trace,with:.color(RideStyle.paper),lineWidth:1.7)
+            if profile {
+                trace.addLine(to:CGPoint(x:inner.maxX,y:inner.maxY))
+                trace.addLine(to:CGPoint(x:inner.minX,y:inner.maxY))
+                trace.closeSubpath()
+                context.fill(trace,with:.color(RideStyle.paper.opacity(0.16)))
+            } else {
+                for (point,color) in [(points.last!,Color.orange),(points[0],mint)] {
+                    context.fill(Path(ellipseIn:CGRect(x:point.x-4,y:point.y-4,width:8,height:8)),with:.color(color))
+                }
+            }
+        }.background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:10))
+    }
+}
+
+private struct RoutePreferences:Codable {
+    var favorites = Set<String>()
+    var recent = [String]()
+#if BROSTEIN_PACKAGED
+    var equipment = MacRideSetup()
+#endif
+}
 
 private struct SetupView: View {
     @ObservedObject var account: RideAccount
     @StateObject private var trainer = Trainer()
     @State private var busy = false
+    @AppStorage("brostein.english") private var english = false
+    @State private var preferences = RoutePreferences()
+    @State private var collection = 0
+    @FocusState private var searchFocus:Bool
     @State private var message = ""
+    private func tr(_ no:String,_ en:String) -> String { english ? en : no }
+    private var prefKey:String? {
+        guard let directory = diary?.folder else { return nil }
+        return "brostein.routePrefs." + liveDigest(Data(directory.path.utf8))
+    }
+    private func restorePreferences() {
+        guard let key = prefKey, let data = UserDefaults.standard.data(forKey:key),
+              let stored = try? JSONDecoder().decode(RoutePreferences.self,from:data) else { return }
+        preferences = stored
+    }
+    private func savePreferences() {
+        guard let key = prefKey, let data = try? JSONEncoder().encode(preferences) else { return }
+        UserDefaults.standard.set(data,forKey:key)
+    }
+    private func noteStart(_ id:String) {
+        preferences.recent = [id] + Array(preferences.recent.filter { $0 != id }.prefix(11))
+        savePreferences()
+    }
+    private func toggleFavorite(_ id:String) {
+        if !preferences.favorites.insert(id).inserted { preferences.favorites.remove(id) }
+        savePreferences()
+    }
     @State private var showDiary = false
     @State private var session: SensorSession?
 #if BROSTEIN_PACKAGED
@@ -32,7 +114,13 @@ private struct SetupView: View {
     @State private var loading = false
     @State private var selected = "tryvann"
 #if BROSTEIN_PACKAGED
-    @AppStorage("brostein.lastCourse") private var lastCourse = "tryvann"
+    private enum Tab { case ride, routes, equipment, online, storage }
+    @State private var tab:Tab = .ride
+    @State private var showTools = false
+    @State private var summary:ResultLog?
+    @State private var summarySaved = false
+    @State private var manualAscent:UInt32?
+    @State private var confirmCountry = false
     @State private var saved = Set<String>()
     @State private var country = ""
     @State private var offlineTransfer: CourseTransfer?
@@ -78,25 +166,27 @@ private struct SetupView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
-    private func pinRoute() {
+    private func pinRoute(countryGroup:Bool = false) {
         guard !busy, !loading, let app = installation, let entry = route else { return }
-        let enable = !saved.contains(entry.id)
+        let ids = countryGroup ? Set(routes.filter { $0.country == entry.country }.map(\.id)) : Set([entry.id])
+        let subject = countryGroup ? entry.country : entry.title
+        let enable = !ids.isSubset(of:saved)
         loading = true
-        message = enable ? "Laster ned \(entry.title) …" : "Oppdaterer nedlastinger …"
+        message = enable ? tr("Laster ned ","Downloading ") + subject + " …" : tr("Oppdaterer nedlastinger …","Updating downloads …")
         DispatchQueue.global(qos:.userInitiated).async {
             do {
                 let transfer = try app.transfer(entry.id)
                 defer { transfer.finish() }
                 if enable { DispatchQueue.main.async { offlineTransfer = transfer } }
-                try transfer.keepOffline(enable) { line in DispatchQueue.main.async { message = line } }
-                let ids = try CourseTransfer.savedIDs(app)
+                try transfer.keepOffline(enable,ids:ids) { line in DispatchQueue.main.async { message = line } }
+                let current = try CourseTransfer.savedIDs(app)
                 DispatchQueue.main.async {
                     offlineTransfer = nil
                     downloadPaused = false
                     measureStorage(app)
-                    saved = ids
+                    saved = current
                     loading = false
-                    message = enable ? "\(entry.title) er lagret for bruk uten nett." : "Ruten følger vanlig opprydding."
+                    message = enable ? subject + tr(" er lagret for bruk uten nett."," is available offline.") : tr("Kart følger vanlig opprydding.","Normal cache limits apply.")
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -163,9 +253,15 @@ private struct SetupView: View {
 #if BROSTEIN_PACKAGED
             if !country.isEmpty && country != r.country { return false }
 #endif
+            if collection == 1 && !preferences.favorites.contains(r.id) { return false }
+            if collection == 2 && !preferences.recent.contains(r.id) { return false }
             if terms.isEmpty { return true }
             let words = [r.title, r.region, region(r), r.country].joined(separator:" ")
             return terms.allSatisfy { words.localizedStandardContains($0) }
+        }
+        if collection == 2 {
+            let rows = preferences.recent.compactMap { id in matches.first { $0.id == id } }
+            return rows.isEmpty ? [] : [RouteSection(country:tr("Nylig kjørt","Recent"),region:"",rows:rows)]
         }
         var result = [RouteSection]()
         for name in countries {
@@ -187,6 +283,7 @@ private struct SetupView: View {
     private func enterRoom(_ host:String?, pick:OnlineRide? = nil) {
         guard !busy, !loading, let app = installation else { return }
         room.open(host,installation:app,pick:pick) { id in
+            collection = 0
             country = ""
             search = ""
             selected = id
@@ -195,11 +292,11 @@ private struct SetupView: View {
     private func listedRide(_ ride:OnlineRide, app:Installation) -> some View {
         let compatible = room.compatible(ride,installation:app)
         let title = routes.first(where:{ $0.id == ride.route })?.title ?? ride.route
-        let names = ride.names.joined(separator:", ")
+        let names = ride.displayNames
         return HStack(spacing:12) {
             VStack(alignment:.leading,spacing:4) {
                 Text(verbatim:title).font(.headline).lineLimit(1).help(title)
-                Text(verbatim:names).lineLimit(2).help(names)
+                Text(verbatim:names).fixedSize(horizontal:false,vertical:true).help(names)
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
@@ -225,7 +322,7 @@ private struct SetupView: View {
                 Button("Skjul liste") { room.hideRides() }
                 Button("Oppdater") { room.browse() }
             } else {
-                Button { room.browse() } label: { Label("Finn turer",systemImage:"person.3") }
+                Button { room.browse() } label: { Label(tr("Gå online","Go online"),systemImage:"person.3") }
             }
         }
         Text("Med «Vis meg på nett» vises navnet ditt i listen. Som vert lar du da alle med tilgang til den private serveren bli med uten kode.")
@@ -261,7 +358,14 @@ private struct SetupView: View {
                 }
             }
             if !room.attached {
-                TextField("Visningsnavn i rommet",text:$room.nickname).frame(maxWidth:230)
+                HStack {
+                    TextField(tr("Visningsnavn i rommet","Display name"),text:$room.nickname).frame(maxWidth:230)
+                    TextField(tr("Vekt (kg)","Weight (kg)"),text:$room.weightKG).frame(width:100)
+                }
+                Text(tr("Valgfri vekt for W/kg i rommet. Tomt felt skjuler W/kg.","Optional weight for in-room W/kg. Leave blank to hide W/kg."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle(tr("Del posisjon, watt og eventuell W/kg i listen","Share position, watts and optional W/kg in the list"),
+                       isOn:$room.shareMetrics).disabled(!room.visible)
                 rideDirectory
                 HStack {
                     Button("Opprett fellestur") { enterRoom(selected) }
@@ -293,7 +397,10 @@ private struct SetupView: View {
         }.font(.caption).padding(9)
             .background(.black.opacity(0.58),in:RoundedRectangle(cornerRadius:12))
     }
-    private var launchLabel:String { busy ? "Tur aktiv" : room.attached ? "Klar" : "Sykle alene" }
+    private var launchLabel:String {
+        if busy { return tr("Tur aktiv","Ride active") }
+        return room.attached ? tr("Klar","Ready") : tr("Start tur","Start ride")
+    }
 #else
     private var ready: Bool { !busy && !loading && route != nil && (trainer.active || manual) && !engine.isEmpty }
     private var launchLabel:String { busy ? "Tur aktiv" : "Start Brostein" }
@@ -322,7 +429,7 @@ private struct SetupView: View {
 #if BROSTEIN_PACKAGED
                     measureStorage(app)
                     saved = (try? CourseTransfer.savedIDs(app)) ?? []
-                    if app.plans[lastCourse] != nil { selected = lastCourse }
+                    if let lastCourse = preferences.recent.first(where:{ app.plans[$0] != nil }) { selected = lastCourse }
 #endif
                     loading = false
 #if BROSTEIN_PACKAGED
@@ -395,7 +502,7 @@ private struct SetupView: View {
                             content.finish()
                             finish(ride,issue)
                         }
-                        lastCourse = chosen.id
+                        noteStart(chosen.id)
                         message = title + " · Beveg musen eller trykk Esc for å avslutte turen."
                     } catch {
                         content.finish()
@@ -457,7 +564,13 @@ private struct SetupView: View {
 
     private func routeButton(_ r:Route) -> some View {
         let active = r.id == selected
-        return Button { selected = r.id } label: {
+        let favorite = preferences.favorites.contains(r.id)
+        return HStack(spacing:0) {
+            Button { toggleFavorite(r.id) } label: {
+                Image(systemName:favorite ? "star.fill" : "star").frame(width:25,height:32)
+                    .foregroundStyle(favorite ? Color.orange : Color.secondary)
+            }.buttonStyle(.plain).help(tr("Favoritt","Favorite"))
+            Button { selected = r.id } label: {
             HStack(spacing:6) {
                 Text(verbatim:r.title).fontWeight(.medium).lineLimit(2)
                     .multilineTextAlignment(.leading).frame(maxWidth:.infinity,alignment:.leading)
@@ -475,7 +588,7 @@ private struct SetupView: View {
                 .background(active ? mint.opacity(0.14) : Color.clear,in:RoundedRectangle(cornerRadius:8))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).help(r.title).accessibilityAddTraits(active ? .isSelected : [])
-            .disabled(busy || loading)
+        }.disabled(busy || loading)
     }
     private func column(_ field:RouteOrder) -> some View {
         Button {
@@ -483,7 +596,7 @@ private struct SetupView: View {
             else { sortBy = field; descending = field != .title }
         } label: {
             HStack(spacing:3) {
-                Text(field.rawValue)
+                Text(english ? (field == .title ? "Route" : field == .length ? "Distance" : "Ascent") : field.rawValue)
                 if sortBy == field {
                     Image(systemName:descending ? "chevron.down" : "chevron.up")
                         .accessibilityLabel(descending ? "Synkende" : "Stigende")
@@ -493,7 +606,7 @@ private struct SetupView: View {
     }
     private func areaHeading(_ group:RouteSection) -> some View {
         HStack {
-            Text(verbatim:group.country + "  /  " + group.region).lineLimit(2)
+            Text(verbatim:group.region.isEmpty ? group.country : group.country + "  /  " + group.region).lineLimit(2)
             Spacer()
             Text("\(group.rows.count)").monospacedDigit()
         }.font(.caption.bold()).foregroundStyle(mint)
@@ -514,8 +627,8 @@ private struct SetupView: View {
                 ScrollView {
                     LazyVStack(spacing:2,pinnedViews:[.sectionHeaders]) {
                         if groups.isEmpty {
-                            Text("Ingen ruter passer").foregroundStyle(.secondary).padding(.top,12)
-                            Button("Nullstill søk") { search = "" }
+                            Text(tr("Ingen ruter passer","No matching routes")).foregroundStyle(.secondary).padding(.top,12)
+                            Button(tr("Nullstill søk","Clear filters")) { search = ""; collection = 0 }
                         }
                         ForEach(groups) { group in
                             Section(header:areaHeading(group)) {
@@ -541,18 +654,20 @@ private struct SetupView: View {
             }
         }
     }
+    private var collectionPicker:some View {
+        Picker(tr("Utvalg","Filter"),selection:$collection) {
+            Text(tr("Alle","All")).tag(0)
+            Text(tr("Favoritter","Favorites")).tag(1)
+            Text(tr("Nylig kjørt","Recent")).tag(2)
+        }.labelsHidden().pickerStyle(.segmented)
+    }
+
     private var list: some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:12) {
 #if BROSTEIN_PACKAGED
-            HStack {
-                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:44,height:44).accessibilityHidden(true)
-                Text("Brostein").font(.largeTitle.bold())
-                Spacer()
-                Text(BrosteinAbout.version).font(.caption.monospaced()).foregroundStyle(mint)
-            }
-            let countryPicker = Picker("Land", selection:$country) {
-                Text("Alle").tag("")
-                ForEach(countries,id:\.self) { name in Text(name).tag(name) }
+            let countryPicker = Picker(tr("Land","Country"), selection:$country) {
+                Text(tr("Alle","All")).tag("")
+                ForEach(countries,id:\.self) { name in Text(countryTitle(name)).tag(name) }
             }
             ViewThatFits(in:.horizontal) {
                 countryPicker.labelsHidden().pickerStyle(.segmented).controlSize(.small).fixedSize()
@@ -566,31 +681,24 @@ private struct SetupView: View {
             }
 #else
             HStack {
-                Text("DRIV").font(.system(size:34,weight:.black,design:.rounded).italic()).tracking(1)
+                Text("Brostein").font(.title.bold())
                 Spacer()
                 Button(action:prepare) { Image(systemName:"arrow.clockwise") }
                     .help("Se etter nye ruter").disabled(loading || busy)
             }
 #endif
-            VStack(spacing:12) {
-                HStack {
-                    TextField("Søk etter rute eller område",text:$search).textFieldStyle(.roundedBorder)
-                    if !search.isEmpty {
-                        Button { search = "" } label: { Image(systemName:"xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel("Nullstill søk")
-                    }
-                }
-                if installation != nil {
-                    routeList
-                } else {
-                    Spacer()
+            collectionPicker
+            HStack {
+                TextField(tr("Søk etter rute eller område   ⌘F","Find a route or area   ⌘F"),text:$search)
+                    .textFieldStyle(.roundedBorder).focused($searchFocus)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName:"xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel(tr("Nullstill søk","Clear search"))
                 }
             }
+            if installation != nil { routeList } else { Spacer() }
+#if !BROSTEIN_PACKAGED
             Divider()
-            if let app = installation {
-                Text("Ruter  ·  \(String(app.snapshot.manifest.source.prefix(7)))")
-                    .font(.caption.monospaced()).foregroundStyle(.secondary)
-            }
             HStack {
                 Text(account.displayName).lineLimit(1)
                 Spacer()
@@ -599,56 +707,98 @@ private struct SetupView: View {
                 }
                 Button("Logg ut",action:logOut).disabled(busy || loading)
             }
-        }.padding(16).frame(width:338).background(.white.opacity(0.035))
+#endif
+        }.padding(14).background(RideStyle.card,in:RoundedRectangle(cornerRadius:16))
     }
+    private func countryTitle(_ name:String) -> String {
+        if !english { return name }
+        return ["Norge":"Norway","Belgia":"Belgium","Spania":"Spain","Frankrike":"France"][name] ?? name
+    }
+
     private func distance(_ route:Route) -> String {
         if route.distance_m < 1000 { return "\(route.distance_m) m" }
         return String(format:"%.1f km",Double(route.distance_m)/1000).replacingOccurrences(of:".",with:",")
     }
-    private func referenceTime(_ route:Route) -> String? {
-        guard let seconds = route.seconds220, (1...604800).contains(seconds) else { return nil }
-        if seconds < 60 { return "\(seconds) s" }
-        let minutes = (seconds + 59) / 60
-        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) t \(minutes % 60) min"
+    private func referenceTime(_ route:Route) -> (time:String, basis:String)? {
+        var value = Double(route.seconds220 ?? 0)
+        var basis = tr("Landevei","Road") + " · 220 W / 90 kg"
+#if BROSTEIN_PACKAGED
+        let kg = preferences.equipment.kg
+        let power = manual ? watts : 250
+        if let seconds = route.plan?.estimate(kg:kg,bike:preferences.equipment["Bike"],watts:power) {
+            value = seconds
+            basis = "\(power) W / \(kg) kg"
+        }
+#endif
+        guard (1...604800).contains(value) else { return nil }
+        if value < 60 { return ("\(Int(value.rounded())) s",basis) }
+        let minutes = Int(ceil(value / 60))
+        return (minutes < 60 ? "\(minutes) min" : "\(minutes / 60)" + tr(" t "," h ") + "\(minutes % 60) min",basis)
+    }
+
+    @ViewBuilder private func photo(_ route:Route) -> some View {
+        if let file = installation?.snapshot.object("RoutePhotos/\(route.id)-1.jpg"),
+           let image = NSImage(contentsOf:file) {
+            GeometryReader { size in
+                Image(nsImage:image).resizable().scaledToFill()
+                    .frame(width:size.size.width,height:size.size.height).clipped()
+            }.clipShape(RoundedRectangle(cornerRadius:10))
+        }
+    }
+    private func metric(_ title:String,_ value:String) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(title.uppercased()).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            Text(verbatim:value).font(.title3.bold().monospacedDigit())
+        }.lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth:.infinity,alignment:.leading)
     }
     private func header(_ route:Route) -> some View {
-        ZStack(alignment:.bottomLeading) {
-            if let file = installation?.snapshot.object("RoutePhotos/\(route.id)-1.jpg"),
-               let data = try? Data(contentsOf:file), let image = NSImage(data:data) {
-                GeometryReader { size in
-                    Image(nsImage:image).resizable().scaledToFill()
-                        .frame(width:size.size.width,height:size.size.height).clipped()
+        VStack(alignment:.leading,spacing:12) {
+            Text(countryTitle(route.country).uppercased() + "  /  " + region(route).uppercased())
+                .font(.caption.bold()).foregroundStyle(mint).tracking(1)
+            Text(verbatim:route.title).font(.system(size:26,weight:.bold)).italic().lineLimit(2)
+            HStack(spacing:10) {
+                photo(route)
+                if let samples = route.line {
+                    TrackPreview(samples:samples,profile:false)
+                        .accessibilityLabel(tr("Rutekart","Course map"))
+                }
+            }.frame(height:170)
+            HStack {
+                metric(tr("Distanse","Distance"),distance(route))
+                metric(tr("Stigning","Ascent"),"\(route.ascent_m) m")
+                if let duration = referenceTime(route) {
+                    VStack(alignment:.leading,spacing:1) {
+                        metric(tr("Anslått tid","Estimated time"),duration.time)
+                        Text(duration.basis).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                 }
             }
-            LinearGradient(colors:[.clear,.black.opacity(0.5),.black.opacity(0.92)],startPoint:.top,endPoint:.bottom)
-            VStack(alignment:.leading,spacing:7) {
-                Text(verbatim:"\(route.country.uppercased())   /   \(region(route).uppercased())")
-                    .font(.caption.bold()).tracking(1.2).foregroundStyle(mint)
-                Text(verbatim:route.title).font(.system(size:28,weight:.bold)).lineLimit(2)
-                HStack(spacing:16) {
-                    Label(distance(route),systemImage:"arrow.left.and.right")
-                    Label("\(route.ascent_m) hm",systemImage:"mountain.2")
-                    if let duration = referenceTime(route) {
-                        Label(duration,systemImage:"clock")
-                        Text("ved 220 W og 90 kg").font(.callout)
-                    }
-                }.font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85)
-            }.padding(20)
-        }.frame(height:204).clipShape(RoundedRectangle(cornerRadius:16))
+            if let samples = route.line {
+                TrackPreview(samples:samples,profile:true).frame(height:65)
+                    .accessibilityLabel(tr("Høydeprofil","Elevation profile"))
+                Text("© OpenStreetMap contributors · ODbL   /   " + tr("Kartkilder under Hjelp","Map credits in Help"))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Text(route.description).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }.padding(17).background(RideStyle.card,in:RoundedRectangle(cornerRadius:16))
     }
     private var devices: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Label("Rulle",systemImage:"bicycle").font(.title2.bold())
+                Label(tr("Rulle","Trainer"),systemImage:"bicycle").font(.title2.bold())
                 Spacer()
                 Picker("Kilde",selection:$manual) {
                     Text("Bluetooth").tag(false)
-                    Text("Manuell test").tag(true)
+                    Text(tr("Manuell test","Manual test")).tag(true)
                 }.pickerStyle(.segmented).labelsHidden().frame(width:238).disabled(busy)
             }
             if manual {
-                Stepper("\(watts) W",value:$watts,in:0...1800,step:5).font(.title2.monospacedDigit()).disabled(busy)
-                Text("Mellomrom starter turen. Piltastene endrer watt. Manuelle tester lagres ikke.").foregroundStyle(.secondary)
+                HStack {
+                    Stepper("\(watts) W",value:$watts,in:0...1800,step:1).font(.title2.monospacedDigit())
+                    Button("−25") { watts = max(0,watts - 25) }
+                    Button("+25") { watts = min(1800,watts + 25) }
+                }.disabled(busy)
+                Text(tr("Mellomrom starter turen. Piltastene endrer watt. Manuelle tester lagres ikke.","Space starts the ride. Arrow keys adjust power. Manual tests are temporary.")).foregroundStyle(.secondary)
             } else {
                 HStack {
                     Text(trainer.status).font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -657,7 +807,7 @@ private struct SetupView: View {
                         Button(trainer.connected ? "Koble fra" : "Avbryt") { trainer.disconnect() }
                             .disabled(busy && trainer.active)
                     } else {
-                        Button("Søk etter rulle") { trainer.scan() }
+                        Button(tr("Søk etter rulle","Find trainer")) { trainer.scan() }
                     }
                 }
                 if !trainer.connected && !trainer.connecting && !trainer.devices.isEmpty {
@@ -666,7 +816,7 @@ private struct SetupView: View {
                             HStack {
                                 Text(device.name).lineLimit(1)
                                 Spacer()
-                                Button("Koble til") { trainer.connect(device) }
+                                Button(tr("Koble til","Connect")) { trainer.connect(device) }
                             }.padding(.vertical,3)
                         }
                     }.frame(maxHeight:88)
@@ -715,15 +865,14 @@ private struct SetupView: View {
                         transfer.pauseOffline(downloadPaused)
                     }.help("Pauser når gjeldende fil er ferdig.")
                     Button("Avbryt") { transfer.finish() }
-                } else if let app = installation, !app.remote.isEmpty {
-                    Button(saved.contains(selected) ? "Fjern fra offline" : "Last ned for offline bruk",action:pinRoute)
-                        .disabled(loading || busy || route == nil)
+                } else if let route {
+                    Text(route.title).lineLimit(1).font(.headline).help(route.title)
                 }
 #endif
                 Button(action:launch) {
                     Label(launchLabel,systemImage:"play.fill").font(.headline)
-                        .padding(.vertical,12).padding(.horizontal,28).foregroundStyle(night)
-                        .background(mint,in:Capsule())
+                        .padding(.vertical,12).padding(.horizontal,32).foregroundStyle(night)
+                        .background(RideStyle.paper,in:Capsule())
                 }.buttonStyle(.plain).disabled(!ready).opacity(ready ? 1 : 0.45).keyboardShortcut(.defaultAction)
             }
         }
@@ -785,7 +934,7 @@ private struct SetupView: View {
                 }
             }
 #endif
-        .onAppear { trainer.setProfile(account.profileID); prepare() }
+        .onAppear { trainer.setProfile(account.profileID); restorePreferences(); prepare() }
         .onChange(of:account.profileID) { id in trainer.setProfile(id) }
         .onChange(of:manual) { value in
             if value && !busy {
@@ -1105,7 +1254,7 @@ private struct CommunityPanel:View {
                 preview = showIssue ? IssuePreview(route:route,trainer:manual ? "manual" : model,catalog:RoomCatalog.load()) : nil
             }
             if showIssue, let preview {
-                Text("0.5.1.0 · macos · " + preview.route + " · " + preview.trainer).monospaced()
+                Text("0.5.2.0 · macos · " + preview.route + " · " + preview.trainer).monospaced()
                 if account.sandboxEnabled {
                     Text("Disse fire feltene sendes via testkontoen. Ingen fritekst eller romkode.").font(.caption)
                     Button("Send rapport") {
@@ -1133,7 +1282,7 @@ private struct RideDisplay: NSViewRepresentable {
 
 private struct BrosteinAbout: View {
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.5.1"
+        Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.5.2"
     }
     private var release: String {
         let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String

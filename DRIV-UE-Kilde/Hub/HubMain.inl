@@ -7,7 +7,7 @@ void SDrivLobby::Paint(FInk& D)const{
         D.Fade(-D.X0,-D.Y0,1440+2*D.X0,175+D.Y0,Op(Ink,.84f),Op(Ink,0),false);
         D.Fade(-D.X0,558,1440+2*D.X0,252+D.Y0,Op(Ink,0),Op(Ink,.96f),false);
         D.Brand(39,53,181.f);
-        D.Label(242,54,TEXT("VERKSTED"),15,Paper,1);
+        D.RawLabel(242,54,English()?TEXT("WORKSHOP"):TEXT("VERKSTED"),15,Paper,1);
         const FString Where=Txt(Find(Items(Data,TEXT("routes")),Txt(Data,TEXT("route"))),TEXT("title"));
         D.Label(1380,54,Watching?Txt(Data,TEXT("avatar")):Where,20,Paper,1,720,2);
         if(FilmTime>=0.){
@@ -20,6 +20,11 @@ void SDrivLobby::Paint(FInk& D)const{
             D.Button(1168,683,214,56,Watching?TEXT("Til garasjen"):TEXT("Hopp over"),TEXT("skip"),1,18);
             D.Box(60,768,1320,4,Op(Paper,.28f),2);
             if(FullFilm)D.Box(60,768,1320*FMath::Clamp(FilmTime/FilmLength,0.,1.),4,Blue,2);
+            else{
+                // The loading sequence ends on readiness, not at the end of a fixed timer.
+                const float Slide=float(.5-.5*FMath::Cos(FilmTime*2.5));
+                D.Box(60+1120*Slide,768,200,4,Blue,2);
+            }
         }else{
             D.Label(60,726,WaitingForImport?TEXT("Avslutter turen"):TEXT("Laster ruten"),36,Paper,2);
         }
@@ -32,7 +37,7 @@ void SDrivLobby::Paint(FInk& D)const{
     D.Fade(-D.X0,-D.Y0,1440+2*D.X0,154+D.Y0,Op(Ink,.86f),Op(Ink,0),false);
     D.Brand(39,52,Signing?191.f:158.f);
     if(Signing){
-        D.Label(250,53,English()?TEXT("CLOSED BETA    /    0.5.0"):TEXT("LUKKET BETA    /    0.5.0"),14,Paper,1);
+        D.Label(250,53,English()?TEXT("CLOSED BETA    /    0.5.2"):TEXT("LUKKET BETA    /    0.5.2"),14,Paper,1);
 
         D.RawButton(1160,30,105,44,English()?TEXT("Norsk"):TEXT("English"),TEXT("language"),2,16);
         const bool Standalone=!Yes(Data,TEXT("ready"))||Yes(Data,TEXT("standalone"));
@@ -70,7 +75,7 @@ void SDrivLobby::Paint(FInk& D)const{
             }
             D.Box(74,487,24,24,Keep?Blue:Line,6);
             if(Keep)D.TickMark(86,499,Ink);
-            D.Label(112,499,TEXT("Husk meg på denne PC-en"),18,Paper,0);
+            D.RawLabel(112,499,English()?TEXT("Remember me on this PC"):TEXT("Husk meg på denne PC-en"),18,Paper,0);
             D.Hit(74,473,409,52,TEXT("keep"));
             D.Label(74,534,English()?TEXT("Leave this off on a shared PC."):TEXT("La valget stå av på en delt PC."),15,Muted);
             D.Button(74,565,462,60,Ok?TEXT("Logg inn"):Authorizing?(English()?TEXT("Connecting…"):TEXT("Kobler til…")):TEXT("Starter Brostein ."),Ok?(PasswordLogin?TEXT("localLogin"):TEXT("login")):TEXT(""),1,21);
@@ -211,7 +216,7 @@ void SDrivLobby::PaintHome(FInk& D)const{
         D.RawButton(130,456,126,56,Watt+((Field==TEXT("watts") && !ResetText)?TEXT("| W"):TEXT(" W")),TEXT("watts"),2,22);
         D.Button(265,456,61,56,TEXT("+10"),TEXT("change:10"));
         D.Button(338,456,236,56,TEXT("Velg rute"),TEXT("manual"),1,20);
-        D.RawLabel(61,543,En?TEXT("Enter 0–1800 W. Manual rides have their own records."):TEXT("Skriv inn 0–1800 W. Manuelle tester har egne rekorder."),16,Muted,0,513);
+        D.RawLabel(61,543,En?TEXT("0–1800 W. Tests are kept separate from trainer records."):TEXT("0–1800 W. Tester holdes utenfor rullerekordene."),16,Muted,0,513);
     }else{
         D.Button(60,456,514,56,Live?TEXT("Velg rute"):TEXT("Koble til rulle"),Live?TEXT("routes"):TEXT("bluetooth"),1,21);
         D.RawLabel(61,543,Live?Txt(Data,TEXT("trainer")):(En?TEXT("Pedal a few seconds to wake your trainer."):TEXT("Tråkk noen sekunder for å vekke rulla.")),16,Live?Mint:Muted,0,513);
@@ -229,11 +234,19 @@ void SDrivLobby::PaintHome(FInk& D)const{
     D.RawButton(60,733,251,47,En?TEXT("F4   Trainer settings"):TEXT("F4   Bakker, watt og styre"),TEXT("u2control"),2,17);
     D.RawButton(323,733,251,47,En?TEXT("Zones and display"):TEXT("Soner og visning"),TEXT("u2profile"),2,17);
     if(U2::Selected().Valid())D.RawButton(813,475,575,48,TEXT("Trening    /    ")+U2::Selected().Name,TEXT("training"),2,17);
-    D.Seg(61,617,574,617,Op(Muted,.31f));
-    D.RawLabel(61,635,En?TEXT("YOUR ROUTES"):TEXT("DINE RUTER"),15,Muted,1);
-    D.RawButton(60,650,251,58,(En?TEXT("Favorites   "):TEXT("Favoritter   "))+I(Favorites.Num()),TEXT("filter:favorites"),0,18);
-    D.RawButton(323,650,251,58,(En?TEXT("Recent   "):TEXT("Nylig kjørt   "))+I(Recent.Num()),TEXT("filter:recent"),0,18);
-    DrawFavorite(D,94,679,11,Gold,Favorites.Num()>0);
+    if(!ReadOnly){
+        const TCHAR* Hint=Mode
+            ?(En?TEXT("Manual test only. Trainer resistance is off."):TEXT("Manuell test uten styring av rulla."))
+            :TrainerMode.Erg
+            ?(En?TEXT("ERG holds the target power. Shift to change watts."):TEXT("ERG holder valgt watt. Bruk girknappene for å justere."))
+            :(En?TEXT("Gear 12 · 100% follows the real slope within trainer limits."):TEXT("Gir 12 · 100 % følger faktisk stigning så langt rulla klarer."));
+        D.RawLabel(61,624,Hint,15,Muted,0,513);
+    }
+    D.Seg(61,644,574,644,Op(Muted,.31f));
+    D.RawLabel(61,660,En?TEXT("YOUR ROUTES"):TEXT("DINE RUTER"),15,Muted,1);
+    D.RawButton(60,676,251,44,(En?TEXT("Favorites   "):TEXT("Favoritter   "))+I(Favorites.Num()),TEXT("filter:favorites"),0,18);
+    D.RawButton(323,676,251,44,(En?TEXT("Recent   "):TEXT("Nylig kjørt   "))+I(Recent.Num()),TEXT("filter:recent"),0,18);
+    DrawFavorite(D,94,698,11,Gold,Favorites.Num()>0);
     if(!Txt(Data,TEXT("resumeRoute")).IsEmpty()){PaintRecovery(D,false);return;}
     const FString Id=HomeRoute();
     const Obj Course=Find(Items(Data,TEXT("routes")),Id);

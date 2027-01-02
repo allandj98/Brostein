@@ -24,7 +24,7 @@ class PrivateDelivery(unittest.TestCase):
             binary.parent.mkdir(parents=True)
             binary.write_bytes(bytes.fromhex("cffaedfe"))
         self.info = dict(CFBundleIdentifier="no.driv.mac.brostein.pilot", CFBundleExecutable="Brostein",
-                         CFBundleShortVersionString="0.5.1", CFBundleVersion="501.2", LSMinimumSystemVersion="14.0")
+                         CFBundleShortVersionString="0.5.2", CFBundleVersion="502.0", LSMinimumSystemVersion="14.0")
         self.resources = self.app / "Contents/Resources"
         (self.resources / "Routes").mkdir(parents=True)
         self.manifest = dict(source="test", files=[], routes=[dict(id="tryvann")] * 67)

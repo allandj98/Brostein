@@ -32,7 +32,7 @@ public sealed class Catalog {
     public static Catalog Read(byte[] data,string signature,string key){
         if(data.Length>4194304 || !Trust.Verify(data,signature,key))throw new InvalidDataException("Ugyldig signatur på rutekatalogen.");
         var c=Store.Json().Deserialize<Catalog>(Encoding.UTF8.GetString(data));
-        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.2");
+        var game=new Version(Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.2.0");
         if(c.schema!=1 || c.sequence<1 || c.platform!="windows-x64" || new Version(c.minGame)>game || new Version(c.maxGame)<game)
             throw new InvalidDataException("Rutekatalogen krever en annen spillversjon.");
         var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -89,7 +89,7 @@ public sealed partial class Store {
     }
     public bool DefaultStream(string id){
         var card=current.Find(id);
-        return card!=null && card.step>0 && !prefs.pinned.Contains(id);
+        return card!=null && card.step>0 && !prefs.pinned.Contains(id) && !Included(card);
     }
     readonly Dictionary<int,Catalog> catalogs=new Dictionary<int,Catalog>();
     readonly string key;
@@ -190,9 +190,28 @@ public sealed partial class Store {
         return prefs.versions.TryGetValue(id,out seq) && catalogs.TryGetValue(seq,out c) && c.Find(id)!=null ? c : current;
     }
     public string ObjectPath(Part p){return Path.Combine(Cache,p.sha256);}
-    public bool Has(Part p,bool hash){
-        var f=new FileInfo(ObjectPath(p));
+    string Seed(Part p){return Path.Combine(slot,"Seed",p.sha256);}
+    static bool Matches(string path,Part p,bool hash){
+        var f=new FileInfo(path);
         return f.Exists && f.Length==p.size && (!hash || Trust.Hash(f.FullName)==p.sha256);
+    }
+    // Immutable signed files stay in the installation. A separate mirror may vanish
+    // and is not counted as an offline copy until the file has been saved.
+    public bool Has(Part p,bool hash){
+        return Matches(Seed(p),p,hash) || Matches(ObjectPath(p),p,hash);
+    }
+    public Part[] UniqueParts(IEnumerable<CourseCard> cards){
+        var ids=new HashSet<string>(cards.SelectMany(r=>r.depends));
+        return current.packages.Where(p=>ids.Contains(p.id)).GroupBy(p=>p.sha256).Select(g=>g.First()).ToArray();
+    }
+    public long CacheBytes(){
+        return new DirectoryInfo(Cache).GetFiles().Where(f=>Regex.IsMatch(f.Name,@"\A[a-f0-9]{64}\z")).Sum(f=>f.Length);
+    }
+    public void SaveOffline(CourseCard[] cards){
+        CheckFree(Free(),UniqueParts(cards).Where(p=>!Has(p,false)).Sum(p=>p.size));
+        // A cancelled batch leaves completed routes playable, and resumes the next
+        // one from the saved prefix. Do not upgrade a previously pinned route.
+        foreach(var card in cards)Prepare(card.id,false,true);
     }
     public bool Available(Catalog c,string id,bool verify=false){
         var r=c.Find(id);return r!=null && c.Parts(r).All(p=>Has(p,verify));
@@ -261,7 +280,11 @@ public sealed partial class Store {
     void Obtain(Part p){
         Check();
         string f=ObjectPath(p);
-        if(Has(p,true)){
+        if(Matches(Seed(p),p,true)){
+            Interlocked.Add(ref local,p.size);
+            Trace("seed\t"+p.path+"\t"+p.size);return;
+        }
+        if(Matches(f,p,true)){
             File.SetLastWriteTimeUtc(f,DateTime.UtcNow);Interlocked.Add(ref reused,p.size);
             Trace("hit\t"+p.path+"\t"+p.size);return;
         }
@@ -314,7 +337,7 @@ public sealed partial class Store {
     string Local(Part p){
         string path;
         if(localPaths.TryGetValue(p.sha256,out path))return path;
-        foreach(string file in new[]{ObjectPath(p),Path.Combine(slot,"Seed",p.sha256),Mirror(p.sha256)}){
+        foreach(string file in new[]{Seed(p),ObjectPath(p),Mirror(p.sha256)}){
             var item=new FileInfo(file);
             if(item.Exists && item.Length==p.size && Trust.Hash(file)==p.sha256)
                 return localPaths[p.sha256]=file;
@@ -412,25 +435,53 @@ public sealed partial class Store {
             foreach(var p in c.Parts(r))yield return p.sha256;
         }
     }
+    // Only discard recognized objects with another verified copy. Availability
+    // by name alone (including HTTP HEAD) does not protect an offline rider.
+    bool Recoverable(FileInfo file){
+        var p=catalogs.Values.SelectMany(c=>c.packages).FirstOrDefault(x=>x.sha256==file.Name);
+        if(p==null || (file.Attributes&FileAttributes.ReparsePoint)!=0)return false;
+        try{
+            if(!Matches(file.FullName,p,true))return false;
+            if(Matches(Seed(p),p,true) || Matches(Mirror(p.sha256),p,true))return true;
+            // A loopback file server is another local archive. Check its bytes,
+            // but never spend internet bandwidth to evict the cache.
+            string feed=Feed;
+            if(!SafeUrl(feed) || !new Uri(feed).IsLoopback)return false;
+            var req=Request(p.sha256);
+            if(!req.RequestUri.IsLoopback)return false;
+            using(var res=(HttpWebResponse)req.GetResponse()){
+                if(res.StatusCode!=HttpStatusCode.OK || res.ContentLength!=p.size)return false;
+                using(var input=res.GetResponseStream())
+                using(var sha=System.Security.Cryptography.SHA256.Create())
+                    return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant()==file.Name;
+            }
+        }catch(WebException ex){if(ex.Response!=null)ex.Response.Dispose();return false;}
+        catch(IOException){return false;}
+        catch(UnauthorizedAccessException){return false;}
+    }
     public long Remove(string id,bool confirm){
         var other=new HashSet<string>(Referenced(prefs.versions.Keys.Concat(prefs.pinned).Where(x=>x!=id)));
         long total=0;
         foreach(string key in Referenced(new[]{id}).Distinct().Where(k=>!other.Contains(k))){
             string path=Path.Combine(Cache,key);if(!File.Exists(path))continue;
-            total+=new FileInfo(path).Length;if(confirm)File.Delete(path);
+            var file=new FileInfo(path);
+            if(!Recoverable(file))continue;
+            total+=file.Length;if(confirm)File.Delete(path);
         }
         if(confirm){prefs.pinned.Remove(id);prefs.auto.Remove(id);prefs.versions.Remove(id);Save();}
         return total;
     }
-    public void Evict(string protect){
+    public long Evict(string protect,bool clear=false){
         var keep=new HashSet<string>(Referenced(prefs.pinned.Concat(new[]{protect})));
         var other=current.Find(protect);
         if(other!=null)foreach(var part in current.Parts(other))keep.Add(part.sha256);
         var files=new DirectoryInfo(Cache).GetFiles().Where(f=>Regex.IsMatch(f.Name,"^[a-f0-9]{64}$") && !keep.Contains(f.Name)).OrderBy(f=>f.LastWriteTimeUtc).ToList();
-        long bytes=files.Sum(f=>f.Length);
+        long bytes=files.Sum(f=>f.Length),removed=0;
         foreach(var f in files){
-            if(bytes<=prefs.limit*1048576L)break;
-            bytes-=f.Length;f.Delete();
+            if(!clear && bytes<=prefs.limit*1048576L)break;
+            if(cancel || !Recoverable(f))continue;
+            long size=f.Length;f.Delete();bytes-=size;removed+=size;
         }
+        return removed;
     }
 }

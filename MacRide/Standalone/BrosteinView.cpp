@@ -123,13 +123,25 @@ namespace BrosteinView
         });
     }
 
-    void Tick()
+    void Tick(double Seconds,double Distance,double Work,double Climb)
     {
         static bool Started=false;
         if(!Started){Started=true;Connect();}
         Current=FKey();
         Access Guard;
         if(!Guard.Held) return;
+        // Words 20..24 are between the room header and the payload at 32.
+        // The final complete frame is consumed only after the child has exited.
+        Memory[20]=0;
+        if (Seconds>=1. && Seconds<=604800. && Distance>=0. && Distance<=10000000. &&
+            Work>=0. && Work<=Seconds*3500. && Climb>=0. && Climb<=1000000.)
+        {
+            Memory[21]=uint32(Seconds);
+            Memory[22]=uint32(Distance+.5);
+            Memory[23]=uint32(Work/Seconds+.5);
+            Memory[24]=uint32(Climb+.5);
+            Memory[20]=1;
+        }
         MouseX=int(Memory[1]); MouseY=int(Memory[2]);
         if(Memory[3])
         {

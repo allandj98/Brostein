@@ -1,4 +1,13 @@
-# Brostein 0.5.1 · privat fellestur
+# Brostein 0.5.2 · privat fellestur
+
+## Finn noen å sykle med
+
+Velg **Gå online** og åpne **Ryttere på nett** på Windows, eller velg **Gå online** i feltet for fellestur på Mac. Begge må bruke samme private server. Du kan se listen uten å vise ditt eget navn. Velg rytter eller tur og trykk **Bli med**. Spillet kontrollerer rutens versjon før start. Romkoden fungerer fortsatt når en tur er skjult.
+
+- Med **Vis meg på nett** deler du visningsnavnet ditt i listen når verten har åpnet rommet for dette. Som vert åpner du samtidig turen for alle med tilgang til serveren. Listen viser opptil ti delte navn per rom. Antallet i rommet inkluderer også skjulte deltakere.
+- Velg **Del posisjon** i tillegg hvis andre på serveren skal se hvor på ruten du er og hvor mange watt du tråkker. Kilometer viser posisjon langs traséen. På returen kan tallet synke. Lagring av øktdistanse påvirkes ikke.
+- Vekt er valgfritt. Fyller du inn vekt, beregner klienten W/kg og sender forholdstallet til dem i rommet. Velger du også å dele posisjon og watt, vises W/kg i listen. Watt og W/kg sammen kan røpe omtrent hvor mye du veier. La feltet stå tomt for å skjule W/kg.
+- Windows oppdaterer listen hvert tiende sekund. Bruk **Oppdater** for å hente nye målinger på begge plattformer. Når en kode utløper eller verten kobler fra, forsvinner turen ved neste oppdatering.
 
 ## Fra Tryvann til fellesstart
 
@@ -9,7 +18,7 @@
 5. Begge må slå på **Hold sammen** for å få hjelp med farten. På Windows kan du åpne det minimerte fellesturvinduet og endre valget underveis. Pause, null watt eller motsatt retning avbryter hjelpen. Assistert distanse skal holdes utenfor konkurranser.
 6. Verten kan velge **Lukk rommet**. Ved kontaktbrudd etter start kan begge sykle videre lokalt. Opprett en ny kode hvis rommet er stengt eller tjenesten er startet på nytt.
 
-Vil du sykle uten å dele opplysninger, velg **Sykle alene** i startprogrammet. I et privat rom deler du navn, tilkobling, rute, posisjon, retning, fart, watt og kadens med deltakerne. Windows kan i tillegg dele land og W/kg. Lar du feltet for vekt stå tomt, vises ingen W/kg. Watt og W/kg sammen kan røpe omtrentlig vekt. Gi aldri romkoder, treningsdata eller tilgangsnøkler i feilrapporter.
+Vil du sykle uten å dele opplysninger, velg **Sykle alene** i startprogrammet. I et privat rom deler du navn, tilkobling, rute, posisjon, retning, fart, watt og kadens med deltakerne. Windows kan i tillegg dele land. Gi aldri romkoder, treningsdata eller tilgangsnøkler i feilrapporter.
 
 **Eldre rom** på Windows beholder den tidligere invitasjonen med serveradresse. [0.5.0-tjenesten](BETA-050.md) kjører separat og mangler kortkoder.
 
@@ -54,6 +63,8 @@ node together.mjs --host 10.10.0.12 --port 45670 \
 5. Test først med to isolerte profiler. Kontroller tilkobling, kodeutløp, versjonsavvisning, oppstart, 30 sekunders avbrudd og gjenoppkobling etter kodeutløp. Test deretter minst én time på fysiske ruller fra separate nett. Sammenlign hver persons FIT-fil med egne målinger.
 
 ## Protokoll og levetid
+
+- En klient kan be om `browse` med `metrics: true`. Bare deltakere som selv har satt både `visible` og `metrics` til `true` ved `join`, får målinger i `stats`. Hver måling oppgir indeks i `names`, posisjon i meter som `m`, effekt som `w` og eventuelt `ratio` i W/kg. Tjenesten viser bare målinger som er høyst 600 ms gamle ved forespørselen, etter start og på rommets egen trasé. En eldre klient kan fortsatt bruke `browse` og `pick` uten å dele flere data. En eldre server kan svare uten `stats`.
 
 - UTF-8 med ett JSON-objekt per linje. Hver kontrollforespørsel bruker en ny forbindelse. `create` tar rute-ID, stasjonsversjon og en tilfeldig nøkkel på 24 byte skrevet som 48 små heksadesimale tegn. `resolve` tar koden. Begge svarer med `route`, `version`, `code` og `expires` i millisekunder siden Unix-epoken. `close` krever koden og vertens nøkkel.
 - En ny kode gjelder i 30 minutter. Etter åtte feil på et minutt begrenses nye forsøk fra samme adresse. Tidligere deltakere kan gjenoppta med samme nøkkel etter kodeutløp. Avbrutte plasser beholdes i opptil ti minutter. Rom lever i maksimalt tolv timer. Tjenesten holder bare tilstanden i minnet.

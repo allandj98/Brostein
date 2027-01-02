@@ -290,6 +290,12 @@ sealed partial class GroupWindow {
 sealed partial class GroupWindow {
     Button findRides;
     readonly CheckBox visibleRider=new CheckBox();
+    readonly CheckBox shareMetrics=new CheckBox();
+    sealed class RiderRow {
+        internal GroupWire.Listing ride;
+        internal string name,metrics;
+        public override string ToString(){return name+"  ·  "+ride.course.title+(metrics==""?"":"  ·  "+metrics);}
+    }
     async void BrowseRides(){
         if(active || switching || old || entering || shuttingDown)return;
         GroupWire.Listing choice=null;
@@ -323,26 +329,26 @@ sealed partial class GroupWindow {
             screen.AcceptButton=pick;screen.CancelButton=back;
             rides.DrawItem+=(s,e)=>{
                 if(e.Index<0 || e.Index>=rides.Items.Count)return;
-                var row=(GroupWire.Listing)rides.Items[e.Index];
+                var row=(RiderRow)rides.Items[e.Index];
                 var b=e.Bounds;
                 bool sel=(e.State&DrawItemState.Selected)!=0;
                 using(var brush=new SolidBrush(sel?Color.FromArgb(47,65,40):e.Index%2==0?rides.BackColor:Color.FromArgb(39,40,39)))
                     e.Graphics.FillRectangle(brush,b);
                 if(sel)using(var strip=new SolidBrush(lime))e.Graphics.FillRectangle(strip,b.Left,b.Top,4,b.Height);
                 var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter;
-                string line=String.Join(", ",row.names);
-                TextRenderer.DrawText(e.Graphics,line,bold,new Rectangle(b.X+11,b.Y+9,b.Width-159,25),ForeColor,flags);
-                TextRenderer.DrawText(e.Graphics,row.course.title,small,new Rectangle(b.X+12,b.Y+37,b.Width-159,24),fog,flags);
-                TextRenderer.DrawText(e.Graphics,row.started?Tr("På tur","Riding"):Tr("Venter","Waiting"),small,
-                    new Rectangle(b.Right-143,b.Y+10,128,23),row.started?lime:Color.FromArgb(238,204,144),flags|TextFormatFlags.Right);
-                TextRenderer.DrawText(e.Graphics,row.online+Tr(" i rommet"," in room"),small,
-                    new Rectangle(b.Right-143,b.Y+37,128,24),fog,flags|TextFormatFlags.Right);
+                string phaseLabel=row.ride.started?Tr("På tur","Riding"):Tr("Venter","Waiting");
+                TextRenderer.DrawText(e.Graphics,row.name,bold,new Rectangle(b.X+11,b.Y+9,b.Width-281,25),ForeColor,flags);
+                TextRenderer.DrawText(e.Graphics,row.metrics,small,new Rectangle(b.Right-268,b.Y+10,254,24),lime,flags|TextFormatFlags.Right);
+                TextRenderer.DrawText(e.Graphics,row.ride.course.title,small,new Rectangle(b.X+12,b.Y+37,b.Width-221,24),fog,flags);
+                TextRenderer.DrawText(e.Graphics,phaseLabel+"   ·   "+row.ride.online+Tr(" i rommet"," in room"),small,
+                    new Rectangle(b.Right-206,b.Y+37,192,24),row.ride.started?lime:Color.FromArgb(238,204,144),flags|TextFormatFlags.Right);
             };
             Action updateSelection=()=>{
-                var row=rides.SelectedItem as GroupWire.Listing;
+                var row=rides.SelectedItem as RiderRow;
                 pick.Enabled=row!=null;
-                detail.Text=row==null?Tr("Bare navn som er delt vises. Listen oppdateres hvert 10. sekund.",
-                   "Only shared names are shown. Updates every 10 seconds."):String.Join("  ·  ",row.names);
+                detail.Text=row==null?Tr("Bare delte data vises. Km angir posisjon på ruten. Oppdateres hvert 10. sekund.",
+                   "Only shared data is shown. Km is position on the route. Updates every 10 seconds."):
+                   Tr("Bli med på ","Join ")+row.ride.course.title+Tr(" med "," with ")+row.name;
             };
             rides.SelectedIndexChanged+=(s,e)=>updateSelection();
             bool loading=false,leaving=false;
@@ -359,12 +365,21 @@ sealed partial class GroupWindow {
                     Tr("Ingen server er tilkoblet.\r\nVelg Tilbake og Start server for å være vert.","No server is connected.\r\nGo back and start the server to host a ride."):
                     Tr("Får ikke kontakt med serveren. Sjekk nettet og prøv igjen.","Server unavailable. Check the connection and try again.");}
                 if(leaving || screen.IsDisposed || shuttingDown)return;
-                var oldRow=rides.SelectedItem as GroupWire.Listing;
+                var oldRow=rides.SelectedItem as RiderRow;
+                int top=rides.TopIndex;
                 rides.BeginUpdate();
                 try{
                     rides.Items.Clear();
-                    if(rows!=null)rides.Items.AddRange(rows);
-                    if(oldRow!=null && rows!=null)rides.SelectedIndex=Array.FindIndex(rows,x=>x.handle==oldRow.handle);
+                    if(rows!=null)foreach(var room in rows){
+                        for(int i=0;i<room.names.Length;i++){
+                            var stats=room.stats==null?null:room.stats.FirstOrDefault(x=>x.index==i);
+                            var riderRow=new RiderRow{ride=room,name=room.names[i],metrics=stats==null?"":stats.ToString()};
+                            int ix=rides.Items.Add(riderRow);
+                            if(oldRow!=null && room.handle==oldRow.ride.handle && riderRow.name==oldRow.name)
+                                rides.SelectedIndex=ix;
+                        }
+                    }
+                    if(top>=0 && top<rides.Items.Count)rides.TopIndex=top;
                 }finally{rides.EndUpdate();}
                 rides.Visible=rides.Items.Count>0;message.Visible=!rides.Visible;message.Text=empty;
                 updateSelection();
@@ -375,10 +390,12 @@ sealed partial class GroupWindow {
             screen.Shown+=async(s,e)=>{poll.Start();await refresh();};
             screen.FormClosing+=(s,e)=>{leaving=true;poll.Stop();};
             pick.Click+=(s,e)=>{
-                choice=rides.SelectedItem as GroupWire.Listing;
-                if(choice!=null)screen.Close();
+                var selected=rides.SelectedItem as RiderRow;
+                if(selected!=null){choice=selected.ride;screen.Close();}
             };
-            rides.DoubleClick+=(s,e)=>{if(pick.Enabled)pick.PerformClick();};
+            rides.MouseDoubleClick+=(s,e)=>{
+                if(e.Button==MouseButtons.Left && pick.Enabled && rides.IndexFromPoint(e.Location)==rides.SelectedIndex)pick.PerformClick();
+            };
             screen.ShowDialog(this);
         }
         if(choice!=null && !shuttingDown && !IsDisposed)await EnterRoom(false,choice);

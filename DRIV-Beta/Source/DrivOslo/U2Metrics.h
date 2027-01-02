@@ -122,7 +122,11 @@ namespace U2 {
         static const TCHAR* const Names[]={TEXT("Minimalistisk"),TEXT("Standard"),TEXT("Intervall"),TEXT("Avansert"),TEXT("Egendefinert")};
         return Names[FMath::Clamp(Id,0,4)];
     }
-    inline const TCHAR* Caption(int Index){
+    inline const TCHAR* Caption(int Index,bool En=false){
+        static const TCHAR* const Labels[]={TEXT("Watts"),TEXT("3 s W"),TEXT("5 s W"),TEXT("10 s W"),TEXT("30 s W"),TEXT("W/kg"),TEXT("Avg W"),
+            TEXT("NP · W"),TEXT("IF"),TEXT("TSS"),TEXT("HR"),TEXT("Avg HR"),TEXT("% max HR"),TEXT("RPM"),TEXT("Avg RPM"),
+            TEXT("Work · kJ"),TEXT("Est. kcal"),TEXT("Power zone"),TEXT("HR zone"),TEXT("Avg W/kg")};
+        if(En)return Labels[FMath::Clamp(Index,0,19)];
         static const TCHAR* const Names[]={TEXT("Watt"),TEXT("W · 3 s"),TEXT("W · 5 s"),TEXT("W · 10 s"),TEXT("W · 30 s"),TEXT("W/kg"),TEXT("Snitt W"),
             TEXT("NP · W"),TEXT("IF"),TEXT("TSS"),TEXT("Puls"),TEXT("Snittpuls"),TEXT("% makspuls"),TEXT("RPM"),TEXT("Snitt RPM"),
             TEXT("Arbeid · kJ"),TEXT("Ca. kcal"),TEXT("Wattsone"),TEXT("Pulssone"),TEXT("Snitt W/kg")};

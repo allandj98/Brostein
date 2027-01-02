@@ -1,6 +1,6 @@
-# Brostein.app · Ride Together 0.5.1
+# Brostein.app · Ride Together 0.5.2
 
-Bruk [bygge- og testoppskriften for 0.5.1](RideTogether.md) for den private utviklingsutgaven med 67 rutevalg.
+Bruk [bygge- og testoppskriften for 0.5.2](RideTogether.md) for den private utviklingsutgaven med 67 rutevalg.
 Den eldre piloten og prosjektarkivet nedenfor kan ikke brukes til å bygge den nye spillprosessen.
 
 ## Historisk pilot med 19 ruter

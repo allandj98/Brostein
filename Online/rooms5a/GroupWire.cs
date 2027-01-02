@@ -37,8 +37,19 @@ internal sealed class GroupWire : IDisposable {
         public string version {get;set;}
         public int online {get;set;}
         public string[] names {get;set;}
+        public RiderSample[] stats {get;set;}
         internal Course course;
         public override string ToString(){return String.Join(", ",names)+"  ·  "+course.title;}
+    }
+    internal sealed class RiderSample {
+        public int? index {get;set;}
+        public int? m {get;set;}
+        public int? w {get;set;}
+        public double? ratio {get;set;}
+        public override string ToString(){
+            return (m.Value/1000.0).ToString("0.00")+" km   ·   "+w.Value+" W"+
+                (ratio.HasValue?"   ·   "+ratio.Value.ToString("0.00")+" W/kg":"");
+        }
     }
     internal sealed class Reply {
         public Listing[] rides {get;set;}
@@ -77,6 +88,7 @@ internal sealed class GroupWire : IDisposable {
     readonly bool together;
     internal volatile bool Hold;
     internal bool VisibleRider {get;set;}
+    internal bool ShareMetrics {get;set;}
     internal Action<string[],string[],int> Roster {get;set;}
     internal string Code {get{return code;}}
     internal long Expires {get;private set;}
@@ -89,6 +101,8 @@ internal sealed class GroupWire : IDisposable {
     readonly Action<int,string> report;
     readonly Stopwatch time=Stopwatch.StartNew();
     readonly object sync=new object();
+    readonly object sending=new object();
+    volatile bool joined;
     IPEndPoint source;
     volatile bool done;
     volatile TcpClient tcp;
@@ -114,7 +128,10 @@ internal sealed class GroupWire : IDisposable {
         udp.Client.ReceiveTimeout=300;
     }
     Reply Exchange(object body){
-        writer.WriteLine(json.Serialize(body));
+        lock(sending){
+            if(done)throw new ObjectDisposedException("GroupWire");
+            writer.WriteLine(json.Serialize(body));
+        }
         var line=new StringBuilder();
         long deadline=time.ElapsedMilliseconds+2200;
         while(line.Length<8192 && time.ElapsedMilliseconds<=deadline){
@@ -146,7 +163,7 @@ internal sealed class GroupWire : IDisposable {
             using(var stream=Transport(c,host))
             using(var input=new StreamReader(stream,Utf,false,1024,true))
             using(var output=new StreamWriter(stream,Utf,1024,true){NewLine="\n",AutoFlush=true}){
-                var codec=new JavaScriptSerializer{MaxJsonLength=limit,RecursionLimit=6};
+                var codec=new JavaScriptSerializer{MaxJsonLength=limit,RecursionLimit=limit>1024?8:6};
                 output.WriteLine(codec.Serialize(body));
                 var line=new StringBuilder();
                 var watch=Stopwatch.StartNew();
@@ -163,16 +180,24 @@ internal sealed class GroupWire : IDisposable {
     internal static Listing[] Browse(string host,int port){
         Require((Uri.CheckHostName(host)==UriHostNameType.Dns || Uri.CheckHostName(host)==UriHostNameType.IPv4) &&
             (port==443 || port>=1024 && port<=65535));
-        var reply=Request(host,port,new{op="browse"},65536);
+        var reply=Request(host,port,new{op="browse",metrics=true},65536);
         Require(reply!=null);
         if(reply.error!=null)throw new InvalidDataException(reply.error);
         Require(reply.rides!=null && reply.rides.Length<=64);
         var courses=Courses();
+        var handles=new HashSet<string>();
         foreach(var row in reply.rides){
             Require(row!=null && row.handle!=null && Regex.IsMatch(row.handle,@"\A[a-f0-9]{24}\z") &&
                 row.online>=1 && row.online<=100 && row.names!=null && row.names.Length>0 &&
-                row.names.Length<=Math.Min(10,row.online) && row.names.All(ValidName));
+                row.names.Length<=Math.Min(10,row.online) && row.names.All(ValidName) && handles.Add(row.handle));
             row.course=courses.SingleOrDefault(c=>c.id==row.route && c.version==row.version);
+            if(row.course==null || row.stats==null)continue;
+            var indices=new HashSet<int>();
+            Require(row.stats.Length<=row.names.Length);
+            foreach(var point in row.stats)
+                Require(row.started && point!=null && point.index>=0 && point.index<row.names.Length &&
+                    indices.Add(point.index.Value) && point.m>=0 && point.m<=row.course.end &&
+                    point.w>=0 && point.w<=3500 && (!point.ratio.HasValue || point.ratio>=0 && point.ratio<=175));
         }
         return reply.rides.Where(r=>r.course!=null).ToArray();
     }
@@ -200,11 +225,14 @@ internal sealed class GroupWire : IDisposable {
         var stream=Transport(client,host);
         reader=new StreamReader(stream,Utf,false,1024,true);
         writer=new StreamWriter(stream,Utf,1024,true){NewLine="\n",AutoFlush=true};
-        var welcome=Exchange(new{op="join",route=route.id,version=route.version,code,name,token,country,extended=true,visible=together && VisibleRider});
+        var welcome=Exchange(new{op="join",route=route.id,version=route.version,code,name,token,country,extended=true,
+            visible=together && VisibleRider,metrics=together && VisibleRider && ShareMetrics});
         if(welcome!=null && welcome.error!=null)throw new InvalidDataException(welcome.error);
         Require(welcome!=null && welcome.joined>0);
+        joined=true;
     }
     void Disconnect(){
+        joined=false;
         var old=tcp;tcp=null;
         if(old!=null)old.Close();
         reader=null;writer=null;
@@ -347,7 +375,19 @@ internal sealed class GroupWire : IDisposable {
         }
     }
     public void Dispose(){
-        done=true;
+        // A deliberate exit should release the name immediately. A connection
+        // failure instead uses Disconnect() and keeps the rider's rejoin slot.
+        if(together && joined && Monitor.TryEnter(sending,100)){
+            try{
+                done=true;
+                var connection=tcp;var stream=writer;
+                if(connection!=null && stream!=null && joined){
+                    connection.SendTimeout=150;
+                    stream.WriteLine("{\"leave\":true}");
+                }
+            }catch(IOException){}catch(SocketException){}catch(InvalidOperationException){}
+            finally{Monitor.Exit(sending);}
+        }else done=true;
         var old=tcp;if(old!=null)old.Close();
         udp.Close();lock(sync)Monitor.PulseAll(sync);
     }

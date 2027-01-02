@@ -18,6 +18,18 @@ static class StorageTests {
             }
             bool low=false;try{Store.CheckFree(4100,5500);}catch(IOException){low=true;}Require(low,"low disk");
             s.Reset();s.Prepare("ghettodromen",false,false);Require(s.local>0 && s.downloaded==0,"offline starter");
+            var belgium=s.current.routes.Where(c=>c.country=="Belgia").ToArray();
+            s.SaveOffline(belgium);
+            Require(belgium.Length==3 && s.UniqueParts(belgium).Length<belgium.Sum(c=>c.depends.Length),"one copy of each shared asset per country");
+            Require(s.CacheBytes()==0 && s.downloaded==0,"seeded country uses no additional cache or network");
+            s=new Store(slot,home);
+            Require(belgium.All(c=>s.prefs.pinned.Contains(c.id)&&s.Available(s.current,c.id,true)),"country choices survive restart");
+            var duplicate=s.current.Parts(s.current.Find("ghettodromen")).First();
+            File.Copy(Path.Combine(slot,"Seed",duplicate.sha256),s.ObjectPath(duplicate));
+            string unrelated=Path.Combine(s.Cache,new string('a',64));
+            File.WriteAllText(unrelated,"not a route");
+            Require(s.Evict("ghettodromen",true)==0 && File.Exists(s.ObjectPath(duplicate)),"active cache copy protected");
+            Require(s.Evict("",true)==duplicate.size && File.Exists(unrelated) && s.Available(s.current,"ghettodromen",true),"remove duplicate and keep original and unknown files");
             mode("bad");bool bad=false;try{s.Prepare("tryvann",false,false,true);}catch(InvalidDataException){bad=true;}
             Require(bad&&!s.Available(s.current,"tryvann"),"reject damaged download");
             mode("1500000");s.Reset();
@@ -34,6 +46,10 @@ static class StorageTests {
             var p=s.current.Parts(s.current.Find("tryvann")).First(x=>x.path.EndsWith("dmap"));
             File.WriteAllBytes(s.ObjectPath(p),new byte[7]);s.Reset();s.Prepare("tryvann",false,true,true);
             Require(s.downloaded==p.size && s.Available(s.current,"tryvann",true),"repair only damaged file");
+            mode("bad");
+            s.Prepare("ghettodromen",false,false);
+            Require(s.Remove("tryvann",false)==0 && s.Available(s.current,"tryvann",true),"corrupt archive cannot replace only verified copy");
+            mode("on");
             foreach(var r in s.current.routes){
                 s.Reset();s.Prepare(r.id,false,r.id=="sorkedalen");Require(s.Available(s.current,r.id,true),r.id+" "+s.downloaded);
             }

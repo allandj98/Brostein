@@ -1,4 +1,4 @@
-# Brostein 0.5.1 på Apple Silicon
+# Brostein 0.5.2 på Apple Silicon
 
 Dette er kildekoden til en privat utviklingsutgave for macOS 14 eller nyere.
 Den pakkede klienten bruker samme to Unreal-verdener og de samme 67 rutevalgene
@@ -49,12 +49,12 @@ eksempelverdiene, og kjør fra repoets rot.
 export BROSTEIN_ROOM_HOST="fyll-inn-privat-vertsnavn"
 export BROSTEIN_ROOM_PORT=45670
 python3 -B MacRide/Standalone/private_release.py \
-  "/Users/Shared/Epic Games/UE_5.9" "$HOME/Brostein-test-051" \
+  "/Users/Shared/Epic Games/UE_5.9" "$HOME/Brostein-test-052" \
   --identity "Developer ID Application: Navn (TEAMID1234)" \
   --profile "Brostein" --submit-to-apple
 ```
 
-Bruk bare `Delivery/Brostein-0.5.1.2-Mac-arm64.zip` fra den nye testmappen
+Bruk bare `Delivery/Brostein-0.5.2.0-Mac-arm64.zip` fra den nye testmappen
 til overføring. Bekreft med `shasum -a 256 -c SHA256SUMS.txt` i
 `Delivery`. Ingen publisering eller overføring til ryttere skjer automatisk.
 Test deretter på en ren Mac og kontroller den faktiske romforbindelsen.

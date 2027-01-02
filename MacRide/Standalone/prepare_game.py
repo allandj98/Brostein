@@ -51,6 +51,18 @@ if "PumpShutdown" in source:
         raise ValueError("Unexpected Mac helper shutdown path")
     hub.write_text(source.replace(queued, "FPlatformMisc::RequestExit(false);"))
 
+# The signed Swift front end owns language selection. Retain the old file
+# fallback for direct launches and older seeds without the language include.
+language = bridge.parent / "HubLanguage.inl"
+if language.is_file():
+    source = language.read_text()
+    preference = "static bool Active=Read(LanguagePath())"
+    if source.count(preference) != 1:
+        raise ValueError("Review language preference in the Mac helper")
+    language.write_text(source.replace(preference, """
+    static bool Active=FParse::Param(DrivHub::Args(),TEXT("BrosteinEnglish")) ? true :
+        FParse::Param(DrivHub::Args(),TEXT("BrosteinNorwegian")) ? false : Read(LanguagePath())"""))
+
 # Both packaged worlds use Swift's diary, without a Windows service session.
 here = Path(__file__).resolve().parent
 dock = (here.parents[1] / "DRIV-Beta/Source/DrivOslo/DrivDock.h").read_text()
@@ -100,7 +112,7 @@ for prefix in ("", "Kong"):
             source = source.replace('#pragma once', '#pragma once\n#include "BrosteinView.h"')
             source = source.replace("if (Button==EButton::Display)", "if (Button==EButton::Display && !BrosteinView::Fullscreen())")
         if part == "Ride.cpp":
-            source = source.replace("Super::Tick(DeltaTime);", "Super::Tick(DeltaTime);\n    BrosteinView::Tick();")
+            source = source.replace("Super::Tick(DeltaTime);", "Super::Tick(DeltaTime);\n    BrosteinView::Tick(Seconds,Distance,Work,Climbing);")
         if part == "PausePanel.inl":
             source = source.replace("Bike->Session.bAssisted ? Bike->Distance : Bike->Session.MetresEarned", "Bike->Distance")
             source = source.replace("Avslutt og lagre turen.", "Avslutt turen.")
