@@ -223,11 +223,35 @@ struct RideBackground:View {
     }
 }
 
+// Atelier du Brostein / ADB Colors. Keep these roles local to login.
+private enum LoginPalette {
+    static let surface = Color(.sRGB, white: 16 / 255, opacity: 1) // #101010
+    static let primary = Color(.sRGB, red: 238 / 255, green: 237 / 255, blue: 231 / 255)
+    static let secondary = Color(.sRGB, red: 179 / 255, green: 178 / 255, blue: 170 / 255)
+    static let raised = Color(.sRGB, red: 27 / 255, green: 27 / 255, blue: 24 / 255)
+    static let control = Color(.sRGB, red: 119 / 255, green: 120 / 255, blue: 109 / 255)
+    static let border = Color(.sRGB, red: 69 / 255, green: 69 / 255, blue: 63 / 255)
+}
+
+private struct LoginButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.vertical, 8)
+            .foregroundStyle(enabled ? LoginPalette.surface : LoginPalette.secondary)
+            .background(enabled ? LoginPalette.primary : LoginPalette.border, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
 struct LoginView: View {
     @ObservedObject var account: RideAccount
     @State private var email = ""
     @State private var code = ""
     @AppStorage("brostein.english") private var english = false
+    private enum Field { case email, code }
+    @FocusState private var focused: Field?
     private var sending: Bool { account.sentTo.isEmpty }
     private func tr(_ no:String,_ en:String) -> String { english ? en : no }
 
@@ -247,13 +271,36 @@ struct LoginView: View {
                 Text(sending ? tr("Bruk e-postadressen til Brostein-kontoen din.","Use your Brostein account email.") :
                      tr("Engangskode sendt til ","One-time code sent to ") + account.sentTo)
                     .fixedSize(horizontal:false,vertical:true)
-                Group {
-                    if sending {
-                        TextField(tr("E-postadresse","Email address"), text:$email)
-                    } else {
-                        SecureField(tr("Engangskode","One-time code"), text:$code)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(sending ? tr("E-postadresse","Email address") : tr("Engangskode","One-time code"))
+                        .fontWeight(.semibold).accessibilityHidden(true)
+                    Group {
+                        if sending {
+                            TextField(tr("E-postadresse","Email address"), text: $email, prompt: Text(""))
+                                .accessibilityLabel(tr("E-postadresse","Email address"))
+                                .focused($focused, equals: .email)
+                        } else {
+                            SecureField(tr("Engangskode","One-time code"), text: $code, prompt: Text(""))
+                                .accessibilityLabel(tr("Engangskode","One-time code"))
+                                .focused($focused, equals: .code)
+                        }
                     }
-                }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(account.busy)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15))
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(LoginPalette.raised, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(focused == nil ? LoginPalette.control : LoginPalette.primary,
+                                          lineWidth: focused == nil ? 1 : 2)
+                            .allowsHitTesting(false)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = sending ? .email : .code }
+                    .disabled(account.busy)
+                }
+                .onChange(of: sending) { _, isEmail in focused = isEmail ? .email : .code }
                 if !account.problem.isEmpty {
                     Text(account.problem).foregroundColor(.orange).fixedSize(horizontal:false,vertical:true)
                 }
@@ -264,10 +311,9 @@ struct LoginView: View {
                     }
                 } label: {
                     Text(account.busy ? tr("Venter …","Waiting …") : sending ? tr("Send engangskode","Send code") : tr("Logg inn","Sign in"))
-                        .fontWeight(.semibold).frame(maxWidth:.infinity,minHeight:42)
-                        .foregroundStyle(RideStyle.ink).background(RideStyle.paper,in:Capsule())
-                }.buttonStyle(.plain).keyboardShortcut(.defaultAction)
-                    .disabled(account.busy || (sending ? email.isEmpty : code.isEmpty))
+                        .fontWeight(.semibold).frame(maxWidth: .infinity)
+                }.buttonStyle(LoginButtonStyle())
+                    .keyboardShortcut(.defaultAction).disabled(RideIdentity.client == nil || account.busy || (sending ? email.isEmpty : code.isEmpty))
                 if !sending {
                     Button(tr("Endre e-post eller be om ny kode","Change email or request a new code")) {
                         code = ""
@@ -301,7 +347,7 @@ struct LoginView: View {
             Spacer()
         }.padding(.horizontal,48).padding(.vertical,28)
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
-            .foregroundStyle(RideStyle.paper).background(RideBackground()).environment(\.colorScheme,.dark)
+            .foregroundStyle(LoginPalette.primary).background(RideBackground()).environment(\.colorScheme,.dark)
     }
 }
 
