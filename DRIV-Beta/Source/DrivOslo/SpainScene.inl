@@ -23,24 +23,17 @@ namespace DrivAxarquia
             const FVector Right=FVector::CrossProduct(Up,Along).GetSafeNormal();
             const int32 Row=Deck.Positions.Num();
             const double S=I*2.;
+            const double Width=Info[12+4*(I%(Path.Num()-1))+3]*.02;
             for(double D0:Stations)
             {
-                const double D=D0*(Info[12+4*(I%(Path.Num()-1))+3]*.02/3.68);
+                const double D=D0*(Width/3.68);
                 const double A=FMath::Abs(D0);
                 // Road cross sections have a 5.152 cm drop where the asphalt meets the gutter.
                 const double H=-2.8*FMath::Square(FMath::Min(A,3.35)/3.35)-2.352*FMath::Max(0.,A-3.35)/.33;
                 const FVector N=FVector::CrossProduct(Along,Right-Up*(.056*D/(3.35*3.35))).GetSafeNormal();
-                const double Shift=.07*FMath::Sin(.18*S+D);
-                const double Wear=1.-FMath::SmoothStep(.04,.5,FMath::Abs(FMath::Abs(A-1.85-Shift)-.77));
-                const double Dust=FMath::SmoothStep(3.,3.78,A+.06*FMath::Sin(.63*S+D));
-                const double Batch=.5+.25*FMath::Sin(.078*S+D*.27)+.25*FMath::Cos(.031*S-.64*D);
-                const double Ridge=FMath::SmoothStep(95.,370.,Path[I].Z*.01);
-                const double Sweep=.53*FMath::Sin(.21*S+.67*D)+.35*FMath::Cos(.037*S-.31*D);
-                const double L=.84+.27*Batch-.15*Wear+.034*FMath::Sin(S*.53+D*4.23)+.048*Sweep;
-                const FColor Color(uint8((82.+61.*Dust+Ridge*6.)*L),uint8((83.+46.*Dust+Ridge*2.)*L),
-                                   uint8((86.+13.*Dust-6.*Ridge)*L));
-                Deck.Vertex(Path[I]+Right*(D*100.)+Up*H,Along,N,Color,S/5.12-UVBase+.095*Sweep,
-                    D/5.12+.118*FMath::Sin(.129*S+.26*D),-.027-.056*Batch+.165*Wear-.089*Dust-.021*Ridge);
+                const auto Surface=DrivAsphalt::Sample(S,D,Width,UVBase);
+                Deck.Vertex(Path[I]+Right*(D*100.)+Up*H,Along,N,Surface.Colour,
+                            Surface.UV.X,Surface.UV.Y,Surface.Param);
             }
             if(I<End && !(SeparateSetts && Info[12+4*I]))for(int32 J=0;J<Stride-1;++J)
             {

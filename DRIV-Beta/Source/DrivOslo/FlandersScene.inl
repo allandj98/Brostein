@@ -63,6 +63,8 @@ static void Memorial(Gfx& G,V O,V N,V Y)
 // This avoids clipping through the next street at very tight village turns.
 static bool ClearPlot(const TArray<V>& Path,double S,V O,V N,V Y,double D,double W,double Buffer)
 {
+    // France also places houses here, without a Flanders course.
+    if(Drawing && !Drawing->Pavement.Clear(O.X,O.Y,O.Z,D,W,N.X,N.Y))return false;
     const int Count=Path.Num()-1;
     for(int J=-33;J<=33;++J)
     {
@@ -154,11 +156,11 @@ static void Landmarks(Gfx& G,const TArray<V>& Path,double Start,double Finish,C 
 static void Verge(Gfx& G,V O,V X,V Y,int ID)
 {
     const C Leaf=ID%3?Tone(0x778d3c):Tone(0x516832);
-    for(int J=0;J<11;++J)
+    for(int J=0;J<16;++J)
     {
-        const V Q=O+X*(J*.117)+Y*(.17*std::sin(J*7.+ID));
+        const V Q=O+X*(J*.21)+Y*(.31+.28*std::sin(J*7.+ID));
         const V Tip=Q+Up*(.203+.13*std::sin(ID+J*1.7))+Y*(.15*std::cos(ID+J));
-        G.Tri(Q-X*.053-Up*.19,Q+X*.053-Up*.19,Tip,Leaf,-Y);
+        G.Tri(Q-X*.053-Up*.19,Q+X*.053-Up*.19,Tip,Multiply(Leaf,.93+.19*std::cos(ID+J*3.)),-Y);
         if((ID+J)%6==0)Face(G,Tip,X*.034,Up*.033,-Y,ID%2?Sun:Snow);
     }
 }
@@ -178,11 +180,13 @@ static void Scene(DrivAxarquia::Town::Geometry& G,const TArray<FVector>& Path,in
         const Frame Town=At(Path,17.);
         for(int J=0;J<11;++J){
             const V O=Town.P+V(-42.-J*7.83,-29.-J*1.33,-.28);
-            House(G,O,V(0.,1.,0.),V(1.,0.,0.),3.91,212+J,FString(),false);
+            if(Drawing->Pavement.Clear(O.X,O.Y,O.Z,3.91+1.5,4.68+1.5))
+                House(G,O,V(0.,1.,0.),V(1.,0.,0.),3.91,212+J,FString(),false);
         }
         for(int J=0;J<9;++J){
             const V O=Town.P+V(-39.-J*8.11,31.+J*1.75,-.34);
-            House(G,O,V(0.,-1.,0.),V(-1.,0.,0.),4.03,286+J,FString(),false);
+            if(Drawing->Pavement.Clear(O.X,O.Y,O.Z,4.03+1.5,4.68+1.5))
+                House(G,O,V(0.,-1.,0.),V(-1.,0.,0.),4.03,286+J,FString(),false);
         }
     }
     for(int I=Begin;I<End;++I)
@@ -198,7 +202,18 @@ static void Scene(DrivAxarquia::Town::Geometry& G,const TArray<FVector>& Path,in
         const bool Local=ID%347<5 || (Cobble && ID%39<6);
         if(!Local && !Centre)
         {
-            for(int Side:{-1,1})if((ID+Side)%3!=0)Verge(G,F.Edge(Side,.34),F.X,F.Y*Side,ID+Side);
+            const int Terrain=Drawing->Land[I];
+            for(int Side:{-1,1}){
+                if(Terrain&(1|(Side>0?16:32)))continue;
+                const int Seed=ID+Side;
+                if(Seed%3!=0)Verge(G,F.Edge(Side,.34),F.X,F.Y*Side,Seed);
+                if(Seed%5==2){
+                    const V Root=F.Edge(Side,2.4+.83*std::sin(Seed));
+                    if(!Drawing->Pavement.Clear(Root.X,Root.Y,Root.Z,.52,.52))continue;
+                    const double H=.37+.19*std::cos(Seed*1.8);
+                    DrivAxarquia::Grove::Crown(G,Root+Up*(H*.48),H*1.27,H,Seed,Tone(Seed%2?0x617938:0x859043),6);
+                }
+            }
             continue;
         }
         const Frame Next=At(Path,FMath::Min(S+4.,Length));
@@ -208,7 +223,12 @@ static void Scene(DrivAxarquia::Town::Geometry& G,const TArray<FVector>& Path,in
             const int Seed=ID*13+Side*5+19;
             const bool Open=!Centre && ((ID/19)%2==(Side+1)/2);
             if(Open || (Path.Num()==40201 && (S<100. || S>Length-100.) && Side<0))continue;
-            if(Centre)Fence(G,F.Edge(Side,.34),Next.Edge(Side,.34),N,ID/2+(Side+1));
+            // Test the entire four-metre spectator row, including flags
+            // and the second row. The return leg shares part of the Markt.
+            const V A=F.Edge(Side,.34),B=Next.Edge(Side,.34);
+            const V Plot=(A+B)*.5-N*.84;
+            if(!Drawing->Pavement.Clear(Plot.X,Plot.Y,Plot.Z,1.36,2.64,N.X,N.Y,I))continue;
+            if(Centre)Fence(G,A,B,N,ID/2+(Side+1));
             const int Count=Centre?4+(Seed%2):2;
             for(int J=0;J<Count;++J)
             {

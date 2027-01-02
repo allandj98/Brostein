@@ -20,7 +20,7 @@ struct FDrivOutfit
     static bool IsDye(int32 Id) { return Id>=-0x1ffffff && Id<=-0x1000000; }
     static bool IsCollection(int32 Id)
     {
-        return Id==-101 || Id==-103 || Id==-104 || Id==-107 || Id==-108;
+        return Id>=-108 && Id<=-101;
     }
     void Read()
     {
@@ -86,11 +86,15 @@ private:
                 {0xCD2135,0x86142E,0xFF785A, 0x20171E,0x461A2A,0xCD2135},
                 {0x375996,0x1D3463,0x93BFEA, 0x14253D,0x213961,0x77A4D9},
                 {0xB9A7DA,0x765D94,0xF7E7DB, 0x302336,0x463052,0xB9A7DA},
-                {0x12625E,0x103E42,0xB9CB9D, 0x29342A,0x1A2520,0x7D9E7B}
+                {0x12625E,0x103E42,0xB9CB9D, 0x29342A,0x1A2520,0x7D9E7B},
+                {0xE51320,0x99151D,0xFFD000, 0x11131B,0x272A31,0xE51320},
+                {0xDB1028,0x99151D,0xFFFEFA, 0x11131B,0x272A31,0xDB1028}
             };
             if(Pattern)
             {
-                const int32 Row=Pattern==1?0:Pattern==3?1:Pattern==4?2:Pattern==7?3:4;
+                // Norway and Denmark share the red base, with different crosses.
+                static constexpr int32 Rows[]={0,5,1,2,6,6,3,4};
+                const int32 Row=Rows[Pattern-1];
                 return FSwatch(P[Row]+(Shorts?3:0));
             }
             FSwatch S(Base);
@@ -134,6 +138,36 @@ private:
             if(T<.68 && V>.316 && V<.343) Dye=S.Dark;
             if(T<.04 && V>.79) Dye=S.Trim;
             break;
+        case 2:
+        case 5:
+        case 6:
+        {
+            // One sample per knitted column. Centre the wordmark between
+            // the shoulder seams, above the pockets on the back.
+            const double Centre=std::min(T,2.-T);
+            const double Across=T<1.?X:(X<0.?X+2.:X-2.);
+            const bool Club=ShirtFinish.Pattern==2;
+            // Match the Calpe team and national champion strips on the
+            // higher-resolution player mesh. The cross wraps at the zip.
+            if(!Club){
+                const double Pole=std::abs(Across+.37),Bar=std::abs(V-.62);
+                if(Pole<.16 || Bar<.106) Dye=S.Trim;
+                if(ShirtFinish.Pattern==5 && (Pole<.083 || Bar<.056)) Dye=FColor(3,36,94);
+            }else if(V>.47 && V<.759) Dye=S.Trim;
+            else if(V>.15 && V<.19) Dye=S.Trim;
+            else Dye=Mix(S.Main,S.Dark,.21*Square(std::sin(24.*X+V*2.)));
+            if(Centre<.56){
+                constexpr int Glyphs[5][7]={
+                    {17,17,17,17,17,17,14},{17,25,25,21,19,19,17},
+                    {14,17,17,17,17,17,14},{0,0,0,31,0,0,0},{17,17,10,4,10,17,17}
+                };
+                const double Top=Club?.71:.46;
+                const int Col=int(std::round(Across*32.))+14,Row=int((Top-V)*(Club?35.:58.));
+                if(Col>=0 && Col<29 && Col%6<5 && V<=Top && Row>=0 && Row<7 &&
+                    (Glyphs[Col/6][Row] & (16>>(Col%6)))) Dye=Club?FColor(17,19,27):S.Trim;
+            }
+            break;
+        }
         case 3: // Scarlet centre fading into an arched wine-red yoke.
         {
             const double Line=.72+.1*std::cos(3.14159*T);
@@ -234,7 +268,14 @@ private:
             if(T>.43 && T<.59 && V>.1 && V<.13) Dye=S.Trim;
         }
         if(T<.13 && V>.812 && V<.87 && std::abs(X+.13-3.*(V-.81))<.109) Dye=S.Trim;
-        return Dim(Dye,.97-.06*Square(Band)+.03*std::cos(8.*X));
+        // Subtle tension folds at the waist and under the arms, fixed
+        // to the fabric coordinates so they follow the pedalling motion.
+        const double Waist=Sat(1.-std::abs(V-.22)*3.8);
+        const double Ripple=std::sin(V*67.-T*6.+1.4*std::sin(X*5.+V*8.));
+        const double Gusset=Sat(1.-Edge*3.8)*Sat((.87-V)*4.);
+        const double Fold=(.038*Waist+.055*Gusset)*Ripple;
+        const double Stitch=Sat(1.-std::abs(Edge-.19-.09*V)*39.)*Sat((.96-V)*12.);
+        return Dim(Dye,.96-.06*Square(Band)+.03*std::cos(8.*X)+Fold-.14*Stitch);
     }
 
     // Subdivide on each original triangle, preserving the UV seam and

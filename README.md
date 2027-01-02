@@ -134,8 +134,10 @@ På fellesturene er målfarten 27–29 km/t i gruppe 1 og 25 km/t i gruppe 2. Vi
 
 | Tast | Funksjon i Windows |
 | --- | --- |
-| Tab | Veksle mellom minikart på 600 m, oversikt på 5 km og skjult kart. Fungerer også på den egne Kongsveien-runden. |
-| G / L | Slå feltet av eller på med G. Trykk L for å ta en føring på 25 sekunder på vanlige turer og fellesturer. |
+| Mellomrom / Esc | Sett turen på pause eller fortsett med mellomrom. Esc åpner pausemenyen. |
+| Tab / Shift+Tab | Vis eller skjul kartet med Tab. Bytt mellom minikart og oversikt med Shift+Tab. |
+| L / H | L slår sykkellykta av eller på. H viser eller skjuler HUD. |
+| F3 / F4 | Bytt treningsvisning med F3. F4 viser rullehjelp der den er tilgjengelig. |
 | K | Vis ukesmålet på 100 km, ukescupen i ett minutts effekt mot sju simulerte ryttere og beste snitteffekt for 1, 5, 10, 20 og 60 minutter. |
 | C / N | Bytt kamera med C. Slå automatiske dronebilder av eller på med N. De vises i vanlig følgekamera på utvalgte strekninger. |
 | I / O | La rytteren drikke med I eller justere brillene med O. |

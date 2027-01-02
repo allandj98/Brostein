@@ -31,6 +31,7 @@
 #include "ProceduralMeshComponent.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
+#include "DrivAsphalt.h"
 #include "DrivSupporters.inl"
 #include "KopparenRoad.inl"
 #include "Async/Async.h"
