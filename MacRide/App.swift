@@ -162,8 +162,31 @@ private struct SetupView: View {
                 Text("\(usage) MB brukt").foregroundStyle(.secondary)
             }
             ProgressView(value:Double(min(usage,budget)),total:Double(budget)).tint(mint)
-            Text("Offline-ruter beholdes. De to siste turene deler kart når det er plass.")
+            Text(tr("Offline-ruter beholdes. De to siste turene deler kart når det er plass.",
+                    "Pinned routes are kept. The last two rides share cached maps when space permits."))
                 .font(.caption).foregroundStyle(.secondary)
+            if let app = installation, let entry = route {
+                let group = Set(routes.filter { $0.country == entry.country }.map(\.id))
+                let size = CourseTransfer.storageMB(app,ids:group)
+                let pinned = group.intersection(saved).count
+                Text(entry.title).font(.headline).padding(.top,8)
+                Text("\(CourseTransfer.storageMB(app,ids:[entry.id])) MB")
+                Text("\(countryTitle(entry.country)) · \(group.count) " + tr("rutevalg","routes") + " · \(size) MB")
+                if !app.remote.isEmpty {
+                    HStack {
+                        Button(saved.contains(entry.id) ? tr("Fjern fra offline","Unpin route") : tr("Lagre rute offline","Pin route")) {
+                            pinRoute()
+                        }
+                        Button(group.isSubset(of:saved) ? tr("Fjern hele landet fra offline","Unpin country") : tr("Lagre hele landet offline","Pin country")) {
+                            if group.isSubset(of:saved) { confirmCountry = true }
+                            else { pinRoute(countryGroup:true) }
+                        }
+                    }.disabled(loading || busy || room.attached)
+                    Text("\(pinned) / \(group.count) " + tr("lagret offline","pinned offline")).foregroundStyle(.secondary)
+                } else {
+                    Label(tr("Alle ruter følger med appen.","All routes are bundled with the app."),systemImage:"checkmark.circle")
+                }
+            }
         }
     }
     private func pinRoute(countryGroup:Bool = false) {
@@ -362,7 +385,8 @@ private struct SetupView: View {
                     TextField(tr("Visningsnavn i rommet","Display name"),text:$room.nickname).frame(maxWidth:230)
                     TextField(tr("Vekt (kg)","Weight (kg)"),text:$room.weightKG).frame(width:100)
                 }
-                Text(tr("Valgfri vekt for W/kg i rommet. Tomt felt skjuler W/kg.","Optional weight for in-room W/kg. Leave blank to hide W/kg."))
+                Text(tr("Tomt felt skjuler W/kg. Watt og W/kg sammen kan avsløre vekten din.",
+                        "Leave blank to hide W/kg. Watts and W/kg together may reveal your weight."))
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle(tr("Del posisjon, watt og eventuell W/kg i listen","Share position, watts and optional W/kg in the list"),
                        isOn:$room.shareMetrics).disabled(!room.visible)
@@ -498,6 +522,9 @@ private struct SetupView: View {
                         game.roomReceive = room.attached ? room.nextFrame : nil
                         game.shift = manual ? nil : controls.shift
                         game.stopResistance = controls.stop
+                        game.english = english
+                        game.setup = preferences.equipment
+                        showTools = false
                         try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil) { issue in
                             content.finish()
                             finish(ride,issue)
@@ -534,8 +561,27 @@ private struct SetupView: View {
         do {
             try ride?.end(normal:issue == nil)
             if let ride = ride, ride.result.seconds >= 1 {
-                result = (ride.diary == nil ? "Gjestetur · Ikke lagret · " : "Lagret på Mac · ") + ride.result.summary
+                let stored = ride.diary != nil
+                let label = !stored ? tr("Gjestetur · Ikke lagret","Guest ride · Not saved") :
+                    (ride.result.saved ? tr("Lagret på Mac","Saved on Mac") : tr("Deløkt på Mac","Partial ride on Mac"))
+                result = label + " · " + ride.result.summary
+#if BROSTEIN_PACKAGED
+                summarySaved = stored
+                manualAscent = nil
+                summary = ride.result
+#endif
             }
+#if BROSTEIN_PACKAGED
+            if ride == nil, issue == nil, let data = game.manualSummary, let route {
+                let seconds = Double(data.seconds)
+                let log = ResultLog(id:UUID(),started:Date().addingTimeInterval(-seconds),route:route.title,
+                                    seconds:seconds,metres:Double(data.metres),work:seconds * Double(data.watts))
+                result = tr("Manuell test · Ikke lagret","Manual test · Not saved") + " · " + log.summary
+                summarySaved = false
+                manualAscent = data.ascent
+                summary = log
+            }
+#endif
         } catch { result = "Kunne ikke lagre turen på Mac-en." }
 #if BROSTEIN_PACKAGED
         game.backup = false
@@ -877,63 +923,258 @@ private struct SetupView: View {
             }
         }
     }
-    var body: some View {
-        HStack(spacing:0) {
-            list
-            ScrollView {
-                VStack(alignment:.leading,spacing:18) {
-                    if let route = route {
-                        header(route)
-                        if let plan = installation?.plans[route.id] {
 #if BROSTEIN_PACKAGED
-                            let extra = plan.groups.dropFirst().filter { installation?.remote.contains($0.sha256) == true }
-                            let beforeStart = plan.startBytes + extra.reduce(0) { $0 + $1.size }
-                            let mb = String(format:"%.1f",Double(beforeStart)/1_000_000).replacingOccurrences(of:".",with:",")
-                            Text("Kart før start   ·   Opptil \(mb) MB").font(.callout.bold()).foregroundStyle(mint)
-                            storageControls
-#else
-                            let mb = String(format:"%.1f",Double(plan.startBytes)/1_000_000).replacingOccurrences(of:".",with:",")
-                            Text((plan.groups.isEmpty ? "Kart ved start" : "Strømmer detaljer underveis") + "   ·   Opptil \(mb) MB før start")
-                                .font(.callout.bold()).foregroundStyle(mint)
-                            Text("De to siste rutene beholdes på Mac-en. Felles kart brukes om igjen.")
-                                .font(.caption).foregroundStyle(.secondary)
-#endif
-                        }
-                        Text(route.description).font(.body).foregroundStyle(.secondary)
-                    } else {
-                        Text("Klargjør ruter").font(.largeTitle.bold())
-                        Text(message)
-                    }
-#if BROSTEIN_PACKAGED
-                    together
-                    CommunityPanel(account:account,community:community,room:room,backup:$backup,
-                                   manual:manual,route:selected,model:controls.reportModel) { code in
-                        guard !busy, !loading, !room.attached, !room.loading else { return }
-                        room.invitation = code
-                        enterRoom(nil)
-                    }.disabled(busy || loading || room.loading)
-#endif
-                    devices
-                    activity
-                }.padding(26).frame(maxWidth:.infinity,alignment:.leading)
+    private func nav(_ page:Tab,_ title:String) -> some View {
+        Button { tab = page } label: {
+            Text(title).font(.headline).lineLimit(1).padding(.vertical,10).padding(.horizontal,5)
+                .foregroundStyle(tab == page ? RideStyle.paper : Color.secondary)
+                .overlay(alignment:.bottom) {
+                    if tab == page { Capsule().fill(mint).frame(height:2) }
+                }
+        }.buttonStyle(.plain)
+    }
+    private var navigation:some View {
+        HStack(spacing:12) {
+            Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:32,height:32).accessibilityHidden(true)
+            Text("Brostein").font(.title2.bold())
+            Spacer()
+            nav(.ride,tr("Sykle","Ride"))
+            nav(.routes,tr("Ruter","Routes")).keyboardShortcut("r",modifiers:.command)
+            nav(.equipment,tr("Garasje","Garage"))
+            nav(.online,tr("Fellestur","Group ride"))
+            nav(.storage,tr("Kartlager","Storage"))
+            if !account.isGuest {
+                Button(tr("Dagbok","Diary")) { showDiary = true }
+                    .buttonStyle(.plain).font(.headline).keyboardShortcut("d",modifiers:.command)
             }
-        }.background(night)
-#if BROSTEIN_PACKAGED
-            .onChange(of:room.joined) { _ in community.refreshPresence() }
-            .opacity(game.display == nil ? 1 : 0)
-            .allowsHitTesting(game.display == nil)
-            .accessibilityHidden(game.display != nil)
-            .overlay {
-                if let surface = game.display {
-                    RideDisplay(surface:surface).frame(maxWidth:.infinity,maxHeight:.infinity)
-                        .overlay(alignment:.bottomTrailing) {
-                            if room.attached || !manual {
-                                inRideTools.frame(maxWidth:280,alignment:.trailing).padding(.trailing,16).padding(.bottom,72)
-                            }
+            Spacer()
+            Button(english ? "NO" : "EN") { english.toggle() }
+            Button(tr("Logg ut","Sign out"),action:logOut).disabled(loading || room.loading)
+        }.disabled(busy).padding(.horizontal,18).padding(.vertical,9)
+    }
+    private func browse(_ filter:Int) {
+        country = ""
+        search = ""
+        collection = filter
+        tab = .routes
+    }
+    private var home:some View {
+        HStack(alignment:.top,spacing:22) {
+            VStack(alignment:.leading,spacing:20) {
+                Text(tr("NY TUR","NEW RIDE")).font(.caption.bold()).foregroundStyle(mint)
+                Text(tr("Hei, ","Hi, ") + (account.isGuest ? tr("Gjest","Guest") : account.displayName) + "!")
+                    .font(.system(size:36,weight:.bold)).italic().lineLimit(2)
+                devices
+                HStack {
+                    Button(tr("Favoritter","Favorites") + "  \(preferences.favorites.count)") { browse(1) }
+                    Button(tr("Nylig kjørt","Recent") + "  \(preferences.recent.count)") { browse(2) }
+                }.disabled(room.attached || room.loading)
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            VStack(alignment:.leading,spacing:12) {
+                if let route {
+                    Text(tr("VALGT RUTE","SELECTED ROUTE")).font(.caption.bold())
+                    header(route)
+                    HStack {
+                        Button(tr("Velg rute","Choose route")) { browse(0) }
+                            .disabled(room.attached || room.loading)
+                        Button { toggleFavorite(route.id) } label: {
+                            Label(tr("Favoritt","Favorite"),systemImage:preferences.favorites.contains(route.id) ? "star.fill" : "star")
                         }
+                    }
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+        }.disabled(busy).padding(22)
+    }
+
+    // Only trust numeric IDs in the same ranges as FDrivOutfit. Labels
+    // come from the Windows catalog embedded at app signing.
+    private static let names:[String:[Int:String]] = {
+        guard let url = Bundle.main.url(forResource:"Utstyr",withExtension:"csv"),
+              let table = try? String(contentsOf:url,encoding:.utf8) else { return [:] }
+        var result = [String:[Int:String]]()
+        for row in table.split(whereSeparator:\.isNewline).dropFirst() {
+            let fields = row.split(separator:";",omittingEmptySubsequences:false)
+            guard fields.count >= 3, let id = Int(fields[1]) else { continue }
+            result[fields[0].lowercased(),default:[:]][id] = String(fields[2])
+        }
+        return result
+    }()
+    private func gearPicker(_ slot:String,_ label:String) -> some View {
+        let choices = Self.names[slot.lowercased()] ?? [:]
+        let ids = (0...(slot == "Bike" ? 2 : 9)).filter { choices[$0] != nil || $0 == 0 }
+        let pick = Binding<Int>(get:{ preferences.equipment[slot] },set:{ preferences.equipment[slot] = $0 })
+        return Picker(label,selection:pick) {
+            ForEach(ids,id:\.self) { id in
+                Text(choices[id] ?? tr("Standard","Default")).tag(id)
+            }
+        }.frame(maxWidth:400)
+    }
+
+    private var garage:some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text(tr("Garasje","Garage")).font(.largeTitle.bold()).italic()
+            Stepper(tr("Ryttervekt","Rider weight") + " · \(preferences.equipment.kg) kg",
+                    value:$preferences.equipment.weight,in:35...200)
+                .frame(maxWidth:400)
+            gearPicker("Bike",tr("Sykkel","Bike"))
+            gearPicker("Helmet",tr("Hjelm","Helmet"))
+            gearPicker("Glasses",tr("Briller","Glasses"))
+            gearPicker("Jersey",tr("Trøye","Jersey"))
+            gearPicker("Bibs",tr("Bukse","Bibs"))
+            gearPicker("Gloves",tr("Hansker","Gloves"))
+            gearPicker("Socks",tr("Sokker","Socks"))
+            gearPicker("Shoes",tr("Sko","Shoes"))
+            Text(account.isGuest ? tr("Utstyret gjelder bare denne gjesteøkten.","Guest equipment resets at sign-out.") :
+                    tr("Utstyret lagres for denne profilen på Mac-en.","Equipment is saved for this Mac profile."))
+                .font(.caption).foregroundStyle(.secondary)
+        }.padding(20).background(RideStyle.card,in:RoundedRectangle(cornerRadius:16))
+            .disabled(busy || loading)
+            .onChange(of:preferences.equipment) { _ in savePreferences() }
+    }
+
+    private var online:some View {
+        VStack(alignment:.leading,spacing:16) {
+            together
+            CommunityPanel(account:account,community:community,room:room,backup:$backup,
+                           manual:manual,route:selected,model:controls.reportModel) { code in
+                guard !busy, !loading, !room.attached, !room.loading else { return }
+                room.invitation = code
+                enterRoom(nil)
+            }.disabled(busy || loading || room.loading)
+        }
+    }
+    private var menu:some View {
+        VStack(spacing:0) {
+            navigation
+            Divider()
+            if tab == .ride {
+                ScrollView { home }
+            } else {
+                HStack(alignment:.top,spacing:18) {
+                    list.frame(minWidth:335,idealWidth:390,maxWidth:480,maxHeight:.infinity)
+                        .disabled(busy || room.attached || room.loading || loading)
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:16) {
+                            if tab == .routes {
+                                if let route { header(route) }
+                                Button(tr("Søk etter rute   ⌘F","Find a route   ⌘F")) { searchFocus = true }
+                            } else if tab == .equipment {
+                                garage
+                            } else if tab == .online {
+                                online
+                            } else {
+                                Text(tr("Kartlager","Map storage")).font(.title.bold())
+                                storageControls
+                                if let app = installation {
+                                    Text("Brostein " + BrosteinAbout.version + " · " + tr("Rutepakke ","Catalog ") +
+                                         String(app.snapshot.manifest.sequence) + " · " + String(app.snapshot.manifest.source.prefix(7)))
+                                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                    }.frame(maxWidth:.infinity)
+                }.padding(18)
+            }
+            Divider()
+            activity.padding(.horizontal,22).padding(.vertical,12).background(RideStyle.card)
+        }.background(RideBackground().opacity(0.42)).background(night)
+            .background {
+                Button("Find") {
+                    tab = .routes
+                    DispatchQueue.main.async { searchFocus = true }
+                }.keyboardShortcut("f",modifiers:.command).opacity(0).accessibilityHidden(true)
+                    .disabled(busy || room.attached || room.loading)
+            }
+            .confirmationDialog(tr("Fjern alle lagrede ruter i landet fra offline?","Unpin every route in this country?"),isPresented:$confirmCountry) {
+                Button(tr("Fjern fra offline","Unpin all"),role:.destructive) { pinRoute(countryGroup:true) }
+            }
+    }
+
+    private func rideScreen(_ surface:NSView) -> some View {
+        VStack(spacing:0) {
+            HStack(spacing:0) {
+                RideDisplay(surface:surface).frame(maxWidth:.infinity,maxHeight:.infinity)
+                if showTools {
+                    ScrollView { inRideTools.padding(8) }.frame(width:302)
                 }
             }
+            HStack {
+                Button(tr("Start / pause","Start / pause")) { game.key("SpaceBar") }
+                Button(tr("Kart","Map")) { game.key("Tab") }
+                Button(tr("Lykt","Lamp")) { game.key("L") }
+                Button(tr("Kamera","Camera")) { game.key("C") }
+                Button("HUD") { game.key("H") }
+                if manual {
+                    Button("− W") { game.key("Down") }
+                    Button("+ W") { game.key("Up") }
+                }
+                Spacer()
+                if room.attached || !manual {
+                    Button(showTools ? tr("Skjul kontrollene","Hide controls") : tr("Rulle og rom","Trainer and room")) {
+                        showTools.toggle()
+                        game.focusRide()
+                    }.keyboardShortcut("t",modifiers:.command)
+                }
+                Button(tr("Avslutt tur","End ride")) { game.key("Escape") }
+            }.padding(.horizontal,12).padding(.vertical,6)
+        }.background(night)
+    }
+
+    private func rideSummary(_ log:ResultLog) -> some View {
+        VStack(alignment:.leading,spacing:18) {
+            Text(log.route).font(.largeTitle.bold()).italic()
+            Text(summarySaved ? (log.saved ? tr("Lagret på Mac","Saved on Mac") : tr("Deløkt","Partial ride")) :
+                    (manualAscent == nil ? tr("Gjestetur · Ikke lagret","Guest ride · Not saved") :
+                        tr("Manuell test · Ikke lagret","Manual test · Not saved")))
+                .foregroundStyle(mint)
+            HStack {
+                metric(tr("Aktiv tid","Time"),String(format:"%02d:%02d:%02d",Int(log.seconds)/3600,Int(log.seconds/60)%60,Int(log.seconds)%60))
+                metric(tr("Distanse","Distance"),String(format:"%.2f km",log.metres / 1000))
+                metric(tr("Snitteffekt","Avg power"),"\(log.average) W")
+                if let ascent = manualAscent { metric(tr("Stigning","Ascent"),"\(ascent) m") }
+            }.padding(14).background(RideStyle.card,in:RoundedRectangle(cornerRadius:12))
+            if log.assisted == true { Text(tr("Assistert distanse","Assisted distance")) }
+            if summarySaved, log.saved, log.assisted != true,
+               let previous = diary?.read().first(where:{ $0.id != log.id && $0.route == log.route &&
+                   $0.started < log.started && $0.saved && $0.assisted != true }) {
+                Text(tr("Forrige tur på ruten","Previous ride on this route")).font(.headline)
+                Text(previous.summary).monospacedDigit()
+            }
+            HStack {
+                if summarySaved, let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
+                    Button(tr("Vis FIT","Show FIT")) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                }
+                Spacer()
+                Button(tr("Tilbake til menyen","Back to menu")) { summary = nil }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(24).frame(width:610).background(night)
+    }
 #endif
+    var body: some View {
+        Group {
+#if BROSTEIN_PACKAGED
+            menu
+                .onChange(of:room.joined) { _ in community.refreshPresence() }
+                .opacity(game.display == nil ? 1 : 0)
+                .allowsHitTesting(game.display == nil)
+                .accessibilityHidden(game.display != nil)
+                .overlay { if let surface = game.display { rideScreen(surface) } }
+                .sheet(item:$summary) { log in rideSummary(log) }
+#else
+            HStack(spacing:16) {
+                list.frame(width:335)
+                VStack(spacing:12) {
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:16) {
+                            if let route { header(route) }
+                            devices
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                    }
+                    activity
+                }
+            }.padding(16).background(night)
+#endif
+        }
         .onAppear { trainer.setProfile(account.profileID); restorePreferences(); prepare() }
         .onChange(of:account.profileID) { id in trainer.setProfile(id) }
         .onChange(of:manual) { value in
@@ -956,11 +1197,12 @@ private struct SetupView: View {
         .sheet(isPresented:$showDiary) {
             VStack(alignment:.leading,spacing:18) {
                 HStack {
-                    Text("Treningsdagbok").font(.title.bold())
+                    Text(tr("Treningsdagbok","Ride diary")).font(.title.bold())
                     Spacer()
-                    Button("Lukk") { showDiary = false }.keyboardShortcut(.cancelAction)
+                    Button(tr("Lukk","Close")) { showDiary = false }.keyboardShortcut(.cancelAction)
                 }
-                Text("Bluetooth-økter på denne Mac-en · snittwatt er beregnet fra målinger under turen.")
+                Text(tr("Bluetooth-økter på denne Mac-en · snittwatt er beregnet fra målinger under turen.",
+                        "Bluetooth rides on this Mac · average power from ride samples."))
                 List(diary?.read() ?? []) { log in
                     VStack(alignment:.leading,spacing:5) {
                         Text(log.route+"  ·  "+log.started.formatted(date:.abbreviated,time:.shortened)).bold()
@@ -968,7 +1210,7 @@ private struct SetupView: View {
                             Text(log.summary + (log.saved ? "" : "  ·  deløkt")).monospacedDigit()
                             Spacer()
                             if let file = diary?.url(log.id,"fit"), FileManager.default.fileExists(atPath:file.path) {
-                                Button("Vis FIT") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                                Button(tr("Vis FIT","Show FIT")) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
                             }
                         }
                     }.padding(.vertical,6)
@@ -1324,14 +1566,14 @@ private struct DrivMacApp: App {
     @NSApplicationDelegateAdaptor(PackagedGame.self) var game
     private let title = "Brostein"
 #else
-    private let title = "DRIV"
+    private let title = "Brostein"
 #endif
     var body: some Scene {
         Window(title,id:"ride") {
             Group {
                 if account.isLoggedIn { SetupView(account:account) }
                 else { LoginView(account:account) }
-            }.frame(minWidth:910,idealWidth:1000,minHeight:700,idealHeight:760)
+            }.frame(minWidth:910,idealWidth:1180,minHeight:590,idealHeight:760)
             .preferredColorScheme(.dark)
 #if BROSTEIN_PACKAGED
             .environmentObject(game)

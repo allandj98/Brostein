@@ -5,11 +5,35 @@ import Foundation
         let args = CommandLine.arguments
         let directory = URL(fileURLWithPath:args[1])
         endpoints()
+        try equipment()
         try Trainer.check()
         force()
         try recovery(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
+    }
+    // Keep the Mac launch values in step with the Windows kit and profile.
+    static func equipment() throws {
+        var kit = MacRideSetup()
+        precondition(kit.kg == 90 && kit.arguments.contains("-DrivAero=0.00"))
+        kit["Bike"] = 2
+        kit["Socks"] = 9
+        kit["Jersey"] = 9
+        kit.weight = 75
+        let saved = try JSONEncoder().encode(kit)
+        let restored = try JSONDecoder().decode(MacRideSetup.self, from:saved)
+        precondition(restored == kit && restored.arguments.count == 10)
+        for value in ["-KitBike=2", "-KitSocks=9", "-KitJersey=9", "-RiderWeight=75", "-DrivAero=22.40"] {
+            precondition(restored.arguments.contains(value))
+        }
+        kit.weight = 900
+        kit["Bike"] = 3
+        kit["Jersey"] = -1
+        kit.choices["Other"] = 42
+        precondition(kit.kg == 200 && kit["Bike"] == 0 && kit["Jersey"] == 0)
+        precondition(kit.arguments.contains("-DrivAero=1.00"))
+        precondition(!kit.arguments.contains("-KitOther=42"))
+        print("PASS rider weight, saved kit, TT aero and invalid selection fallback")
     }
     static func endpoints() {
         let suite = "BrosteinTest." + UUID().uuidString
