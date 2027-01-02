@@ -10,7 +10,13 @@ if [[ "${BROSTEIN_FULL_CATALOG:-}" == 1 ]]; then
     export BROSTEIN_FLANDERS=1 BROSTEIN_FRANCE=1
 fi
 accountFlags=(-D BROSTEIN_PACKAGED)
-if [[ "${BROSTEIN_ACCOUNT_PREVIEW:-}" == 1 ]]; then
+if [[ "${BROSTEIN_WEBSITE_PASSWORD:-}" == 1 ]]; then
+    if [[ -z "${BROSTEIN_WEBSITE_CLIENT:-}" || -n "${BROSTEIN_TEST_ACCOUNT:-}" || "${BROSTEIN_ACCOUNT_PREVIEW:-}" == 1 || "${BROSTEIN_PERSONAL_STRAVA:-}" == 1 ]]; then
+        echo "Website login requires only the public website client." >&2
+        exit 2
+    fi
+    accountFlags+=(-D BROSTEIN_WEBSITE_PASSWORD Standalone/RememberedLogin.swift)
+elif [[ "${BROSTEIN_ACCOUNT_PREVIEW:-}" == 1 ]]; then
     if [[ -z "${BROSTEIN_TEST_ACCOUNT:-}" || -n "${BROSTEIN_WEBSITE_CLIENT:-}" || "${BROSTEIN_PERSONAL_STRAVA:-}" == 1 ]]; then
         echo "Account preview requires an isolated test backend without website or Strava configuration." >&2
         exit 2

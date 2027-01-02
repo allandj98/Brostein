@@ -1,8 +1,8 @@
-#if BROSTEIN_ACCOUNT_PREVIEW
+#if BROSTEIN_ACCOUNT_PREVIEW || BROSTEIN_WEBSITE_PASSWORD
 import Foundation
 import Security
 
-// One remembered account per test environment. Never persist the password,
+// One remembered account per environment. Never persist the password,
 // OTP, access token or email. A refresh is not proof of identity on its own.
 struct RememberedLogin: Codable, Equatable {
     let owner: UUID
@@ -17,9 +17,16 @@ protocol LoginStore {
 
 struct LoginKeychain: LoginStore {
     let origin: String
+#if BROSTEIN_WEBSITE_PASSWORD
+    private let service = "no.driv.mac.brostein.login.website.v1"
+    private let label = "Brostein"
+#else
+    private let service = "no.driv.mac.brostein.login.preview.v1"
+    private let label = "Brostein · Testinnlogging"
+#endif
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "no.driv.mac.brostein.login.preview.v1",
+         kSecAttrService as String: service,
          kSecAttrAccount as String: origin,
          kSecAttrSynchronizable as String: false]
     }
@@ -55,7 +62,7 @@ struct LoginKeychain: LoginStore {
         if status == errSecSuccess { return }
         guard status == errSecItemNotFound else { throw Failure.inaccessible }
         var item = query
-        item[kSecAttrLabel as String] = "Brostein · Testinnlogging"
+        item[kSecAttrLabel as String] = label
         item[kSecValueData as String] = data
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw Failure.inaccessible }
     }
