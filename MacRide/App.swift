@@ -61,6 +61,26 @@ private struct RoutePreferences:Codable {
 #endif
 }
 
+#if BROSTEIN_PACKAGED
+private struct KitSwatch: View {
+    let kit: RideKit
+    private func colour(_ rgb: Int) -> Color {
+        Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+              blue: Double(rgb & 255) / 255)
+    }
+    var body: some View {
+        VStack(spacing: 1) {
+            colour(kit.appearance.shirt).frame(height: 17)
+            colour(kit.appearance.bibs).frame(height: 9)
+        }
+        .frame(width: 30)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary, lineWidth: 0.5))
+        .accessibilityHidden(true)
+    }
+}
+#endif
+
 private struct SetupView: View {
     @ObservedObject var account: RideAccount
     @StateObject private var trainer = Trainer()
@@ -101,6 +121,7 @@ private struct SetupView: View {
     @EnvironmentObject var game: PackagedGame
     @StateObject private var room = PrivateRide()
     @State private var roomSettings = false
+    @State private var kit = RideKit.original
     @StateObject private var controls = RideControls()
     @State private var manual = true
     @State private var watts = 180
@@ -530,7 +551,7 @@ private struct SetupView: View {
                         testStarted = Date()
                         groupTest = room.attached
                         showTools = false
-                        try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil) { issue in
+                        try game.start(content:content, watts:power, bridge:ride?.directory, savesRide:ride?.diary != nil, kit:kit) { issue in
                             content.finish()
                             finish(ride,issue)
                         }
@@ -1050,8 +1071,21 @@ private struct SetupView: View {
             gearPicker("Bike",tr("Sykkel","Bike"))
             gearPicker("Helmet",tr("Hjelm","Helmet"))
             gearPicker("Glasses",tr("Briller","Glasses"))
-            gearPicker("Jersey",tr("Trøye","Jersey"))
-            gearPicker("Bibs",tr("Bukse","Bibs"))
+            HStack {
+                KitSwatch(kit:kit)
+                Picker(tr("Sykkeltøy","Cycling kit"),selection:Binding(get:{ kit },set:{ choice in
+                    kit = choice
+                    choice.save(account.profileID)
+                })) {
+                    ForEach(RideKit.allCases,id:\.self) { choice in
+                        Text(choice == .original ? tr("Eget valg","Custom") : choice.appearance.name).tag(choice)
+                    }
+                }
+            }.frame(maxWidth:400)
+            if kit == .original {
+                gearPicker("Jersey",tr("Trøye","Jersey"))
+                gearPicker("Bibs",tr("Bukse","Bibs"))
+            }
             gearPicker("Gloves",tr("Hansker","Gloves"))
             gearPicker("Socks",tr("Sokker","Socks"))
             gearPicker("Shoes",tr("Sko","Shoes"))
@@ -1283,7 +1317,14 @@ private struct SetupView: View {
 #endif
         }
         .onAppear { trainer.setProfile(account.profileID); restorePreferences(); prepare() }
-        .onChange(of:account.profileID) { id in trainer.setProfile(id) }
+        .onChange(of:account.profileID) { id in
+            trainer.setProfile(id)
+            preferences = RoutePreferences()
+            restorePreferences()
+        }
+#if BROSTEIN_PACKAGED
+        .onChange(of:account.profileID, initial:true) { _, id in kit = RideKit.load(id) }
+#endif
         .onChange(of:manual) { value in
             if value && !busy {
 #if BROSTEIN_PACKAGED

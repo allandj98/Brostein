@@ -43,8 +43,12 @@ partial class Driv {
                     custom?"#"+rider.Dye[slot].ToString("X6"):outfit.A,true,active);
             }
         }
+        // set:0 pairs the existing Brostein items without a collection finish.
+        yield return Choice(12,0,"Sykkeltøy","Brostein","Trøye og bukse",kit[3,1].A,true,
+            rider.Persona==0 && rider.Kit[3]==1 && rider.Kit[4]==1 &&
+            rider.Edition[3]==0 && rider.Edition[4]==0);
         foreach(var set in CollectionKit.All)
-            yield return Choice(12,set.Id,"Premium",set.Brand+" "+set.Model,"Trøye og bukse",set.Shirt,
+            yield return Choice(12,set.Id,"Sykkeltøy",set.Brand+" "+set.Model,"Trøye og bukse",set.Shirt,
                 true,set.Wearing(rider));
     }
     void EquipmentState(Dictionary<string,object> state){
@@ -70,7 +74,9 @@ partial class Driv {
                 rider.Persona=index;
                 break;
             case 12:
-                rider.Persona=0;rider.Dress(CollectionKit.Find(index));
+                rider.Persona=0;
+                if(index==0){rider.Wear(3,1);rider.Wear(4,1);}
+                else rider.Dress(CollectionKit.Find(index));
                 break;
             default:
                 rider.Persona=0;

@@ -313,6 +313,7 @@ static FString LocalisePart(const FString& Source){
     { TEXT("Ryttere"), TEXT("Riders") },
     { TEXT("Hjelmer"), TEXT("Helmets") },
     { TEXT("Briller"), TEXT("Glasses") },
+    { TEXT("Sykkeltøy"), TEXT("Outfit") },
     { TEXT("Trøyer"), TEXT("Jerseys") },
     { TEXT("Bukser"), TEXT("Bibs") },
     { TEXT("Hansker"), TEXT("Gloves") },
