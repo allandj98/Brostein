@@ -62,6 +62,101 @@ private struct RoutePreferences:Codable {
 }
 
 #if BROSTEIN_PACKAGED
+private extension Color {
+    init(kit rgb:Int) {
+        self.init(.sRGB,red:Double(rgb >> 16)/255,green:Double(rgb >> 8 & 255)/255,blue:Double(rgb & 255)/255)
+    }
+}
+
+private struct KitPreview: View {
+    let kit: RideKit
+    let back: Bool
+    var body: some View {
+        Canvas { ctx,size in
+            ctx.scaleBy(x:size.width/360,y:size.height/390)
+            let fabric = Color(kit:kit.appearance.shirt)
+            let trim = Color(kit:kit.appearance.bibs)
+            let ink:Color = [.brostein,.primapelle,.training].contains(kit) ? trim : .white
+            func box(_ x:Double,_ y:Double,_ w:Double,_ h:Double,_ r:Double = 0) -> Path {
+                Path(roundedRect:CGRect(x:x,y:y,width:w,height:h),cornerRadius:r)
+            }
+            func shape(_ points:[CGPoint]) -> Path {
+                var path = Path()
+                path.addLines(points)
+                path.closeSubpath()
+                return path
+            }
+            var bib = Path()
+            bib.addLines([CGPoint(x:92,y:197),CGPoint(x:268,y:197),CGPoint(x:279,y:363),CGPoint(x:192,y:368),CGPoint(x:180,y:289),CGPoint(x:168,y:368),CGPoint(x:81,y:363)])
+            bib.closeSubpath()
+            ctx.fill(bib,with:.color(trim))
+            ctx.stroke(bib,with:.color(.white.opacity(0.15)),lineWidth:1)
+            ctx.fill(bib,with:.linearGradient(Gradient(colors:[.black.opacity(0.5),.white.opacity(0.1),.black.opacity(0.8),.white.opacity(0.1),.black.opacity(0.5)]),startPoint:.init(x:85,y:0),endPoint:.init(x:275,y:0)))
+            for x in [84.0,193] { ctx.fill(box(x,345,82,2),with:.color(fabric.opacity(0.65))) }
+            let outline = [(140,29),(220,29),(228,43),(293,63),(341,148),(282,177),(264,145),(259,197),(268,246),(92,246),(101,197),(96,145),(78,177),(19,148),(67,63),(132,43)]
+            let shirt = shape(outline.map { CGPoint(x:$0.0,y:$0.1) })
+            ctx.fill(shirt,with:.color(fabric))
+            ctx.clip(to:shirt)
+            let team = kit == .unoMobility || kit == .unoNorway || kit == .unoDenmark
+            let accent = kit == .unoMobility ? Color(kit:0xFFD000) : Color.white
+            if team {
+                for x in stride(from:80.0,to:280,by:12) {
+                    ctx.fill(box(x,30,2,216),with:.color(.black.opacity(0.055)))
+                }
+                if kit == .unoMobility {
+                    ctx.fill(box(82,81,196,62),with:.color(accent))
+                    ctx.fill(box(90,205,180,7),with:.color(accent))
+                } else {
+                    ctx.fill(box(82,90,196,45),with:.color(.white))
+                    ctx.fill(box(130,42,30,204),with:.color(.white))
+                    if kit == .unoNorway {
+                        let navy = Color(kit:0x03245E)
+                        ctx.fill(box(82,101,196,23),with:.color(navy))
+                        ctx.fill(box(137,42,16,204),with:.color(navy))
+                    }
+                }
+            }
+            for side in [false,true] {
+                var sleeve = ctx
+                if side { sleeve.translateBy(x:360,y:0); sleeve.scaleBy(x:-1,y:1) }
+                sleeve.fill(shape([.init(x:10,y:125),.init(x:82,y:160),.init(x:82,y:185),.init(x:10,y:155)]),with:.color(team ? accent : trim.opacity(kit == .brostein ? 1 : 0.35)))
+                var seam = Path()
+                seam.move(to:.init(x:134,y:44))
+                seam.addQuadCurve(to:.init(x:95,y:150),control:.init(x:88,y:90))
+                sleeve.stroke(seam,with:.color(.black.opacity(0.16)),lineWidth:1.2)
+            }
+            ctx.fill(box(135,20,90,34,15),with:.color(trim.opacity(0.8)))
+            ctx.fill(box(90,236,180,12),with:.color(trim.opacity(0.6)))
+            if back {
+                ctx.fill(box(103,176,154,52,4),with:.color(trim.opacity(0.12)))
+                for x in [154.0,206] { ctx.fill(box(x,176,1,52),with:.color(ink.opacity(0.45))) }
+            } else {
+                ctx.fill(box(179,52,2,184),with:.color(.black.opacity(0.24)))
+            }
+            if team {
+                let club = kit == .unoMobility
+                ctx.draw(Text("UNO-X").font(.system(size:club ? 36 : 21,weight:.black)).foregroundStyle(club ? trim : .white),
+                         at:CGPoint(x:club ? 180 : 208,y:club ? 112 : 151))
+                if club {
+                    ctx.draw(Text("MOBILITY").font(.system(size:13,weight:.bold)).foregroundStyle(.white),at:CGPoint(x:180,y:155))
+                }
+            } else {
+                let mark = kit == .brostein ? "B" : String(kit.appearance.name.prefix(1))
+                ctx.draw(Text(mark).font(.system(size:back ? 48 : 20,weight:.heavy)).foregroundStyle(ink),
+                         at:CGPoint(x:back ? 180 : 220,y:back ? 109 : 101))
+            }
+            for y in [151.0,162,218,235] {
+                var crease = Path()
+                crease.move(to:.init(x:88,y:y))
+                crease.addQuadCurve(to:.init(x:272,y:y-3),control:.init(x:170,y:y+14))
+                ctx.stroke(crease,with:.color(.black.opacity(0.08)),lineWidth:2)
+            }
+            ctx.fill(shirt,with:.linearGradient(Gradient(colors:[.black.opacity(0.16),.white.opacity(0.1),.black.opacity(0.24),.clear,.white.opacity(0.14),.clear,.black.opacity(0.24),.white.opacity(0.1),.black.opacity(0.16)]),startPoint:.init(x:20,y:0),endPoint:.init(x:340,y:0)))
+        }.aspectRatio(360/390.0,contentMode:.fit).shadow(color:.black.opacity(0.4),radius:16,y:12)
+            .accessibilityLabel(kit.appearance.name)
+    }
+}
+
 private struct KitSwatch: View {
     let kit: RideKit
     private func colour(_ rgb: Int) -> Color {
@@ -1082,6 +1177,17 @@ private struct SetupView: View {
                     }
                 }
             }.frame(maxWidth:400)
+            if kit != .original {
+                DisclosureGroup(tr("Vis drakten","Preview kit")) {
+                    HStack {
+                        KitPreview(kit:kit,back:false)
+                        KitPreview(kit:kit,back:true)
+                    }
+                    .accessibilityElement(children:.ignore)
+                    .accessibilityLabel(kit.appearance.name)
+                    .padding(.vertical,8)
+                }.frame(maxWidth:400)
+            }
             if kit == .original {
                 gearPicker("Jersey",tr("Trøye","Jersey"))
                 gearPicker("Bibs",tr("Bukse","Bibs"))

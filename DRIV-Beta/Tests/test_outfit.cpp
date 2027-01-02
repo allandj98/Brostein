@@ -85,6 +85,21 @@ int main()
             }
         }
     }
+    std::set<std::vector<uint8>> Collection;
+    for(int32 Id:{-101,-102,-103,-104,-105,-106,-107,-108})
+    {
+        FDrivRiders Rider;
+        Rider.Style.Enabled=true;
+        Rider.Style.Jersey=Rider.Style.Bibs=Id;
+        assert(FDrivOutfit::IsCollection(Id));
+        assert(Rider.Build(File.data(),int32(File.size()),false));
+        assert(Rider.Style.Jersey==-100-Id && Rider.Style.Bibs==-100-Id);
+        Collection.insert(Channel(Rider,3));
+        assert(Channel(Rider,4)!=Reference[4][-100-Id]);
+        for(int32 J:{0,1,2,5,6,7}) assert(Channel(Rider,J)==Reference[J][0]);
+    }
+    assert(Collection.size()==8);
+    assert(!FDrivOutfit::IsCollection(-109));
     assert(Distinct[0].size()==3);
     for(int32 J=1;J<8;++J) assert(Distinct[J].size()==10);
     int32 FDrivOutfit::*Slots[]={&FDrivOutfit::Bike,&FDrivOutfit::Helmet,&FDrivOutfit::Glasses,&FDrivOutfit::Jersey,

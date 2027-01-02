@@ -372,6 +372,12 @@ try{
     Assert-DrivQA (!(Get-ChildItem -LiteralPath $ipc -Filter '.driv-*.tmp' -File -Force)) 'Guest export left a temporary FIT file.'
     Send-DrivAction equip 'set:0'
     Assert-DrivQA ($state.appearance -match ' -KitJersey=1 -KitBibs=1\b') 'Brostein pair missing.'
+    foreach($id in 2,5,6){
+        Send-DrivAction equip "set:$id"
+        $render=-100-$id
+        Assert-DrivQA ($state.appearance -match " -KitJersey=$render -KitBibs=$render\b" -and
+            ($state.equipment | Where-Object id -eq "set:$id").active) 'Uno-X set missing.'
+    }
     Send-DrivAction equip 'set:3'
     Assert-DrivQA ($state.appearance -match ' -KitJersey=-103 -KitBibs=-103\b') 'Collection pair missing.'
     Send-DrivAction equip '1:11'
