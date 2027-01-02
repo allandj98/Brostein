@@ -43,6 +43,13 @@ int main(){
     assert(!shop(5));
     assert(shop(0));
 
+    // A spectator row can touch its own lane but not another pass.
+    RoadClearance Crowd;
+    for(int I=0;I<40;++I)Crowd.Add(I*2.,0.,0.,I*2.+2.,0.,0.,3.);
+    assert(Crowd.Clear(24.,3.4,0.,1.36,2.64,0.,1.,12));
+    Crowd.Add(23.,4.,0.,25.,4.,0.,3.);
+    assert(!Crowd.Clear(24.,3.4,0.,1.36,2.64,0.,1.,12));
+
     // A tree 22 m off one leg lands on the other leg 304 m earlier.
     const int I=65298/2;
     const auto P=Road[I];

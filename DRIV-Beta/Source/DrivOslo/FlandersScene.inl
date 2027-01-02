@@ -223,7 +223,12 @@ static void Scene(DrivAxarquia::Town::Geometry& G,const TArray<FVector>& Path,in
             const int Seed=ID*13+Side*5+19;
             const bool Open=!Centre && ((ID/19)%2==(Side+1)/2);
             if(Open || (Path.Num()==40201 && (S<100. || S>Length-100.) && Side<0))continue;
-            if(Centre)Fence(G,F.Edge(Side,.34),Next.Edge(Side,.34),N,ID/2+(Side+1));
+            // Test the entire four-metre spectator row, including flags
+            // and the second row. The return leg shares part of the Markt.
+            const V A=F.Edge(Side,.34),B=Next.Edge(Side,.34);
+            const V Plot=(A+B)*.5-N*.84;
+            if(!Drawing->Pavement.Clear(Plot.X,Plot.Y,Plot.Z,1.36,2.64,N.X,N.Y,I))continue;
+            if(Centre)Fence(G,A,B,N,ID/2+(Side+1));
             const int Count=Centre?4+(Seed%2):2;
             for(int J=0;J<Count;++J)
             {
