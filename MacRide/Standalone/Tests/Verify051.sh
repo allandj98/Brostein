@@ -17,12 +17,17 @@ df -h "$out"
 # production delivery credentials. Run UE against offline data for this test.
 unset BROSTEIN_ASSETS BROSTEIN_FULL_CATALOG BROSTEIN_FRANCE BROSTEIN_FLANDERS
 bash MacRide/Standalone/Tests/Together.sh
+xcrun swiftc -swift-version 5 -D BROSTEIN_PACKAGED -parse-as-library \
+    Mac/Live.swift MacRide/Streaming.swift MacRide/Standalone/{Game,Library}.swift \
+    MacRide/Standalone/Tests/RideKeys.swift -o "$out/ride-keys"
+"$out/ride-keys"
 python3 MacRide/Project/make_project.py "$out/seed"
 python3 MacRide/Bridge/patch.py "$out/seed"
 BROSTEIN_FULL_CATALOG=1 bash MacRide/Standalone/Cook.sh "$1" "$out/seed" "$out/build"
 app="$out/build/release/Brostein.app"
 resources="$app/Contents/Resources"
 routes="$resources/Routes"
+cmp Web/Oslo.wav "$app/Contents/Helpers/DrivOslo.app/Contents/UE/DrivOslo/Content/Rides/Norge/DrivData/Oslo.wav"
 python3 - "$resources" <<'PYTHON'
 import json, sys
 from pathlib import Path

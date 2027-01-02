@@ -1,5 +1,74 @@
 import AppKit
 
+// IDs match the Windows CSV and FDrivOutfit. No user-entered text reaches Unreal.
+struct MacRideSetup: Codable, Equatable {
+    static let slots = ["Bike", "Helmet", "Glasses", "Jersey", "Bibs", "Gloves", "Socks", "Shoes"]
+    var choices: [String:Int] = [:]
+    var weight = 90
+    var kg: Int { min(200, max(35, weight)) }
+    subscript(slot:String) -> Int {
+        get {
+            let value = choices[slot] ?? 0
+            return (0...(slot == "Bike" ? 2 : 9)).contains(value) ? value : 0
+        }
+        set { choices[slot] = newValue }
+    }
+    var arguments: [String] { arguments(for:.original) }
+    func arguments(for kit:RideKit) -> [String] {
+        // Match Karriere.Aero in RideProgress.cs, including the TT multiplier.
+        let jersey = self["Jersey"], socks = self["Socks"]
+        let tenths = (jersey == 9 ? 20 : 2 * jersey) + (socks == 9 ? 10 : socks)
+        let aero = self["Bike"] == 2 ? 2000 + 8 * tenths : 10 * tenths
+        let slots = Self.slots.filter { kit == .original || ($0 != "Jersey" && $0 != "Bibs") }
+        return kit.arguments + slots.map { "-Kit" + $0 + "=" + String(self[$0]) }
+            + ["-RiderWeight=\(kg)", String(format:"-DrivAero=%d.%02d",aero / 100,aero % 100)]
+    }
+}
+
+struct ManualSummary {
+    let seconds:UInt32
+    let metres:UInt32
+    let watts:UInt32
+    let ascent:UInt32
+}
+
+// Rendering IDs match DRIV-Start/Plagg.cs and DrivOutfit.h. Store stable
+// names, never raw command-line values supplied by a preferences file.
+enum RideKit: String, CaseIterable {
+    case original, brostein, primapelle, aeroRace, evade, training, mechanism
+
+    var appearance: (name: String, shirt: Int, bibs: Int, renderID: Int) {
+        switch self {
+        case .original: return ("Oslo · Pro", 0xFA531C, 0x161B2A, 0)
+        case .brostein: return ("Brostein", 0xF3F1E9, 0x15171C, 1)
+        case .primapelle: return ("Pissei Primapelle Ultra", 0xF5F3EB, 0x17191F, -101)
+        case .aeroRace: return ("Castelli Aero Race 7.0", 0xCD2135, 0x20171E, -103)
+        case .evade: return ("MAAP Evade Pro Base", 0x375996, 0x14253D, -104)
+        case .training: return ("MAAP Training", 0xB9A7DA, 0x302336, -107)
+        case .mechanism: return ("Pas Normal Studios Mechanism Pro", 0x12625E, 0x29342A, -108)
+        }
+    }
+
+    var arguments: [String] {
+        guard self != .original else { return [] }
+        return ["-KitJersey=\(appearance.renderID)", "-KitBibs=\(appearance.renderID)"]
+    }
+
+    private static func key(_ profile: String) -> String? {
+        UUID(uuidString: profile).map { "rideKit.v1." + $0.uuidString }
+    }
+
+    static func load(_ profile: String, from defaults: UserDefaults = .standard) -> RideKit {
+        guard let key = key(profile), let value = defaults.string(forKey: key) else { return .original }
+        return RideKit(rawValue: value) ?? .original
+    }
+
+    func save(_ profile: String, to defaults: UserDefaults = .standard) {
+        guard let key = Self.key(profile) else { return }
+        defaults.set(rawValue, forKey: key)
+    }
+}
+
 @MainActor
 final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var display: NSView?
@@ -12,15 +81,22 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
     var roomSend: ((String) -> Void)?
     var roomReceive: (() -> String?)?
     var backup = false
+    var setup = MacRideSetup()
+    var english = false
+    private(set) var manualSummary:ManualSummary?
+    func key(_ name:String) { (display as? RideSurface)?.press(name) }
+    func focusRide() { if let display { display.window?.makeFirstResponder(display) } }
     var shift: ((Int) -> Void)?
-    func start(content: CourseTransfer, watts: Int, bridge: URL?, savesRide: Bool, finished: @escaping (String?) -> Void) throws {
+    func start(content: CourseTransfer, watts: Int, bridge: URL?, savesRide: Bool, kit: RideKit = .original, finished: @escaping (String?) -> Void) throws {
         guard child == nil, !stopping else { throw CocoaError(.executableLoad) }
-        let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge)
+        manualSummary = nil
+        let task = Self.process(helpers:helpers,content:content,watts:watts,bridge:bridge,setup:setup,english:english,kit:kit)
         if bridge != nil && savesRide {
             task.arguments?.append("-BrosteinDiary")
             if backup { task.arguments?.append("-BrosteinSync") }
         }
         let surface = try RideSurface(.zero)
+        surface.showLoading(title:content.files.id, english:english)
         task.environment?["BROSTEIN_VIEW"] = surface.file.path
         surface.shift = shift
         if let send = roomSend, let receive = roomReceive {
@@ -32,6 +108,7 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         task.terminationHandler = { process in
             DispatchQueue.main.async {
                 self.display = nil
+                if bridge == nil { self.manualSummary = surface.manualSummary }
                 surface.finish()
                 self.child = nil
                 let ok = process.terminationReason == .exit && process.terminationStatus == 0
@@ -58,15 +135,17 @@ final class PackagedGame: NSObject, NSApplicationDelegate, ObservableObject {
         task.arguments?.append(contentsOf:["-DrivGroupPort=45671", "-DrivPrivate5A", "-DrivRoute=" + route])
     }
 
-    static func process(helpers:URL,content:CourseTransfer,watts:Int,bridge:URL?) -> Process {
+    static func process(helpers:URL,content:CourseTransfer,watts:Int,bridge:URL?,
+                        setup:MacRideSetup = MacRideSetup(),english:Bool = false,kit:RideKit = .original) -> Process {
         let task = Process()
         task.executableURL = helpers.appendingPathComponent("DrivOslo.app/Contents/MacOS/DrivOslo")
         task.currentDirectoryURL = helpers
         // UE 5.9 starts memory tracking before parsing arguments. Keep it
         // active so AppKit allocations cannot race tracker teardown at launch.
-        var args = ["-LLM", "-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", "-KitBike=0",
+        var args = ["-LLM", "-DrivPersona=0", "-RiderHeight=175", "-RiderBuild=1", english ? "-BrosteinEnglish" : "-BrosteinNorwegian",
                     "-windowed", "-ResX=1440", "-ResY=810",
                     "-nosplash", "-noanalytics", "-saveddirsuffix=Brostein"]
+        args += setup.arguments(for:kit)
         var env = ProcessInfo.processInfo.environment
         let id = content.files.id
         let level = "/Engine/Maps/Entry"
@@ -163,6 +242,22 @@ final class RideSurface: NSView {
 
     required init?(coder:NSCoder) { nil }
 
+    func showLoading(title:String,english:Bool) {
+        loading.stringValue = "Brostein    /    " + title + (english ? "    ·    Preparing your ride …" : "    ·    Gjør klar turen …")
+    }
+
+    // The helper never writes a diary, FIT or records. Swift can save an
+    // isolated manual summary for a signed-in rider.
+    var manualSummary:ManualSummary? {
+        let data = map.assumingMemoryBound(to:UInt32.self)
+        guard data[20] == 1, data[21] > 0 else { return nil }
+        return ManualSummary(seconds:data[21],metres:data[22],watts:data[23],ascent:data[24])
+    }
+    func press(_ name:String) {
+        guard !name.isEmpty, name.utf8.count < 32, queued.count < 12 else { return }
+        queued.append((name,pointer))
+        window?.makeFirstResponder(self)
+    }
     private var picture: CGRect {
         let factor = min(bounds.width / CGFloat(Self.width),bounds.height / CGFloat(Self.height))
         let w = CGFloat(Self.width)*factor, h = CGFloat(Self.height)*factor
@@ -268,13 +363,26 @@ final class RideSurface: NSView {
     }
     override func mouseDown(with event: NSEvent) {
         mouseMoved(with:event)
-        if pointer.x >= 0 { queued.append(("LeftMouseButton",pointer)) }
+        if pointer.x >= 0 { press("LeftMouseButton") }
     }
+
     override func keyDown(with event:NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with:event); return }
+        if event.isARepeat && ![123,124,125,126].contains(event.keyCode) { return }
+        // The embedded ride can receive Option-M directly when the menu
+        // shortcut does not consume it. Never fall through to master mute.
+        if event.modifierFlags.contains(.option),
+           event.charactersIgnoringModifiers?.lowercased() == "m" {
+            press("F8")
+            return
+        }
         if event.keyCode == 103 { window?.toggleFullScreen(nil); return }
         if let shift, event.keyCode == 125 || event.keyCode == 126 {
             shift(event.keyCode == 126 ? 1 : -1)
+            return
+        }
+        if event.keyCode == 48 && event.modifierFlags.contains(.shift) {
+            press("Shift+Tab")
             return
         }
         let keys: [UInt16:String] = [48:"Tab",49:"SpaceBar",53:"Escape",123:"Left",124:"Right",125:"Down",126:"Up",
@@ -283,6 +391,6 @@ final class RideSurface: NSView {
         let digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"]
         let key = keys[event.keyCode] ?? (Int(raw).flatMap { digits.indices.contains($0) ? digits[$0] : nil } ?? raw)
         guard keys[event.keyCode] != nil || (raw.utf8.count == 1 && raw.allSatisfy({ $0.isLetter || $0.isNumber })) else { return }
-        if !key.isEmpty && queued.count < 12 { queued.append((key,pointer)) }
+        press(key)
     }
 }

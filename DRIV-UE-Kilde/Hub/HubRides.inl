@@ -17,7 +17,8 @@ void SDrivLobby::PaintSelector(FInk& D,const TArray<Obj>& List)const{
         Country((Scrollable?163.f:126.f)+CountryWidth*J,CountryWidth-6.f,*Nations[J+StartAt]);
     D.RawButton(549,105,136,44,En?TEXT("Favorites"):TEXT("Favoritter"),TEXT("filter:favorites"),Collection==TEXT("favorites")?1:0,17);
     D.RawButton(691,105,148,44,En?TEXT("Recent rides"):TEXT("Nylig kjørt"),TEXT("filter:recent"),Collection==TEXT("recent")?1:0,17);
-    D.Button(852,105,225,44,Txt(Data,TEXT("equipmentName")),TEXT("bikes"),2,17);
+    D.RawButton(852,105,94,44,En?TEXT("Bike"):TEXT("Sykkel"),TEXT("bikes"),2,17);
+    D.RawButton(952,105,125,44,En?TEXT("Outfit"):TEXT("Sykkeltøy"),TEXT("outfit"),2,17);
     const bool Options=IsOslo()||NorwayExtension(Route)||FrenchRoad(Find(Items(Data,TEXT("routes")),Route));
     if(Options)D.RawButton(1084,105,128,44,OsloOptions?(En?TEXT("Overview"):TEXT("Oversikt")):(En?TEXT("Options"):TEXT("Turvalg")),TEXT("oslo"),OsloOptions?1:0,17);
     const FString Source=CanRide(Data)?(Yes(Data,TEXT("live"))?FString(TEXT("Bluetooth")):I(int(Num(Data,TEXT("watts"))))+TEXT(" W")):

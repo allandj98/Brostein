@@ -165,6 +165,10 @@ final class CourseTransfer: @unchecked Sendable {
         }
         return result
     }
+    static func storageMB(_ app:Installation, ids:Set<String>) -> Int {
+        let bytes = uniqueFiles(app,ids:ids).values.reduce(0) { $0 + $1.size }
+        return (bytes + 999_999) / 1_000_000
+    }
     static func usageMB(_ app:Installation) -> Int {
         let files = uniqueFiles(app,ids:Set(app.plans.keys))
         var count = 0
@@ -179,10 +183,11 @@ final class CourseTransfer: @unchecked Sendable {
     // Always reserve every group of the upcoming ride, including late scenery.
     // Prefer the two most recent routes if they fit. Never delete a pinned ride,
     // an unrecognized file or a symlink to make a new ride fit.
-    private func reserve(_ mb:Int, incoming:Bool) throws {
+    private func reserve(_ mb:Int, incoming:Bool, adding:Set<String> = []) throws {
         guard Self.limits.contains(mb) else { throw InstallIssue("Ugyldig lagringsgrense.") }
         var protected = try Self.savedIDs(install)
         if incoming { protected.insert(files.id) }
+        protected.formUnion(adding)
         let capacity = mb * 1_000_000
         func bytes(_ ids:Set<String>) -> Int {
             Self.uniqueFiles(install,ids:ids).values.reduce(0) { $0 + $1.size }
@@ -238,10 +243,19 @@ final class CourseTransfer: @unchecked Sendable {
         return ids.intersection(Set(app.plans.keys))
     }
     func keepOffline(_ enabled:Bool, status:(String)->Void) throws {
+        try keepOffline(enabled, ids:[files.id], status:status)
+    }
+    // A whole country is one transaction. Preflight all shared maps together,
+    // verify every object, then atomically publish the pins, even after retry.
+    func keepOffline(_ enabled:Bool, ids:Set<String>, status:(String)->Void) throws {
+        guard !ids.isEmpty, ids.contains(files.id), ids.isSubset(of:Set(install.plans.keys)) else {
+            throw InstallIssue("Ukjent rute.")
+        }
+        try nextObject()
         var pinned = try Self.savedIDs(install)
         if enabled {
-            try reserve(Self.budgetMB(install),incoming:true)
-            let items = files.all
+            try reserve(Self.budgetMB(install),incoming:true,adding:ids)
+            let items = Self.uniqueFiles(install,ids:ids).values.sorted { $0.path < $1.path }
             let bytes = items.reduce(0) { $0 + $1.size }
             let started = ProcessInfo.processInfo.systemUptime
             var done = 0
@@ -254,11 +268,11 @@ final class CourseTransfer: @unchecked Sendable {
                 status("\(done * 100 / max(1,bytes)) %  ·  \(done / 1000000) / \(bytes / 1000000) MB  ·  ca. \(eta) s")
             }
             try nextObject()
-            pinned.insert(files.id)
-        } else { pinned.remove(files.id) }
+            pinned.formUnion(ids)
+        } else { pinned.subtract(ids) }
         try JSONEncoder().encode(pinned.sorted()).write(to:install.root.appendingPathComponent("offline-v1.json"),options:.atomic)
         // Add this ID to the eviction candidates when unpinning an older course.
-        try remember(released:enabled ? [] : [files.id], riding:false)
+        try remember(released:enabled ? [] : Array(ids), riding:false)
     }
 #endif
     private func remember(released:[String] = [], riding:Bool = true) throws {

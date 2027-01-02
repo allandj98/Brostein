@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "U3Moon.h"
 
 class ADrivPawn;
 class AActor;
@@ -21,7 +22,9 @@ struct FU3Scene
     TWeakObjectPtr<UExponentialHeightFogComponent> Mist;
     TWeakObjectPtr<UMaterialInstanceDynamic> Cloud;
     TWeakObjectPtr<USpotLightComponent> Lamp;
-    TWeakObjectPtr<UProceduralMeshComponent> Stars;
+    TWeakObjectPtr<UProceduralMeshComponent> Stars,LunarDisc;
+    U3Moon::Sky Lunar{};
+    int64 LunarSecond=-1;
     TWeakObjectPtr<UPointLightComponent> Tail;
     struct Bounce { TWeakObjectPtr<UPointLightComponent> Light; float DayLux; };
     TArray<Bounce> PortraitLights;

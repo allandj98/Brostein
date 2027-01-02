@@ -170,7 +170,7 @@ foreach($file in (Get-ChildItem "$Original\Config" -Filter *.ini)){ Set-ChangedS
 Set-ChangedSource "$Project\DrivOslo.uproject" ([IO.File]::ReadAllText("$Original\DrivOslo.uproject"))
 $env:UBA_ROOT="$Work\Temp\Uba"; $env:TEMP=$env:TMP="$Work\Temp"; $env:DOTNET_CLI_HOME="$Work\Temp";$env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 if($BuildCache){$env:UBA_ROOT=$BuildCache}
-& "$Engine\Build\BatchFiles\Build.bat" DrivOslo Win64 Shipping "-Project=$Project\DrivOslo.uproject" -NoUBA "-MaxParallelActions=$Jobs" -WaitMutex -NoXGE "-Log=$Work\Logs\UE.log"
+& "$Engine\Build\BatchFiles\Build.bat" DrivOslo Win64 Shipping -BuildVersion=0.5.2.0 "-Project=$Project\DrivOslo.uproject" -NoUBA "-MaxParallelActions=$Jobs" -WaitMutex -NoXGE "-Log=$Work\Logs\UE.log"
 if($LASTEXITCODE){throw "UnrealBuildTool stopped ($LASTEXITCODE)"}
 $exe="$Project\Binaries\Win64\DrivOslo-Win64-Shipping.exe"
 if(!(Test-Path -LiteralPath $exe)){throw 'Missing game executable'}

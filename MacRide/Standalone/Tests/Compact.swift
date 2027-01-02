@@ -77,6 +77,35 @@ import Foundation
         replay.finish()
         let released = try CourseTransfer.savedIDs(app)
         precondition(!released.contains(plan.id))
+        let country = Set(app.snapshot.manifest.routes.filter { $0.country == "Belgia" }.map(\.id))
+        if let id = country.sorted().first {
+            let first = app.plans[id]!
+            let batch = CourseTransfer(install:app,files:first,fetch:mirror)
+            let combined = CourseTransfer.storageMB(app,ids:country)
+            let individual = country.reduce(0) { $0 + CourseTransfer.storageMB(app,ids:[$1]) }
+            precondition(combined > 0 && combined <= individual)
+            let before = try CourseTransfer.savedIDs(app)
+            do {
+                try batch.keepOffline(true,ids:country.union(["bad"])) { _ in }
+                fatalError("Accepted unknown route")
+            } catch {}
+            let unchanged = try CourseTransfer.savedIDs(app)
+            precondition(unchanged == before)
+            try batch.keepOffline(true,ids:country) { _ in }
+            let after = try CourseTransfer.savedIDs(app)
+            precondition(after == before.union(country))
+            batch.finish()
+            for key in country {
+                let local = CourseTransfer(install:app,files:app.plans[key]!,fetch:offline)
+                try local.prepare { _ in }
+                local.finish()
+            }
+            let unpin = CourseTransfer(install:app,files:first,fetch:offline)
+            try unpin.keepOffline(false,ids:country) { _ in }
+            let remaining = try CourseTransfer.savedIDs(app)
+            precondition(remaining == before.subtracting(country))
+            unpin.finish()
+        }
         // A signed data-only course should appear only on a compatible engine.
         let deps = ["maps.paris48.dmap","norge.drivdata.paris48.bin","norge.drivdata.fr-demo.csv","norge.drivdata.fr-demo.bin"]
         let inputs = ["Maps/paris48.dmap","Norge/DrivData/paris48.bin","Norge/DrivData/fr-demo.csv",

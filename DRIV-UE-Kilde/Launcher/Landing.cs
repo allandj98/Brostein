@@ -8,7 +8,7 @@ using System.Windows.Forms;
 sealed partial class Window {
     bool hasIdentity;
     string L(string no,string en){return s.prefs.english?en:no;}
-    string ReleaseVersion { get {return Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.1.0";} }
+    string ReleaseVersion { get {return Environment.GetEnvironmentVariable("DRIV_RELEASE_VERSION")??"0.5.2.0";} }
     void ChangeLanguage(){
         s.prefs.english=!s.prefs.english;
         try{s.Save();}catch(Exception){msg=L("Kunne ikke lagre språk.","Could not save language.");}
@@ -51,8 +51,8 @@ sealed partial class Window {
             login.Contains(cursor)?paper:fog,true,1);
         Button(L("Ruter","Routes"),72,465,144,46,()=>Page(1),2,16);
         if(File.Exists(GroupHelper)){
-            Button(L("Fellestur","Group ride"),225,465,153,46,GroupRide,2,16);
-            Button(L("Bli med med kode","Join with code"),393,465,209,46,()=>GroupRide(true,null),2,16);
+            Button(L("Gå online","Go online"),225,465,153,46,GroupRide,2,16);
+            Button(L("Bruk romkode","Join with code"),393,465,209,46,()=>GroupRide(true,null),2,16);
         }
         Button(L("Venner","Friends"),516,27,111,42,Friends51,0);
         Button(L("Rapporter feil","Report issue"),342,27,164,42,Issue51,0);

@@ -5,11 +5,36 @@ import Foundation
         let args = CommandLine.arguments
         let directory = URL(fileURLWithPath:args[1])
         endpoints()
+        try equipment()
         try Trainer.check()
         force()
         try recovery(directory)
+        try manualIsolation(directory)
         try privacy(directory)
         try lobby(directory,UInt16(args[2])!,args[3])
+    }
+    // Keep the Mac launch values in step with the Windows kit and profile.
+    static func equipment() throws {
+        var kit = MacRideSetup()
+        precondition(kit.kg == 90 && kit.arguments.contains("-DrivAero=0.00"))
+        kit["Bike"] = 2
+        kit["Socks"] = 9
+        kit["Jersey"] = 9
+        kit.weight = 75
+        let saved = try JSONEncoder().encode(kit)
+        let restored = try JSONDecoder().decode(MacRideSetup.self, from:saved)
+        precondition(restored == kit && restored.arguments.count == 10)
+        for value in ["-KitBike=2", "-KitSocks=9", "-KitJersey=9", "-RiderWeight=75", "-DrivAero=22.40"] {
+            precondition(restored.arguments.contains(value))
+        }
+        kit.weight = 900
+        kit["Bike"] = 3
+        kit["Jersey"] = -1
+        kit.choices["Other"] = 42
+        precondition(kit.kg == 200 && kit["Bike"] == 0 && kit["Jersey"] == 0)
+        precondition(kit.arguments.contains("-DrivAero=1.00"))
+        precondition(!kit.arguments.contains("-KitOther=42"))
+        print("PASS rider weight, saved kit, TT aero and invalid selection fallback")
     }
     static func endpoints() {
         let suite = "BrosteinTest." + UUID().uuidString
@@ -148,6 +173,44 @@ import Foundation
         print("PASS synthetic journal, truncated tail, two accounts, repeat recovery and one FIT per rider")
     }
 
+    static func manualIsolation(_ directory:URL) throws {
+        let owner = UUID().uuidString
+        let diary = RideDiary(owner,storage:directory)!
+        let other = RideDiary(UUID().uuidString,storage:directory)!
+        precondition(RideDiary("guest",storage:directory) == nil)
+        func sample(_ time:Int, course:String = "tryvann", group:Bool = false,
+                    assisted:Bool = false, watts:UInt32 = 251) -> ManualTestRecord {
+            ManualTestRecord(id:UUID(),started:Date(timeIntervalSince1970:1_800_000_000 + Double(time)),
+                             course:course,title:"Tryvann",seconds:90,metres:450,watts:watts,
+                             ascent:25,group:group,assisted:assisted)
+        }
+        let first = sample(1), latest = sample(5)
+        try diary.saveManual(first)
+        try diary.saveManual(sample(2,course:"another-variant"))
+        try diary.saveManual(sample(3,group:true))
+        try diary.saveManual(sample(4,group:true,assisted:true))
+        try diary.saveManual(latest)
+        do {
+            try diary.saveManual(sample(6,watts:5000))
+            fatalError("Invalid manual power accepted")
+        } catch {}
+        try Data([0]).write(to:diary.url(UUID(),"manualtest"))
+        let reopened = RideDiary(owner,storage:directory)!
+        let results = reopened.manualTests()
+        precondition(results.count == 5 && results.first?.id == latest.id)
+        precondition(results.first?.display.average == 251 && results.first?.ascent == 25)
+        precondition(!latest.display.saved && reopened.previousTest(latest)?.id == first.id)
+        precondition(reopened.previousTest(sample(7,group:true,assisted:true)) == nil)
+        precondition(reopened.read().isEmpty && other.manualTests().isEmpty)
+        let queue = try RideOutbox(diary:reopened).pending()
+        let files = try FileManager.default.contentsOfDirectory(atPath:reopened.folder.path)
+        precondition(queue.isEmpty && files.allSatisfy { $0.hasSuffix(".manualtest") })
+        let trainer = ResultLog(id:UUID(),started:Date(),route:"Tryvann",seconds:120,metres:550,work:18000,saved:true)
+        try reopened.save(trainer)
+        precondition(reopened.read().map(\.id) == [trainer.id] && reopened.manualTests().count == 5)
+        print("PASS isolated 251 W manual summaries, variants, profiles, trainer diary and upload queue")
+    }
+
     static func privacy(_ directory:URL) throws {
         let fixture = #"{"tag":"AF123456AA","status":true,"routeVisible":true,"allowJoin":true,"training":false,"friends":[],"incoming":[{"tag":"AACCEE0011","name":"Test"}],"boards":[]}"#
         let social = try JSONDecoder().decode(RideFriends.self,from:Data(fixture.utf8))
@@ -159,7 +222,7 @@ import Foundation
         let privateRider = try JSONDecoder().decode(RideFriends.self,from:Data(hidden.utf8))
         precondition(privateRider.presence(route:"tryvann",invitation:invitation).isEmpty)
         let report = IssuePreview(route:invitation,trainer:"Private BLE name",catalog:nil)
-        precondition(report.request == ["p_version":"0.5.1.0","p_platform":"macos","p_route":"unknown","p_trainer":"unknown"])
+        precondition(report.request == ["p_version":"0.5.2.0","p_platform":"macos","p_route":"unknown","p_trainer":"unknown"])
         let diary = RideDiary(UUID().uuidString,storage:directory)!
         let outbox = RideOutbox(diary:diary)
         let log = ResultLog(id:UUID(),started:Date(),route:"Test",seconds:4,metres:20,work:1200,saved:true,assisted:true)
@@ -202,10 +265,15 @@ import Foundation
         precondition(!RoomCourse.validName("abc|def") && !RoomCourse.validCode("ABCD1234"))
         precondition(course.measurement("D2|tryvann|7000|3|1|70|210|1",id:"tryvann",hold:false) == nil)
         precondition(course.measurement("D2|tryvann|15|3|1|70|210|0",id:"tryvann",hold:true)?["ready"] as? Bool == false)
+        let point = "D2|tryvann|15|3|1|70|251|1"
+        precondition(course.measurement(point,id:"tryvann",hold:false)?["ratio"] as? String == "-")
+        let shared = course.measurement(point,id:"tryvann",hold:false,weight:90)!
+        precondition(shared["ratio"] as? Double == 2.79 && shared["weight"] == nil && shared["kg"] == nil)
         let host = PrivateRide(catalog:catalog)
         let guest = PrivateRide(catalog:catalog)
         let observer = PrivateRide(catalog:catalog)
         precondition(!host.visible && !guest.visible && observer.rides == nil)
+        precondition(!host.shareMetrics && host.weightKG.isEmpty)
         host.nickname = "Mac A"
         guest.nickname = "Mac A"
         func wait(_ test:() -> Bool) throws {
@@ -276,6 +344,15 @@ import Foundation
         // A directory request itself never publishes a name. Listing requires
         // both an explicitly listed room and a visible, connected host.
         host.visible = true
+        host.shareMetrics = true
+        host.visible = false
+        precondition(!host.shareMetrics)
+        host.visible = true
+        host.shareMetrics = true
+        host.weightKG = "19"
+        host.open("tryvann",installation:install) { _ in preconditionFailure("Invalid mass accepted") }
+        precondition(!host.loading && !host.attached)
+        host.weightKG = "90,0"
         host.open("tryvann",installation:install) { precondition($0 == "tryvann") }
         try wait { host.joined }
         guest.browse()
@@ -288,12 +365,28 @@ import Foundation
         precondition(!guest.compatible(wrong,installation:install))
         let bad:[String:Any] = ["handle":row.handle,"route":row.route,"version":version,"online":1,"names":["Bad|name"]]
         precondition(OnlineRide.list(["rides":[bad]]) == nil)
+        var badSample = bad
+        badSample["names"] = ["Test"]
+        badSample["started"] = true
+        badSample["stats"] = [["index":1,"m":25,"w":100]]
+        precondition(OnlineRide.list(["rides":[badSample]]) == nil)
         guest.open(nil,installation:install,pick:row) { precondition($0 == "tryvann") }
         try wait { guest.joined }
         precondition(guest.invitation.isEmpty && guest.rides == nil && !guest.visible)
         observer.browse()
         try wait { !observer.loading }
         precondition(observer.rides?.first?.online == 2 && observer.rides?.first?.names == ["Mac A"])
+        try wait {
+            host.engine(point)
+            guest.engine("D2|tryvann|9|7|1|88|300|1")
+            guard let frame = guest.nextFrame() else { return false }
+            return frame.hasPrefix("G2|0|2|") && frame.contains("|251|-|2.79|0")
+        }
+        observer.browse()
+        try wait { !observer.loading }
+        guard let current = observer.rides?.first else { throw InstallIssue("Missing ride") }
+        precondition(current.stats == [OnlineRide.Sample(index:0,m:15,w:251,ratio:2.79)])
+        precondition(current.displayNames.contains("251 W") && !current.displayNames.contains("Mac B"))
         late.visible = true
         late.invitation = host.code
         late.open(nil,installation:install) { precondition($0 == "tryvann") }
@@ -307,6 +400,7 @@ import Foundation
         guest.leave()
         late.leave()
         precondition(!host.visible && !late.visible)
+        precondition(!host.shareMetrics && host.weightKG.isEmpty)
         observer.open(nil,installation:install,pick:stale) { _ in preconditionFailure("Closed room selected") }
         try wait { !observer.loading }
         precondition(!observer.attached && observer.rides?.isEmpty == true && !observer.status.isEmpty)

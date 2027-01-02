@@ -107,7 +107,7 @@ struct RoomCourse: Decodable {
         (0...260).contains(point[3]) && (0...3500).contains(point[4])
     }
 
-    func measurement(_ text:String, id:String, hold:Bool) -> [String:Any]? {
+    func measurement(_ text:String, id:String, hold:Bool, weight:Double? = nil) -> [String:Any]? {
         let fields = text.components(separatedBy:"|")
         let rates = id == "calperates"
         guard fields.count == (rates ? 9 : 8), fields[0] == (rates ? "D3" : "D2"), fields[1] == id,
@@ -117,7 +117,11 @@ struct RoomCourse: Decodable {
         if p[3] == -1 { p[3] = 0 }
         guard valid(p) else { return nil }
         // A local display name is not evidence for a competitive split.
-        return ["p":p, "ms":-1, "ratio":"-", "ready":fields.last == "1", "hold":hold]
+        var result:[String:Any] = ["p":p, "ms":-1, "ratio":"-", "ready":fields.last == "1", "hold":hold]
+        if let weight, (20...250).contains(weight) {
+            result["ratio"] = (p[4] / weight * 100).rounded(.toNearestOrEven) / 100
+        }
+        return result
     }
 
     func gameFrame(_ reply:[String:Any], hold:Bool, allowSpawn:Bool) -> String? {
@@ -133,7 +137,18 @@ struct RoomCourse: Decodable {
             let p = row[2...6].compactMap { $0 as? Double }
             guard valid(p) else { return nil }
             let data = String(format:"%.3f|%.3f|%.0f|%.0f|%.0f",locale:locale,p[0],p[1],p[2],p[3],p[4])
-            rows.append("\(id)|\(name)|\(data)")
+            var peer = "\(id)|\(name)|\(data)"
+            if row.count == 9 {
+                guard let country = row[7] as? String,
+                      country.range(of:#"\A(?:[A-Z]{2}|-)\z"#,options:.regularExpression) != nil else { return nil }
+                var ratio = "-"
+                if row[8] as? String != "-" {
+                    guard let value = row[8] as? Double, (0...175).contains(value) else { return nil }
+                    ratio = String(format:"%.2f",locale:locale,value)
+                }
+                peer += "|\(country)|\(ratio)|0"
+            }
+            rows.append(peer)
         }
         guard buddy == 0 || ids.contains(buddy) else { return nil }
         var station = "-1", direction = 1
@@ -152,11 +167,25 @@ struct RoomCourse: Decodable {
 // A directory entry is not an invitation. Resolve the opaque handle again
 // before joining, so a closed or unlisted room cannot be opened from a stale row.
 struct OnlineRide: Decodable, Identifiable, Equatable {
+    struct Sample: Decodable, Equatable {
+        let index, m, w: Int
+        let ratio: Double?
+    }
     let route, version, handle: String
     let online: Int
     let names: [String]
     let started: Bool?
+    var stats: [Sample]? = nil
     var id: String { handle }
+    var displayNames: String {
+        guard let stats, !stats.isEmpty else { return names.joined(separator:", ") }
+        return names.enumerated().map { i, name in
+            guard let point = stats.first(where:{ $0.index == i }) else { return name }
+            let km = String(format:"%.2f",locale:Locale.current,Double(point.m)/1000)
+            let ratio = point.ratio.map { String(format:" · %.2f W/kg",locale:Locale.current,$0) } ?? ""
+            return "\(name) · \(km) km · \(point.w) W\(ratio)"
+        }.joined(separator:"\n")
+    }
 
     static func list(_ reply:[String:Any]?) -> [OnlineRide]? {
         guard let rows = reply?["rides"] as? [[String:Any]], rows.count <= 64,
@@ -170,6 +199,15 @@ struct OnlineRide: Decodable, Identifiable, Equatable {
                   (1...64).contains(ride.version.utf8.count), (1...100).contains(ride.online),
                   !ride.names.isEmpty, ride.names.count <= min(ride.online,10),
                   ride.names.allSatisfy(RoomCourse.validName) else { return nil }
+            if let stats = ride.stats {
+                var indices = Set<Int>()
+                guard ride.started == true, stats.count <= ride.names.count else { return nil }
+                for sample in stats {
+                    guard ride.names.indices.contains(sample.index), indices.insert(sample.index).inserted,
+                          (0...1_000_000).contains(sample.m), (0...3500).contains(sample.w) else { return nil }
+                    if let ratio = sample.ratio, !(0...175).contains(ratio) { return nil }
+                }
+            }
         }
         return rides
     }
@@ -251,7 +289,12 @@ private final class RoomSocket {
 final class PrivateRide: ObservableObject {
     @Published var nickname = "Rytter"
     @Published var invitation = ""
-    @Published var visible = false
+    @Published var visible = false {
+        didSet { if !visible { shareMetrics = false } }
+    }
+    @Published var shareMetrics = false
+    @Published var weightKG = ""
+    private var weight: Double?
     @Published private(set) var rides:[OnlineRide]?
     private var picked = false
     @Published var hold = false
@@ -335,7 +378,7 @@ final class PrivateRide: ObservableObject {
         status = "Henter fellesturer …"
         let link = RoomSocket(catalog,directory:true)
         socket = link
-        link.send(["op":"browse"],timeout:6) { [weak self, weak link] reply in
+        link.send(["op":"browse", "metrics":true],timeout:6) { [weak self, weak link] reply in
             guard let self, let link, self.socket === link else { return }
             link.cancel()
             self.socket = nil
@@ -367,6 +410,16 @@ final class PrivateRide: ObservableObject {
         guard let catalog else { status = "Velg Serverinnstillinger og legg inn adressen fra verten."; return }
         name = nickname.trimmingCharacters(in:.whitespacesAndNewlines)
         guard RoomCourse.validName(name) else { status = "Velg et visningsnavn på 1–18 tegn."; return }
+        let mass = weightKG.trimmingCharacters(in:.whitespacesAndNewlines).replacingOccurrences(of:",",with:".")
+        weight = nil
+        if !mass.isEmpty {
+            guard mass.range(of:#"\A[0-9]{1,3}(?:\.[0-9]{1,3})?\z"#,options:.regularExpression) != nil,
+                  let kg = Double(mass), (20...250).contains(kg) else {
+                status = "Velg 20–250 kg eller la feltet stå tomt for å skjule W/kg."
+                return
+            }
+            weight = kg
+        }
         token = (0..<24).map { _ in String(format:"%02x",Int.random(in:0...255)) }.joined()
         var body:[String:Any]
         let typed = invitation.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
@@ -436,7 +489,8 @@ final class PrivateRide: ObservableObject {
         socket = link
         status = retry > 0 ? "Frakoblet · prøver igjen …" : "Kobler til …"
         link.send(["op":"join","code":code,"route":route,"version":course.version,"token":token,
-                   "name":name,"extended":true,"country":"-","visible":visible], timeout:5) { [weak self, weak link] reply in
+                   "name":name,"extended":true,"country":"-","visible":visible,
+                   "metrics":visible && shareMetrics], timeout:5) { [weak self, weak link] reply in
             guard let self, let link, self.socket === link else { return }
             guard let id = reply?["joined"] as? Int, id > 0 else {
                 if let reply, reply["error"] != nil {
@@ -505,7 +559,7 @@ final class PrivateRide: ObservableObject {
         outbound = nil
         let body:[String:Any]
         let hasSample:Bool
-        if let (text,stamp) = sample, uptime-stamp < 0.5, let m = course.measurement(text,id:route,hold:hold) {
+        if let (text,stamp) = sample, uptime-stamp < 0.5, let m = course.measurement(text,id:route,hold:hold,weight:weight) {
             hasSample = true
             body = m
         } else {
@@ -564,6 +618,8 @@ final class PrivateRide: ObservableObject {
         token = ""
         invitation = ""
         visible = false
+        weight = nil
+        weightKG = ""
         picked = false
         rides = nil
         status = ""

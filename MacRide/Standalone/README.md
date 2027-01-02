@@ -1,7 +1,20 @@
-# Brostein.app · Ride Together 0.5.1
+# Brostein.app · Ride Together 0.5.2
 
-Bruk [bygge- og testoppskriften for 0.5.1](RideTogether.md) for den private utviklingsutgaven med 67 rutevalg.
+Bruk [bygge- og testoppskriften for 0.5.2](RideTogether.md) for den private utviklingsutgaven med 67 rutevalg.
 Den eldre piloten og prosjektarkivet nedenfor kan ikke brukes til å bygge den nye spillprosessen.
+
+## Tastatur under turen
+
+Åpne **Tur** i menylinjen for å se handlingene. Bruk mellomrom for start og pause,
+Esc for pausemenyen, Tab for å vise eller skjule kartet og ⇧Tab for å veksle
+mellom oversiktskart og minikart. C bytter kamera, L styrer sykkellykta og H viser eller skjuler HUD.
+N styrer dronebilder på støttede Oslo-ruter. F4 viser rullehjelp der den finnes.
+
+M slår all spilllyd av eller på. F8 eller ⌥M styrer bare musikken.
+Bruk fn sammen med funksjonstasten hvis macOS tar den til mediekontroll.
+Mens musikken spiller, dempes blant annet dekk, vind og omgivelseslyd.
+Treningssignalene beholder lydnivået. Slå av musikken for å få tilbake vanlig spilllyd.
+Musikken følger med i appen og trenger ingen nettforbindelse.
 
 ## Historisk pilot med 19 ruter
 
